@@ -11,10 +11,12 @@ import {
 import { request } from '../lib/api';
 import { reloadForUpgrade } from '../lib/upgrade-reload';
 
+const settingsPath = '/api/updates/settings';
+
 export function useUpdates() {
   const [status, setStatus] = useState<UpdateStatus>();
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [pendingMutation, setPendingMutation] = useState<string>();
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string>();
   const [reloadError, setReloadError] = useState<string>();
@@ -89,7 +91,7 @@ export function useUpdates() {
       setChecking(false);
       setCheckError(undefined);
       revision.current++;
-      setBusy(true);
+      setPendingMutation(path);
       setError(undefined);
       try {
         await accept(await request<UpdateStatus>(path, body));
@@ -103,7 +105,7 @@ export function useUpdates() {
         return false;
       } finally {
         mutation.current = false;
-        setBusy(false);
+        setPendingMutation(undefined);
         revision.current++;
       }
     },
@@ -160,12 +162,13 @@ export function useUpdates() {
   return {
     status,
     error,
-    busy,
+    busy: pendingMutation !== undefined,
+    savingSettings: pendingMutation === settingsPath,
     checking,
     checkError,
     reloadError,
     check,
-    configure: (settings: UpdateSettings) => perform('/api/updates/settings', settings),
+    configure: (settings: UpdateSettings) => perform(settingsPath, settings),
     cancel: (id: string) => perform('/api/updates/cancel', { id }),
     start: (
       channel: ReleaseChannel,

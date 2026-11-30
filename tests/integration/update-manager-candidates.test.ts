@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -202,6 +202,25 @@ it('uses the explicit requested subscription for a CLI or HTTP channel switch', 
   expect(
     (await manager.start({ clientOperationId: crypto.randomUUID(), channel: 'dev' })).run,
   ).toMatchObject({ channel: 'dev', sourceChannel: 'stable', target: '0.2.0' });
+});
+
+it('keeps the last saved automatic-update setting when writing settings fails', async () => {
+  const { manager } = await fixture('stable');
+  const filename = join(manager.context!.directory, 'settings.json');
+  const backup = `${filename}.backup`;
+  await rename(filename, backup);
+  await mkdir(filename);
+
+  const next = { channel: 'stable', automatic: true } as const;
+  await expect(manager.configure(next)).rejects.toThrow();
+  await expect(manager.status()).resolves.toMatchObject({
+    settings: { channel: 'stable', automatic: false },
+  });
+
+  await rm(filename, { recursive: true });
+  await rename(backup, filename);
+  await expect(manager.configure(next)).resolves.toMatchObject({ settings: next });
+  await expect(readJson(filename)).resolves.toEqual(next);
 });
 
 it.each(['beta', 'dev'] as const)(

@@ -379,16 +379,17 @@ export class UpdateManager implements UpdateController {
       if (updateActive(run) && (!run?.automatic || run.transactionStartedAt))
         throw new AppError('UPDATE_PLAN_FIXED', '升级事务已开始，请等待完成后更改设置', 409);
       const next = settingsSchema.parse(input);
+      const revision = crypto.randomUUID();
+      await saveJson(join(this.context!.directory, 'settings-revision.json'), revision);
+      await saveJson(join(this.context!.directory, 'settings.json'), next);
       if (
         next.channel !== this.settings.channel &&
         this.latestCheck?.available?.requestedChannel !== next.channel
       )
         this.latestCheck = undefined;
       this.settings = next;
-      this.revision = crypto.randomUUID();
+      this.revision = revision;
       this.checkGeneration++;
-      await saveJson(join(this.context!.directory, 'settings-revision.json'), this.revision);
-      await saveJson(join(this.context!.directory, 'settings.json'), this.settings);
       return this.status();
     });
   }
