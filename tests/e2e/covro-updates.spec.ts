@@ -363,6 +363,63 @@ for (const viewport of [
   });
 }
 
+test('the automatic-update switch keeps the saved value through a rejection and reconciles a lost reply', async ({
+  page,
+}) => {
+  const fixture = await updatesFixture(page);
+  let rejectSave!: () => void;
+  const saving = new Promise<void>((resolve) => {
+    rejectSave = resolve;
+  });
+  let writes = 0;
+  await page.route('**/api/updates/settings', async (route) => {
+    writes++;
+    if (writes === 1) {
+      await saving;
+      await route.fulfill({
+        status: 409,
+        json: {
+          error: { code: 'UPDATE_PLAN_FIXED', message: '升级事务已开始，请等待完成后更改设置' },
+        },
+      });
+      return;
+    }
+    fixture.state.settings = route.request().postDataJSON();
+    await route.abort('connectionreset');
+  });
+
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const open = page.getByRole('button', { name: 'Covro 更新', exact: true });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Covro 更新' });
+  const automatic = dialog.getByRole('switch', { name: '空闲时自动升级', exact: true });
+  await expect(automatic).toBeEnabled();
+  await dialog.getByRole('combobox', { name: '版本渠道' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(automatic).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(dialog.getByText('正在保存…', { exact: true })).toBeVisible();
+  await expect(automatic).toBeDisabled();
+  await expect(automatic).not.toBeChecked();
+  await page.keyboard.press('Space');
+  await expect(automatic).toBeFocused();
+  expect(writes).toBe(1);
+
+  rejectSave();
+  await expect(dialog.getByRole('alert')).toContainText('请求失败（UPDATE_PLAN_FIXED）');
+  await expect(automatic).toBeEnabled();
+  await expect(automatic).not.toBeChecked();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(automatic).toBeChecked();
+
+  await page.keyboard.press('Escape');
+  await open.click();
+  await expect(automatic).toBeChecked();
+  expect(writes).toBe(2);
+});
+
 test('new server version reloads the UI once and restores the tab draft and pasted image without submitting it', async ({
   page,
 }) => {

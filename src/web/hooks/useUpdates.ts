@@ -11,10 +11,12 @@ import {
 import { request } from '../lib/api';
 import { reloadForUpgrade } from '../lib/upgrade-reload';
 
+const settingsPath = '/api/updates/settings';
+
 export function useUpdates() {
   const [status, setStatus] = useState<UpdateStatus>();
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ message: string; path?: string }>();
+  const [pendingMutation, setPendingMutation] = useState<string>();
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string>();
   const [reloadError, setReloadError] = useState<string>();
@@ -66,7 +68,9 @@ export function useUpdates() {
         if (active && !mutation.current && started === revision.current) await accept(next);
       } catch {
         if (active && !mutation.current && started === revision.current)
-          setError(message('updates:connection_interrupted_waiting_for_the_service_to_recover'));
+          setError({
+            message: message('updates:connection_interrupted_waiting_for_the_service_to_recover'),
+          });
       } finally {
         polling = false;
       }
@@ -89,21 +93,23 @@ export function useUpdates() {
       setChecking(false);
       setCheckError(undefined);
       revision.current++;
-      setBusy(true);
+      setPendingMutation(path);
       setError(undefined);
       try {
         await accept(await request<UpdateStatus>(path, body));
         return true;
       } catch (error) {
-        setError(
-          error instanceof Error
-            ? error.message
-            : message('updates:operation_unconfirmed_check_update_status'),
-        );
+        setError({
+          path,
+          message:
+            error instanceof Error
+              ? error.message
+              : message('updates:operation_unconfirmed_check_update_status'),
+        });
         return false;
       } finally {
         mutation.current = false;
-        setBusy(false);
+        setPendingMutation(undefined);
         revision.current++;
       }
     },
@@ -159,13 +165,15 @@ export function useUpdates() {
   };
   return {
     status,
-    error,
-    busy,
+    error: error?.path === settingsPath ? undefined : error?.message,
+    settingsError: error?.path === settingsPath ? error.message : undefined,
+    busy: pendingMutation !== undefined,
+    savingSettings: pendingMutation === settingsPath,
     checking,
     checkError,
     reloadError,
     check,
-    configure: (settings: UpdateSettings) => perform('/api/updates/settings', settings),
+    configure: (settings: UpdateSettings) => perform(settingsPath, settings),
     cancel: (id: string) => perform('/api/updates/cancel', { id }),
     start: (
       channel: ReleaseChannel,

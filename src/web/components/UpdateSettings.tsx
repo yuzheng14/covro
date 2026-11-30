@@ -14,6 +14,7 @@ import { compareVersions, validVersion } from '../../shared/versions';
 import type { Updates } from '../hooks/useUpdates';
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Switch } from './ui/switch';
 import { Icon } from './Icon';
 import { UpdateReleaseNotes } from './UpdateReleaseNotes';
 import { UpdateRunDetails } from './UpdateRunDetails';
@@ -125,7 +126,8 @@ function CodexCompatibilityDetails({
 }
 export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { status, busy, checking, checkError, error, reloadError } = updates;
+  const { status, busy, savingSettings, settingsError, checking, checkError, error, reloadError } =
+    updates;
   const [selectedChannel, setChannel] = useState<ReleaseChannel>();
   const active = updateActive(status?.run);
   const pending = automaticUpdateWaiting(status?.run);
@@ -291,25 +293,30 @@ export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose
       </p>
       <div className="update-control">
         <div>
-          <strong>{t('updates:auto_update_when_idle')}</strong>
-          <p className="subtle">
+          <strong id="update-automatic-label">{t('updates:auto_update_when_idle')}</strong>
+          <p className="subtle" id="update-automatic-description">
             {t('updates:periodically_check_this_channel_and_install_verified_codex')}
           </p>
+          <div className="subtle" role="status">
+            {savingSettings && t('common:saving')}
+          </div>
+          {settingsError && (
+            <p className="inline-error" role="alert">
+              {displayMessage(settingsError)}
+            </p>
+          )}
         </div>
-        <Button
-          role="switch"
-          aria-label={t('updates:auto_update_when_idle')}
-          aria-checked={status?.settings.automatic ?? false}
-          variant="secondary"
-          size="sm"
-          disabled={busy || (active && !pending) || !status?.supported}
-          onClick={() =>
-            status &&
-            void updates.configure({ ...status.settings, automatic: !status.settings.automatic })
+        <Switch
+          aria-labelledby="update-automatic-label"
+          aria-describedby="update-automatic-description"
+          aria-busy={savingSettings || undefined}
+          aria-disabled={busy || undefined}
+          checked={status?.settings.automatic ?? false}
+          disabled={(active && !pending) || !status?.supported}
+          onCheckedChange={(automatic) =>
+            status && void updates.configure({ ...status.settings, automatic })
           }
-        >
-          {status?.settings.automatic ? t('common:on') : t('updates:disabled')}
-        </Button>
+        />
       </div>
       {status && channel !== status.settings.channel && (
         <p className="subtle">
