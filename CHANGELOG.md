@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.16.0](https://github.com/yuzheng14/covro/compare/v0.15.0...v0.16.0) (2026-11-30)
+
+
+### Features
+
+* **markdown:** highlight fenced code blocks ([#429](https://github.com/yuzheng14/covro/issues/429)) ([4f4b4eb](https://github.com/yuzheng14/covro/commit/4f4b4eb5af1ad09a9b1a7cabd20638ccf6fce3fb)), closes [#425](https://github.com/yuzheng14/covro/issues/425)
+* **settings:** support GitHub CLI release note queries ([#427](https://github.com/yuzheng14/covro/issues/427)) ([a5989a9](https://github.com/yuzheng14/covro/commit/a5989a96677c6618deb1ac5c686aaa8152d2f104)), closes [#424](https://github.com/yuzheng14/covro/issues/424)
+* **sidebar:** collapse project session lists ([#428](https://github.com/yuzheng14/covro/issues/428)) ([fff7f13](https://github.com/yuzheng14/covro/commit/fff7f136f4b71e700d81e94b18aa38b68644ac7e)), closes [#422](https://github.com/yuzheng14/covro/issues/422)
+
+
+### Bug Fixes
+
+* **updates:** use a switch for idle automatic updates ([#426](https://github.com/yuzheng14/covro/issues/426)) ([e8785b4](https://github.com/yuzheng14/covro/commit/e8785b460dc7a800137710b9e2855a0bd334234e)), closes [#393](https://github.com/yuzheng14/covro/issues/393)
+
 ## [0.15.0](https://github.com/yuzheng14/covro/compare/v0.14.0...v0.15.0) (2026-11-28)
 
 
