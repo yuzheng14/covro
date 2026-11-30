@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import type { GithubQueryMethod } from '../../shared/github-query';
 import { releaseNotesUrl, type ReleaseNotes } from '../../shared/release-notes';
 import { request } from '../lib/api';
 import { t } from '../i18n';
 import { Button } from './ui/button';
 import { MarkdownContent } from './MarkdownContent';
+import { githubQueryError } from './github-query-message';
 
-export function UpdateReleaseNotes({ version }: { version: string }) {
+export function UpdateReleaseNotes({
+  method,
+  version,
+}: {
+  method: GithubQueryMethod;
+  version: string;
+}) {
   const [notes, setNotes] = useState<ReleaseNotes>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -18,20 +26,22 @@ export function UpdateReleaseNotes({ version }: { version: string }) {
       AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
     )
       .then((result) => {
-        if (result.version !== version) throw new Error('Release version mismatch');
+        if (result.version !== version || result.method !== method)
+          throw new Error('Release query mismatch');
         if (!controller.signal.aborted) setNotes(result);
       })
       .catch(() => {
         if (!controller.signal.aborted)
           setNotes({
             version,
+            method,
             url: releaseNotesUrl(version),
             state: 'error',
             reason: 'unavailable',
           });
       });
     return () => controller.abort();
-  }, [version, attempt]);
+  }, [method, version, attempt]);
 
   return (
     <section className="update-release-notes" aria-label={t('updates:releaseNotes')}>
@@ -61,9 +71,7 @@ export function UpdateReleaseNotes({ version }: { version: string }) {
               ? t('updates:releaseNotesMissing')
               : notes.state === 'empty'
                 ? t('updates:releaseNotesEmpty')
-                : notes.reason === 'rateLimited'
-                  ? t('updates:releaseNotesRateLimited')
-                  : t('updates:releaseNotesFailed')}
+                : githubQueryError(method, notes.reason)}
         </p>
       )}
       {notes && notes.state !== 'available' && (

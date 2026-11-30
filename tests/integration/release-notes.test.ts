@@ -63,7 +63,12 @@ it.each([
   [200, release('0.4.0', null), { state: 'empty' }],
   [200, release('0.4.0', ' \n '), { state: 'empty' }],
   [200, { ...release(), draft: true }, { state: 'missing' }],
-  [403, {}, { state: 'error', reason: 'rateLimited' }],
+  [
+    403,
+    { message: 'You have exceeded a secondary rate limit' },
+    { state: 'error', reason: 'rateLimited' },
+  ],
+  [403, {}, { state: 'error', reason: 'unavailable' }],
   [429, {}, { state: 'error', reason: 'rateLimited' }],
   [500, {}, { state: 'error', reason: 'unavailable' }],
   [200, release('0.3.0'), { state: 'error', reason: 'unavailable' }],
@@ -119,3 +124,13 @@ it.each(['latest', '../latest', 'v0.4.0', 'https://example.com', '0.4.0\n', '0.4
     expect(fetcher).not.toHaveBeenCalled();
   },
 );
+
+it('discards a cached success when an explicit refresh fails', async () => {
+  const fetcher = upstream(release());
+  const lookup = createReleaseNotesLookup();
+  expect(await lookup('0.4.0')).toMatchObject({ state: 'available' });
+  fetcher.mockRejectedValueOnce(new Error('Network error'));
+  expect(await lookup('0.4.0', true)).toMatchObject({ state: 'error' });
+  fetcher.mockResolvedValueOnce(Response.json({}, { status: 404 }));
+  expect(await lookup('0.4.0')).toMatchObject({ state: 'missing' });
+});

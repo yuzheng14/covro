@@ -41,17 +41,24 @@ async function updatesFixture(page: Page) {
   let checkError: string | undefined;
   const requests: { path: string; body: Record<string, unknown> }[] = [];
   let reload = false;
+  let githubMethod = 'direct';
   await page.route('**/api/updates**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const body =
       request.method() === 'POST' ? (request.postDataJSON() as Record<string, unknown>) : {};
     requests.push({ path, body });
+    if (path.endsWith('/github-query') || path.endsWith('/github-query/probe')) {
+      if (request.method() === 'POST') githubMethod = String(body.method);
+      await route.fulfill({ json: { method: githubMethod } });
+      return;
+    }
     if (path.endsWith('/release-notes')) {
       const version = new URL(request.url()).searchParams.get('version');
       await route.fulfill({
         json: {
           version,
+          method: 'direct',
           state: 'missing',
           url: `https://github.com/yuzheng14/covro/releases/tag/v${version}`,
         },
@@ -557,6 +564,53 @@ async function openReleaseNotes(page: Page, mobile = false) {
   return dialog;
 }
 
+test('switches GitHub query methods without letting late release notes replace the current result', async ({
+  page,
+}) => {
+  const fixture = await updatesFixture(page);
+  const queries: string[] = [];
+  let method = 'direct';
+  let releasePrevious!: () => void;
+  const previous = new Promise<void>((resolve) => {
+    releasePrevious = resolve;
+  });
+  await page.route('**/api/updates/github-query', async (route) => {
+    if (route.request().method() === 'POST') method = route.request().postDataJSON().method;
+    await route.fulfill({ json: { method } });
+  });
+  await page.route('**/api/updates/release-notes?**', async (route) => {
+    const source = method;
+    const version = new URL(route.request().url()).searchParams.get('version')!;
+    queries.push(source);
+    if (queries.length === 1) await previous;
+    await route
+      .fulfill({
+        json: {
+          method: source,
+          version,
+          url: `https://github.com/yuzheng14/covro/releases/tag/v${version}`,
+          ...(source === 'cli'
+            ? { state: 'available', body: '## Notes from GitHub CLI' }
+            : { state: 'error', reason: 'rateLimited' }),
+        },
+      })
+      .catch(() => {});
+  });
+  const dialog = await openReleaseNotes(page);
+  const select = dialog.getByRole('combobox', { name: 'GitHub 查询方式' });
+  const notes = dialog.getByRole('region', { name: '发布说明', exact: true });
+  await expect(select).toHaveText('直接查询');
+  await expect.poll(() => queries).toEqual(['direct']);
+  await chooseSelectOption(page, select, 'GitHub CLI');
+  await expect(notes).toContainText('Notes from GitHub CLI');
+  releasePrevious();
+  await chooseSelectOption(page, select, '直接查询');
+  await expect(notes).toContainText('GitHub 请求已被限流');
+  expect(queries).toEqual(['direct', 'cli', 'direct']);
+  await dialog.getByRole('button', { name: '升级并重启', exact: true }).click();
+  expect(fixture.requests.filter((request) => request.path.endsWith('/run'))).toHaveLength(1);
+});
+
 for (const viewport of [
   { name: 'desktop', width: 1440, height: 1100 },
   { name: 'mobile', width: 390, height: 844 },
@@ -571,6 +625,7 @@ for (const viewport of [
       await route.fulfill({
         json: {
           version,
+          method: 'direct',
           state: 'available',
           url: `https://github.com/yuzheng14/covro/releases/tag/v${version}`,
           body:
@@ -630,6 +685,7 @@ test('release-note failures and empty releases can retry without blocking an upg
     await route.fulfill({
       json: {
         version: query.get('version'),
+        method: 'direct',
         url: `https://github.com/yuzheng14/covro/releases/tag/v${nextVersion}`,
         ...(state === 'rateLimited'
           ? { state: 'error', reason: 'rateLimited' }
@@ -679,6 +735,7 @@ test('channel and same-channel target changes discard late release-note response
       .fulfill({
         json: {
           version,
+          method: 'direct',
           state: 'available',
           url: `https://github.com/yuzheng14/covro/releases/tag/v${version}`,
           body: `## Notes for ${version}`,

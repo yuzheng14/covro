@@ -16,7 +16,7 @@ import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Switch } from './ui/switch';
 import { Icon } from './Icon';
-import { UpdateReleaseNotes } from './UpdateReleaseNotes';
+import { UpdateGithubQuery } from './UpdateGithubQuery';
 import { UpdateRunDetails } from './UpdateRunDetails';
 import { releasesUrl } from '../../shared/release-notes';
 import type { CodexTarget } from '../../shared/codex-identity';
@@ -346,9 +346,7 @@ export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose
           )}
         </div>
       )}
-      {selected && (
-        <UpdateReleaseNotes key={`${channel}:${selected.version}`} version={selected.version} />
-      )}
+      <UpdateGithubQuery version={selected?.version} />
       {selected?.codex && (
         <CodexCompatibilityDetails
           title={t('updates:target_version_compatibility')}

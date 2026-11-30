@@ -4428,6 +4428,15 @@ dd {
 .update-codex-consent {
   margin-top: 12px;
 }
+.update-github-query {
+  margin: 12px 0;
+}
+.update-github-probe {
+  margin-bottom: 16px;
+}
+.update-github-probe p {
+  margin: 0;
+}
 .update-release-notes {
   min-width: 0;
   margin-bottom: 16px;

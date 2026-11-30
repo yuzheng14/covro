@@ -26,7 +26,8 @@ import { socketHandlers } from './websocket.js';
 import { z } from 'zod';
 import { releaseChannels, type UpdateController } from '../shared/updates.js';
 import { settingsSchema, updateRequestSchema } from '../updates/manager.js';
-import { createReleaseNotesLookup, releaseNotesQuery } from '../updates/release-notes.js';
+import { releaseNotesQuery } from '../updates/release-notes.js';
+import { createGithubQuerySettings } from '../updates/github-query-settings.js';
 import { startShellSchema } from '../shared/shell.js';
 import type { PreviewProxy } from './preview/proxy.js';
 import { visualizationCsp, visualizationDocument } from './visualization.js';
@@ -187,10 +188,15 @@ export function createApp({
     );
   }
   if (updates) {
-    const releaseNotes = createReleaseNotesLookup();
+    const githubQuery = createGithubQuerySettings(config.dataDir);
+    app.get('/api/updates/github-query', async (c) => c.json(await githubQuery.settings()));
+    app.post('/api/updates/github-query', async (c) =>
+      c.json(await githubQuery.configure(await c.req.json())),
+    );
+    app.get('/api/updates/github-query/probe', async (c) => c.json(await githubQuery.probe()));
     app.get('/api/updates/release-notes', async (c) => {
       const { version, refresh } = releaseNotesQuery.parse(c.req.query());
-      return c.json(await releaseNotes(version, refresh === '1'));
+      return c.json(await githubQuery.releaseNotes(version, refresh === '1'));
     });
     app.get('/api/updates', async (c) => c.json(await updates.status()));
     app.post('/api/updates/check', async (c) => {

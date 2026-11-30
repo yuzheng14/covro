@@ -1,14 +1,18 @@
 import { z } from 'zod';
+import { createGithubQuery } from '../server/github-query.js';
+import type { GithubQueryMethod } from '../shared/github-query.js';
 import { releaseNotesUrl, type ReleaseNotes } from '../shared/release-notes.js';
 import { validVersion } from '../shared/versions.js';
 
-export const releaseNotesQuery = z.object({
-  version: z
-    .string()
-    .max(128)
-    .refine((value) => value === value.trim() && validVersion(value)),
-  refresh: z.literal('1').optional(),
-});
+export const releaseNotesQuery = z
+  .object({
+    version: z
+      .string()
+      .max(128)
+      .refine((value) => value === value.trim() && validVersion(value)),
+    refresh: z.literal('1').optional(),
+  })
+  .strict();
 const releaseSchema = z.object({
   tag_name: z.string(),
   html_url: z.string().url(),
@@ -17,27 +21,18 @@ const releaseSchema = z.object({
 });
 
 /** Per gateway, shared across tabs; never mix a moving npm channel with a release tag. */
-export function createReleaseNotesLookup() {
+export function createReleaseNotesLookup(
+  query = createGithubQuery(),
+  method: GithubQueryMethod = 'direct',
+) {
   const cache = new Map<string, { notes: ReleaseNotes; expires: number }>();
   const pending = new Map<string, Promise<ReleaseNotes>>();
   async function load(version: string): Promise<ReleaseNotes> {
-    const target = { version, url: releaseNotesUrl(version) };
+    const target = { version, url: releaseNotesUrl(version), method };
     try {
-      const response = await fetch(
-        `https://api.github.com/repos/yuzheng14/covro/releases/tags/${encodeURIComponent(`v${version}`)}`,
-        {
-          headers: { accept: 'application/vnd.github+json' },
-          signal: AbortSignal.timeout(10_000),
-          redirect: 'error',
-        },
-      );
-      if (response.status === 404) return { ...target, state: 'missing' };
-      if (response.status === 429 || response.status === 403)
-        return { ...target, state: 'error', reason: 'rateLimited' };
-      if (!response.ok) throw new Error('Release request failed');
-      const text = await response.text();
-      if (text.length > 1024 * 1024) throw new Error('Release response too large');
-      const release = releaseSchema.parse(JSON.parse(text));
+      const result = await query(method, { type: 'release', version });
+      if (result.state !== 'ok') return { ...target, ...result };
+      const release = releaseSchema.parse(result.body);
       if (release.tag_name !== `v${version}`) throw new Error('Release tag mismatch');
       if (release.draft) return { ...target, state: 'missing' };
       // Only link to this repository and exact tag, even if upstream data is malformed.
@@ -57,9 +52,9 @@ export function createReleaseNotesLookup() {
     if (!refresh && cached && cached.expires > Date.now()) return cached.notes;
     const existing = pending.get(version);
     if (existing) return existing;
+    cache.delete(version);
     const request = load(version).then((notes) => {
       if (notes.state !== 'error') {
-        cache.delete(version);
         if (cache.size >= 32) cache.delete(cache.keys().next().value!);
         cache.set(version, {
           notes,
