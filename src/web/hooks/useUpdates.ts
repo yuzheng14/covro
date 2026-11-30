@@ -15,7 +15,7 @@ const settingsPath = '/api/updates/settings';
 
 export function useUpdates() {
   const [status, setStatus] = useState<UpdateStatus>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ message: string; path?: string }>();
   const [pendingMutation, setPendingMutation] = useState<string>();
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string>();
@@ -68,7 +68,9 @@ export function useUpdates() {
         if (active && !mutation.current && started === revision.current) await accept(next);
       } catch {
         if (active && !mutation.current && started === revision.current)
-          setError(message('updates:connection_interrupted_waiting_for_the_service_to_recover'));
+          setError({
+            message: message('updates:connection_interrupted_waiting_for_the_service_to_recover'),
+          });
       } finally {
         polling = false;
       }
@@ -97,11 +99,13 @@ export function useUpdates() {
         await accept(await request<UpdateStatus>(path, body));
         return true;
       } catch (error) {
-        setError(
-          error instanceof Error
-            ? error.message
-            : message('updates:operation_unconfirmed_check_update_status'),
-        );
+        setError({
+          path,
+          message:
+            error instanceof Error
+              ? error.message
+              : message('updates:operation_unconfirmed_check_update_status'),
+        });
         return false;
       } finally {
         mutation.current = false;
@@ -161,7 +165,8 @@ export function useUpdates() {
   };
   return {
     status,
-    error,
+    error: error?.path === settingsPath ? undefined : error?.message,
+    settingsError: error?.path === settingsPath ? error.message : undefined,
     busy: pendingMutation !== undefined,
     savingSettings: pendingMutation === settingsPath,
     checking,

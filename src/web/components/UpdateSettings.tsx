@@ -126,7 +126,8 @@ function CodexCompatibilityDetails({
 }
 export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { status, busy, savingSettings, checking, checkError, error, reloadError } = updates;
+  const { status, busy, savingSettings, settingsError, checking, checkError, error, reloadError } =
+    updates;
   const [selectedChannel, setChannel] = useState<ReleaseChannel>();
   const active = updateActive(status?.run);
   const pending = automaticUpdateWaiting(status?.run);
@@ -299,6 +300,11 @@ export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose
           <div className="subtle" role="status">
             {savingSettings && t('common:saving')}
           </div>
+          {settingsError && (
+            <p className="inline-error" role="alert">
+              {displayMessage(settingsError)}
+            </p>
+          )}
         </div>
         <Switch
           aria-labelledby="update-automatic-label"
