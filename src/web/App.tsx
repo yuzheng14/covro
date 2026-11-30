@@ -689,6 +689,7 @@ export function App() {
         }}
         projects={workspace.projects}
         projectsLoaded={workspace.projectsLoaded}
+        preferenceScope={workspace.preferenceScope}
         projectId={workspace.projectId}
         onProject={(id) => {
           workspace.setProjectId(id);
