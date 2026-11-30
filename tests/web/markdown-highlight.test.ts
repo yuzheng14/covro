@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createHighlighterCore } from '@shikijs/core';
 import { createJavaScriptRegexEngine } from '@shikijs/engine-javascript';
-import light from '@shikijs/themes/github-light';
-import dark from '@shikijs/themes/github-dark';
+import light from '@shikijs/themes/github-light-high-contrast';
+import dark from '@shikijs/themes/github-dark-high-contrast';
 import { codeLanguage } from '../../src/web/lib/markdown-highlight-languages';
 import { grammars } from '../../src/web/lib/markdown-highlight-grammars';
 

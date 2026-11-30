@@ -1,7 +1,7 @@
 import { createHighlighterCore } from '@shikijs/core';
 import { createJavaScriptRegexEngine } from '@shikijs/engine-javascript';
-import light from '@shikijs/themes/github-light';
-import dark from '@shikijs/themes/github-dark';
+import light from '@shikijs/themes/github-light-high-contrast';
+import dark from '@shikijs/themes/github-dark-high-contrast';
 import { grammars } from './markdown-highlight-grammars';
 import type { CodeLanguage } from './markdown-highlight-languages';
 import type { HighlightRequest, HighlightResult, HighlightToken } from './markdown-highlight';
@@ -28,7 +28,6 @@ async function tokenize(source: string, language: CodeLanguage) {
     lang: language,
     themes: { light: light.name, dark: dark.name },
     tokenizeMaxLineLength: 2_000,
-    tokenizeTimeLimit: 50,
   });
   let cursor = 0;
   for (const line of lines) {

@@ -79,8 +79,6 @@ test('streamed fences retain their source, focus and clipboard text as language 
   await expect(scroller).toBeFocused();
   await expect(status).toHaveText('已完成');
   await expectSamples(markdown);
-  for (const [index, { source }] of codeSamples.entries())
-    await expectCopied(page, blocks(markdown).nth(index), source);
   await markdown.screenshot({ path: testInfo.outputPath('message-light.png') });
 
   const keyword = tokens(first)
@@ -94,6 +92,8 @@ test('streamed fences retain their source, focus and clipboard text as language 
   const dark = await color();
   expect(dark).not.toBe(light);
   await markdown.screenshot({ path: testInfo.outputPath('message-dark.png') });
+  for (const [index, { source }] of codeSamples.entries())
+    await expectCopied(page, blocks(markdown).nth(index), source);
 
   const settings = await openSidebarSettings(page);
   await chooseSelectOption(page, settings.getByRole('combobox', { name: '外观' }), '浅色');
