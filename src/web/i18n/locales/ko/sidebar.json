@@ -38,6 +38,8 @@
   "all_projects": "모든 프로젝트 · {{v0}}",
   "session_list_scope": "세션 목록 범위",
   "refresh_session_list": "세션 목록 새로 고침",
+  "expand_project_sessions": "「{{v0}}」의 세션 펼치기",
+  "collapse_project_sessions": "「{{v0}}」의 세션 접기",
   "active_sessions": "진행 중인 세션 {{v0}}개",
   "creating": "생성 중…",
   "new_session": "새 세션",

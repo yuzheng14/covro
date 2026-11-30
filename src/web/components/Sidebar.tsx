@@ -1,7 +1,7 @@
 import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
 import { displayMessage } from '../i18n/messages';
 import { t, currentLocale } from '../i18n';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDownUp, ArrowUpCircle, Server } from 'lucide-react';
 import type { Project, ThreadSummary, SystemInfo } from '../../shared/types';
 import type { ProjectThreads } from '../lib/project-threads';
@@ -16,6 +16,7 @@ import { ProjectOrderList } from './ProjectOrderList';
 import type { BrowserNotifications } from '../hooks/useBrowserNotifications';
 import { SidebarSettings } from './SidebarSettings';
 import { newSessionShortcut } from '../hooks/useNewSessionShortcut';
+import { useProjectDisclosure } from '../hooks/useProjectDisclosure';
 
 interface Props {
   system?: SystemInfo;
@@ -28,6 +29,7 @@ interface Props {
   forking: (id: string) => boolean;
   projects: Project[];
   projectsLoaded: boolean;
+  preferenceScope?: string;
   projectId: string;
   onProject: (id: string) => void;
   projectThreads: Record<string, ProjectThreads>;
@@ -63,6 +65,18 @@ interface Props {
 export function Sidebar(props: Props) {
   const shortcut = newSessionShortcut(navigator.platform);
   const [search, setSearch] = useState('');
+  const [collapsedSearchGroups, setCollapsedSearchGroups] = useState(new Set<string>());
+  const { collapsedProjects, setCollapsed } = useProjectDisclosure(props.preferenceScope);
+  const toggledControl = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    // A sticky heading can leave the viewport when a long list above the scroll position shrinks.
+    toggledControl.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    toggledControl.current = null;
+  }, [collapsedProjects, collapsedSearchGroups]);
+  const updateSearch = (value: string) => {
+    setSearch(value);
+    setCollapsedSearchGroups(new Set());
+  };
   const [ordering, setOrdering] = useState(false);
   const query = search.trim().toLocaleLowerCase();
   const scopes = [
@@ -81,9 +95,10 @@ export function Sidebar(props: Props) {
     const matchesProject = `${project.name} ${project.rootPath}`
       .toLocaleLowerCase()
       .includes(query);
-    const threads = (state?.data ?? []).filter(
-      (thread) => matchesProject || thread.title.toLocaleLowerCase().includes(query),
-    );
+    const rows = state?.data ?? [];
+    const threads = matchesProject
+      ? rows
+      : rows.filter((thread) => thread.title.toLocaleLowerCase().includes(query));
     return matchesProject || threads.length > 0 ? [{ project, state, threads }] : [];
   });
   return (
@@ -152,7 +167,7 @@ export function Sidebar(props: Props) {
               placeholder={t('sidebar:search_projects_and_loaded_sessions')}
               value={search}
               disabled={ordering}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => updateSearch(event.target.value)}
             />
             <span id="sidebar-search-summary" className="sr-only" role="status">
               {query
@@ -195,7 +210,7 @@ export function Sidebar(props: Props) {
                 aria-pressed={ordering}
                 disabled={ordering || !props.canManageProjects || props.projects.length < 2}
                 onClick={() => {
-                  setSearch('');
+                  updateSearch('');
                   setOrdering(true);
                 }}
               >
@@ -227,6 +242,12 @@ export function Sidebar(props: Props) {
             />
           )}
           {(ordering ? [] : groups).map(({ project, state, threads }) => {
+            const collapsed = (query ? collapsedSearchGroups : collapsedProjects).has(project.id);
+            const listId = `project-thread-list-${project.id}`;
+            const disclosureLabel = t(
+              collapsed ? 'sidebar:expand_project_sessions' : 'sidebar:collapse_project_sessions',
+              { v0: project.name },
+            );
             const activeCount = (state?.data ?? []).filter((entry) =>
               isActive(entry.status),
             ).length;
@@ -243,8 +264,32 @@ export function Sidebar(props: Props) {
                 aria-label={project.name}
                 data-project-id={project.project?.id}
                 data-scope-id={project.id}
+                data-collapsed={collapsed || undefined}
               >
                 <h2 className="project-heading">
+                  <ControlHint asChild content={disclosureLabel} align="start">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="project-disclosure"
+                      aria-label={disclosureLabel}
+                      aria-expanded={!collapsed}
+                      aria-controls={listId}
+                      onClick={(event) => {
+                        toggledControl.current = event.currentTarget;
+                        if (query) {
+                          const next = new Set(collapsedSearchGroups);
+                          if (collapsed) next.delete(project.id);
+                          else next.add(project.id);
+                          setCollapsedSearchGroups(next);
+                        } else {
+                          setCollapsed(project.id, !collapsed);
+                        }
+                      }}
+                    >
+                      <Icon name={collapsed ? 'chevron' : 'down'} size={16} />
+                    </Button>
+                  </ControlHint>
                   <ControlHint asChild content={project.name}>
                     <button
                       className="project-link"
@@ -299,30 +344,32 @@ export function Sidebar(props: Props) {
                     {t('common:project_directory_unavailable')}
                   </p>
                 )}
-                <div className="thread-list">
-                  {threads.map((entry) => (
-                    <ThreadLink
-                      key={entry.id}
-                      thread={
-                        entry.id === props.selectedId && props.selectedQuestionCount !== undefined
-                          ? { ...entry, pendingQuestionCount: props.selectedQuestionCount }
-                          : entry
-                      }
-                      selected={entry.id === props.selectedId}
-                      unreadCompletion={props.isUnreadCompletion(entry)}
-                      offline={props.offline}
-                      onArchive={() => props.onArchive(entry.id, !entry.archived)}
-                      archiveDisabledReason={props.archiveDisabledReason(entry)}
-                      onFork={() => props.onFork(entry)}
-                      forkDisabledReason={props.forkDisabledReason(entry)}
-                      forking={props.forking(entry.id)}
-                      onSelect={() => {
-                        props.onThread(entry.id, project.id);
-                        props.onClose();
-                      }}
-                    />
-                  ))}
-                  {project.available &&
+                <div className="thread-list" id={listId} hidden={collapsed}>
+                  {!collapsed &&
+                    threads.map((entry) => (
+                      <ThreadLink
+                        key={entry.id}
+                        thread={
+                          entry.id === props.selectedId && props.selectedQuestionCount !== undefined
+                            ? { ...entry, pendingQuestionCount: props.selectedQuestionCount }
+                            : entry
+                        }
+                        selected={entry.id === props.selectedId}
+                        unreadCompletion={props.isUnreadCompletion(entry)}
+                        offline={props.offline}
+                        onArchive={() => props.onArchive(entry.id, !entry.archived)}
+                        archiveDisabledReason={props.archiveDisabledReason(entry)}
+                        onFork={() => props.onFork(entry)}
+                        forkDisabledReason={props.forkDisabledReason(entry)}
+                        forking={props.forking(entry.id)}
+                        onSelect={() => {
+                          props.onThread(entry.id, project.id);
+                          props.onClose();
+                        }}
+                      />
+                    ))}
+                  {!collapsed &&
+                    project.available &&
                     !state?.loading &&
                     !state?.error &&
                     threads.length === 0 && (
@@ -334,7 +381,7 @@ export function Sidebar(props: Props) {
                             : t('sidebar:no_sessions_yet_create_one_to_get_started')}
                       </p>
                     )}
-                  {state && (
+                  {!collapsed && state && (
                     <div className="thread-pagination" aria-live="polite" aria-busy={state.loading}>
                       {Boolean(state.unverified?.length) && (
                         <p className="sidebar-pagination-status" role="status">

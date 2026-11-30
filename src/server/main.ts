@@ -17,7 +17,7 @@ import { CodexAdapter } from '../codex/adapter.js';
 import type { CodexClient } from '../codex/types.js';
 import { loadConfig, configSource, type AppConfig } from './config.js';
 import { acquireInstanceLock } from './instance-lock.js';
-import { openDatabase } from './db/index.js';
+import { getInstanceId, openDatabase } from './db/index.js';
 import { migrateDatabase } from './db/migrate.js';
 import { OperationStore } from './db/operations.js';
 import { ProjectRegistry } from './projects.js';
@@ -81,6 +81,7 @@ export async function startGateway(
       overrides.migrationsDir ?? (existsSync(packagedMigrations) ? packagedMigrations : undefined),
     );
     logger.info('database.migration_completed');
+    const instanceId = getInstanceId(db.database, logger);
     let gateway: GatewayService | undefined;
     mcp = await startManagedMcp({
       service: () => gateway,
@@ -134,6 +135,7 @@ export async function startGateway(
     socketServers.push(wss, ...attachPreviewWebSockets(wss, preview));
     const app = createApp({
       config,
+      instanceId,
       service,
       authenticate,
       preview,

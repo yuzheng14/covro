@@ -35,6 +35,7 @@ export interface HttpDependencies {
   config: AppConfig;
   service: GatewayService;
   staticDir: string;
+  instanceId?: string;
   authenticate?: Authenticator;
   updates?: UpdateController;
   backups?: BackupController;
@@ -45,6 +46,7 @@ export function createApp({
   config,
   service,
   staticDir,
+  instanceId,
   authenticate = createAuthenticator(config),
   updates,
   backups,
@@ -295,7 +297,12 @@ export function createApp({
         ]),
       )
       .digest('hex');
-    return c.json({ scope });
+    const preferenceScope = instanceId
+      ? createHash('sha256')
+          .update(JSON.stringify([instanceId, config.auth, identity.subject ?? 'local']))
+          .digest('hex')
+      : undefined;
+    return c.json({ scope, preferenceScope });
   });
   app.post('/api/skills/list', async (c) =>
     c.json(await service.listSkills(schemas.skillsQuerySchema.parse(await c.req.json()))),

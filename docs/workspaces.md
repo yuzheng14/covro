@@ -16,6 +16,12 @@ There is no automatic expiration or cleanup. Closing the page, renaming, and arc
 
 File previews authorize the conversation's own workspace. Other allocated session directories are excluded even if they are beneath a project or a temporary root; symlink targets are checked as well. Existing project previews retain their project and temporary-root policy. These checks do not replace the permission and sandbox policy actually enforced by Codex.
 
+## Collapse project session lists
+
+Use the chevron beside a project name to hide or show its session list. You can keep reading or typing in the current conversation with its list collapsed. The project name, active-session badge, and project actions remain available.
+
+The browser remembers each project's choice for the current Covro instance and signed-in user. The same choice applies to the active and archived lists, and search shows matching lists without changing saved choices.
+
 ## Open the GitHub repository
 
 The GitHub icon in the header opens the current workspace's repository in a new tab on desktop and mobile. With a conversation selected, Covro uses that conversation's actual working directory; a project draft uses the project's directory. Repository subdirectories and Git worktrees are supported. The link refreshes when switching projects or conversations and when returning focus to the page.
@@ -39,6 +45,12 @@ SQLite 保存分配记录与会话关联，Codex 继续保存会话历史和归�
 **没有自动过期或自动清理。** 关闭页面、改名和归档都不删除文件；失败或待核对的目录也保留供检查。备份时应一起保存整个 `dataDir`（包含 SQLite 和 `workspaces`）以及所配置的 Codex home。删除 `dataDir` 也会删除这些会话文件；手工删除工作目录会使对应会话不可用，日常隐藏已完成工作请使用归档。
 
 无项目会话的文件预览仅允许自己的工作目录。其他会话目录即使位于项目目录或系统临时目录下，也不能通过预览跨会话访问，软链接目标同样会被校验。项目会话沿用原来的项目及临时目录策略。这些校验不代替 Codex 实际执行的权限和沙箱策略。
+
+## 折叠项目会话列表
+
+点击项目名旁的箭头，可收起或展开该项目的会话列表。收起后可以继续阅读当前会话或输入消息。项目名称、进行中会话数量和项目操作仍可使用。
+
+浏览器按当前 Covro 实例和登录用户分别记住各项目的设置。普通会话与归档会话共用设置，搜索时会显示匹配列表，原有设置会保留。
 
 ## 快捷打开 GitHub 仓库
 

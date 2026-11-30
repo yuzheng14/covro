@@ -3,18 +3,24 @@ import type { Project, SystemInfo } from '../../shared/types';
 import { api } from '../lib/api';
 import type { ConnectionState } from '../lib/realtime';
 
-/** One authenticated namespace shared by conversation pages and list summaries. */
+/** Resolve both browser storage scopes through the authenticated gateway. */
 export function useDeviceCacheScope(
   forbidden: boolean,
   connection: ConnectionState,
   projects: Project[],
   system?: SystemInfo,
 ) {
+  const runtime = system?.codexEpoch;
   const context = JSON.stringify([
-    system?.codexEpoch,
+    runtime,
     projects.map((project) => [project.id, project.rootPath, project.available]),
   ]);
-  const [confirmed, setConfirmed] = useState<{ context: string; scope: string }>();
+  const [confirmed, setConfirmed] = useState<{
+    context: string;
+    runtime?: string;
+    scope: string;
+    preferenceScope?: string;
+  }>();
   useEffect(() => {
     if (forbidden) {
       setConfirmed(undefined);
@@ -23,8 +29,8 @@ export function useDeviceCacheScope(
     let active = true;
     void api
       .historyCacheContext()
-      .then(({ scope }) => {
-        if (active) setConfirmed({ context, scope });
+      .then(({ scope, preferenceScope }) => {
+        if (active) setConfirmed({ context, runtime, scope, preferenceScope });
       })
       .catch(() => {
         // A confirmed identity remains usable during a transient outage.
@@ -32,6 +38,11 @@ export function useDeviceCacheScope(
     return () => {
       active = false;
     };
-  }, [forbidden, connection, context]);
-  return !forbidden && confirmed?.context === context ? confirmed.scope : undefined;
+  }, [forbidden, connection, context, runtime]);
+  return {
+    cacheScope: !forbidden && confirmed?.context === context ? confirmed.scope : undefined,
+    // Preferences are independent of order, availability and additions/removals.
+    preferenceScope:
+      !forbidden && confirmed?.runtime === runtime ? confirmed?.preferenceScope : undefined,
+  };
 }

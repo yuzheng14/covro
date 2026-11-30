@@ -111,7 +111,7 @@ export function useWorkspace() {
   const errorOperation = useRef<string | undefined>(undefined);
   const [errorDetails, setErrorDetails] = useState<unknown>();
   const [authRequired, setAuthRequired] = useState(false);
-  const cacheScope = useDeviceCacheScope(
+  const { cacheScope, preferenceScope } = useDeviceCacheScope(
     authRequired || connection === 'authenticationRequired',
     connection,
     projects,
@@ -1535,6 +1535,7 @@ export function useWorkspace() {
     projectThreads,
     readTurnCompletion,
     cacheScope,
+    preferenceScope,
     threads: projectThreads[projectId]?.data ?? [],
     nextCursor: projectThreads[projectId]?.nextCursor ?? null,
     thread: visibleThread,

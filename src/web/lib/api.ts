@@ -102,7 +102,8 @@ export const api = {
   importGatewayConfig: (config: unknown) =>
     request<GatewayConfigImport>('/api/config/import', { config }),
   exportGatewayConfig: () => request<GatewayConfig>('/api/config/export'),
-  historyCacheContext: () => request<{ scope: string }>('/api/history-cache-context'),
+  historyCacheContext: () =>
+    request<{ scope: string; preferenceScope?: string }>('/api/history-cache-context'),
   system: () => request<SystemInfo>('/api/system'),
   accountUsage: () =>
     request<import('../../shared/account-usage').AccountUsage>('/api/account/usage'),

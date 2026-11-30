@@ -345,6 +345,9 @@ svg {
   padding: 12px 0 16px;
   border-top: 1px solid var(--border);
 }
+.project-group[data-collapsed] {
+  padding-bottom: 8px;
+}
 .project-group:first-child {
   border-top: 0;
 }
@@ -366,6 +369,13 @@ svg {
 .project-heading > .control-hint > .button {
   flex-shrink: 0;
   color: light-dark(#7b8881, var(--dark-text-secondary));
+}
+/* Give the disclosure a larger hit area on touch without widening the drawer. */
+@media (pointer: coarse) {
+  .project-heading > .project-disclosure {
+    width: 40px;
+    height: 40px;
+  }
 }
 .project-link {
   flex: 1;

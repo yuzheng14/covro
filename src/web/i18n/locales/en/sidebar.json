@@ -38,6 +38,8 @@
   "all_projects": "All projects · {{v0}}",
   "session_list_scope": "Session list scope",
   "refresh_session_list": "Refresh session list",
+  "expand_project_sessions": "Expand sessions in {{v0}}",
+  "collapse_project_sessions": "Collapse sessions in {{v0}}",
   "active_sessions": "{{v0}} active sessions",
   "creating": "Creating…",
   "new_session": "New session",
