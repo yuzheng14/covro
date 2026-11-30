@@ -32,7 +32,7 @@ function fixture() {
   };
   const origin = 'http://127.0.0.1:8787';
   const app = createApp({
-    config: parseConfig({}, '/tmp/config.json'),
+    config: parseConfig({ dataDir: h.directory }, '/tmp/config.json'),
     service: h.service,
     staticDir: h.directory,
     updates,
@@ -88,7 +88,13 @@ it('validates release-note selectors and keeps update controls independent of Gi
   const { app, origin, post, updates } = fixture();
   const fetcher = vi.fn(async () => Response.json({}, { status: 429 }));
   vi.stubGlobal('fetch', fetcher);
-  for (const query of ['', '?version=latest', '?version=../latest', '?version=0.4.0&refresh=bad'])
+  for (const query of [
+    '',
+    '?version=latest',
+    '?version=../latest',
+    '?version=0.4.0&refresh=bad',
+    '?version=0.4.0&method=cli',
+  ])
     expect((await app.request(`${origin}/api/updates/release-notes${query}`)).status).toBe(400);
   expect(fetcher).not.toHaveBeenCalled();
   const response = await app.request(`${origin}/api/updates/release-notes?version=0.4.0`);
@@ -116,4 +122,22 @@ it('validates cancellation identities and retains the normal origin boundary', a
   expect(updates.cancel).not.toHaveBeenCalled();
   expect((await post('/api/updates/cancel', { id })).status).toBe(200);
   expect(updates.cancel).toHaveBeenCalledExactlyOnceWith(id);
+});
+
+it('uses an origin-protected, strictly validated GitHub query preference without changing update settings', async () => {
+  const { app, origin, post, updates } = fixture();
+  const path = '/api/updates/github-query';
+  const get = async () => (await app.request(origin + path)).json();
+  expect(await get()).toEqual({ method: 'direct' });
+  expect((await post(path, { method: 'cli' }, { origin: 'https://attacker.example' })).status).toBe(
+    403,
+  );
+  expect((await post(path, { method: 'https://attacker.example' })).status).toBe(400);
+  expect((await post(path, { method: 'cli', token: 'invalid' })).status).toBe(400);
+  expect(await get()).toEqual({ method: 'direct' });
+  expect(await (await post(path, { method: 'cli' })).json()).toEqual({ method: 'cli' });
+  expect(await get()).toEqual({ method: 'cli' });
+  expect(await (await post(path, { method: 'direct' })).json()).toEqual({ method: 'direct' });
+  expect(updates.configure).not.toHaveBeenCalled();
+  expect(await get()).toEqual({ method: 'direct' });
 });
