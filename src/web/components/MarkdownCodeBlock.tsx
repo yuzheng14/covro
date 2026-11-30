@@ -1,25 +1,76 @@
 import { t } from '../i18n';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button } from './ui/button';
 import { ControlHint } from './ControlHint';
 import { Icon } from './Icon';
+import { highlightCode, type HighlightToken } from '../lib/markdown-highlight';
+import type { CodeLanguage } from '../lib/markdown-highlight-languages';
 
-export function MarkdownCodeBlock({ children }: { children?: ReactNode }) {
-  const content = useRef<HTMLPreElement>(null);
+function renderCode(source: string, tokens: HighlightToken[]) {
+  let cursor = 0;
+  const result = tokens.flatMap(({ start, end, light, dark }) => {
+    const gap = source.slice(cursor, start);
+    cursor = end;
+    return [
+      gap,
+      <span
+        key={start}
+        className="markdown-code-token"
+        style={{ '--code-light': light, '--code-dark': dark } as CSSProperties}
+      >
+        {source.slice(start, end)}
+      </span>,
+    ];
+  });
+  return [...result, source.slice(cursor)];
+}
+
+export function MarkdownCodeBlock({
+  className,
+  source,
+  language,
+}: {
+  className?: string;
+  source: string;
+  language?: CodeLanguage;
+}) {
   const copying = useRef(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [feedback, setFeedback] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [highlighted, setHighlighted] = useState<{
+    source: string;
+    language: CodeLanguage;
+    tokens: HighlightToken[];
+  }>();
 
   useEffect(() => () => clearTimeout(resetTimer.current), []);
 
+  useEffect(() => {
+    if (!language || !source.trim()) return;
+    let current = true;
+    void highlightCode(source, language).then((tokens) => {
+      if (current && tokens) setHighlighted({ source, language, tokens });
+    });
+    return () => {
+      current = false;
+    };
+  }, [source, language]);
+
+  const code = useMemo(
+    () =>
+      highlighted?.source === source && highlighted.language === language
+        ? renderCode(source, highlighted.tokens)
+        : source,
+    [source, language, highlighted],
+  );
+
   async function copy() {
-    if (copying.current || !content.current) return;
+    if (copying.current) return;
     copying.current = true;
     clearTimeout(resetTimer.current);
     setFeedback('idle');
     try {
-      // Read only the code, including its whitespace, at the moment of the click.
-      await navigator.clipboard.writeText(content.current.textContent ?? '');
+      await navigator.clipboard.writeText(source);
       setFeedback('copied');
       resetTimer.current = setTimeout(() => setFeedback('idle'), 2000);
     } catch {
@@ -49,8 +100,8 @@ export function MarkdownCodeBlock({ children }: { children?: ReactNode }) {
           </Button>
         </ControlHint>
       </div>
-      <pre ref={content} tabIndex={0} aria-label={t('preview:code_block')}>
-        {children}
+      <pre tabIndex={0} aria-label={t('preview:code_block')}>
+        <code className={className}>{code}</code>
       </pre>
     </div>
   );

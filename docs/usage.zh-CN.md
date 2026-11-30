@@ -148,6 +148,8 @@ node /absolute/path/codex-web-ui/dist/server/main.js --config /absolute/path/cod
 
 Markdown 文件通过 `GET /api/threads/:threadId/markdown?path=...` 读取，复用本地图片的登录校验、会话项目/服务器临时目录范围及符号链接检查，响应仍禁止缓存。仅接受不超过 2 MiB 的 UTF-8 普通文本文件；HTML 不执行。文件缺失、访问受限、类型或编码不支持时显示原因并允许重试。
 
+回复和 Markdown 文件预览中的围栏代码可按语言标记高亮，配色跟随应用外观。点击代码块右上角的复制按钮可复制完整源码。见[支持的语言与纯文本回退](markdown-code-blocks.md)。
+
 本地 `.txt`、`.csv`、`.tsv`、`.toml`、`.yaml` / `.yml`、`.jsonl`、`.log`、`.ini` 文件链接使用同一个预览窗口按纯文本显示，支持相对路径、绝对路径和本机 `file://` 链接，也可从 Markdown 文档中打开相对链接。保留换行、空格和 Tab 缩进，Markdown、HTML 与脚本均按原文显示；可选中文本或复制完整原文。默认自动换行，可关闭后横向滚动查看对齐数据。空文件显示提示；加载中可关闭，读取失败可重试。CSV/TSV 暂不提供表格视图，配置文件不做解析或语法校验。JSON 继续使用现有格式化预览。
 
 纯文本通过 `GET /api/threads/:threadId/text?path=...` 读取，复用现有会话项目/服务器临时目录授权、符号链接检查与禁止缓存规则；仅支持不超过 2 MiB 的 UTF-8 普通文件，拒绝无效编码与含 NUL 的二进制内容。非 UTF-8 文件需先转换编码。

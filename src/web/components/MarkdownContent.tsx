@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { Children, createContext, isValidElement, useContext, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, useContext } from 'react';
 import { Globe } from 'lucide-react';
 import Markdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -11,6 +11,8 @@ import { ControlHint } from './ControlHint';
 import { MarkdownCodeBlock } from './MarkdownCodeBlock';
 import { MermaidBlock } from './MermaidBlock';
 import { isClosedCodeFence } from '../lib/markdown-fence';
+import { codeLanguage } from '../lib/markdown-highlight-languages';
+import { MAX_HIGHLIGHT_LENGTH } from '../lib/markdown-highlight';
 import { parseVisualizationReference } from '../../shared/visualization';
 import { VisualizationBlock } from './VisualizationBlock';
 
@@ -42,20 +44,32 @@ const markdownComponents: Components = {
   pre: function CodeBlock({ children, node }) {
     const { text, streaming } = useContext(SourceContext);
     const code = Children.toArray(children)[0];
-    if (
-      isValidElement<{ className?: string; children?: ReactNode }>(code) &&
-      code.type === 'code' &&
-      code.props.className?.toLowerCase() === 'language-mermaid'
-    ) {
-      const fenced = text.slice(node?.position?.start.offset, node?.position?.end.offset);
-      return (
-        <MermaidBlock
-          source={String(code.props.children ?? '')}
-          pending={streaming && !isClosedCodeFence(fenced)}
-        />
-      );
+    if (!isValidElement<{ className?: string; children?: string }>(code) || code.type !== 'code')
+      return <pre>{children}</pre>;
+
+    const { className, children: source = '' } = code.props;
+    const start = node?.position?.start.offset;
+    const end = node?.position?.end.offset;
+    if (className?.toLowerCase() === 'language-mermaid') {
+      const fenced = text.slice(start, end);
+      return <MermaidBlock source={source} pending={streaming && !isClosedCodeFence(fenced)} />;
     }
-    return <MarkdownCodeBlock>{children}</MarkdownCodeBlock>;
+    const language = source.length <= MAX_HIGHLIGHT_LENGTH ? codeLanguage(className) : undefined;
+    // During streaming a closing fence at EOF can still turn into an ordinary line.
+    const ready =
+      language &&
+      (!streaming ||
+        (start !== undefined &&
+          end !== undefined &&
+          /[\r\n]/.test(text.charAt(end)) &&
+          isClosedCodeFence(text.slice(start, end))));
+    return (
+      <MarkdownCodeBlock
+        className={className}
+        source={source}
+        language={ready ? language : undefined}
+      />
+    );
   },
   a: function FileLink({ children, href, title }) {
     const { threadId, open } = useImagePreview();
