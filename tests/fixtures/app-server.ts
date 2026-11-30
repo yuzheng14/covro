@@ -11,6 +11,7 @@ import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { mermaidChunks } from './mermaid.js';
+import { highlightChunks } from './markdown-highlight.js';
 import type { GetAccountResponse } from '../../src/codex/generated/v2/GetAccountResponse.js';
 import type { ClientRequest as StableClientRequest } from '../../src/codex/generated/ClientRequest.js';
 type ClientRequest =
@@ -786,6 +787,7 @@ function markdownReply(
     | 'table'
     | 'security'
     | 'code'
+    | 'highlight'
     | 'files'
     | 'json'
     | 'mermaid'
@@ -875,6 +877,7 @@ function markdownReply(
           .join(' · '),
     ];
   if (kind === 'mermaid') chunks = mermaidChunks;
+  if (kind === 'highlight') chunks = highlightChunks;
   if (kind === 'visualization') {
     const path = join(thread.cwd, 'training.html');
     writeFileSync(
@@ -939,7 +942,7 @@ function markdownReply(
             complete(thread, turn);
           }
         },
-        kind === 'mermaid' ? 2000 : 1200,
+        kind === 'mermaid' || kind === 'highlight' ? 2000 : 1200,
       ),
     );
   };
@@ -3001,6 +3004,7 @@ function receive(request: ClientRequest): void {
       )
         commandOutputScenario(thread, turn, prompt.includes('[command-output-truncated]'));
       else if (prompt.includes('[code-copy]')) markdownReply(thread, turn, 'code');
+      else if (prompt.includes('[markdown-highlight]')) markdownReply(thread, turn, 'highlight');
       else if (prompt.includes('[mermaid]')) markdownReply(thread, turn, 'mermaid');
       else if (prompt.includes('[visualization]')) markdownReply(thread, turn, 'visualization');
       else if (prompt.includes('[browser-completion]'))

@@ -1751,6 +1751,9 @@ svg {
   overflow-wrap: normal;
   outline-offset: -3px;
 }
+.markdown-code-token {
+  color: light-dark(var(--code-light), var(--code-dark));
+}
 .mermaid-block {
   min-width: 0;
   max-width: 100%;
