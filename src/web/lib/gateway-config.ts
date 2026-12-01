@@ -36,7 +36,7 @@ export const configFields = [
     get label() {
       return t('settings:work_dir');
     },
-    group: 'projects',
+    group: 'paths',
     get help() {
       return t('settings:work_dir_help');
     },
@@ -98,7 +98,7 @@ export const configFields = [
     get label() {
       return t('settings:codex_executable');
     },
-    group: 'codex',
+    group: 'paths',
     get help() {
       return t('settings:enter_codex_or_an_absolute_path_on_the');
     },
@@ -108,7 +108,7 @@ export const configFields = [
     get label() {
       return t('settings:codex_home_optional');
     },
-    group: 'codex',
+    group: 'paths',
     get help() {
       return t('settings:leave_blank_to_inherit_the_service_environment_or');
     },

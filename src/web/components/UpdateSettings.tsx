@@ -1,8 +1,8 @@
 import { displayMessage } from '../i18n/messages';
 import { t, formatList } from '../i18n';
 import type { CodexCompatibility } from '../../shared/codex-compatibility';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUpCircle, ExternalLink } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronRight, ExternalLink } from 'lucide-react';
 import {
   automaticUpdateWaiting,
   releaseChannels,
@@ -15,7 +15,6 @@ import type { Updates } from '../hooks/useUpdates';
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Switch } from './ui/switch';
-import { Icon } from './Icon';
 import { UpdateGithubQuery } from './UpdateGithubQuery';
 import { UpdateRunDetails } from './UpdateRunDetails';
 import { releasesUrl } from '../../shared/release-notes';
@@ -124,20 +123,36 @@ function CodexCompatibilityDetails({
     </section>
   );
 }
-export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+export function UpdateSettings({
+  updates,
+  visible,
+  onOpenPaths,
+}: {
+  updates: Updates;
+  visible: boolean;
+  onOpenPaths: () => void;
+}) {
   const { status, busy, savingSettings, settingsError, checking, checkError, error, reloadError } =
     updates;
-  const [selectedChannel, setChannel] = useState<ReleaseChannel>();
-  const active = updateActive(status?.run);
-  const pending = automaticUpdateWaiting(status?.run);
-  const channel = (pending ? undefined : selectedChannel) ?? status?.settings.channel ?? 'stable';
+  const [preview, setPreview] = useState<{
+    channel: ReleaseChannel;
+    subscription: ReleaseChannel;
+  }>();
+  const run = status?.run;
+  const active = updateActive(run);
+  const pending = automaticUpdateWaiting(run);
+  const subscription = status?.settings.channel ?? 'stable';
+  const channel =
+    run && active && !pending
+      ? run.channel
+      : !pending && preview?.subscription === subscription
+        ? preview.channel
+        : subscription;
   const [allowDowngrade, setAllowDowngrade] = useState(false);
   const available =
     (status?.available?.requestedChannel ?? status?.available?.channel) === channel
       ? status?.available
       : undefined;
-  const run = status?.run;
   const selected = active
     ? (run?.candidate ??
       (available &&
@@ -180,37 +195,39 @@ export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose
       (needsCodexConsent && !confirmedCodex));
   useEffect(() => {
     setCodexConsent(undefined);
+    setAllowDowngrade(false);
   }, [identity]);
 
   useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
+    setPreview(undefined);
+  }, [subscription]);
+
   return (
-    <dialog
-      ref={dialog}
-      className="project-dialog update-dialog"
-      aria-labelledby="update-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
-      <div className="project-dialog-heading">
-        <div>
-          <ArrowUpCircle size={20} aria-hidden="true" />
-          <h2 id="update-title">{t('common:covro_updates')}</h2>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('updates:close_update_settings')}
-          onClick={onClose}
-        >
-          <Icon name="close" size={17} />
+    <section className="update-settings" aria-labelledby="update-title" hidden={!visible}>
+      <div className="settings-pane-heading update-settings-heading">
+        <h3 id="update-title">{t('sidebar:settings_category_updates')}</h3>
+        <Button variant="ghost" size="sm" onClick={onOpenPaths}>
+          {t('settings:path_settings')}
+          <ChevronRight size={15} aria-hidden="true" />
         </Button>
       </div>
+      {status?.run && (
+        <section className="update-progress" data-phase={status.run.phase} role="status">
+          <strong>{phaseLabels[status.run.phase]}</strong>
+          <span>
+            {status.run.from} → {status.run.target}
+            {status.run.sourceChannel && ` · ${labels[status.run.sourceChannel]}`}
+          </span>
+          <p>{t(`updates:${status.run.phase}Description`)}</p>
+          <UpdateRunDetails run={status.run} />
+          {active && <progress aria-label={t('updates:update_progress')} />}
+        </section>
+      )}
+      {pending && run && (
+        <Button variant="secondary" disabled={busy} onClick={() => void updates.cancel(run.id)}>
+          {t('updates:cancel_pending_update')}
+        </Button>
+      )}
       {status?.runtime && (
         <section className="update-runtime" aria-label={t('updates:runtime')}>
           <div className="update-version">
@@ -258,16 +275,16 @@ export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose
         {t('updates:release_channel')}
         <Select
           value={channel}
-          disabled={busy || (active && !pending)}
+          disabled={!status || busy || checking || (active && !pending)}
           onValueChange={async (value) => {
             const next = value as ReleaseChannel;
             setAllowDowngrade(false);
             setCodexConsent(undefined);
             if (pending && status) {
-              setChannel(undefined);
+              setPreview(undefined);
               if (!(await updates.configure({ ...status.settings, channel: next }))) return;
             } else {
-              setChannel(next);
+              setPreview({ channel: next, subscription });
             }
             void updates.check(next);
           }}
@@ -346,7 +363,7 @@ export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose
           )}
         </div>
       )}
-      <UpdateGithubQuery version={selected?.version} />
+      <UpdateGithubQuery version={selected?.version} visible={visible} />
       {selected?.codex && (
         <CodexCompatibilityDetails
           title={t('updates:target_version_compatibility')}
@@ -444,23 +461,6 @@ export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose
           {t('updates:allow_downgrade_incompatible_databases_still_block_switching')}
         </label>
       )}
-      {pending && run && (
-        <Button variant="secondary" disabled={busy} onClick={() => void updates.cancel(run.id)}>
-          {t('updates:cancel_pending_update')}
-        </Button>
-      )}
-      {status?.run && (
-        <section className="update-progress" data-phase={status.run.phase} role="status">
-          <strong>{phaseLabels[status.run.phase]}</strong>
-          <span>
-            {status.run.from} → {status.run.target}
-            {status.run.sourceChannel && ` · ${labels[status.run.sourceChannel]}`}
-          </span>
-          <p>{t(`updates:${status.run.phase}Description`)}</p>
-          <UpdateRunDetails run={status.run} />
-          {active && <progress aria-label={t('updates:update_progress')} />}
-        </section>
-      )}
       {!status?.supported && status?.unsupportedReason && (
         <div className="update-notice">
           <p>{t('updates:manualUpdate')}</p>
@@ -488,6 +488,6 @@ export function UpdateSettings({ updates, onClose }: { updates: Updates; onClose
       <p className="subtle">
         {t('updates:updates_preserve_configuration_projects_and_session_history_processing')}
       </p>
-    </dialog>
+    </section>
   );
 }

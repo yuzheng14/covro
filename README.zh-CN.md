@@ -95,7 +95,7 @@ pnpm start -- --config ./config.local.json
 
 ## 更新与版本渠道
 
-在更新面板或通过 `covro update` 选择稳定、预览或开发渠道。受管升级支持 **macOS 和 Linux 的 npm 全局安装**，其他安装方式沿用原更新方法。默认 Node 变更后，可切换到已安装全局 Covro 的受支持环境，Covro 同版本也可迁移。自动安装默认关闭，且只接受已验证的 Codex 组合；未验证组合需明确确认。发布说明默认直接查询 GitHub，也可使用宿主机上已登录的 GitHub CLI。Covro 不会升级 Codex CLI。升级排障与复制失败详情的方法见[更新与恢复](docs/distribution.md)。
+在 **设置 → 更新** 或通过 `covro update` 选择稳定、预览或开发渠道。Covro 品牌旁与桌面收起侧栏后的更新入口均直达同一页，页内可进入路径设置。受管升级支持 **macOS 和 Linux 的 npm 全局安装**，其他安装方式沿用原更新方法。默认 Node 变更后，可切换到已安装全局 Covro 的受支持环境，Covro 同版本也可迁移。自动安装默认关闭，且只接受已验证的 Codex 组合；未验证组合需明确确认。发布说明默认直接查询 GitHub，也可使用宿主机上已登录的 GitHub CLI。Covro 不会升级 Codex CLI。升级排障与复制失败详情的方法见[更新与恢复](docs/distribution.md)。
 
 自动升级等待任务空闲时，仍可检查当前订阅渠道。
 

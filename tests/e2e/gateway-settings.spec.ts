@@ -1,6 +1,6 @@
 import { chooseSelectOption, openSidebarSettings } from './helpers';
 import { test, expect, type Page, type TestInfo, type Locator } from '@playwright/test';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
@@ -143,34 +143,50 @@ test('mobile import previews JSON, preserves local data, and exports saved value
 test('validation, stale writes and close confirmation preserve user edits', async ({
   page,
   context,
-}) => {
-  await open(page);
+}, info) => {
+  await page.goto(origin);
+  const surface = await openSidebarSettings(page, 'updates');
+  await surface.getByRole('button', { name: '路径设置', exact: true }).click();
   const dialog = settings(page);
+  const paths = dialog.getByRole('region', { name: '路径设置', exact: true });
+  await expect(paths.getByRole('heading')).toBeFocused();
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await expect(paths.getByLabel('Codex 可执行文件', { exact: true })).toHaveValue('codex');
+  await capture(page, info, 'settings-394-paths');
+  const workDir = (target: Page) => settings(target).locator('#gateway-workDir');
+  const saved = join(root, 'workspace');
+  const draft = join(root, 'draft');
+  await mkdir(saved);
+  await mkdir(draft);
   await dialog.getByLabel('允许访问地址', { exact: true }).fill('https://example.test/path');
   await dialog.getByRole('button', { name: '检查更改' }).click();
   await expect(dialog.getByRole('alert')).toContainText('publicOrigin');
   await dialog.getByLabel('允许访问地址', { exact: true }).fill(origin);
   const other = await context.newPage();
   await open(other);
-  await settings(other).getByLabel('请求超时（毫秒）', { exact: true }).fill('18000');
+  await workDir(other).fill(saved);
   await settings(other).getByRole('button', { name: '检查更改' }).click();
   await settings(other).getByRole('button', { name: '确认保存' }).click();
-  await expect(settings(other).getByText('已保存，待重启生效', { exact: true })).toBeVisible();
+  await expect(
+    settings(other).getByText('已保存配置与当前运行配置一致', { exact: true }),
+  ).toBeVisible();
   await page.bringToFront();
-  await dialog.getByLabel('请求超时（毫秒）', { exact: true }).fill('19000');
+  await workDir(page).fill(draft);
   await dialog.getByRole('button', { name: '检查更改' }).click();
   await dialog.getByRole('button', { name: '确认保存' }).click();
   await expect(dialog.getByRole('alert')).toContainText('已被其他页面或程序修改');
   await dialog.getByRole('button', { name: '丢弃编辑并重新读取' }).click();
-  await expect(dialog.getByLabel('请求超时（毫秒）', { exact: true })).toHaveValue('18000');
-  await dialog.getByLabel('请求超时（毫秒）', { exact: true }).fill('20000');
-  await page.locator('.settings-heading button').click();
+  await expect(workDir(page)).toHaveValue(saved);
+  await workDir(page).fill(draft);
+  await surface.locator('[data-settings-category="updates"]').click();
   await expect(dialog.getByRole('region', { name: '放弃编辑确认' })).toBeVisible();
   await dialog.getByRole('button', { name: '继续编辑' }).click();
-  await expect(dialog.getByLabel('请求超时（毫秒）', { exact: true })).toHaveValue('20000');
-  await page.locator('.settings-heading button').click();
+  await expect(workDir(page)).toHaveValue(draft);
+  await surface.locator('[data-settings-category="updates"]').click();
   await dialog.getByRole('button', { name: '放弃更改并关闭' }).click();
   await expect(dialog).not.toBeVisible();
+  await expect(surface.getByRole('region', { name: '更新', exact: true })).toBeVisible();
+  expect(JSON.parse(await readFile(path, 'utf8')).workDir).toBe(saved);
 });
 
 test('Access fields and advanced limits validate together without changing the active listener', async ({

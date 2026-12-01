@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
+  ArrowUpCircle,
   Bell,
   Bot,
   ChevronRight,
@@ -27,79 +27,71 @@ import { AccountUsage } from './AccountUsage';
 import { NotificationSettings } from './NotificationSettings';
 import { GatewaySettings } from './GatewaySettings';
 import { BackupSettings } from './BackupSettings';
-import { SettingsNavigationContext } from './SettingsSurface';
+import { SettingsNavigationContext, SettingsSurface } from './SettingsSurface';
+import { UpdateSettings } from './UpdateSettings';
+import type { Updates } from '../hooks/useUpdates';
 import { Icon } from './Icon';
 import { ControlHint } from './ControlHint';
 
-type Category = 'general' | 'ai' | 'account' | 'service';
-type Detail = 'instructions' | 'notifications' | 'gateway' | 'backups';
+export type SettingsCategory = 'general' | 'ai' | 'account' | 'service' | 'updates';
+type Detail = 'instructions' | 'notifications' | 'gateway' | 'paths' | 'backups';
+export interface SettingsPage {
+  category?: SettingsCategory;
+  detail?: Detail;
+}
 const categories = [
   { id: 'general', icon: SlidersHorizontal },
   { id: 'ai', icon: Bot },
   { id: 'account', icon: Gauge },
   { id: 'service', icon: Server },
+  { id: 'updates', icon: ArrowUpCircle },
 ] as const;
 interface Props {
   system?: SystemInfo;
   offline?: boolean;
   notifications: BrowserNotifications;
   notificationStatus: string;
-  settingsOpen: boolean;
-  onSettingsOpenChange: (open: boolean) => void;
-  onNotificationPanelChange: (open: boolean) => void;
+  page?: SettingsPage;
+  onPageChange: (page?: SettingsPage) => void;
   backupsAvailable?: boolean;
+  updates: Updates;
 }
-export function SidebarSettings(props: Props) {
-  const open = props.settingsOpen;
-  const setOpen = props.onSettingsOpenChange;
-  const [category, setCategory] = useState<Category>('general');
+export function SettingsTrigger({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   return (
-    <>
-      <ControlHint asChild content={t('sidebar:settings')} side="right" suppressed={open}>
-        <Button
-          className="sidebar-settings-trigger navigation-action"
-          variant="ghost"
-          size="icon"
-          aria-label={t('sidebar:settings')}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          onClick={() => setOpen(true)}
-        >
-          <Settings size={18} aria-hidden="true" />
-          <span className="navigation-label">{t('sidebar:settings')}</span>
-        </Button>
-      </ControlHint>
-      {open &&
-        createPortal(
-          <SettingsDialog
-            {...props}
-            category={category}
-            onCategory={setCategory}
-            onClose={() => setOpen(false)}
-          />,
-          document.body,
-        )}
-    </>
+    <ControlHint asChild content={t('sidebar:settings')} side="right" suppressed={open}>
+      <Button
+        className="sidebar-settings-trigger navigation-action"
+        variant="ghost"
+        size="icon"
+        aria-label={t('sidebar:settings')}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={onOpen}
+      >
+        <Settings size={18} aria-hidden="true" />
+        <span className="navigation-label">{t('sidebar:settings')}</span>
+      </Button>
+    </ControlHint>
   );
 }
-function SettingsDialog({
-  category,
-  onCategory,
-  onClose,
-  ...props
-}: Props & {
-  category: Category;
-  onCategory: (category: Category) => void;
-  onClose: () => void;
-}) {
+export function SettingsDialog({ page, onPageChange, ...props }: Props) {
+  const open = Boolean(page);
+  const [lastCategory, setLastCategory] = useState<SettingsCategory>('general');
+  const category = page?.category ?? lastCategory;
+  const detail = page?.detail;
+  const mobileIndex = !page?.category;
+  const [updatesVisited, setUpdatesVisited] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const guard = useRef<(() => void) | null>(null);
   const pending = useRef<(() => void) | null>(null);
-  const [detail, setDetail] = useState<Detail>();
-  const [mobileIndex, setMobileIndex] = useState(true);
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 640px)').matches);
+  const showIndex = compact && mobileIndex && !detail;
+  const showUpdates = open && !showIndex && category === 'updates' && !detail;
   const content = useRef<HTMLDivElement>(null);
   const theme = useTheme();
+  useEffect(() => {
+    if (page?.category) setLastCategory(page.category);
+  }, [page?.category]);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 640px)');
     const update = () => setCompact(media.matches);
@@ -107,24 +99,21 @@ function SettingsDialog({
     return () => media.removeEventListener('change', update);
   }, []);
   useEffect(() => {
+    if (!open) return;
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
-  }, []);
+  }, [open]);
   useEffect(() => {
+    if (!open) return;
     content.current?.scrollTo(0, 0);
-    if (!mobileIndex || detail) content.current?.focus({ preventScroll: true });
-  }, [category, detail, mobileIndex]);
+    if (!showIndex) content.current?.focus({ preventScroll: true });
+  }, [open, category, detail, showIndex]);
   useEffect(() => {
-    props.onNotificationPanelChange(detail === 'notifications');
-    return () => props.onNotificationPanelChange(false);
-  }, [detail, props.onNotificationPanelChange]);
-  function close() {
-    dialog.current?.close();
-    onClose();
-  }
-  function navigate(action: () => void) {
-    pending.current = action;
+    if (showUpdates) setUpdatesVisited(true);
+  }, [showUpdates]);
+  function navigate(next?: SettingsPage) {
+    pending.current = () => onPageChange(next);
     if (guard.current) guard.current();
     else finishNavigation();
   }
@@ -132,24 +121,10 @@ function SettingsDialog({
     const action = pending.current;
     pending.current = null;
     if (action) action();
-    else close();
-  }
-  function selectCategory(next: Category) {
-    if (next === category && !detail) {
-      setMobileIndex(false);
-      return;
-    }
-    navigate(() => {
-      onCategory(next);
-      setDetail(undefined);
-      setMobileIndex(false);
-    });
+    else onPageChange();
   }
   function back() {
-    navigate(() => {
-      if (detail) setDetail(undefined);
-      else setMobileIndex(true);
-    });
+    navigate(detail ? { category } : {});
   }
   function entry(label: string, description: string, target: Detail, EntryIcon: typeof Bell) {
     return (
@@ -157,7 +132,7 @@ function SettingsDialog({
         variant="ghost"
         className="settings-entry"
         aria-label={label}
-        onClick={() => navigate(() => setDetail(target))}
+        onClick={() => navigate({ category, detail: target })}
       >
         <EntryIcon size={19} aria-hidden="true" />
         <span>
@@ -169,14 +144,14 @@ function SettingsDialog({
     );
   }
   return (
-    <dialog
+    <SettingsSurface
       ref={dialog}
       className="project-dialog sidebar-settings-dialog"
       aria-labelledby="sidebar-settings-title"
       data-mobile-index={mobileIndex && !detail}
       onCancel={(event) => {
         event.preventDefault();
-        navigate(close);
+        navigate();
       }}
     >
       <header className="settings-heading">
@@ -185,7 +160,7 @@ function SettingsDialog({
           variant="ghost"
           size="icon"
           aria-label={t('common:close')}
-          onClick={() => navigate(close)}
+          onClick={() => navigate()}
         >
           <Icon name="close" size={17} />
         </Button>
@@ -198,7 +173,7 @@ function SettingsDialog({
               data-settings-category={id}
               variant="ghost"
               aria-current={category === id ? 'page' : undefined}
-              onClick={() => selectCategory(id)}
+              onClick={() => navigate({ category: id })}
             >
               <CategoryIcon size={18} aria-hidden="true" />
               <span>{t(`sidebar:settings_category_${id}`)}</span>
@@ -217,7 +192,15 @@ function SettingsDialog({
             {detail ? t(`sidebar:settings_category_${category}`) : t('sidebar:settings_categories')}
           </Button>
           <SettingsNavigationContext.Provider value={guard}>
-            {compact && mobileIndex && !detail ? null : detail === 'instructions' ? (
+            {/* Keep requests, selections and receipts alive once the update page has been visited. */}
+            {(updatesVisited || showUpdates) && (
+              <UpdateSettings
+                updates={props.updates}
+                visible={showUpdates}
+                onOpenPaths={() => navigate({ category: 'service', detail: 'paths' })}
+              />
+            )}
+            {!open || showIndex || showUpdates ? null : detail === 'instructions' ? (
               <GlobalInstructionsEditor
                 disabled={props.offline ?? false}
                 onClose={finishNavigation}
@@ -227,8 +210,12 @@ function SettingsDialog({
                 notifications={props.notifications}
                 onClose={finishNavigation}
               />
-            ) : detail === 'gateway' ? (
-              <GatewaySettings onClose={finishNavigation} connected={!props.offline} />
+            ) : detail === 'gateway' || detail === 'paths' ? (
+              <GatewaySettings
+                onClose={finishNavigation}
+                connected={!props.offline}
+                focusPaths={detail === 'paths'}
+              />
             ) : detail === 'backups' ? (
               <BackupSettings onClose={finishNavigation} />
             ) : category === 'general' ? (
@@ -345,6 +332,6 @@ function SettingsDialog({
           </SettingsNavigationContext.Provider>
         </div>
       </div>
-    </dialog>
+    </SettingsSurface>
   );
 }

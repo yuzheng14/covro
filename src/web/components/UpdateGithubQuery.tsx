@@ -56,15 +56,17 @@ function GithubCliProbe() {
   );
 }
 
-export function UpdateGithubQuery({ version }: { version?: string }) {
+export function UpdateGithubQuery({ version, visible }: { version?: string; visible: boolean }) {
   const label = useId();
   const [method, setMethod] = useState<GithubQueryMethod>();
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [failedMethod, setFailedMethod] = useState<GithubQueryMethod>();
+  const saveFailed = failedMethod !== undefined && failedMethod !== method;
   const [loadFailed, setLoadFailed] = useState(false);
   const pendingRead = useRef<AbortController | undefined>(undefined);
   const pendingWrite = useRef(false);
   useEffect(() => {
+    if (!visible) return;
     const read = async () => {
       if (pendingRead.current || pendingWrite.current) return;
       const controller = new AbortController();
@@ -77,6 +79,7 @@ export function UpdateGithubQuery({ version }: { version?: string }) {
         );
         if (!controller.signal.aborted) {
           setMethod(next.method);
+          setFailedMethod((failed) => (failed === next.method ? undefined : failed));
           setLoadFailed(false);
         }
       } catch {
@@ -87,25 +90,28 @@ export function UpdateGithubQuery({ version }: { version?: string }) {
     };
     void read();
     const timer = setInterval(() => void read(), 5000);
-    return () => {
-      clearInterval(timer);
+    return () => clearInterval(timer);
+  }, [visible]);
+  useEffect(
+    () => () => {
       pendingRead.current?.abort();
       pendingRead.current = undefined;
-    };
-  }, []);
+    },
+    [],
+  );
 
   const save = async (next: GithubQueryMethod) => {
     if (pendingWrite.current || next === method) return;
     pendingWrite.current = true;
     pendingRead.current?.abort();
     setSaving(true);
-    setSaveFailed(false);
+    setFailedMethod(undefined);
     try {
       const result = await request<GithubQuerySettings>(settingsPath, { method: next });
       setMethod(result.method);
       setLoadFailed(false);
     } catch {
-      setSaveFailed(true);
+      setFailedMethod(next);
     } finally {
       pendingWrite.current = false;
       setSaving(false);
