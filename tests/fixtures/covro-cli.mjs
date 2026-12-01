@@ -1,4 +1,4 @@
-import { main } from '../../src/cli/main.ts';
+import { main } from '../../src/cli/entry.ts';
 await main().catch((error) => {
   console.error(error.message);
   process.exitCode = 1;
