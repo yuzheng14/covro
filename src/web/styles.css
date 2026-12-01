@@ -3501,7 +3501,21 @@ dd {
     display: inline-flex;
   }
   .sidebar-close,
-  .sidebar .covro-brand-button {
+  .sidebar .brand .add-project {
+    min-width: 0;
+  }
+  .brand .add-project > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .brand :is(.covro-brand-button, .sidebar-close) {
+    flex-shrink: 0;
+  }
+  .brand .covro-brand-button {
+    min-width: max-content;
+  }
+  .covro-brand-button {
     min-height: 44px;
   }
   .sidebar-close {

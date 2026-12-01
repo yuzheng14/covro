@@ -121,13 +121,14 @@ export function Sidebar(props: Props) {
           />
           <Button
             className="add-project"
+            aria-label={t('common:add_project')}
             variant="secondary"
             size="sm"
             onClick={props.onAddProject}
             disabled={!props.canManageProjects}
           >
             <Icon name="plus" size={15} />
-            {t('common:add_project')}
+            <span>{t('common:add_project')}</span>
           </Button>
           <Button
             className="mobile-only sidebar-close"
