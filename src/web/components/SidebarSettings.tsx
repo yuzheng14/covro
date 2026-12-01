@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Bell,
@@ -28,6 +29,7 @@ import { GatewaySettings } from './GatewaySettings';
 import { BackupSettings } from './BackupSettings';
 import { SettingsNavigationContext } from './SettingsSurface';
 import { Icon } from './Icon';
+import { ControlHint } from './ControlHint';
 
 type Category = 'general' | 'ai' | 'account' | 'service';
 type Detail = 'instructions' | 'notifications' | 'gateway' | 'backups';
@@ -53,25 +55,30 @@ export function SidebarSettings(props: Props) {
   const [category, setCategory] = useState<Category>('general');
   return (
     <>
-      <Button
-        className="sidebar-settings-trigger"
-        variant="ghost"
-        size="sm"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-      >
-        <Settings size={16} aria-hidden="true" />
-        {t('sidebar:settings')}
-      </Button>
-      {open && (
-        <SettingsDialog
-          {...props}
-          category={category}
-          onCategory={setCategory}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      <ControlHint asChild content={t('sidebar:settings')} side="right" suppressed={open}>
+        <Button
+          className="sidebar-settings-trigger navigation-action"
+          variant="ghost"
+          size="icon"
+          aria-label={t('sidebar:settings')}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        >
+          <Settings size={18} aria-hidden="true" />
+          <span className="navigation-label">{t('sidebar:settings')}</span>
+        </Button>
+      </ControlHint>
+      {open &&
+        createPortal(
+          <SettingsDialog
+            {...props}
+            category={category}
+            onCategory={setCategory}
+            onClose={() => setOpen(false)}
+          />,
+          document.body,
+        )}
     </>
   );
 }

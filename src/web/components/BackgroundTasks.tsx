@@ -7,6 +7,7 @@ import type { BackgroundTaskState } from '../hooks/useBackgroundTasks';
 import { cloneProgress, cloneRunning, cloneProgressLabel } from '../lib/project-clone-labels';
 import { Button } from './ui/button';
 import { Icon } from './Icon';
+import { ControlHint } from './ControlHint';
 import { CommandDialog } from './CommandDialog';
 import { LoopTasks } from './LoopTasks';
 import './background-tasks.css';
@@ -34,22 +35,25 @@ export function BackgroundTasks({
   };
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-label={t('sidebar:background_tasks')}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => {
-          tasks.refresh();
-          setSection('clones');
-          setOpen(true);
-        }}
-      >
-        <Icon name={running ? 'loader' : 'archive'} size={16} />
-        <span>{t('sidebar:tasks')}</span>
-        {running > 0 && <span className="background-task-count">{running}</span>}
-      </Button>
+      <ControlHint asChild content={t('sidebar:background_tasks')} side="right" suppressed={open}>
+        <Button
+          className="navigation-action"
+          variant="ghost"
+          size="icon"
+          aria-label={t('sidebar:background_tasks')}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => {
+            tasks.refresh();
+            setSection('clones');
+            setOpen(true);
+          }}
+        >
+          <Icon name={running ? 'loader' : 'archive'} size={18} />
+          <span className="navigation-label">{t('sidebar:tasks')}</span>
+          {running > 0 && <span className="navigation-count">{running}</span>}
+        </Button>
+      </ControlHint>
       <CommandDialog
         portal
         open={open}

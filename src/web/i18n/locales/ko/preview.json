@@ -114,6 +114,8 @@
   "new_this_file_has_lines_exceeding_300_collapsed": "이 파일은 {{v0}}줄로 300줄을 초과하여 기본적으로 접혀 있습니다.",
   "new_this_file_exceeds_50_000_characters_collapsed": "이 파일은 50,000자를 초과하여 기본적으로 접혀 있습니다.",
   "empty_file": "빈 파일입니다.",
+  "dev_settings": "개발 미리 보기 설정",
+  "dev_proxy_disabled": "서비스를 열려면 개발 미리 보기 설정에서 프록시를 활성화하세요.",
   "dev_title": "개발 미리 보기",
   "dev_preview": "미리 보기",
   "dev_enable": "개발 미리 보기 프록시 사용",

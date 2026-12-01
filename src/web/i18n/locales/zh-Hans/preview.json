@@ -114,6 +114,8 @@
   "new_this_file_has_lines_exceeding_300_collapsed": "此文件共 {{v0}} 行，超过 300 行，默认折叠。",
   "new_this_file_exceeds_50_000_characters_collapsed": "此文件超过 50,000 字符，默认折叠。",
   "empty_file": "此文件为空。",
+  "dev_settings": "开发预览设置",
+  "dev_proxy_disabled": "请在开发预览设置中启用代理后打开服务。",
   "dev_title": "开发预览",
   "dev_preview": "预览",
   "dev_enable": "启用开发预览代理",

@@ -1,14 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ExternalLink, Monitor } from 'lucide-react';
+import { ExternalLink, Monitor, MonitorCog } from 'lucide-react';
 import type { PreviewSettings, PreviewSnapshot } from '../../shared/dev-preview';
 import { request } from '../lib/api';
 import { t } from '../i18n';
 import { Button } from './ui/button';
 import { Switch } from './ui/switch';
 import { CommandDialog } from './CommandDialog';
+import { ControlHint } from './ControlHint';
 import './dev-preview.css';
 
-export function DevPreview({ threadId }: { threadId?: string }) {
+export function DevPreview({ threadId }: { threadId: string } | { threadId?: never }) {
+  const settingsOnly = threadId === undefined;
+  const title = t(settingsOnly ? 'preview:dev_settings' : 'preview:dev_title');
   const enableId = useId();
   const fullId = useId();
   const riskId = useId();
@@ -20,6 +23,7 @@ export function DevPreview({ threadId }: { threadId?: string }) {
   const saving = useRef(false);
   const revision = useRef(0);
   useEffect(() => {
+    if (settingsOnly && !open) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     setSnapshot(undefined);
@@ -55,7 +59,7 @@ export function DevPreview({ threadId }: { threadId?: string }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [threadId, open]);
+  }, [threadId, open, settingsOnly]);
   const running = snapshot?.services.filter((service) => service.status === 'running').length ?? 0;
   const configure = async (settings: PreviewSettings) => {
     if (saving.current) return;
@@ -101,104 +105,136 @@ export function DevPreview({ threadId }: { threadId?: string }) {
   };
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="dev-preview-entry"
-        aria-label={t('preview:dev_title')}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        <Monitor size={16} aria-hidden="true" />
-        <span>{t('preview:dev_preview')}</span>
-        {running > 0 && <span className="dev-preview-count">{running}</span>}
-      </Button>
+      {settingsOnly ? (
+        <ControlHint asChild content={title} side="right" suppressed={open}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="navigation-action"
+            aria-label={title}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={() => setOpen(true)}
+          >
+            <MonitorCog size={18} aria-hidden="true" />
+            <span className="navigation-label">{title}</span>
+          </Button>
+        </ControlHint>
+      ) : (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="dev-preview-entry"
+          aria-label={title}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
+        >
+          <Monitor size={16} aria-hidden="true" />
+          <span>{t('preview:dev_preview')}</span>
+          {running > 0 && <span className="dev-preview-count">{running}</span>}
+        </Button>
+      )}
       {open && (
         <CommandDialog
           portal
           open
-          title={t('preview:dev_title')}
+          title={title}
           onClose={() => setOpen(false)}
           className="dev-preview-dialog"
         >
-          <div className="dev-preview-settings">
-            <label htmlFor={enableId}>
-              <span>{t('preview:dev_enable')}</span>
-              <Switch
-                id={enableId}
-                checked={snapshot?.settings.enabled ?? false}
-                disabled={!snapshot}
-                aria-disabled={busy || undefined}
-                onCheckedChange={(checked) =>
-                  void configure({
-                    enabled: checked,
-                    fullRequests: checked && (snapshot?.settings.fullRequests ?? false),
-                  })
-                }
-              />
-            </label>
-            <label htmlFor={fullId}>
-              <span>{t('preview:dev_full')}</span>
-              <Switch
-                id={fullId}
-                aria-describedby={riskId}
-                checked={snapshot?.settings.fullRequests ?? false}
-                disabled={!snapshot?.settings.enabled}
-                aria-disabled={busy || undefined}
-                onCheckedChange={(checked) =>
-                  void configure({ enabled: true, fullRequests: checked })
-                }
-              />
-            </label>
-            <p className="dev-preview-risk" id={riskId}>
-              {t('preview:dev_risk')}
-            </p>
-          </div>
+          {settingsOnly && (
+            <div className="dev-preview-settings">
+              <label htmlFor={enableId}>
+                <span>{t('preview:dev_enable')}</span>
+                <Switch
+                  id={enableId}
+                  checked={snapshot?.settings.enabled ?? false}
+                  disabled={!snapshot}
+                  aria-disabled={busy || undefined}
+                  onCheckedChange={(checked) =>
+                    void configure({
+                      enabled: checked,
+                      fullRequests: checked && (snapshot?.settings.fullRequests ?? false),
+                    })
+                  }
+                />
+              </label>
+              <label htmlFor={fullId}>
+                <span>{t('preview:dev_full')}</span>
+                <Switch
+                  id={fullId}
+                  aria-describedby={riskId}
+                  checked={snapshot?.settings.fullRequests ?? false}
+                  disabled={!snapshot?.settings.enabled}
+                  aria-disabled={busy || undefined}
+                  onCheckedChange={(checked) =>
+                    void configure({ enabled: true, fullRequests: checked })
+                  }
+                />
+              </label>
+              <p className="dev-preview-risk" id={riskId}>
+                {t('preview:dev_risk')}
+              </p>
+            </div>
+          )}
           {error && <p role="alert">{t('preview:dev_failed')}</p>}
           {changed && (
             <p className="dev-preview-notice" role="status">
               {t('preview:dev_reopen')}
             </p>
           )}
-          {snapshot?.error && <p role="status">{t('preview:dev_inspection_failed')}</p>}
-          {snapshot?.available === false ? (
-            <p role="status">{t('preview:dev_unavailable')}</p>
-          ) : snapshot?.services.length ? (
-            <ul className="dev-preview-services">
-              {snapshot.services.map((service) => (
-                <li key={service.id}>
-                  <div className="dev-preview-service">
-                    <strong title={service.projectName}>
-                      {service.projectId === null
-                        ? t('preview:dev_workspace')
-                        : service.projectName}
-                    </strong>
-                    <code>:{service.port}</code>
-                    <span className={service.status === 'running' ? 'dev-preview-running' : ''}>
-                      {t(
-                        service.status === 'running'
-                          ? 'preview:dev_running'
-                          : 'preview:dev_withdrawn',
-                      )}
-                    </span>
-                  </div>
-                  <code className="dev-preview-command">{service.command}</code>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={!snapshot.settings.enabled || busy || service.status !== 'running'}
-                    onClick={() => void launch(service.id)}
-                  >
-                    <ExternalLink size={14} aria-hidden="true" />
-                    {t('preview:dev_open')}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="dev-preview-empty" role="status">
-              {t('preview:dev_empty')}
-            </p>
+          {!settingsOnly && (
+            <>
+              {snapshot?.error && <p role="status">{t('preview:dev_inspection_failed')}</p>}
+              {snapshot?.available === false ? (
+                <p role="status">{t('preview:dev_unavailable')}</p>
+              ) : snapshot?.services.length ? (
+                <>
+                  {!snapshot.settings.enabled && (
+                    <p className="dev-preview-notice">{t('preview:dev_proxy_disabled')}</p>
+                  )}
+                  <ul className="dev-preview-services">
+                    {snapshot.services.map((service) => (
+                      <li key={service.id}>
+                        <div className="dev-preview-service">
+                          <strong title={service.projectName}>
+                            {service.projectId === null
+                              ? t('preview:dev_workspace')
+                              : service.projectName}
+                          </strong>
+                          <code>:{service.port}</code>
+                          <span
+                            className={service.status === 'running' ? 'dev-preview-running' : ''}
+                          >
+                            {t(
+                              service.status === 'running'
+                                ? 'preview:dev_running'
+                                : 'preview:dev_withdrawn',
+                            )}
+                          </span>
+                        </div>
+                        <code className="dev-preview-command">{service.command}</code>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={
+                            !snapshot.settings.enabled || busy || service.status !== 'running'
+                          }
+                          onClick={() => void launch(service.id)}
+                        >
+                          <ExternalLink size={14} aria-hidden="true" />
+                          {t('preview:dev_open')}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="dev-preview-empty" role="status">
+                  {t('preview:dev_empty')}
+                </p>
+              )}
+            </>
           )}
         </CommandDialog>
       )}

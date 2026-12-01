@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { controlRuntime, expectThreadReady, testOrigin, compatibilityDialog } from '../e2e/helpers';
+import {
+  controlRuntime,
+  expectThreadReady,
+  testOrigin,
+  compatibilityDialog,
+  openNavigationDrawer,
+} from '../e2e/helpers';
 
 /** Native process/socket collection and real Vite; Codex execution events are explicit fixtures. */
 export async function exerciseDevPreview(page: Page, captureDirectory?: string) {
@@ -57,16 +63,26 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
     await openManager();
     await expect(page.locator('.dev-preview-services li')).toHaveCount(1);
   };
+  const openSettings = async () => {
+    await openNavigationDrawer(page);
+    await page
+      .locator('.navigation-actions .navigation-action')
+      .filter({ has: page.locator('svg.lucide-monitor-cog') })
+      .click();
+  };
   const first = await create('fixture');
   await open();
+  await expect(page.locator('.dev-preview-services button')).toBeDisabled();
+  await capture('default-off');
+  await page.keyboard.press('Escape');
+  await openSettings();
   const checks = page.locator('.dev-preview-settings').getByRole('switch');
   await expect(checks.nth(0)).toHaveAccessibleName('启用开发预览代理');
   await expect(checks.nth(1)).toHaveAccessibleName('允许完整请求 · 高危');
   await expect(checks.nth(0)).not.toBeChecked();
   await expect(checks.nth(1)).not.toBeChecked();
   await expect(checks.nth(1)).toBeDisabled();
-  await expect(page.locator('.dev-preview-services button')).toBeDisabled();
-  await capture('default-off');
+  await expect(checks.nth(0)).toBeEnabled();
   await checks.nth(0).focus();
   await expect(checks.nth(0)).toBeFocused();
   let releaseSave!: () => void;
@@ -103,6 +119,8 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
   await expect(checks.nth(0)).toBeChecked();
   await expect(checks.nth(0)).toBeFocused();
   await capture('enabled-keyboard');
+  await page.keyboard.press('Escape');
+  await open();
   await expect(page.locator('.dev-preview-services button')).toBeEnabled();
   const launch = async (title: string) => {
     const popup = page.waitForEvent('popup');
@@ -136,12 +154,15 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
       screenshots.push(path);
     }
   }
+  await page.keyboard.press('Escape');
+  await openSettings();
   await page.getByText('允许完整请求 · 高危', { exact: true }).click();
   await expect(checks.nth(1)).toBeChecked();
   await capture('full-risk');
   expect((await page.request.get(beacon.url())).status()).toBe(410);
   await checks.nth(1).click();
   await expect(checks.nth(1)).not.toBeChecked();
+  await page.keyboard.press('Escape');
   for (const locale of ['en', 'zh-Hans', 'ja', 'ko']) {
     for (const [width, height, name] of [
       [1280, 900, 'desktop'],
@@ -165,6 +186,8 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
   await controlRuntime(page.request, { stopPreview: second });
   await expect(page.locator('.dev-preview-services button')).toBeDisabled();
   await capture('withdrawn');
+  await page.keyboard.press('Escape');
+  await openSettings();
   await checks.nth(0).press('Enter');
   await expect(checks.nth(0)).not.toBeChecked();
   await expect(checks.nth(1)).not.toBeChecked();

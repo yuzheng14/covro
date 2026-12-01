@@ -36,6 +36,7 @@ export function WorkspaceNavigation({
   onClose,
   drawerTrigger,
   children,
+  appActions,
   collapsedActions,
 }: {
   overlay: boolean;
@@ -43,6 +44,7 @@ export function WorkspaceNavigation({
   onClose: () => void;
   drawerTrigger: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
+  appActions: ReactNode;
   collapsedActions: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(true);
@@ -121,6 +123,9 @@ export function WorkspaceNavigation({
               {expanded ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}
             </Button>
           </ControlHint>
+          <nav className="navigation-actions" aria-label={t('sidebar:app_navigation')}>
+            {appActions}
+          </nav>
           {!expanded && <div className="navigation-collapsed-actions">{collapsedActions}</div>}
         </div>
         {children}

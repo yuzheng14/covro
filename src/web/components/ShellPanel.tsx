@@ -49,6 +49,10 @@ export function ShellPanel({
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Record<string, string>>({});
   const output = useRef<HTMLPreElement>(null);
+  const heading = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open && !collapsed) heading.current?.focus({ preventScroll: true });
+  }, [open, collapsed]);
   const projectId = project?.id ?? '';
   const runs = shell.commands.filter((run) => run.projectId === projectId);
   const run = runs.find((entry) => entry.id === selected[projectId]) ?? runs[0];
@@ -68,7 +72,7 @@ export function ShellPanel({
       className={`shell-panel${collapsed ? ' shell-collapsed' : ''}`}
       aria-label={t('shell:shell_panel')}
     >
-      <header className="shell-header">
+      <header className="shell-header" ref={heading} tabIndex={-1}>
         <div className="shell-heading">
           <Icon name="terminal" size={17} />
           <strong>Shell</strong>

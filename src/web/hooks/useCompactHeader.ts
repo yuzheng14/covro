@@ -14,7 +14,7 @@ function desktopFits(header: HTMLElement, status: HTMLElement) {
     // Count its desktop-sized box explicitly along with the other status controls.
     const statusWidth =
       children.reduce((width, child) => width + child.getBoundingClientRect().width, 0) +
-      (children.length - 1) * parseFloat(getComputedStyle(status).columnGap);
+      Math.max(0, children.length - 1) * parseFloat(getComputedStyle(status).columnGap);
     const requiredWidth =
       statusWidth +
       parseFloat(style.paddingLeft) +
@@ -93,14 +93,9 @@ export function useCompactHeader(ref: RefObject<HTMLElement | null>) {
       ref.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
       return;
     }
-    const diagnostics = previous.matches('summary, [aria-controls="diagnostics-panel"]');
-    const header = ref.current;
-    const target = compact
-      ? (diagnostics && header?.querySelector<HTMLElement>('.topbar-diagnostics')) ||
-        header?.querySelector<HTMLElement>('.topbar-more')
-      : header?.querySelector<HTMLElement>(
-          diagnostics ? '.diagnostics > summary' : '.topbar-tools button:not(:disabled)',
-        );
+    const target = ref.current?.querySelector<HTMLElement>(
+      compact ? '.topbar-more' : '.topbar-tools button:not(:disabled)',
+    );
     target?.focus({ preventScroll: true });
   }, [compact, ref]);
 

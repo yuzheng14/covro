@@ -65,12 +65,12 @@ test('an unverified version requires explicit confirmation while cancel preserve
 
   await compatibilityDialog(page).getByRole('button', { name: '暂不使用', exact: true }).click();
   await expect(compatibilityDialog(page)).not.toBeVisible();
-  await page.locator('details.diagnostics > summary').click();
+  await page.locator('.diagnostics-trigger').click();
   await expect(
-    page.locator('details.diagnostics').getByText('fixture-unverified-1', { exact: true }),
+    page.locator('.diagnostics-panel').getByText('fixture-unverified-1', { exact: true }),
   ).toBeVisible();
   expect((await system(request)).compatibilityConfirmation).toBe('required');
-  await page.locator('details.diagnostics > summary').click();
+  await page.locator('.diagnostics-trigger').click();
   await page.getByRole('button', { name: '查看兼容性提示', exact: true }).click();
   await confirmCompatibility(page);
   expect((await system(request)).compatibilityConfirmation).toBe('confirmed');
