@@ -134,13 +134,13 @@
   .navigation-rail {
     display: block;
     width: 100%;
-    padding: 6px 12px;
+    padding: 3px 8px;
     border-inline-end: 0;
     border-bottom: 1px solid var(--border);
   }
   .navigation-actions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 2px 4px;
   }
   .navigation-rail > .navigation-toggle,
@@ -152,68 +152,25 @@
     min-width: 0;
     height: auto;
     min-height: 44px;
-    justify-content: flex-start;
-    gap: 8px;
-    padding: 6px 8px;
-  }
-  .navigation-actions svg {
-    flex: none;
-  }
-  .navigation-label {
-    display: block;
-    text-align: start;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    font-size: 12px;
-    line-height: 1.25;
-  }
-  .navigation-actions :is(.navigation-count, .navigation-signal) {
-    position: static;
-    flex: none;
-    margin-inline-start: auto;
-  }
-  .navigation-actions .navigation-count + .navigation-signal {
-    margin-inline-start: -4px;
-  }
-}
-
-.navigation-label-short {
-  display: none;
-}
-
-@media (max-height: 500px) and (max-width: 760px),
-  (max-height: 500px) and (max-width: 950px) and (pointer: coarse) {
-  .workspace-navigation .navigation-rail {
-    padding: 3px 8px;
-  }
-  .navigation-actions {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .navigation-actions > .navigation-action {
     flex-direction: column;
     justify-content: center;
     gap: 3px;
     padding: 3px 2px;
   }
   .navigation-label {
+    display: block;
     max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 11px;
-  }
-  .navigation-label:has(+ .navigation-label-short) {
-    display: none;
-  }
-  .navigation-label-short {
-    display: block;
-  }
-  .navigation-actions :is(.navigation-count, .navigation-signal) {
-    position: absolute;
-    margin-inline-start: 0;
+    line-height: 1.25;
   }
   .workspace-navigation .sidebar {
     padding-block: 8px;
+  }
+  .workspace-navigation .sidebar .brand {
+    margin-block-end: 8px;
   }
   .workspace-navigation .sidebar-footer {
     margin-block-start: 4px;
