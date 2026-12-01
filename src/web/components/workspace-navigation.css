@@ -3,6 +3,10 @@
   flex: none;
   min-height: 0;
 }
+.project-navigation {
+  display: flex;
+  min-height: 0;
+}
 .navigation-rail {
   display: flex;
   flex-direction: column;
@@ -41,10 +45,11 @@
     transition-delay: 0s;
     visibility: visible;
   }
-  .workspace-navigation .sidebar {
-    width: 100%;
+  .project-navigation {
     flex: 1;
-    min-height: 0;
+  }
+  .project-navigation .sidebar {
+    width: 100%;
   }
   .sidebar-backdrop {
     position: absolute;
@@ -53,7 +58,7 @@
     display: none;
   }
 }
-.workspace-navigation[data-overlay='false'][data-expanded='false'] .sidebar {
+.workspace-navigation[data-overlay='false'][data-expanded='false'] .project-navigation {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
