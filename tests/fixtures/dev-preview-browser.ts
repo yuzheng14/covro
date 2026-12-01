@@ -112,10 +112,14 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
     expect(await preview.evaluate(() => window.opener)).toBeNull();
     expect(await preview.evaluate(() => window.origin)).toBe('null');
     await expect(preview.locator('.sidebar')).toHaveCount(0);
+    // Native Edge may foreground the new preview window.
+    await page.bringToFront();
     return preview;
   };
   const atlas = await launch('Atlas');
-  await page.keyboard.press('Escape');
+  const manager = page.locator('.dev-preview-dialog');
+  await manager.locator('.project-dialog-heading button').click();
+  await expect(manager).toBeHidden();
   const second = await create('fixture-other');
   await open();
   await expect(page.locator('.dev-preview-service strong')).toHaveText('另一个项目');
