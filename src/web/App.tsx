@@ -23,6 +23,8 @@ import { useWorkspace } from './hooks/useWorkspace';
 import { useThreadReadState } from './hooks/useThreadReadState';
 import { useNewSessionShortcut } from './hooks/useNewSessionShortcut';
 import { Sidebar } from './components/Sidebar';
+import { UpdateShortcut } from './components/UpdateShortcut';
+import { WorkspaceNavigation, useNavigationDrawer } from './components/WorkspaceNavigation';
 import { FilePreviewProvider } from './components/FilePreviewProvider';
 import { Conversation } from './components/Conversation';
 import { PendingQuestionsDialog } from './components/PendingQuestionsDialog';
@@ -52,7 +54,7 @@ import { UpdateSettings } from './components/UpdateSettings';
 import { useConversationHistory } from './hooks/useConversationHistory';
 import { useUpdates } from './hooks/useUpdates';
 import { useShell } from './hooks/useShell';
-import { overlaySidebarQuery, useCompactHeader } from './hooks/useCompactHeader';
+import { useCompactHeader } from './hooks/useCompactHeader';
 import { useMobileInputViewport } from './hooks/useMobileInputViewport';
 import { usesMobileInput } from './lib/mobile-input';
 import { ShellPanel } from './components/ShellPanel';
@@ -107,7 +109,12 @@ export function App() {
     workspace.connection === 'connected' && !workspace.authRequired,
     workspace.readTurnCompletion,
   );
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const {
+    open: sidebarOpen,
+    overlay: sidebarOverlay,
+    setOpen: setSidebarOpen,
+  } = useNavigationDrawer();
+  const drawerTrigger = useRef<HTMLButtonElement>(null);
   const header = useRef<HTMLElement>(null);
   const compactHeader = useCompactHeader(header);
   const moreActions = useRef<HTMLButtonElement>(null);
@@ -117,15 +124,6 @@ export function App() {
   const [skillsRequest, setSkillsRequest] = useState(0);
   const [notificationSettingsOpen, setNotificationSettingsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia(overlaySidebarQuery);
-    const update = () => {
-      if (!query.matches) setSidebarOpen(false);
-    };
-    update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const statusCheck = useRef(false);
@@ -628,107 +626,118 @@ export function App() {
         onClick={(event) => openQuestions(event.currentTarget)}
       />
     ) : null;
+  const updateShortcut = {
+    onUpdates: () => setUpdatesOpen(true),
+    appVersion: updates.status?.version,
+    updateAvailable: Boolean(
+      updates.status?.available && updates.status.available.version !== updates.status.version,
+    ),
+    updating: updateActive(updates.status?.run),
+  };
+  const sidebar = (
+    <Sidebar
+      system={system}
+      backupsAvailable
+      {...updateShortcut}
+      settingsOpen={settingsOpen}
+      onSettingsOpenChange={setSettingsOpen}
+      onNotificationPanelChange={setNotificationSettingsOpen}
+      notifications={workspace.notifications}
+      notificationStatus={
+        workspace.notifications.error
+          ? t('workspace:check_settings')
+          : workspace.notifications.enabled && workspace.notifications.access === 'granted'
+            ? t('common:on')
+            : t('common:off')
+      }
+      archiveView={workspace.archiveView}
+      onArchiveView={workspace.setArchiveView}
+      onArchive={(id, archived) => {
+        void workspace.archiveThread(id, archived);
+      }}
+      onFork={(entry) => {
+        void forkConversation(entry).then((operation) => {
+          if (operation?.status === 'acknowledged') setSidebarOpen(false);
+        });
+      }}
+      forkDisabledReason={forkDisabledReason}
+      forking={isForking}
+      archiveDisabledReason={(entry) => {
+        if (busyFor('archive', entry.id)) return t('common:saving');
+        if (unsettledFor(entry.id)) return t('workspace:check_the_session_operation_results_first');
+        if (!canControl) return t('workspace:available_when_the_connection_recovers');
+        if (compatibilityConfirmationRequired(system))
+          return t('workspace:confirm_codex_version_compatibility_first');
+        if (!system?.capabilities.includes(entry.archived ? 'thread/unarchive' : 'thread/archive'))
+          return t('workspace:this_codex_version_does_not_support_this_operation');
+        if (
+          entry.projectId !== null &&
+          !workspace.projects.find((project) => project.id === entry.projectId)?.available
+        )
+          return t('common:project_directory_unavailable');
+        if (!entry.archived && (isActive(entry.status) || entry.pendingActionCount > 0))
+          return t('workspace:finish_the_task_and_resolve_pending_requests_before');
+        if (!entry.archived && entry.managed && entry.status === 'unknown')
+          return t('workspace:session_state_needs_checking_archiving_is_temporarily_unavailable');
+        return undefined;
+      }}
+      projects={workspace.projects}
+      projectsLoaded={workspace.projectsLoaded}
+      preferenceScope={workspace.preferenceScope}
+      projectId={workspace.projectId}
+      onProject={(id) => {
+        workspace.setProjectId(id);
+        setSidebarOpen(false);
+      }}
+      projectThreads={workspace.projectThreads}
+      selectedId={workspace.selectedId}
+      selectedQuestionCount={loadedThread && loadedQuestionCount}
+      isUnreadCompletion={isUnreadCompletion}
+      onThread={(id, projectId) => {
+        void workspace.selectThread(id, projectId);
+      }}
+      onMore={(projectId, cursor) => {
+        void workspace.loadProjectThreads(projectId, cursor);
+      }}
+      onRetry={(projectId) => {
+        void workspace.loadProjectThreads(
+          projectId,
+          workspace.projectThreads[projectId]?.retryCursor,
+        );
+      }}
+      onRefresh={() => {
+        void workspace.refreshProjects(true);
+      }}
+      onAddProject={openAddProject}
+      onManageProject={(project) => {
+        setSidebarOpen(false);
+        setProjectDialog({ kind: 'manage', id: project.id });
+      }}
+      canManageProjects={!workspace.authRequired}
+      onReorderProjects={workspace.reorderProjects}
+      onCreate={openNewSession}
+      creating={creating}
+      canCreate={canCreate}
+      offline={offline}
+      open={sidebarOpen}
+      onClose={() => setSidebarOpen(false)}
+    />
+  );
   return (
     <WorkspaceLayout threadId={thread?.id} getHistoryCursor={getHistoryCursor}>
-      <Sidebar
-        system={system}
-        backupsAvailable
-        onUpdates={() => {
-          setSidebarOpen(false);
-          setUpdatesOpen(true);
-        }}
-        appVersion={updates.status?.version}
-        updateAvailable={Boolean(
-          updates.status?.available && updates.status.available.version !== updates.status.version,
-        )}
-        updating={updateActive(updates.status?.run)}
-        settingsOpen={settingsOpen}
-        onSettingsOpenChange={setSettingsOpen}
-        onNotificationPanelChange={setNotificationSettingsOpen}
-        notifications={workspace.notifications}
-        notificationStatus={
-          workspace.notifications.error
-            ? t('workspace:check_settings')
-            : workspace.notifications.enabled && workspace.notifications.access === 'granted'
-              ? t('common:on')
-              : t('common:off')
-        }
-        archiveView={workspace.archiveView}
-        onArchiveView={workspace.setArchiveView}
-        onArchive={(id, archived) => {
-          void workspace.archiveThread(id, archived);
-        }}
-        onFork={(entry) => {
-          void forkConversation(entry).then((operation) => {
-            if (operation?.status === 'acknowledged') setSidebarOpen(false);
-          });
-        }}
-        forkDisabledReason={forkDisabledReason}
-        forking={isForking}
-        archiveDisabledReason={(entry) => {
-          if (busyFor('archive', entry.id)) return t('common:saving');
-          if (unsettledFor(entry.id))
-            return t('workspace:check_the_session_operation_results_first');
-          if (!canControl) return t('workspace:available_when_the_connection_recovers');
-          if (compatibilityConfirmationRequired(system))
-            return t('workspace:confirm_codex_version_compatibility_first');
-          if (
-            !system?.capabilities.includes(entry.archived ? 'thread/unarchive' : 'thread/archive')
-          )
-            return t('workspace:this_codex_version_does_not_support_this_operation');
-          if (
-            entry.projectId !== null &&
-            !workspace.projects.find((project) => project.id === entry.projectId)?.available
-          )
-            return t('common:project_directory_unavailable');
-          if (!entry.archived && (isActive(entry.status) || entry.pendingActionCount > 0))
-            return t('workspace:finish_the_task_and_resolve_pending_requests_before');
-          if (!entry.archived && entry.managed && entry.status === 'unknown')
-            return t('workspace:session_state_needs_checking_archiving_is_temporarily_unavailable');
-          return undefined;
-        }}
-        projects={workspace.projects}
-        projectsLoaded={workspace.projectsLoaded}
-        preferenceScope={workspace.preferenceScope}
-        projectId={workspace.projectId}
-        onProject={(id) => {
-          workspace.setProjectId(id);
-          setSidebarOpen(false);
-        }}
-        projectThreads={workspace.projectThreads}
-        selectedId={workspace.selectedId}
-        selectedQuestionCount={loadedThread && loadedQuestionCount}
-        isUnreadCompletion={isUnreadCompletion}
-        onThread={(id, projectId) => {
-          void workspace.selectThread(id, projectId);
-        }}
-        onMore={(projectId, cursor) => {
-          void workspace.loadProjectThreads(projectId, cursor);
-        }}
-        onRetry={(projectId) => {
-          void workspace.loadProjectThreads(
-            projectId,
-            workspace.projectThreads[projectId]?.retryCursor,
-          );
-        }}
-        onRefresh={() => {
-          void workspace.refreshProjects(true);
-        }}
-        onAddProject={openAddProject}
-        onManageProject={(project) => {
-          setSidebarOpen(false);
-          setProjectDialog({ kind: 'manage', id: project.id });
-        }}
-        canManageProjects={!workspace.authRequired}
-        onReorderProjects={workspace.reorderProjects}
-        onCreate={openNewSession}
-        creating={creating}
-        canCreate={canCreate}
-        offline={offline}
+      <WorkspaceNavigation
+        overlay={sidebarOverlay}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-      />
-      <main className={`main-panel${shellOpen && !shellCollapsed ? ' shell-visible' : ''}`}>
+        drawerTrigger={drawerTrigger}
+        collapsedActions={<UpdateShortcut {...updateShortcut} compact />}
+      >
+        {sidebar}
+      </WorkspaceNavigation>
+      <main
+        className={`main-panel${shellOpen && !shellCollapsed ? ' shell-visible' : ''}`}
+        inert={sidebarOpen}
+      >
         <header
           ref={header}
           className="topbar"
@@ -737,10 +746,14 @@ export function App() {
         >
           <div className="topbar-title">
             <Button
+              ref={drawerTrigger}
               className="mobile-only"
               variant="ghost"
               size="icon"
               aria-label={t('workspace:open_projects_and_sessions')}
+              aria-haspopup="dialog"
+              aria-expanded={sidebarOpen}
+              aria-controls="workspace-navigation"
               onClick={() => setSidebarOpen(true)}
             >
               <Icon name="menu" />

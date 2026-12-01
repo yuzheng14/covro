@@ -160,6 +160,7 @@ svg {
   padding: 6px;
 }
 .app-shell {
+  position: relative;
   display: flex;
   height: var(--input-viewport-height, 100dvh);
   overflow: hidden;
@@ -3499,26 +3500,18 @@ dd {
   .mobile-only {
     display: inline-flex;
   }
-  .sidebar {
-    position: fixed;
-    z-index: 20;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    transform: translateX(-100%);
-    width: min(320px, calc(100vw - 36px));
-    transition: transform 0.18s;
-    padding: 16px 12px;
+  .sidebar-close,
+  .sidebar .covro-brand-button {
+    min-height: 44px;
   }
-  .sidebar-open {
-    transform: translateX(0);
+  .sidebar-close {
+    width: 44px;
   }
   .sidebar-backdrop {
     display: block;
-    position: fixed;
+    position: absolute;
     inset: 0;
     z-index: 19;
-    border: 0;
     background: #18261e44;
   }
   .topbar {
