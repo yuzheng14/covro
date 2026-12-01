@@ -20,7 +20,9 @@ for (const locale of supportedLocales) {
       await page.locator('.compatibility-dialog-actions button').last().click();
       const dialog = await openSidebarSettings(page);
       await expect(dialog.locator('.settings-nav button')).toHaveText(
-        ['general', 'ai', 'account', 'service'].map((key) => sidebar[`settings_category_${key}`]!),
+        ['general', 'ai', 'account', 'service', 'updates'].map(
+          (key) => sidebar[`settings_category_${key}`]!,
+        ),
       );
       await expect(
         dialog.getByRole('combobox', { name: catalog('common').language }),
