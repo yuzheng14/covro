@@ -146,10 +146,13 @@ test('validation, stale writes and close confirmation preserve user edits', asyn
 }, info) => {
   await page.goto(origin);
   const surface = await openSidebarSettings(page, 'updates');
+  const header = surface.locator('.settings-heading');
+  const headerTop = (await header.boundingBox())!.y;
   await surface.getByRole('button', { name: '路径设置', exact: true }).click();
   const dialog = settings(page);
   const paths = dialog.getByRole('region', { name: '路径设置', exact: true });
   await expect(paths.getByRole('heading')).toBeFocused();
+  expect((await header.boundingBox())?.y).toBe(headerTop);
   await expect(page.locator('dialog[open]')).toHaveCount(1);
   await expect(paths.getByLabel('Codex 可执行文件', { exact: true })).toHaveValue('codex');
   await capture(page, info, 'settings-394-paths');

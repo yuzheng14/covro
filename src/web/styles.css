@@ -6040,7 +6040,7 @@ dd {
   height: min(700px, calc(100dvh - 32px));
   max-height: calc(100dvh - 32px);
   padding: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 .sidebar-settings-dialog[open] {
   display: flex;
