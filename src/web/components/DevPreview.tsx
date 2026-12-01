@@ -118,6 +118,9 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
           >
             <MonitorCog size={18} aria-hidden="true" />
             <span className="navigation-label">{title}</span>
+            <span className="navigation-label navigation-label-short">
+              {t('preview:dev_preview')}
+            </span>
           </Button>
         </ControlHint>
       ) : (
