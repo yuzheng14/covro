@@ -265,7 +265,8 @@ test('global permission options keep inheritance available while keyboard skips 
   await permission.focus();
   await permission.press('Enter');
   const menu = page.getByRole('listbox', { name: permissionName, exact: true });
-  await expect(menu.getByRole('option', { name: keepPermission, exact: true })).toBeEnabled();
+  const inherit = menu.getByRole('option', { name: keepPermission, exact: true });
+  await expect(inherit).toBeEnabled();
   for (const [name, reason] of [
     ['帮我批准', '未启用自动审核'],
     ['完全访问', '受管要求不允许此权限 profile'],
@@ -275,6 +276,7 @@ test('global permission options keep inheritance available while keyboard skips 
     await expect(option).toHaveAccessibleDescription(new RegExp(reason));
   }
   await page.keyboard.press('Home');
+  await expect(inherit).toBeFocused();
   await page.keyboard.press('ArrowDown');
   const ask = menu.getByRole('option', { name: '请求批准', exact: true });
   await expect(ask).toBeFocused();
