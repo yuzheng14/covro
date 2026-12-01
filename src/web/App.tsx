@@ -827,10 +827,7 @@ export function App() {
               aria-haspopup="dialog"
               aria-expanded={sidebarOpen}
               aria-controls="workspace-navigation"
-              onClick={() => {
-                setDiagnosticsOpen(false);
-                setSidebarOpen(true);
-              }}
+              onClick={() => setSidebarOpen(true)}
             >
               <Icon name="menu" />
               {needsDiagnostics && <span className="navigation-signal" data-attention="" />}
@@ -1484,6 +1481,7 @@ export function App() {
         busy={workspace.busy}
         open={diagnosticsOpen}
         onDismiss={closeDiagnostics}
+        inert={sidebarOpen}
         refreshing={checkingStatus}
         onDiscardMissing={workspace.discardMissingOperation}
         onRefresh={() => {

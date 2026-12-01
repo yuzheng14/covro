@@ -14,7 +14,8 @@ test('preserves the draft and visible turn when changing project layout or switc
   await page.goto('/');
   await confirmCompatibility(page);
   await createEmptyThread(page);
-  const id = await page.locator('.thread-selected').getAttribute('data-thread-id');
+  const id = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+  expect(id).toBeTruthy();
   const composer = page.getByRole('textbox', { name: '任务内容', exact: true });
   await composer.fill('[transport-history] Long documentation review');
   await page.getByRole('button', { name: '发送任务', exact: true }).click();

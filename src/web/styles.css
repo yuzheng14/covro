@@ -1030,7 +1030,6 @@ svg {
   margin: 0;
   font-size: 15px;
   font-weight: 550;
-  max-width: 360px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1062,7 +1061,7 @@ svg {
 }
 .thread-title-editor {
   min-width: 0;
-  max-width: 480px;
+  max-width: 640px;
 }
 .thread-title-editor .thread-title-hint {
   display: block;
@@ -3342,9 +3341,9 @@ input[type='radio'] {
 .diagnostics-panel {
   position: absolute;
   z-index: 18;
-  inset: 12px auto auto 60px;
+  inset: 72px 16px auto auto;
   width: min(480px, calc(100vw - 24px));
-  max-height: calc(100% - 24px);
+  max-height: calc(100% - 88px);
   padding: 16px;
   border-radius: 12px;
   border: 1px solid var(--border);

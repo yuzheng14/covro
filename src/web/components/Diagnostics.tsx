@@ -94,6 +94,7 @@ export function Diagnostics({
   busy,
   open,
   onDismiss,
+  inert,
   refreshing,
 }: {
   system?: SystemInfo;
@@ -113,6 +114,7 @@ export function Diagnostics({
   busy: string[];
   open: boolean;
   onDismiss: () => void;
+  inert: boolean;
   refreshing: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -203,6 +205,7 @@ export function Diagnostics({
     <div
       className="diagnostics-panel"
       hidden={!open}
+      inert={inert}
       id="diagnostics-panel"
       ref={panel}
       tabIndex={-1}

@@ -188,6 +188,7 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
   await capture('withdrawn');
   await page.keyboard.press('Escape');
   await openSettings();
+  await expect(checks.nth(0)).toBeEnabled();
   await checks.nth(0).press('Enter');
   await expect(checks.nth(0)).not.toBeChecked();
   await expect(checks.nth(1)).not.toBeChecked();
