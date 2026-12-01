@@ -287,7 +287,7 @@ export function Sidebar(props: Props) {
                         }
                       }}
                     >
-                      <Icon name={collapsed ? 'chevron' : 'down'} size={16} />
+                      <Icon name="down" size={16} />
                     </Button>
                   </ControlHint>
                   <ControlHint asChild content={project.name}>

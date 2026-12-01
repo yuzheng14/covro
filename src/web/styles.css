@@ -370,9 +370,8 @@ svg {
   flex-shrink: 0;
   color: light-dark(#7b8881, var(--dark-text-secondary));
 }
-.project-heading > .project-disclosure {
-  justify-content: flex-end;
-  padding-inline-end: 2px;
+.project-heading > .project-disclosure[aria-expanded='false'] > svg {
+  transform: rotate(-90deg);
 }
 /* Give the disclosure a larger hit area on touch without widening the drawer. */
 @media (pointer: coarse) {
