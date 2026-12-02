@@ -64,7 +64,7 @@ npm install -g @covro/covro
 covro
 ```
 
-`covro` 在后台启动，使用 `covro stop` 停止。配置、日志与登录自启见[安装指南](docs/distribution.md)。
+`covro` 在后台启动，使用 `covro stop` 停止，使用 `covro --help` 查看命令和选项。配置、日志与登录自启见[安装指南](docs/distribution.md)。
 
 打开 **<http://127.0.0.1:8787>**，点击 **未关联项目** 旁的 **＋** 开始任务，或通过 **添加项目** [导入目录或克隆仓库](docs/project-clone.md)。
 

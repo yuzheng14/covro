@@ -64,7 +64,7 @@ npm install -g @covro/covro
 covro
 ```
 
-`covro` runs in the background; stop it with `covro stop`. See the [installation guide](docs/distribution.md) for configuration, logs, and login auto-start.
+`covro` runs in the background. Use `covro stop` to stop it and `covro --help` to find commands and options. See the [installation guide](docs/distribution.md) for configuration, logs, and login auto-start.
 
 Open **<http://127.0.0.1:8787>** and click **＋** beside **Unassigned** to start a task, or use **Add project** to [import a directory or clone a repository](docs/project-clone.md).
 

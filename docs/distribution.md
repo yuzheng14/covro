@@ -16,7 +16,9 @@ covro service uninstall
 
 默认命令等同 `start`，后台启动后输出版本、进程、访问地址与配置位置，重复启动返回同一实例。`run` 在前台运行。安装 npm 包本身不启动进程、不创建登录项。
 
-默认配置是 `~/.covro/config.json`，数据保存在该配置旁的 `data/`；`COVRO_HOME` 可调整应用管理目录。所有管理命令支持 `--config /absolute/path/config.json`，原来的配置文件及相对 dataDir 解析规则保持兼容。不同配置使用不同管理 socket，但同一 dataDir 仍受实例锁保护。
+`covro -h` 和 `covro --help` 都列出可用命令和全局选项。用 `covro logs -h`、`covro update -h`、`covro backup restore -h` 或 `covro service install -h` 查看具体命令的参数和默认行为。帮助命令只打印用法，以退出码 `0` 结束。
+
+默认配置是 `~/.covro/config.json`，数据保存在该配置旁的 `data/`；`COVRO_HOME` 可调整应用管理目录。所有管理命令支持 `--config /absolute/path/config.json`，原来的配置文件及相对 dataDir 解析规则保持兼容。若路径字面值为 `-h` 或 `--help`，请使用 `./-h`、`./--help` 或绝对路径。不同配置使用不同管理 socket，但同一 dataDir 仍受实例锁保护。
 
 首次运行写入回环地址和空项目列表；在页面添加项目。CLI 不登录或升级 Codex，后台环境需要通过 `codex.binary` 指定 Codex 的绝对路径，并确保 PATH 包含项目使用的工具。
 

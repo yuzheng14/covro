@@ -1,4 +1,5 @@
 import { readLogs, parseSince, validateQuery, type LogQuery } from './logs.js';
+import { argumentEntries } from './help.js';
 import type { LogLevel } from '../logging/logger.js';
 import { backupCommand } from './backup.js';
 import type { UpdateStatus } from '../shared/updates.js';
@@ -22,23 +23,22 @@ export function parseArguments(args: string[]) {
   const logQuery: LogQuery = {};
   let allowDowngrade = false;
   let allowUnverifiedCodex = false;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
+  for (const [arg, value] of argumentEntries(args)) {
     if (arg === '--follow') logQuery.follow = true;
     else if (arg === '--json') logQuery.json = true;
-    else if (arg === '--thread' && args[i + 1]) logQuery.thread = args[++i];
-    else if (arg === '--event' && args[i + 1]) logQuery.event = args[++i];
-    else if (arg === '--level' && args[i + 1]) logQuery.level = args[++i] as LogLevel;
-    else if (arg === '--since' && args[i + 1]) logQuery.since = parseSince(args[++i]!);
-    else if (arg === '--lines' && args[i + 1]) logQuery.lines = Number(args[++i]);
-    else if (arg === '--config' && args[i + 1]) configPath = args[++i];
-    else if (arg === '--channel' && ['stable', 'beta', 'dev'].includes(args[i + 1] ?? ''))
-      channel = args[++i] as typeof channel;
-    else if (arg === '--confirm' && args[i + 1]) confirm = args[++i];
-    else if (arg === '--data-dir' && args[i + 1]) recoveryDataDir = args[++i];
+    else if (arg === '--thread' && value) logQuery.thread = value;
+    else if (arg === '--event' && value) logQuery.event = value;
+    else if (arg === '--level' && value) logQuery.level = value as LogLevel;
+    else if (arg === '--since' && value) logQuery.since = parseSince(value);
+    else if (arg === '--lines' && value) logQuery.lines = Number(value);
+    else if (arg === '--config' && value) configPath = value;
+    else if (arg === '--channel' && ['stable', 'beta', 'dev'].includes(value ?? ''))
+      channel = value as typeof channel;
+    else if (arg === '--confirm' && value) confirm = value;
+    else if (arg === '--data-dir' && value) recoveryDataDir = value;
     else if (arg === '--allow-downgrade') allowDowngrade = true;
     else if (arg === '--allow-unverified-codex') allowUnverifiedCodex = true;
-    else if (arg.startsWith('-') && arg !== '--help' && arg !== '--version')
+    else if (arg.startsWith('-') && arg !== '--version')
       throw new Error(`Unknown argument: ${arg}`);
     else positional.push(arg);
   }
@@ -79,7 +79,7 @@ export async function startBackground(location: CovroPaths) {
   return startManagedBackground(location, join(packageRoot, 'bin/covro.mjs'));
 }
 
-export async function main(args = process.argv.slice(2)) {
+export async function runCommand(args: string[]) {
   const {
     command,
     subcommand,
@@ -94,12 +94,6 @@ export async function main(args = process.argv.slice(2)) {
   } = parseArguments(args);
   if (command === '--version') {
     console.log(packageInfo.version);
-    return;
-  }
-  if (command === '--help' || command === 'help') {
-    console.log(
-      'Covro\n\ncovro [start|run|stop|status|doctor|logs] [--config FILE]\ncovro logs [--follow] [--thread ID] [--event EVENT] [--level LEVEL] [--since 1h] [--lines N] [--json]\ncovro update [status|repair] [--channel stable|beta|dev] [--allow-downgrade] [--allow-unverified-codex]\ncovro backup create|list|verify ID|restore ID|repair [--config FILE] [--confirm ID] [--data-dir DIR]\ncovro service install|uninstall [--config FILE]\n\n默认后台运行；service install 单独启用登录自启。doctor 从运行实例检查会话和 GitHub 凭证，不显示令牌。',
-    );
     return;
   }
   if (command === 'backup') {
