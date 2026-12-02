@@ -244,9 +244,9 @@ test.describe('touch reading', () => {
     await expect(latestResult(page)).toBeInViewport();
     // Keep the result unobscured until the asynchronous visibility observer confirms reading.
     await expect(unread(page, id)).toHaveCount(0);
-    await screenshot(page, testInfo, 'thread-unread-mobile-latest');
     await page.getByRole('button', { name: '打开项目与会话' }).tap();
     await expect(unread(page, id)).toHaveCount(0);
     await expect(row(page, id).locator('.thread-details')).toContainText('已读');
+    await screenshot(page, testInfo, 'thread-unread-mobile-latest');
   });
 });

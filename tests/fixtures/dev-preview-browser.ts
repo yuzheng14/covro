@@ -43,12 +43,18 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
     await controlRuntime(page.request, { preview: { projectId, threadId } });
     return threadId;
   };
-  const openManager = async (narrow = false) => {
-    if (narrow) await page.locator('.topbar-more').click();
-    await page.locator('.dev-preview-entry').click();
+  const openManager = async () => {
+    const entry = page.locator('.dev-preview-entry');
+    // A viewport or locale change can move the same entry into or out of
+    // the overflow between the visibility check and the click.
+    await expect(async () => {
+      if (await page.locator('.dev-preview-dialog[open]').count()) return;
+      if (!(await entry.isVisible())) await page.locator('.topbar-more').click({ timeout: 750 });
+      await entry.click({ timeout: 750 });
+    }).toPass({ timeout: 8000 });
   };
-  const open = async (narrow = false) => {
-    await openManager(narrow);
+  const open = async () => {
+    await openManager();
     await expect(page.locator('.dev-preview-services li')).toHaveCount(1);
   };
   const first = await create('fixture');
@@ -106,10 +112,14 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
     expect(await preview.evaluate(() => window.opener)).toBeNull();
     expect(await preview.evaluate(() => window.origin)).toBe('null');
     await expect(preview.locator('.sidebar')).toHaveCount(0);
+    // Native Edge may foreground the new preview window.
+    await page.bringToFront();
     return preview;
   };
   const atlas = await launch('Atlas');
-  await page.keyboard.press('Escape');
+  const manager = page.locator('.dev-preview-dialog');
+  await manager.locator('.project-dialog-heading button').click();
+  await expect(manager).toBeHidden();
   const second = await create('fixture-other');
   await open();
   await expect(page.locator('.dev-preview-service strong')).toHaveText('另一个项目');
@@ -141,7 +151,7 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
       await page.evaluate((locale) => localStorage.setItem('covro.locale', locale), locale);
       await page.reload();
       await select('fixture-other', second);
-      await open(name === 'narrow');
+      await open();
       await expect(page.locator('.dev-preview-dialog')).not.toContainText('dev_');
       const box = await page.locator('.dev-preview-dialog').boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);

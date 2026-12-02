@@ -50,13 +50,15 @@ export function useNewSessionShortcut(enabled: boolean, onCreate: () => void) {
         (event.code ? event.code !== 'KeyN' : event.key.toLowerCase() !== 'n')
       )
         return;
+      // The project drawer is itself a session navigation surface. Its shortcut
+      // closes the drawer and focuses the new draft, like the visible + button.
       if (
         document.querySelector(
-          'dialog:modal, [aria-modal="true"], [role="listbox"], [role="menu"], [popover]:popover-open',
+          'dialog:modal, [aria-modal="true"]:not(#workspace-navigation), [role="listbox"], [role="menu"], [popover]:popover-open',
         ) ||
         (event.target instanceof Element &&
           event.target.closest(
-            'dialog[open], [role="dialog"], [role="alertdialog"], [role="combobox"]',
+            'dialog[open], [role="dialog"]:not(#workspace-navigation), [role="alertdialog"], [role="combobox"]',
           ))
       )
         return;

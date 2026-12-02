@@ -2,7 +2,7 @@ import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
 import { displayMessage } from '../i18n/messages';
 import { t, currentLocale } from '../i18n';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDownUp, ArrowUpCircle, Server } from 'lucide-react';
+import { ArrowDownUp, Server } from 'lucide-react';
 import type { Project, ThreadSummary, SystemInfo } from '../../shared/types';
 import type { ProjectThreads } from '../lib/project-threads';
 import { cn } from '../lib/utils';
@@ -15,6 +15,7 @@ import { ThreadListNavigation } from './ThreadListNavigation';
 import { ProjectOrderList } from './ProjectOrderList';
 import type { BrowserNotifications } from '../hooks/useBrowserNotifications';
 import { SidebarSettings } from './SidebarSettings';
+import { UpdateShortcut } from './UpdateShortcut';
 import { newSessionShortcut } from '../hooks/useNewSessionShortcut';
 import { useProjectDisclosure } from '../hooks/useProjectDisclosure';
 
@@ -102,14 +103,7 @@ export function Sidebar(props: Props) {
     return matchesProject || threads.length > 0 ? [{ project, state, threads }] : [];
   });
   return (
-    <>
-      {props.open && (
-        <button
-          className="sidebar-backdrop"
-          aria-label={t('sidebar:close_session_navigation')}
-          onClick={props.onClose}
-        />
-      )}
+    <div className="project-navigation" id="project-navigation">
       <aside
         className={cn('sidebar', props.open && 'sidebar-open')}
         aria-label={t('sidebar:projects_and_sessions')}
@@ -119,34 +113,25 @@ export function Sidebar(props: Props) {
             <div className="brand-mark">
               <img src="/covro.svg" alt="" width="28" height="28" />
             </div>
-            <ControlHint
-              asChild
-              side="bottom"
-              align="start"
-              content={`Covro ${props.appVersion ?? ''} · ${props.updating ? t('sidebar:updating') : props.updateAvailable ? t('sidebar:update_available') : t('sidebar:version_and_updates')}`}
-            >
-              <button
-                type="button"
-                className="brand-name covro-brand-button"
-                aria-label={t('common:covro_updates')}
-                data-update-available={props.updateAvailable || props.updating}
-                onClick={props.onUpdates}
-              >
-                Covro <ArrowUpCircle size={13} aria-hidden="true" />
-              </button>
-            </ControlHint>
+            <UpdateShortcut
+              onUpdates={props.onUpdates}
+              appVersion={props.appVersion}
+              updateAvailable={props.updateAvailable}
+              updating={props.updating}
+            />
             <Button
               className="add-project"
+              aria-label={t('common:add_project')}
               variant="secondary"
               size="sm"
               onClick={props.onAddProject}
               disabled={!props.canManageProjects}
             >
               <Icon name="plus" size={15} />
-              {t('common:add_project')}
+              <span>{t('common:add_project')}</span>
             </Button>
             <Button
-              className="mobile-only"
+              className="mobile-only sidebar-close"
               variant="ghost"
               size="icon"
               aria-label={t('sidebar:close_navigation')}
@@ -459,6 +444,6 @@ export function Sidebar(props: Props) {
           </span>
         </div>
       </aside>
-    </>
+    </div>
   );
 }
