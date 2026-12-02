@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import {
+  openNavigationDrawer,
   confirmCompatibility,
   controlRuntime,
   createEmptyThread,
@@ -40,7 +41,7 @@ async function createLoop(page: Page, project: string, title: string, prompt: st
   return threadId!;
 }
 
-test('finds and controls cross-project loops from the header, including cold and archived sessions', async ({
+test('finds and controls cross-project loops from application navigation, including cold and archived sessions', async ({
   page,
   browser,
   request,
@@ -138,8 +139,8 @@ test('finds and controls cross-project loops from the header, including cold and
   await page.evaluate(() => localStorage.setItem('covro.theme', 'dark'));
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.getByRole('button', { name: '更多操作', exact: true }).click();
-  await page.screenshot({ path: info.outputPath('mobile-more-actions.png') });
+  await openNavigationDrawer(page);
+  await page.screenshot({ path: info.outputPath('mobile-application-navigation.png') });
   await page.getByRole('button', { name: '后台任务', exact: true }).click();
   await tasks(page).getByRole('button', { name: '循环任务', exact: true }).click();
   await expect(row).toContainText('已取消');
@@ -155,14 +156,14 @@ test('finds and controls cross-project loops from the header, including cold and
   );
   expect(sent).toBe(0);
 
-  for (const [locale, more, background, loops, paused] of [
-    ['en', 'More actions', 'Background tasks', 'Loop tasks', 'Paused'],
-    ['ja', 'その他の操作', 'バックグラウンドタスク', 'ループタスク', '一時停止中'],
-    ['ko', '추가 작업', '백그라운드 작업', '반복 작업', '일시 중지됨'],
+  for (const [locale, background, loops, paused] of [
+    ['en', 'Background tasks', 'Loop tasks', 'Paused'],
+    ['ja', 'バックグラウンドタスク', 'ループタスク', '一時停止中'],
+    ['ko', '백그라운드 작업', '반복 작업', '일시 중지됨'],
   ] as const) {
     await page.evaluate((locale) => localStorage.setItem('covro.locale', locale), locale);
     await page.reload();
-    await page.getByRole('button', { name: more, exact: true }).click();
+    await openNavigationDrawer(page);
     await page.getByRole('button', { name: background, exact: true }).click();
     const localized = page.getByRole('dialog', { name: background, exact: true });
     await localized.getByRole('button', { name: loops, exact: true }).click();

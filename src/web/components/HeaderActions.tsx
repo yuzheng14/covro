@@ -15,13 +15,11 @@ import { Button } from './ui/button';
 export function HeaderActions({
   compact,
   trigger,
-  onOpen,
   overflow,
   children,
 }: {
   compact: boolean;
   trigger: RefObject<HTMLButtonElement | null>;
-  onOpen: () => void;
   overflow?: ReactNode;
   children: ReactNode;
 }) {
@@ -72,7 +70,6 @@ export function HeaderActions({
     onBeforeToggle(event) {
       if (event.newState !== 'open') return;
       position();
-      onOpen();
     },
     onClickCapture(event) {
       // Portalled dialogs still bubble through this React tree.

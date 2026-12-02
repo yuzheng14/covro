@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { confirmCompatibility, controlRuntime, projectGroup } from './helpers';
+import {
+  openNavigationDrawer,
+  confirmCompatibility,
+  controlRuntime,
+  projectGroup,
+} from './helpers';
 
 test.beforeEach(async ({ page, request }) => {
   await controlRuntime(request, { reset: true });
@@ -120,7 +125,7 @@ test('allows command execution in a narrow viewport without horizontal overflow'
   await page.setViewportSize({ width: 390, height: 844 });
   const panel = page.getByRole('region', { name: 'Shell 面板' });
   await panel.getByRole('button', { name: '关闭 Shell 面板', exact: true }).click();
-  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  await openNavigationDrawer(page);
   const entry = page.getByRole('button', { name: '打开 Shell 面板', exact: true });
   await expect(entry).toBeInViewport();
   await entry.click();

@@ -22,17 +22,22 @@ export const projectGroup = (page: Page, name = '测试项目') =>
   page.getByRole('region', { name, exact: true, includeHidden: true });
 export const createThreadButton = (page: Page) =>
   projectGroup(page).getByRole('button', { name: '新建会话', exact: true, includeHidden: true });
+export async function openNavigationDrawer(page: Page) {
+  const trigger = page.locator('.topbar .mobile-only');
+  const navigation = page.locator('#workspace-navigation');
+  if (!(await trigger.isVisible()) || (await navigation.getAttribute('data-open')) === 'true')
+    return;
+  await expect(navigation).toHaveAttribute('data-overlay', 'true');
+  await trigger.click();
+}
 export async function openSidebarSettings(
   page: Page,
   category: 'general' | 'ai' | 'account' | 'service' = 'general',
 ) {
   const dialog = page.locator('.sidebar-settings-dialog[open]');
   if (!(await dialog.isVisible())) {
-    const trigger = page.locator('.sidebar-settings-trigger');
-    const openNavigation = page.locator('.topbar .mobile-only');
-    if ((await openNavigation.isVisible()) && (await page.locator('.sidebar-open').count()) === 0)
-      await openNavigation.click();
-    await trigger.click();
+    await openNavigationDrawer(page);
+    await page.locator('.sidebar-settings-trigger').click();
     await expect(dialog).toBeVisible();
   }
   const categoryButton = dialog.locator(`[data-settings-category="${category}"]`);
@@ -155,22 +160,7 @@ export async function openModelSettings(page: Page) {
   await expect(panel).toBeVisible();
 }
 
-export async function openHeaderDiagnostics(page: Page) {
-  const summary = page.locator('.diagnostics > summary');
-  if (await summary.isVisible()) {
-    await summary.click();
-    return;
-  }
-  const more = page.getByRole('button', { name: '更多操作', exact: true });
-  await expect(more).toBeVisible();
-  const direct = page.locator('.topbar-diagnostics');
-  if (await direct.isVisible()) {
-    await direct.click();
-  } else {
-    await more.click();
-    await page
-      .locator('.topbar-tools')
-      .getByRole('button', { name: '状态诊断', exact: true })
-      .click();
-  }
+export async function openDiagnostics(page: Page) {
+  await openNavigationDrawer(page);
+  await page.locator('.diagnostics-trigger').click();
 }

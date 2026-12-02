@@ -23,13 +23,6 @@
   overflow-wrap: anywhere;
 }
 
-.background-task-count {
-  min-width: 18px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 11px;
-}
 .background-task-list {
   list-style: none;
   padding: 0;

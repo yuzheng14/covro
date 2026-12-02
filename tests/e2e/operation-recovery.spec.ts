@@ -5,7 +5,7 @@ import {
   confirmCompatibility,
   controlRuntime,
   createEmptyThread,
-  openHeaderDiagnostics,
+  openDiagnostics,
   testOrigin,
   trackOperationPosts,
 } from './helpers';
@@ -74,7 +74,7 @@ for (const mobile of [false, true]) {
     await expect(page.locator('.turn')).toHaveCount(1);
     await input(page).fill('当前会话可以正常发送');
     await expect(send(page)).toBeEnabled();
-    await openHeaderDiagnostics(page);
+    await openDiagnostics(page);
     const others = panel(page).getByRole('region', { name: '其他会话与操作' });
     // section landmarks require an accessible name; each card names the real source conversation.
     const firstCard = others.getByRole('article', { name: '发送消息 · 整理发布计划' });
@@ -94,7 +94,7 @@ for (const mobile of [false, true]) {
     await expect(page.locator('.topbar')).toContainText('检查仓库依赖');
     await expect(page.locator('.action-card')).toHaveCount(1);
     await expect(page.locator('.error-banner.dismissible')).toHaveCount(0);
-    await openHeaderDiagnostics(page);
+    await openDiagnostics(page);
     const current = panel(page).getByRole('article', { name: '发送消息 · 检查仓库依赖' });
     await expect(current).toContainText('仍在运行');
     await expect(current.getByRole('button', { name: /恢复此会话的操作/ })).toHaveCount(0);
@@ -156,7 +156,7 @@ test('explains and clears a missing approval receipt next to the blocked approva
   await expect(notice).toHaveCount(0);
   await expect(approve).toBeEnabled();
   expect(posts).toHaveLength(0);
-  await page.locator('.diagnostics > summary').click();
+  await page.locator('.diagnostics-trigger').click();
   await approve.click();
   await expect(page.locator('.action-card')).toHaveCount(0);
   expect(

@@ -398,11 +398,14 @@ interface ConversationProps {
   onReadCompleted?: (threadId: string, turnId: string) => void;
 }
 
+type ReadingPosition = { id: string; offset: number };
+
 export function Conversation(props: ConversationProps) {
+  const positions = useRef(new Map<string, ReadingPosition>());
   // A thread change releases image requests, sticky prompts and modal focus state.
   return (
     <ImagePreviewProvider key={props.thread?.id ?? 'empty'} threadId={props.thread?.id}>
-      <ConversationContent {...props} />
+      <ConversationContent {...props} readingPositions={positions.current} />
     </ImagePreviewProvider>
   );
 }
@@ -420,15 +423,17 @@ function ConversationContent({
   readingEnabled = true,
   onReadCompleted,
   questionControls,
-}: ConversationProps) {
+  readingPositions,
+}: ConversationProps & { readingPositions: Map<string, ReadingPosition> }) {
   const openDiff = useDiffPreview();
   const containerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const stickToBottom = useRef(true);
-  const [showBottom, setShowBottom] = useState(false);
-  const previousThread = useRef(thread?.id);
+  const [savedPosition] = useState(() => thread && readingPositions.get(thread.id));
+  const stickToBottom = useRef(!savedPosition);
+  const [showBottom, setShowBottom] = useState(Boolean(savedPosition));
   const lastReadCompletion = useRef<{ threadId: string; turnId: string } | undefined>(undefined);
-  const anchor = useRef<{ id: string; offset: number } | undefined>(undefined);
+  const anchor = useRef(savedPosition);
+  const restoringPosition = useRef(Boolean(savedPosition));
   const lastScrollTop = useRef(0);
   const scrollingUp = useRef(false);
   const userScrolled = useRef(false);
@@ -459,15 +464,7 @@ function ConversationContent({
         )
       : undefined;
   const locale = currentLocale();
-  useLayoutEffect(() => {
-    if (previousThread.current !== thread?.id) {
-      previousThread.current = thread?.id;
-      stickToBottom.current = true;
-      setShowBottom(false);
-      anchor.current = undefined;
-      scrollingUp.current = false;
-      userScrolled.current = false;
-    }
+  const maintainPosition = useCallback(() => {
     const box = containerRef.current;
     const focused = document.activeElement;
     // Notification navigation owns the focused card; a later stream update must not jump past it.
@@ -484,17 +481,38 @@ function ConversationContent({
       const target = [...box.querySelectorAll<HTMLElement>('[data-turn-id]')].find(
         (element) => element.dataset.turnId === anchor.current!.id,
       );
-      if (target)
+      if (target) {
+        restoringPosition.current = false;
         box.scrollTop +=
           target.getBoundingClientRect().top -
           box.getBoundingClientRect().top -
           anchor.current.offset;
+      }
     }
     if (box) lastScrollTop.current = box.scrollTop;
-  }, [thread, locale]);
-  const updateScrollPosition = useCallback(() => {
+  }, []);
+  useLayoutEffect(maintainPosition, [maintainPosition, thread, locale]);
+  useEffect(() => {
     const box = containerRef.current;
     if (!box) return;
+    const resize = new ResizeObserver(maintainPosition);
+    resize.observe(box);
+    return () => resize.disconnect();
+  }, [maintainPosition]);
+  useEffect(() => {
+    if (!restoringPosition.current || !thread || history?.loading) return;
+    if (history?.error) return;
+    if (thread.history?.olderCursor) history?.onLoadOlder();
+    else {
+      restoringPosition.current = false;
+      stickToBottom.current = true;
+      setShowBottom(false);
+      maintainPosition();
+    }
+  }, [thread, history, maintainPosition]);
+  const updateScrollPosition = useCallback(() => {
+    const box = containerRef.current;
+    if (!box || restoringPosition.current) return;
     scrollingUp.current = userScrolled.current && box.scrollTop < lastScrollTop.current;
     lastScrollTop.current = box.scrollTop;
     const firstVisible = [...box.querySelectorAll<HTMLElement>('[data-turn-id]')].find(
@@ -514,7 +532,20 @@ function ConversationContent({
       history?.onLoadOlder();
     stickToBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 100;
     setShowBottom(!stickToBottom.current);
-  }, [history]);
+    if (thread) {
+      readingPositions.delete(thread.id);
+      if (!stickToBottom.current && anchor.current) {
+        readingPositions.set(thread.id, anchor.current);
+        if (readingPositions.size > 50)
+          readingPositions.delete(readingPositions.keys().next().value!);
+      }
+    }
+  }, [history, thread, readingPositions]);
+  function startReading() {
+    restoringPosition.current = false;
+    userScrolled.current = true;
+  }
+
   useEffect(() => {
     const box = containerRef.current;
     if (
@@ -561,6 +592,7 @@ function ConversationContent({
         document.visibilityState !== 'visible' ||
         !document.hasFocus() ||
         document.querySelector('dialog[open]') ||
+        restoringPosition.current ||
         box.clientHeight === 0
       )
         return;
@@ -643,24 +675,19 @@ function ConversationContent({
               return;
             if (event.target.tabIndex !== -1) return;
             stickToBottom.current = false;
+            restoringPosition.current = false;
             scrollingUp.current = false;
             userScrolled.current = false;
             anchor.current = undefined;
           }}
-          onWheel={() => {
-            userScrolled.current = true;
-          }}
-          onTouchStart={() => {
-            userScrolled.current = true;
-          }}
-          onPointerDown={() => {
-            userScrolled.current = true;
-          }}
+          onWheel={startReading}
+          onTouchStart={startReading}
+          onPointerDown={startReading}
           onKeyDown={(event) => {
             if (
               ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)
             )
-              userScrolled.current = true;
+              startReading();
           }}
           tabIndex={0}
           aria-label={t('conversation:session_messages')}

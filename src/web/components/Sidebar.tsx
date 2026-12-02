@@ -1,9 +1,9 @@
 import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
 import { displayMessage } from '../i18n/messages';
 import { t, currentLocale } from '../i18n';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownUp, Server } from 'lucide-react';
-import type { Project, ThreadSummary, SystemInfo } from '../../shared/types';
+import type { Project, ThreadSummary } from '../../shared/types';
 import type { ProjectThreads } from '../lib/project-threads';
 import { cn } from '../lib/utils';
 import { ControlHint } from './ControlHint';
@@ -13,14 +13,11 @@ import { isActive } from './Status';
 import { ThreadLink } from './ThreadLink';
 import { ThreadListNavigation } from './ThreadListNavigation';
 import { ProjectOrderList } from './ProjectOrderList';
-import type { BrowserNotifications } from '../hooks/useBrowserNotifications';
-import { SidebarSettings } from './SidebarSettings';
 import { UpdateShortcut } from './UpdateShortcut';
 import { newSessionShortcut } from '../hooks/useNewSessionShortcut';
 import { useProjectDisclosure } from '../hooks/useProjectDisclosure';
 
 interface Props {
-  system?: SystemInfo;
   archiveView: boolean;
   onArchiveView: (archived: boolean) => void;
   onArchive: (id: string, archived: boolean) => void;
@@ -51,12 +48,7 @@ interface Props {
   offline: boolean;
   open: boolean;
   onClose: () => void;
-  settingsOpen: boolean;
-  onSettingsOpenChange: (open: boolean) => void;
-  onNotificationPanelChange: (open: boolean) => void;
-  backupsAvailable?: boolean;
-  notificationStatus: string;
-  notifications: BrowserNotifications;
+  projectActions: ReactNode;
   onUpdates: () => void;
   appVersion?: string;
   updateAvailable: boolean;
@@ -428,16 +420,7 @@ export function Sidebar(props: Props) {
           )}
         </ThreadListNavigation>
         <div className="sidebar-footer">
-          <SidebarSettings
-            system={props.system}
-            offline={props.offline}
-            notificationStatus={props.notificationStatus}
-            notifications={props.notifications}
-            settingsOpen={props.settingsOpen}
-            onSettingsOpenChange={props.onSettingsOpenChange}
-            onNotificationPanelChange={props.onNotificationPanelChange}
-            backupsAvailable={props.backupsAvailable}
-          />
+          <div className="project-navigation-actions">{props.projectActions}</div>
           <span className="sidebar-execution-location">
             <Server size={14} aria-hidden="true" />
             {t('sidebar:runs_on_server')}

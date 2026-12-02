@@ -1,6 +1,6 @@
 import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Project, SystemInfo, ThreadSummary, ThreadView } from '../../shared/types';
 import type { SavedOperation } from '../lib/operations';
 import { operationThreadId } from '../lib/operations';
@@ -8,6 +8,7 @@ import { api } from '../lib/api';
 import { OperationCard } from './OperationCard';
 import type { ConnectionState } from '../lib/realtime';
 import { Button } from './ui/button';
+import { ControlHint } from './ControlHint';
 import { Icon } from './Icon';
 import { ThreadId } from './ThreadId';
 
@@ -25,12 +26,53 @@ const connectionLabels: Record<ConnectionState, string> = {
     return t('errors:login_required_again');
   },
 };
-export function ConnectionBadge({ connection }: { connection: ConnectionState }) {
+export function DiagnosticsEntry({
+  connection,
+  count,
+  open,
+  onOpen,
+  trigger,
+}: {
+  connection: ConnectionState;
+  count: number;
+  open: boolean;
+  onOpen: () => void;
+  trigger: RefObject<HTMLButtonElement | null>;
+}) {
   return (
-    <span className={`connection-badge connection-${connection}`}>
-      <span className="status-dot" />
-      {connectionLabels[connection]}
-    </span>
+    <ControlHint
+      asChild
+      side="right"
+      suppressed={open}
+      content={`${t('common:diagnostics')} · ${connectionLabels[connection]}`}
+    >
+      <Button
+        ref={trigger}
+        variant="ghost"
+        size="icon"
+        className="diagnostics-trigger navigation-action"
+        aria-label={
+          count ? t('workspace:diagnostics_with_count', { v0: count }) : t('common:diagnostics')
+        }
+        aria-expanded={open}
+        aria-controls="diagnostics-panel"
+        onClick={onOpen}
+      >
+        <Icon name="info" size={18} />
+        <span className="navigation-label">{t('common:diagnostics')}</span>
+        {count > 0 && (
+          <span className="navigation-count" aria-hidden="true">
+            {count > 99 ? '99+' : count}
+          </span>
+        )}
+        {(count === 0 || connection !== 'connected') && (
+          <span className="navigation-signal" data-connection={connection} aria-hidden="true" />
+        )}
+        <span className={`sr-only connection-badge connection-${connection}`} aria-hidden="true">
+          {connectionLabels[connection]}
+        </span>
+      </Button>
+    </ControlHint>
   );
 }
 
@@ -51,8 +93,8 @@ export function Diagnostics({
   onDiscardMissing,
   busy,
   open,
-  onOpenChange,
   onDismiss,
+  inert,
   refreshing,
 }: {
   system?: SystemInfo;
@@ -71,8 +113,8 @@ export function Diagnostics({
   onDiscardMissing: (id: string) => void;
   busy: string[];
   open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onDismiss?: () => void;
+  onDismiss: () => void;
+  inert: boolean;
   refreshing: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -160,142 +202,122 @@ export function Diagnostics({
     if (open && !focusedOperationId) panel.current?.focus({ preventScroll: true });
   }, [open, focusedOperationId]);
   return (
-    <details
-      className="diagnostics"
-      open={open}
-      onToggle={(event) => onOpenChange(event.currentTarget.open)}
+    <div
+      className="diagnostics-panel"
+      hidden={!open}
+      inert={inert}
+      id="diagnostics-panel"
+      ref={panel}
+      tabIndex={-1}
+      role="region"
+      aria-label={t('errors:diagnostics_details')}
+      aria-busy={refreshing}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented) {
+          event.preventDefault();
+          onDismiss();
+        }
+      }}
     >
-      <summary>
-        <Icon name="settings" size={16} />
-        {t('common:diagnostics')}
-        {operations.length > 0 && <span className="count-badge">{operations.length}</span>}
-      </summary>
-      <div
-        className="diagnostics-panel"
-        id="diagnostics-panel"
-        ref={panel}
-        tabIndex={-1}
-        role="region"
-        aria-label={t('errors:diagnostics_details')}
-        aria-busy={refreshing}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && onDismiss) {
-            event.preventDefault();
-            onDismiss();
-          }
-        }}
-      >
-        <div className="diagnostics-heading">
-          <h2>{t('errors:execution_status')}</h2>
-          <div className="diagnostics-actions">
-            <Button variant="ghost" size="sm" disabled={refreshing} onClick={onRefresh}>
-              <Icon name="refresh" size={14} />
-              {refreshing ? t('common:checking') : t('errors:refresh_status')}
-            </Button>
-            {onDismiss && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t('common:close')}
-                onClick={onDismiss}
-              >
-                <Icon name="close" size={16} />
-              </Button>
-            )}
-          </div>
+      <div className="diagnostics-heading">
+        <h3>{t('errors:execution_status')}</h3>
+        <div className="diagnostics-actions">
+          <Button variant="ghost" size="sm" disabled={refreshing} onClick={onRefresh}>
+            <Icon name="refresh" size={14} />
+            {refreshing ? t('common:checking') : t('errors:refresh_status')}
+          </Button>
+          <Button variant="ghost" size="icon" aria-label={t('common:close')} onClick={onDismiss}>
+            <Icon name="close" size={16} />
+          </Button>
         </div>
-        <section className="operation-section" aria-label={t('errors:current_session_information')}>
-          <h3>{t('errors:current_session')}</h3>
-          <div className="operation-owner">
-            <span>
-              {projects.find((project) => project.id === thread?.projectId)?.name ??
-                (thread?.projectId === null ? t('common:unassigned') : '')}
-            </span>
-            <strong>
-              {thread && thread.id === selectedId
-                ? thread.title
-                : selectedId
-                  ? t('errors:loading_session_details')
-                  : t('common:session_not_created_yet')}
-            </strong>
-          </div>
-          <details className="raw-details">
-            <summary>{t('common:technical_details')}</summary>
-            <ThreadId
-              id={thread?.id === selectedId ? thread?.id : undefined}
-              placeholder={
-                threadReadFailed ? t('errors:failed_to_load_session_details') : undefined
-              }
-            />
-          </details>
-        </section>
-        <section className="operation-section">
-          <h3>{t('errors:operations_and_reconciliation')}</h3>
-          {(refreshing || current.length === 0) && (
-            <p className="subtle" role="status">
-              {refreshing
-                ? t('errors:checking_session_history_and_submission_receipts')
-                : thread?.status === 'unknown'
-                  ? t('errors:session_state_still_needs_checking_inspect_operation_records')
-                  : t('errors:no_submissions_need_checking')}
-            </p>
-          )}
-          {current.map(renderCard)}
-        </section>
-        {other.length > 0 && (
-          <section className="operation-section" aria-label={t('errors:recovery_other_threads')}>
-            <h3>{t('errors:recovery_other_threads')}</h3>
-            {other.map(renderCard)}
-          </section>
-        )}
-        <dl>
-          <dt>{t('errors:browser_connection')}</dt>
-          <dd>{connectionLabels[connection]}</dd>
-          <dt>Codex</dt>
-          <dd>
-            {system?.ready
-              ? t('errors:ready')
-              : system?.connection === 'starting'
-                ? t('errors:starting')
-                : t('errors:unavailable')}
-          </dd>
-          <dt>{t('errors:account_authentication')}</dt>
-          <dd>
-            {system?.authenticated === true
-              ? t('errors:available')
-              : system?.authenticated === false
-                ? t('errors:log_in_to_codex_on_the_server_computer')
-                : t('errors:unconfirmed')}
-          </dd>
-          <dt>{t('common:running_version')}</dt>
-          <dd>{system?.codexVersion ?? t('common:not_detected')}</dd>
-          <dt>{t('common:verified_version')}</dt>
-          <dd>{system?.verifiedVersion ?? t('common:loading')}</dd>
-          <dt>{t('errors:compatibility')}</dt>
-          <dd>
-            {system?.compatibility === 'verified'
-              ? t('errors:version_verified')
-              : system?.compatibility === 'unverified'
-                ? system.compatibilityConfirmation === 'confirmed'
-                  ? t('errors:version_unverified_continued_with_consent')
-                  : t('errors:version_unverified_confirmation_pending')
-                : t('errors:unavailable')}
-          </dd>
-          <dt>{t('errors:gateway_authentication')}</dt>
-          <dd>
-            {system?.authMode === 'cloudflare-access'
-              ? 'Cloudflare Access'
-              : t('errors:local_mode')}
-          </dd>
-        </dl>
-        {system?.error && <p className="inline-error">{displayMessage(system.error)}</p>}
-        {system && (
-          <details className="raw-details">
-            <summary>{t('errors:supported_capabilities')}</summary>
-            <p>{system.capabilities.join(' · ') || t('errors:none')}</p>
-          </details>
-        )}
       </div>
-    </details>
+      <section className="operation-section" aria-label={t('errors:current_session_information')}>
+        <h3>{t('errors:current_session')}</h3>
+        <div className="operation-owner">
+          <span>
+            {projects.find((project) => project.id === thread?.projectId)?.name ??
+              (thread?.projectId === null ? t('common:unassigned') : '')}
+          </span>
+          <strong>
+            {thread && thread.id === selectedId
+              ? thread.title
+              : selectedId
+                ? t('errors:loading_session_details')
+                : t('common:session_not_created_yet')}
+          </strong>
+        </div>
+        <details className="raw-details">
+          <summary>{t('common:technical_details')}</summary>
+          <ThreadId
+            id={thread?.id === selectedId ? thread?.id : undefined}
+            placeholder={threadReadFailed ? t('errors:failed_to_load_session_details') : undefined}
+          />
+        </details>
+      </section>
+      <section className="operation-section">
+        <h3>{t('errors:operations_and_reconciliation')}</h3>
+        {(refreshing || current.length === 0) && (
+          <p className="subtle" role="status">
+            {refreshing
+              ? t('errors:checking_session_history_and_submission_receipts')
+              : thread?.status === 'unknown'
+                ? t('errors:session_state_still_needs_checking_inspect_operation_records')
+                : t('errors:no_submissions_need_checking')}
+          </p>
+        )}
+        {current.map(renderCard)}
+      </section>
+      {other.length > 0 && (
+        <section className="operation-section" aria-label={t('errors:recovery_other_threads')}>
+          <h3>{t('errors:recovery_other_threads')}</h3>
+          {other.map(renderCard)}
+        </section>
+      )}
+      <dl>
+        <dt>{t('errors:browser_connection')}</dt>
+        <dd>{connectionLabels[connection]}</dd>
+        <dt>Codex</dt>
+        <dd>
+          {system?.ready
+            ? t('errors:ready')
+            : system?.connection === 'starting'
+              ? t('errors:starting')
+              : t('errors:unavailable')}
+        </dd>
+        <dt>{t('errors:account_authentication')}</dt>
+        <dd>
+          {system?.authenticated === true
+            ? t('errors:available')
+            : system?.authenticated === false
+              ? t('errors:log_in_to_codex_on_the_server_computer')
+              : t('errors:unconfirmed')}
+        </dd>
+        <dt>{t('common:running_version')}</dt>
+        <dd>{system?.codexVersion ?? t('common:not_detected')}</dd>
+        <dt>{t('common:verified_version')}</dt>
+        <dd>{system?.verifiedVersion ?? t('common:loading')}</dd>
+        <dt>{t('errors:compatibility')}</dt>
+        <dd>
+          {system?.compatibility === 'verified'
+            ? t('errors:version_verified')
+            : system?.compatibility === 'unverified'
+              ? system.compatibilityConfirmation === 'confirmed'
+                ? t('errors:version_unverified_continued_with_consent')
+                : t('errors:version_unverified_confirmation_pending')
+              : t('errors:unavailable')}
+        </dd>
+        <dt>{t('errors:gateway_authentication')}</dt>
+        <dd>
+          {system?.authMode === 'cloudflare-access' ? 'Cloudflare Access' : t('errors:local_mode')}
+        </dd>
+      </dl>
+      {system?.error && <p className="inline-error">{displayMessage(system.error)}</p>}
+      {system && (
+        <details className="raw-details">
+          <summary>{t('errors:supported_capabilities')}</summary>
+          <p>{system.capabilities.join(' · ') || t('errors:none')}</p>
+        </details>
+      )}
+    </div>
   );
 }

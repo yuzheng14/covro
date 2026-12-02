@@ -114,6 +114,8 @@
   "new_this_file_has_lines_exceeding_300_collapsed": "このファイルは {{v0}} 行あり、300 行を超えるため初期状態では折りたたまれます。",
   "new_this_file_exceeds_50_000_characters_collapsed": "このファイルは 50,000 文字を超えるため初期状態では折りたたまれます。",
   "empty_file": "このファイルは空です。",
+  "dev_settings": "開発プレビュー設定",
+  "dev_proxy_disabled": "サービスを開くには、開発プレビュー設定でプロキシを有効にしてください。",
   "dev_title": "開発プレビュー",
   "dev_preview": "プレビュー",
   "dev_enable": "開発プレビュープロキシを有効にする",

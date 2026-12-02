@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ArrowLeft, CircleAlert, Pencil } from 'lucide-react';
+import { ArrowLeft, Pencil } from 'lucide-react';
 import type { Settings, ThreadSummary, ReviewTarget } from '../shared/types';
 import { useCommandPrompt } from './hooks/useCommandPrompt';
 import { ReviewTargetDialog } from './components/ReviewTargetDialog';
@@ -23,6 +23,7 @@ import { useWorkspace } from './hooks/useWorkspace';
 import { useThreadReadState } from './hooks/useThreadReadState';
 import { useNewSessionShortcut } from './hooks/useNewSessionShortcut';
 import { Sidebar } from './components/Sidebar';
+import { SidebarSettings } from './components/SidebarSettings';
 import { UpdateShortcut } from './components/UpdateShortcut';
 import { WorkspaceNavigation, useNavigationDrawer } from './components/WorkspaceNavigation';
 import { FilePreviewProvider } from './components/FilePreviewProvider';
@@ -35,7 +36,7 @@ import { HeaderActions } from './components/HeaderActions';
 import { GithubRepositoryLink } from './components/GithubRepositoryLink';
 import { Composer } from './components/Composer';
 import { ActionCard } from './components/ActionCard';
-import { ConnectionBadge, Diagnostics } from './components/Diagnostics';
+import { Diagnostics, DiagnosticsEntry } from './components/Diagnostics';
 import { isActive, Status } from './components/Status';
 import { Icon } from './components/Icon';
 import { Button } from './components/ui/button';
@@ -119,7 +120,8 @@ export function App() {
   const compactHeader = useCompactHeader(header);
   const moreActions = useRef<HTMLButtonElement>(null);
   const diagnosticsTrigger = useRef<HTMLButtonElement>(null);
-  const compactDiagnosticsReturn = useRef<HTMLButtonElement | null>(null);
+  const diagnosticsReturn = useRef<HTMLElement | null>(null);
+  const shellTrigger = useRef<HTMLButtonElement>(null);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [skillsRequest, setSkillsRequest] = useState(0);
   const [notificationSettingsOpen, setNotificationSettingsOpen] = useState(false);
@@ -217,25 +219,12 @@ export function App() {
         ) ?? header.current)
     )?.focus({ preventScroll: true });
   }, [questionsOpen]);
-  const diagnosticCount = workspace.operations.length;
-  const showCompactDiagnostics =
-    diagnosticCount > 0 ||
+  const needsDiagnostics =
+    workspace.operations.length > 0 ||
     workspace.connection === 'disconnected' ||
     workspace.connection === 'authenticationRequired' ||
     (system && !system.ready) ||
     thread?.status === 'unknown';
-  const openCompactDiagnostics = (from: HTMLButtonElement | null) => {
-    compactDiagnosticsReturn.current = from;
-    setFocusedOperationId(undefined);
-    setDiagnosticsOpen(true);
-  };
-  const closeCompactDiagnostics = () => {
-    setDiagnosticsOpen(false);
-    const previous = compactDiagnosticsReturn.current;
-    const fallback = diagnosticsTrigger.current ?? moreActions.current;
-    (previous?.isConnected ? previous : fallback)?.focus({ preventScroll: true });
-    compactDiagnosticsReturn.current = null;
-  };
   const historyForbidden =
     workspace.authRequired ||
     Boolean(
@@ -457,9 +446,27 @@ export function App() {
     }
   }
 
-  function openRecovery(entry?: SavedOperation) {
+  function openDiagnostics(entry?: SavedOperation) {
+    const active = document.activeElement;
+    diagnosticsReturn.current = sidebarOpen
+      ? drawerTrigger.current
+      : active instanceof HTMLElement
+        ? active
+        : null;
+    setSidebarOpen(false);
     setFocusedOperationId(entry?.clientOperationId);
     setDiagnosticsOpen(true);
+  }
+  function closeDiagnostics() {
+    setDiagnosticsOpen(false);
+    const previous = diagnosticsReturn.current;
+    const fallback = sidebarOverlay ? drawerTrigger.current : diagnosticsTrigger.current;
+    (previous?.getClientRects().length ? previous : fallback)?.focus({ preventScroll: true });
+    diagnosticsReturn.current = null;
+  }
+
+  function openRecovery(entry?: SavedOperation) {
+    openDiagnostics(entry);
     void refreshStatus();
   }
   function recoveryNotice(entry: SavedOperation) {
@@ -551,7 +558,7 @@ export function App() {
       resumeAttempt.current = `${system?.codexEpoch}:${thread?.id}`;
     },
     refreshThread: workspace.refreshThread,
-    openStatus: () => setDiagnosticsOpen(true),
+    openStatus: () => openDiagnostics(),
     exportThread: downloadThreadExport,
     selectPlan: async (task) => {
       const settings: Settings = { ...workspace.settings, collaborationMode: 'plan' };
@@ -634,21 +641,46 @@ export function App() {
     ),
     updating: updateActive(updates.status?.run),
   };
+  const shellCount = shell.commands.filter(shellActive).length;
+  const waitingApproval =
+    thread?.status === 'waitingApproval' ||
+    attention.some((request) => request.kind === 'approval');
+  const sessionStatus = thread && <Status status={thread.status} offline={offline} />;
   const sidebar = (
     <Sidebar
-      system={system}
-      backupsAvailable
       {...updateShortcut}
-      settingsOpen={settingsOpen}
-      onSettingsOpenChange={setSettingsOpen}
-      onNotificationPanelChange={setNotificationSettingsOpen}
-      notifications={workspace.notifications}
-      notificationStatus={
-        workspace.notifications.error
-          ? t('workspace:check_settings')
-          : workspace.notifications.enabled && workspace.notifications.access === 'granted'
-            ? t('common:on')
-            : t('common:off')
+      projectActions={
+        <>
+          <ControlHint asChild content={project?.name ?? t('shell:select_a_project')} side="top">
+            <Button
+              ref={shellTrigger}
+              variant="ghost"
+              size="sm"
+              className="shell-entry"
+              aria-label={t('workspace:open_shell_panel')}
+              aria-expanded={shellOpen && !shellCollapsed}
+              onClick={() => {
+                setSidebarOpen(false);
+                setShellOpen(true);
+                setShellCollapsed(false);
+              }}
+            >
+              <Icon name="terminal" size={16} />
+              <span>Shell</span>
+              {shellCount > 0 && (
+                <span
+                  className="shell-entry-count"
+                  aria-label={t('workspace:running_shell_commands')}
+                >
+                  {shellCount}
+                </span>
+              )}
+            </Button>
+          </ControlHint>
+          {!workspace.selectedId && project?.available && (
+            <GithubRepositoryLink projectId={project.id} />
+          )}
+        </>
       }
       archiveView={workspace.archiveView}
       onArchiveView={workspace.setArchiveView}
@@ -731,6 +763,47 @@ export function App() {
         onClose={() => setSidebarOpen(false)}
         drawerTrigger={drawerTrigger}
         collapsedActions={<UpdateShortcut {...updateShortcut} compact />}
+        appActions={
+          <>
+            <BackgroundTasks
+              tasks={backgroundTasks}
+              runLoop={runLoop}
+              loopControlsDisabled={loopControlsDisabled}
+              onOpenLoopThread={(task) => {
+                setSidebarOpen(false);
+                void workspace.selectThread(task.threadId, task.projectId ?? UNASSIGNED_SCOPE);
+              }}
+              onDetails={(cloneId) => {
+                setSidebarOpen(false);
+                setProjectDialog({ kind: 'add', cloneId });
+              }}
+            />
+            <DevPreview />
+            <DiagnosticsEntry
+              trigger={diagnosticsTrigger}
+              connection={workspace.connection}
+              count={workspace.operations.length}
+              open={diagnosticsOpen}
+              onOpen={() => (diagnosticsOpen ? closeDiagnostics() : openDiagnostics())}
+            />
+            <SidebarSettings
+              system={system}
+              backupsAvailable
+              offline={offline}
+              settingsOpen={settingsOpen}
+              onSettingsOpenChange={setSettingsOpen}
+              onNotificationPanelChange={setNotificationSettingsOpen}
+              notifications={workspace.notifications}
+              notificationStatus={
+                workspace.notifications.error
+                  ? t('workspace:check_settings')
+                  : workspace.notifications.enabled && workspace.notifications.access === 'granted'
+                    ? t('common:on')
+                    : t('common:off')
+              }
+            />
+          </>
+        }
       >
         {sidebar}
       </WorkspaceNavigation>
@@ -757,6 +830,7 @@ export function App() {
               onClick={() => setSidebarOpen(true)}
             >
               <Icon name="menu" />
+              {needsDiagnostics && <span className="navigation-signal" data-attention="" />}
             </Button>
             <div>
               <div className="breadcrumb">
@@ -796,39 +870,9 @@ export function App() {
                 </details>
               )}
             </div>
-            <GithubRepositoryLink
-              projectId={project?.available ? project.id : undefined}
-              threadId={workspace.selectedId}
-            />
+            {workspace.selectedId && <GithubRepositoryLink threadId={workspace.selectedId} />}
           </div>
           <div className="topbar-status">
-            {compactHeader && showCompactDiagnostics && (
-              <Button
-                ref={diagnosticsTrigger}
-                variant="ghost"
-                size="icon"
-                className="topbar-diagnostics"
-                data-compact-action=""
-                aria-label={
-                  diagnosticCount
-                    ? t('workspace:diagnostics_with_count', { v0: diagnosticCount })
-                    : t('common:diagnostics')
-                }
-                aria-controls="diagnostics-panel"
-                aria-expanded={diagnosticsOpen}
-                onClick={() => {
-                  if (diagnosticsOpen) closeCompactDiagnostics();
-                  else openCompactDiagnostics(diagnosticsTrigger.current);
-                }}
-              >
-                <CircleAlert size={18} aria-hidden="true" />
-                {diagnosticCount > 0 && (
-                  <span className="count-badge" aria-hidden="true">
-                    {diagnosticCount > 99 ? '99+' : diagnosticCount}
-                  </span>
-                )}
-              </Button>
-            )}
             <HeaderActions
               compact={compactHeader}
               trigger={moreActions}
@@ -846,25 +890,8 @@ export function App() {
                   </Button>
                 ) : undefined
               }
-              onOpen={() => {
-                setDiagnosticsOpen(false);
-                compactDiagnosticsReturn.current = null;
-              }}
             >
-              <BackgroundTasks
-                tasks={backgroundTasks}
-                runLoop={runLoop}
-                loopControlsDisabled={loopControlsDisabled}
-                onOpenLoopThread={(task) => {
-                  setSidebarOpen(false);
-                  void workspace.selectThread(task.threadId, task.projectId ?? UNASSIGNED_SCOPE);
-                }}
-                onDetails={(cloneId) => {
-                  setSidebarOpen(false);
-                  setProjectDialog({ kind: 'add', cloneId });
-                }}
-              />
-              <DevPreview threadId={workspace.selectedId} />
+              {workspace.selectedId && <DevPreview threadId={workspace.selectedId} />}
               <Button
                 type="button"
                 variant="ghost"
@@ -883,28 +910,6 @@ export function App() {
                 )}
                 {t('composer:skills_title')}
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="shell-entry"
-                aria-label={t('workspace:open_shell_panel')}
-                aria-expanded={shellOpen && !shellCollapsed}
-                onClick={() => {
-                  setShellOpen(true);
-                  setShellCollapsed(false);
-                }}
-              >
-                <Icon name="terminal" size={16} />
-                <span>Shell</span>
-                {shell.commands.some(shellActive) && (
-                  <span
-                    className="shell-entry-count"
-                    aria-label={t('workspace:running_shell_commands')}
-                  >
-                    {shell.commands.filter(shellActive).length}
-                  </span>
-                )}
-              </Button>
               {compactHeader && thread?.forkedFromId && (
                 <Button
                   data-compact-action=""
@@ -918,24 +923,12 @@ export function App() {
                   {t('workspace:return_to_original_session')}
                 </Button>
               )}
-              {compactHeader && (
-                <Button
-                  data-compact-action=""
-                  variant="ghost"
-                  size="sm"
-                  aria-controls="diagnostics-panel"
-                  onClick={() => openCompactDiagnostics(moreActions.current)}
-                >
-                  <Icon name="settings" size={16} />
-                  {t('common:diagnostics')}
-                </Button>
-              )}
             </HeaderActions>
             {waitingQuestion}
-            {thread && !(waitingQuestion && thread.status === 'waitingInput') && (
-              <Status status={thread.status} offline={offline} />
+            {waitingApproval && thread?.status !== 'waitingApproval' && (
+              <Status status="waitingApproval" offline={offline} />
             )}
-            <ConnectionBadge connection={workspace.connection} />
+            {!(waitingQuestion && thread?.status === 'waitingInput') && sessionStatus}
             {thread?.forkedFromId && (
               <ControlHint
                 className="topbar-source"
@@ -955,53 +948,21 @@ export function App() {
                 </Button>
               </ControlHint>
             )}
-            <Diagnostics
-              system={system}
-              connection={workspace.connection}
-              operations={workspace.operations}
-              thread={thread}
-              selectedId={workspace.selectedId}
-              projectId={workspace.projectId}
-              projects={workspace.projects}
-              threads={diagnosticThreads}
-              focusedOperationId={focusedOperationId}
-              onOpenThread={(id, projectId) => {
-                setDiagnosticsOpen(false);
-                void workspace.selectThread(id, projectId === null ? UNASSIGNED_SCOPE : projectId);
-              }}
-              threadReadFailed={Boolean(workspace.threadReadFailure?.id === workspace.selectedId)}
-              busy={workspace.busy}
-              open={diagnosticsOpen}
-              onOpenChange={setDiagnosticsOpen}
-              onDismiss={compactHeader ? closeCompactDiagnostics : undefined}
-              refreshing={checkingStatus}
-              onDiscardMissing={workspace.discardMissingOperation}
-              onRefresh={() => {
-                void refreshStatus();
-                if (offline) workspace.retryConnection();
-              }}
-              onReconcile={(id) => {
-                void workspace
-                  .run('reconcile', id, `/api/operations/${encode(id)}/reconcile`, {
-                    confirmEnded: true,
-                  })
-                  .then((operation) => {
-                    if (operation?.status === 'acknowledged') return refreshStatus();
-                  });
-              }}
-            />
           </div>
           {compactHeader && (
             <div className="topbar-attention">
-              {(thread?.status === 'waitingApproval' ||
-                attention.some((request) => request.kind === 'approval')) && (
-                <Status status="waitingApproval" offline={offline} />
-              )}
+              {waitingApproval && <Status status="waitingApproval" offline={offline} />}
               {waitingQuestion ??
                 ((thread?.status === 'waitingInput' ||
                   attention.some(
                     (request) => request.kind === 'answer' && request.target.kind === 'action',
                   )) && <Status status="waitingInput" offline={offline} />)}
+              {!waitingApproval &&
+              !waitingQuestion &&
+              thread &&
+              !['idle', 'waitingInput'].includes(thread.status)
+                ? sessionStatus
+                : null}
             </div>
           )}
         </header>
@@ -1205,6 +1166,8 @@ export function App() {
             !sidebarOpen &&
             !projectDialog &&
             !diagnosticsOpen &&
+            !settingsOpen &&
+            !updatesOpen &&
             !questionsOpen &&
             !workspace.authRequired &&
             !compatibilityDialogOpen
@@ -1474,7 +1437,13 @@ export function App() {
           canExecute={canOperate && Boolean(system?.capabilities.includes('command/exec'))}
           collapsed={shellCollapsed}
           onCollapse={() => setShellCollapsed((value) => !value)}
-          onClose={() => setShellOpen(false)}
+          onClose={() => {
+            setShellOpen(false);
+            const target = sidebarOverlay ? drawerTrigger.current : shellTrigger.current;
+            (target?.getClientRects().length ? target : header.current)?.focus({
+              preventScroll: true,
+            });
+          }}
         />
       </main>
       {projectDialog && (projectDialog.kind === 'add' || managedProject) && (
@@ -1493,6 +1462,42 @@ export function App() {
           }
         />
       )}
+      <Diagnostics
+        system={system}
+        connection={workspace.connection}
+        operations={workspace.operations}
+        thread={thread}
+        selectedId={workspace.selectedId}
+        projectId={workspace.projectId}
+        projects={workspace.projects}
+        threads={diagnosticThreads}
+        focusedOperationId={focusedOperationId}
+        onOpenThread={(id, projectId) => {
+          setDiagnosticsOpen(false);
+          setSidebarOpen(false);
+          void workspace.selectThread(id, projectId === null ? UNASSIGNED_SCOPE : projectId);
+        }}
+        threadReadFailed={Boolean(workspace.threadReadFailure?.id === workspace.selectedId)}
+        busy={workspace.busy}
+        open={diagnosticsOpen}
+        onDismiss={closeDiagnostics}
+        inert={sidebarOpen}
+        refreshing={checkingStatus}
+        onDiscardMissing={workspace.discardMissingOperation}
+        onRefresh={() => {
+          void refreshStatus();
+          if (offline) workspace.retryConnection();
+        }}
+        onReconcile={(id) => {
+          void workspace
+            .run('reconcile', id, `/api/operations/${encode(id)}/reconcile`, {
+              confirmEnded: true,
+            })
+            .then((operation) => {
+              if (operation?.status === 'acknowledged') return refreshStatus();
+            });
+        }}
+      />
       {updatesOpen && <UpdateSettings updates={updates} onClose={() => setUpdatesOpen(false)} />}
     </WorkspaceLayout>
   );

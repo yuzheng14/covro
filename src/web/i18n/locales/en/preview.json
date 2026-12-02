@@ -114,6 +114,8 @@
   "new_this_file_has_lines_exceeding_300_collapsed": "This file has {{v0}} lines, exceeding 300; collapsed by default.",
   "new_this_file_exceeds_50_000_characters_collapsed": "This file exceeds 50,000 characters; collapsed by default.",
   "empty_file": "This file is empty.",
+  "dev_settings": "Development preview settings",
+  "dev_proxy_disabled": "Enable the proxy in Development preview settings to open services.",
   "dev_title": "Development previews",
   "dev_preview": "Preview",
   "dev_enable": "Enable development preview proxy",

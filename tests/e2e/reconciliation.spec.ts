@@ -5,7 +5,7 @@ import {
   controlRuntime,
   createEmptyThread,
   expectThreadReady,
-  openHeaderDiagnostics,
+  openDiagnostics,
   testOrigin,
   trackOperationPosts,
 } from './helpers';
@@ -193,10 +193,9 @@ for (const mobile of [false, true]) {
     expect(submissions).toHaveLength(1);
     expect(submissions[0]).toContain(`/api/operations/${operation.clientOperationId}/reconcile`);
     // Header controls can still close and reopen a panel first opened by the banner.
-    if (mobile) await panel(page).getByRole('button', { name: '关闭', exact: true }).click();
-    else await page.locator('.diagnostics > summary').click();
+    await panel(page).getByRole('button', { name: '关闭', exact: true }).click();
     await expect(panel(page)).not.toBeVisible();
-    await openHeaderDiagnostics(page);
+    await openDiagnostics(page);
     await expect(panel(page)).toBeVisible();
   });
 }
@@ -325,7 +324,7 @@ test('an in-flight submission is not polled as a missing receipt', async ({ page
   await input(page).fill('正在发送中的任务');
   await send(page).click();
   await expect(page.locator('.pending-notice')).toHaveCount(0);
-  await page.locator('.diagnostics > summary').click();
+  await page.locator('.diagnostics-trigger').click();
   await panel(page).getByRole('button', { name: '刷新状态' }).click();
   await expect(panel(page).getByRole('button', { name: '刷新状态' })).toBeEnabled();
   expect(lookups).toHaveLength(0);
