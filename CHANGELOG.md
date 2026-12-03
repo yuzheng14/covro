@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1](https://github.com/yuzheng14/covro/compare/v0.16.0...v0.16.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **cli:** support short and command-specific help ([#433](https://github.com/yuzheng14/covro/issues/433)) ([294ff88](https://github.com/yuzheng14/covro/commit/294ff8828ab8b8efe46d848d6b52b18a3f7f63c5)), closes [#391](https://github.com/yuzheng14/covro/issues/391)
+* **sidebar:** center the project disclosure chevron ([#432](https://github.com/yuzheng14/covro/issues/432)) ([6cadcd2](https://github.com/yuzheng14/covro/commit/6cadcd29af5c0b445bed6df12c3f1e2bc232f9e7)), closes [#431](https://github.com/yuzheng14/covro/issues/431)
+
 ## [0.16.0](https://github.com/yuzheng14/covro/compare/v0.15.0...v0.16.0) (2026-11-30)
 
 
