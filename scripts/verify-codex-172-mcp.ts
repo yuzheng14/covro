@@ -17,8 +17,13 @@ import type { TurnCompletedNotification } from '../src/codex/generated/v2/TurnCo
 import type { TurnStartResponse } from '../src/codex/generated/v2/TurnStartResponse.js';
 
 const binary = process.argv[2];
-assert(binary, 'Pass the path to an existing Codex 0.172.0 binary');
-assert.equal(execFileSync(binary, ['--version'], { encoding: 'utf8' }).trim(), 'codex-cli 0.172.0');
+const expectedVersion = process.argv[3] ?? '0.172.0';
+assert(binary, 'Pass the path to an existing Codex binary');
+assert(['0.172.0', '0.173.0'].includes(expectedVersion), 'Pass an exact supported version');
+assert.equal(
+  execFileSync(binary, ['--version'], { encoding: 'utf8' }).trim(),
+  `codex-cli ${expectedVersion}`,
+);
 
 const root = await mkdtemp(join(tmpdir(), 'covro-172-mcp-'));
 const childEvents = join(root, 'mcp-events');
@@ -32,26 +37,46 @@ await writeFile(
   `import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-const log = process.argv[2];
+const [log, mode] = process.argv.slice(2);
+const modern = mode === 'modern';
+let initialized = false;
 appendFileSync(log, 'start\\n');
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (id === undefined) continue;
   let result;
-  if (method === 'initialize') {
+  if (method === 'server/discover') {
+    appendFileSync(log, 'discover\\n');
+    if (mode === 'initialize-first') process.exit(0);
+    if (modern) result = {
+      resultType: 'complete',
+      supportedVersions: ['2026-07-28'],
+      capabilities: { tools: {} },
+      _meta: {
+        'io.modelcontextprotocol/serverInfo': { name: 'local-stdio-probe', version: '1.0.0' }
+      },
+      ttlMs: 0,
+      cacheScope: 'private'
+    };
+    initialized = Boolean(result);
+  } else if (method === 'initialize') {
+    appendFileSync(log, 'initialize\\n');
+    initialized = true;
     result = {
       protocolVersion: params.protocolVersion,
       capabilities: { tools: {} },
       serverInfo: { name: 'local-stdio-probe', version: '1.0.0' }
     };
-  } else if (method === 'tools/list') {
+  } else if (method === 'tools/list' && initialized) {
     appendFileSync(log, 'list\\n');
-    result = { tools: [{ name: 'echo', inputSchema: {
+    result = { ...(modern ? { resultType: 'complete' } : {}), tools: [{ name: 'echo', inputSchema: {
       type: 'object', properties: { text: { type: 'string' } }, required: ['text']
     } }] };
-  } else if (method === 'tools/call' && params.name === 'echo') {
+  } else if (method === 'tools/call' && params.name === 'echo' && initialized) {
     appendFileSync(log, 'call\\n');
-    result = { content: [{ type: 'text', text: params.arguments.text }] };
+    result = { ...(modern ? { resultType: 'complete' } : {}), content: [
+      { type: 'text', text: params.arguments.text }
+    ] };
   } else if (method === 'ping') {
     result = {};
   }
@@ -223,7 +248,33 @@ try {
   assert.equal((await events()).filter((event) => event === 'call').length, 1);
   checks.push('opt-out and required servers connect eagerly with a warm catalog');
   assert.equal(await readFile(join(home, 'config.toml'), 'utf8'), config);
-  console.log(JSON.stringify({ version: '0.172.0', inference: false, checks }, null, 2));
+  if (expectedVersion === '0.173.0') {
+    const openWithProtocol = (mode: 'initialize-first' | 'modern', log: string) =>
+      open({ mcp_servers: { stdio_probe: { required: true, args: [fixture, log, mode] } } });
+
+    const legacyLog = join(root, 'strict-legacy-events');
+    await echo(await openWithProtocol('initialize-first', legacyLog));
+    assert.deepEqual((await readFile(legacyLog, 'utf8')).trim().split('\n').slice(0, 4), [
+      'start',
+      'discover',
+      'start',
+      'initialize',
+    ]);
+    checks.push('default discovery reconnects to a legacy helper that exits before initialize');
+
+    const sharedLog = join(root, 'shared-events');
+    const first = await openWithProtocol('modern', sharedLog);
+    const second = await openWithProtocol('modern', sharedLog);
+    assert.notEqual(first, second);
+    await echo(first);
+    await echo(second);
+    const sharedEvents = (await readFile(sharedLog, 'utf8')).trim().split('\n');
+    assert.equal(sharedEvents.filter((event) => event === 'start').length, 1);
+    assert.equal(sharedEvents.filter((event) => event === 'discover').length, 1);
+    assert.equal(sharedEvents.filter((event) => event === 'call').length, 2);
+    checks.push('two threads reuse one stdio process when modern discovery succeeds');
+  }
+  console.log(JSON.stringify({ version: expectedVersion, inference: false, checks }, null, 2));
 } finally {
   if (child.exitCode === null && child.signalCode === null) {
     const done = once(child, 'exit');

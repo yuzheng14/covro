@@ -84,7 +84,7 @@ describe('verified protocol adapter with a real subprocess', () => {
     'does not infer effort or Fast from another catalog model when the effective model is %s',
     async (configModel) => {
       const { adapter, requests } = await fixture({
-        codexVersion: '0.172.0',
+        codexVersion: '0.173.0',
         configModel,
       });
       await expect(adapter.createThread('/tmp', { serviceTier: 'fast' })).rejects.toMatchObject({
@@ -99,7 +99,7 @@ describe('verified protocol adapter with a real subprocess', () => {
   );
   it('keeps a resumed provider catalog on every page and validates effort and Fast against that provider', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.172.0',
+      codexVersion: '0.173.0',
       modelProvider: 'current',
       threadModelProviders: ['old'],
       modelPageSize: 1,
@@ -153,7 +153,7 @@ describe('verified protocol adapter with a real subprocess', () => {
   });
   it('keeps history readable when its provider catalog fails, without borrowing the default catalog', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.172.0',
+      codexVersion: '0.173.0',
       modelProvider: 'current',
       threadModelProviders: ['old'],
       providerModelFailure: 'old',
@@ -171,7 +171,7 @@ describe('verified protocol adapter with a real subprocess', () => {
   });
   it('does not persist a foreign provider selection as the new-session default, even for a shared model name', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.172.0',
+      codexVersion: '0.173.0',
       modelProvider: 'current',
     });
     expect(
@@ -1369,6 +1369,51 @@ describe('verified protocol adapter with a real subprocess', () => {
       ).rejects.toMatchObject({ code: 'ACTION_EXPIRED' });
     },
   );
+  it.each<{ approval: 'command' | 'questions'; answer: ActionResolution }>([
+    { approval: 'command', answer: { decision: 'accept' } },
+    { approval: 'questions', answer: { answers: { theme: ['深色'], name: ['恢复后的回答'] } } },
+  ])(
+    'keeps one $approval action when requests replay after resume history',
+    async ({ approval, answer }) => {
+      const logs = captureLogger();
+      const { adapter, events, dir } = await fixture(
+        { approval, replayApprovalAfterResume: true, fragmentBytes: 37 },
+        5000,
+        { logger: logs.logger },
+      );
+      const thread = await adapter.createThread('/tmp');
+      const turn = await adapter.startTurn(thread.id, thread.cwd, 'resume with pending input');
+      const incoming = await waitFor(() => events.find((event) => event.type === 'action'));
+      expect(incoming.action).toMatchObject({ kind: approval, rpcId: 0, threadId: thread.id });
+      for (const expected of [1, 2]) {
+        const resumed = await adapter.resumeThread(thread.id, thread.cwd);
+        expect(resumed.turns.at(-1)?.id).toBe(turn.id);
+        await waitFor(() =>
+          logs.records.filter((entry) => entry.event === 'action.replayed').length === expected
+            ? true
+            : undefined,
+        );
+      }
+      expect(events.filter((event) => event.type === 'action')).toEqual([incoming]);
+      expect(await replies(dir)).toEqual([]);
+
+      await adapter.respond(incoming.action.actionId, answer);
+      await waitFor(() =>
+        events.find(
+          (event) => event.type === 'actionResolved' && event.actionId === incoming.action.actionId,
+        ),
+      );
+      await waitFor(() =>
+        events.find(
+          (event) =>
+            event.type === 'turn' && event.turn.id === turn.id && event.turn.status === 'completed',
+        ),
+      );
+      await adapter.resumeThread(thread.id, thread.cwd);
+      expect(events.filter((event) => event.type === 'action')).toEqual([incoming]);
+      expect(await replies(dir)).toEqual([{ id: 0, result: expect.any(Object) }]);
+    },
+  );
   it.each(['human-command', 'network'] as const)(
     'expires a withdrawn %s approval without sending a late decision',
     async (approval) => {
@@ -1967,7 +2012,7 @@ it('preserves native skill items alongside text and images in turn starts', asyn
 });
 
 describe('configured permission precedence', () => {
-  it.each(['0.171.0', '0.172.0'])(
+  it.each(['0.171.0', '0.172.0', '0.173.0'])(
     'does not label a writable layered configuration read-only on Codex %s',
     async (codexVersion) => {
       const user = { type: 'user' as const, file: '/tmp/user-config.toml', profile: null };
@@ -2060,7 +2105,7 @@ describe('configured permission precedence', () => {
 describe('global session defaults', () => {
   it('uses the global provider catalog for defaults and awaits validation before writing', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.172.0',
+      codexVersion: '0.173.0',
       modelProvider: 'startup',
       configOverrides: { model_provider: 'global' },
       configModel: 'global-first',

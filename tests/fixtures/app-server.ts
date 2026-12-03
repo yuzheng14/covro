@@ -121,6 +121,7 @@ export interface SimulatorOptions {
     | 'elicitation-malformed';
   permissions?: RequestPermissionProfile;
   replayApproval?: boolean;
+  replayApprovalAfterResume?: boolean;
   withdrawApprovalAfterMs?: number;
   elicitationSchema?: unknown;
   elicitationMeta?: JsonValue;
@@ -209,6 +210,8 @@ const reportedTier = (id: string) =>
 const finishes = new Map<string, NodeJS.Timeout>();
 type ServerReply = { id: RequestId; result?: unknown; error?: unknown };
 const callbacks = new Map<RequestId, (response: ServerReply) => void>();
+const replayableApprovals = new Map<string, ServerRequest>();
+const approvalsAfterRead = new Set<string>();
 let initialized = false;
 let handshaken = false;
 let nextRequestId = 0;
@@ -1829,11 +1832,13 @@ function approval(
   // Exercise the new wire kind independently of the package's recommended protocol baseline.
   const wireRequest =
     kind === 'human-command' && request.method === 'item/commandExecution/requestApproval'
-      ? { ...request, params: { ...request.params, kind: 'humanCommand' } }
+      ? { ...request, params: { ...request.params, kind: 'humanCommand' as const } }
       : request;
   send(wireRequest);
   if (options.replayApproval) send(wireRequest);
+  if (options.replayApprovalAfterResume) replayableApprovals.set(thread.id, wireRequest);
   callbacks.set(id, (response) => {
+    replayableApprovals.delete(thread.id);
     notify({ method: 'serverRequest/resolved', params: { threadId: thread.id, requestId: id } });
     thread.status = { type: 'active', activeFlags: [] };
     if (
@@ -2347,6 +2352,10 @@ function receive(request: ClientRequest): void {
       reply(request.id, {
         thread: { ...thread, turns: request.params.includeTurns ? thread.turns : [] },
       });
+      if (request.params.includeTurns && approvalsAfterRead.delete(thread.id)) {
+        const pending = replayableApprovals.get(thread.id);
+        if (pending && callbacks.has(pending.id)) send(pending);
+      }
       break;
     }
     case 'thread/fork': {
@@ -2419,6 +2428,7 @@ function receive(request: ClientRequest): void {
         turnsBackwardsCursor: null,
         itemsBackwardsCursor: null,
       });
+      if (replayableApprovals.has(thread.id)) approvalsAfterRead.add(thread.id);
       break;
     }
     case 'thread/turns/list': {
