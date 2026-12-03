@@ -1,6 +1,6 @@
 import { CODEX_COMPATIBILITY } from '../../src/codex/compatibility.js';
 import { assessCodexCompatibility } from '../../src/shared/codex-compatibility.js';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +9,8 @@ import {
   chooseSelectOption,
   confirmCompatibility,
   controlRuntime,
+  openNavigationDrawer,
+  openSidebarSettings,
   selectInterfaceLocale,
 } from './helpers';
 const currentVersion = (
@@ -25,7 +27,7 @@ async function screenshot(page: Page, name: string) {
   await mkdir(process.env.COVRO_SCREENSHOTS, { recursive: true });
   await page.screenshot({ path: join(process.env.COVRO_SCREENSHOTS, name), fullPage: true });
 }
-async function updatesFixture(page: Page) {
+async function updatesFixture(page: Page | BrowserContext) {
   const state: UpdateStatus = {
     version: currentVersion,
     source: 'npm',
@@ -42,12 +44,17 @@ async function updatesFixture(page: Page) {
   const requests: { path: string; body: Record<string, unknown> }[] = [];
   let reload = false;
   let githubMethod = 'direct';
+  let disconnected = false;
   await page.route('**/api/updates**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const body =
       request.method() === 'POST' ? (request.postDataJSON() as Record<string, unknown>) : {};
     requests.push({ path, body });
+    if (path === '/api/updates' && disconnected) {
+      await route.abort('connectionreset');
+      return;
+    }
     if (path.endsWith('/github-query') || path.endsWith('/github-query/probe')) {
       if (request.method() === 'POST') githubMethod = String(body.method);
       await route.fulfill({ json: { method: githubMethod } });
@@ -125,6 +132,9 @@ async function updatesFixture(page: Page) {
       if (state.available)
         state.available.codex = assessCodexCompatibility(candidateMetadata, version);
     },
+    setDisconnected: (value: boolean) => {
+      disconnected = value;
+    },
     triggerReload: () => {
       reload = true;
     },
@@ -146,9 +156,9 @@ const failedRun: UpdateRun = {
 async function openUpdateFailure(page: Page, mobile = false) {
   await page.goto('/');
   await confirmCompatibility(page);
-  if (mobile) await page.getByRole('button', { name: '打开项目与会话', exact: true }).click();
+  if (mobile) await openNavigationDrawer(page);
   await page.getByRole('button', { name: 'Covro 更新', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Covro 更新', exact: true });
+  const dialog = page.getByRole('dialog', { name: '设置', exact: true });
   await dialog.getByText('技术详情', { exact: true }).click();
   return dialog.locator('.copyable-technical-details');
 }
@@ -265,8 +275,7 @@ test('late clipboard results stay with their original error and repeated clicks 
   await page.getByRole('dialog').press('Escape');
   await finish(1);
   await page.getByRole('button', { name: 'Covro 更新', exact: true }).click();
-  await details.getByText('技术详情', { exact: true }).click();
-  await expect(details.getByRole('status')).toBeEmpty();
+  await expect(details.getByRole('status')).toHaveText('已复制');
 });
 
 for (const channel of ['beta', 'dev'] as const) {
@@ -284,10 +293,9 @@ for (const channel of ['beta', 'dev'] as const) {
       await page.setViewportSize(viewport);
       await page.goto('/');
       await confirmCompatibility(page);
-      if (viewport.name === 'mobile')
-        await page.getByRole('button', { name: '打开项目与会话', exact: true }).click();
+      if (viewport.name === 'mobile') await openNavigationDrawer(page);
       await page.getByRole('button', { name: 'Covro 更新', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Covro 更新', exact: true });
+      const dialog = page.getByRole('dialog', { name: '设置', exact: true });
       const selector = dialog.getByRole('combobox', { name: '版本渠道' });
       await expect(selector).toHaveText(channel === 'beta' ? '预览版' : '开发版');
       await dialog.getByRole('button', { name: '检查更新', exact: true }).click();
@@ -331,10 +339,9 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.goto('/');
     await confirmCompatibility(page);
-    if (viewport.name === 'mobile')
-      await page.getByRole('button', { name: '打开项目与会话', exact: true }).click();
+    if (viewport.name === 'mobile') await openNavigationDrawer(page);
     await page.getByRole('button', { name: 'Covro 更新', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Covro 更新', exact: true });
+    const dialog = page.getByRole('dialog', { name: '设置', exact: true });
     await expect(dialog).toBeVisible();
     const channel = dialog.getByRole('combobox', { name: '版本渠道' });
     await channel.click();
@@ -354,6 +361,7 @@ for (const viewport of [
     await dialog.getByRole('button', { name: '升级并重启', exact: true }).click();
     await expect(dialog).toContainText('等待任务空闲');
     expect(fixture.requests.filter((request) => request.path.endsWith('/run'))).toHaveLength(1);
+    await dialog.locator('.update-progress').scrollIntoViewIfNeeded();
     await screenshot(page, `update-${viewport.name}-waiting.png`);
     fixture.state.run = {
       ...fixture.state.run!,
@@ -361,6 +369,7 @@ for (const viewport of [
       message: '新版启动验证失败，已恢复上一版本，配置和操作记录保持完整',
     };
     await expect(dialog).toContainText('已恢复上一版本', { timeout: 10_000 });
+    await dialog.locator('.update-progress').scrollIntoViewIfNeeded();
     await screenshot(page, `update-${viewport.name}-rollback.png`);
     expect(fixture.requests.filter((request) => request.path.endsWith('/run'))).toHaveLength(1);
     if (viewport.name === 'mobile')
@@ -369,6 +378,120 @@ for (const viewport of [
       );
   });
 }
+
+for (const viewport of [
+  { name: 'desktop', width: 1440, height: 1000 },
+  { name: 'mobile', width: 390, height: 844 },
+]) {
+  test(`${viewport.name}: both settings entrances share the pending check and its release notes`, async ({
+    page,
+  }) => {
+    const fixture = await updatesFixture(page);
+    let completeCheck!: () => void;
+    fixture.setCheck(new Promise<void>((resolve) => (completeCheck = resolve)));
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const dialog = await openSidebarSettings(page, 'updates');
+    const section = dialog.getByRole('region', { name: '更新', exact: true });
+    const shortcut = page.getByRole('button', { name: 'Covro 更新', exact: true });
+    await expect(section.getByRole('heading', { name: '更新', exact: true })).toBeVisible();
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+    await screenshot(page, `settings-394-${viewport.name}-regular-entry.png`);
+    await section.getByRole('button', { name: '检查更新', exact: true }).click();
+    await expect(section.getByRole('button', { name: '正在检查更新…' })).toBeDisabled();
+    await openSidebarSettings(page, 'service');
+    await expect(section).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+    await shortcut.click();
+    await expect(section.getByRole('button', { name: '正在检查更新…' })).toBeDisabled();
+    completeCheck();
+    await expect(section.getByRole('region', { name: '发布说明', exact: true })).toContainText(
+      '此版本暂无发布说明',
+    );
+    await page.keyboard.press('Escape');
+    if (viewport.name === 'mobile') await openNavigationDrawer(page);
+    await expect(shortcut).toHaveAttribute('data-update-available', 'true');
+    await screenshot(page, `settings-394-${viewport.name}-brand-entry.png`);
+    await shortcut.click();
+    await expect(section.locator('.update-available')).toContainText(nextVersion);
+    await expect
+      .poll(() => fixture.requests.filter(({ path }) => path.endsWith('/check')).length)
+      .toBe(1);
+    expect(fixture.requests.filter(({ path }) => path.endsWith('/release-notes'))).toHaveLength(1);
+    expect(fixture.requests.filter(({ path }) => path.endsWith('/settings'))).toHaveLength(0);
+    await screenshot(page, `settings-394-${viewport.name}-shortcut.png`);
+
+    await page.keyboard.press('Escape');
+    await expect(shortcut).toBeFocused();
+    if (viewport.name === 'desktop') {
+      await page.locator('.navigation-toggle').click();
+      await expect(shortcut).toHaveClass(/navigation-update/);
+      await expect(shortcut).toHaveAttribute('data-update-available', 'true');
+      await screenshot(page, 'settings-394-desktop-collapsed-entry.png');
+      await shortcut.click();
+      await expect(section.locator('.update-available')).toContainText(nextVersion);
+      await expect(page.locator('#workspace-navigation')).toHaveAttribute('data-expanded', 'false');
+      await screenshot(page, 'settings-394-desktop-collapsed-shortcut.png');
+      expect(fixture.requests.filter(({ path }) => path.endsWith('/release-notes'))).toHaveLength(
+        1,
+      );
+    } else {
+      await expect(page.locator('#workspace-navigation')).toHaveAttribute('data-open', 'true');
+    }
+  });
+}
+
+test('observes the same upgrade across tabs, while hidden and after an interrupted connection', async ({
+  page,
+  context,
+}) => {
+  const fixture = await updatesFixture(context);
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const dialog = await openSidebarSettings(page, 'updates');
+  await dialog.getByRole('button', { name: '检查更新', exact: true }).click();
+  await dialog.getByRole('button', { name: '升级并重启', exact: true }).click();
+  const progress = dialog.locator('.update-progress');
+  await expect(progress).toHaveAttribute('data-phase', 'waiting');
+
+  const other = await context.newPage();
+  await other.goto('/');
+  const shortcut = other.getByRole('button', { name: 'Covro 更新', exact: true });
+  await expect(shortcut).toHaveAttribute('data-update-available', 'true');
+  await shortcut.hover();
+  await expect(other.getByRole('tooltip')).toContainText('更新中');
+  await shortcut.click();
+  const otherDialog = other.locator('.sidebar-settings-dialog[open]');
+  await expect(otherDialog.locator('.update-progress')).toHaveAttribute('data-phase', 'waiting');
+
+  await page.bringToFront();
+  await openSidebarSettings(page, 'general');
+  fixture.setDisconnected(true);
+  fixture.state.run = { ...fixture.state.run!, phase: 'installing', updatedAt: Date.now() };
+  await openSidebarSettings(page, 'updates');
+  await expect(dialog.getByRole('alert')).toContainText('连接暂时中断');
+  fixture.setDisconnected(false);
+  await expect(progress).toHaveAttribute('data-phase', 'installing');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await screenshot(page, 'settings-394-installing.png');
+
+  await openSidebarSettings(page, 'service');
+  fixture.state.run = {
+    ...fixture.state.run!,
+    phase: 'failed',
+    updatedAt: Date.now(),
+    message: 'Fixture: candidate installation failed.',
+  };
+  await expect(otherDialog.locator('.update-progress')).toHaveAttribute('data-phase', 'failed');
+  await openSidebarSettings(page, 'updates');
+  await expect(progress).toHaveAttribute('data-phase', 'failed');
+  await progress.getByText('技术详情', { exact: true }).click();
+  await expect(progress.getByRole('button', { name: '复制详情' })).toBeVisible();
+  await screenshot(page, 'settings-394-failure.png');
+  expect(fixture.requests.filter(({ path }) => path.endsWith('/run'))).toHaveLength(1);
+});
 
 test('the automatic-update switch keeps the saved value through a rejection and reconciles a lost reply', async ({
   page,
@@ -399,7 +522,7 @@ test('the automatic-update switch keeps the saved value through a rejection and 
   await confirmCompatibility(page);
   const open = page.getByRole('button', { name: 'Covro 更新', exact: true });
   await open.click();
-  const dialog = page.getByRole('dialog', { name: 'Covro 更新' });
+  const dialog = page.getByRole('dialog', { name: '设置', exact: true });
   const automatic = dialog.getByRole('switch', { name: '空闲时自动升级', exact: true });
   await expect(automatic).toBeEnabled();
   await dialog.getByRole('combobox', { name: '版本渠道' }).focus();
@@ -475,10 +598,9 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.goto('/');
     await confirmCompatibility(page);
-    if (viewport.name === 'mobile')
-      await page.getByRole('button', { name: '打开项目与会话', exact: true }).click();
+    if (viewport.name === 'mobile') await openNavigationDrawer(page);
     await page.getByRole('button', { name: 'Covro 更新', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Covro 更新', exact: true });
+    const dialog = page.getByRole('dialog', { name: '设置', exact: true });
     const currentCodex = dialog.getByRole('region', { name: '正在运行的 Codex', exact: true });
     await expect(currentCodex).toContainText(CODEX_COMPATIBILITY.recommended);
     await expect(currentCodex).toContainText('已验证');
@@ -544,7 +666,7 @@ test('unknown configured Codex blocks managed upgrades even when the candidate d
   await page.goto('/');
   await confirmCompatibility(page);
   await page.getByRole('button', { name: 'Covro 更新', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Covro 更新', exact: true });
+  const dialog = page.getByRole('dialog', { name: '设置', exact: true });
   await dialog.getByRole('button', { name: '检查更新', exact: true }).click();
   await expect(dialog.getByRole('region', { name: '目标版本兼容性', exact: true })).toContainText(
     '无法确认 Codex 版本或兼容声明',
@@ -557,9 +679,9 @@ test('unknown configured Codex blocks managed upgrades even when the candidate d
 async function openReleaseNotes(page: Page, mobile = false) {
   await page.goto('/');
   await confirmCompatibility(page);
-  if (mobile) await page.getByRole('button', { name: '打开项目与会话', exact: true }).click();
+  if (mobile) await openNavigationDrawer(page);
   await page.getByRole('button', { name: 'Covro 更新', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Covro 更新', exact: true });
+  const dialog = page.getByRole('dialog', { name: '设置', exact: true });
   await dialog.getByRole('button', { name: '检查更新', exact: true }).click();
   return dialog;
 }
@@ -570,12 +692,23 @@ test('switches GitHub query methods without letting late release notes replace t
   const fixture = await updatesFixture(page);
   const queries: string[] = [];
   let method = 'direct';
+  let writes = 0;
+  let finishSave!: () => void;
+  const saving = new Promise<void>((resolve) => (finishSave = resolve));
   let releasePrevious!: () => void;
   const previous = new Promise<void>((resolve) => {
     releasePrevious = resolve;
   });
   await page.route('**/api/updates/github-query', async (route) => {
-    if (route.request().method() === 'POST') method = route.request().postDataJSON().method;
+    if (route.request().method() === 'POST') {
+      writes++;
+      await saving;
+      method = route.request().postDataJSON().method;
+      if (writes === 2) {
+        await route.abort('connectionreset');
+        return;
+      }
+    }
     await route.fulfill({ json: { method } });
   });
   await page.route('**/api/updates/release-notes?**', async (route) => {
@@ -601,12 +734,27 @@ test('switches GitHub query methods without letting late release notes replace t
   const notes = dialog.getByRole('region', { name: '发布说明', exact: true });
   await expect(select).toHaveText('直接查询');
   await expect.poll(() => queries).toEqual(['direct']);
-  await chooseSelectOption(page, select, 'GitHub CLI');
+  await select.click();
+  await page.getByRole('option', { name: 'GitHub CLI', exact: true }).click();
+  await expect(select).toBeDisabled();
+  await openSidebarSettings(page, 'service');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Covro 更新', exact: true }).click();
+  await expect(select).toBeDisabled();
+  expect(writes).toBe(1);
+  finishSave();
   await expect(notes).toContainText('Notes from GitHub CLI');
+  await notes.scrollIntoViewIfNeeded();
+  await screenshot(page, 'settings-394-github-cli.png');
   releasePrevious();
-  await chooseSelectOption(page, select, '直接查询');
+  await select.click();
+  await page.getByRole('option', { name: '直接查询', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(select).toContainText('直接查询');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect(notes).toContainText('GitHub 请求已被限流');
   expect(queries).toEqual(['direct', 'cli', 'direct']);
+  expect(writes).toBe(2);
   await dialog.getByRole('button', { name: '升级并重启', exact: true }).click();
   expect(fixture.requests.filter((request) => request.path.endsWith('/run'))).toHaveLength(1);
 });
@@ -810,7 +958,7 @@ for (const locale of ['zh-Hans', 'en', 'ja', 'ko']) {
       await confirmCompatibility(page);
       await selectInterfaceLocale(page, locale);
       await page.getByRole('button', { name: common.covro_updates, exact: true }).click();
-      const dialog = page.locator('.update-dialog');
+      const dialog = page.locator('.sidebar-settings-dialog[open] .update-settings');
       await dialog.getByRole('button', { name: strings.check_for_updates, exact: true }).click();
       const migrate = dialog.getByRole('button', {
         name: strings.migrate_and_restart,
@@ -917,7 +1065,7 @@ for (const locale of ['zh-Hans', 'en', 'ja', 'ko']) {
         await confirmCompatibility(page);
         await selectInterfaceLocale(page, locale);
         await page.getByRole('button', { name: common.covro_updates, exact: true }).click();
-        const dialog = page.locator('.update-dialog');
+        const dialog = page.locator('.sidebar-settings-dialog[open] .update-settings');
         await expect(dialog.locator('.update-progress')).toContainText(candidate(3).version);
         await expect(
           dialog.getByRole('region', { name: strings.current_codex, exact: true }),
@@ -1068,7 +1216,7 @@ for (const locale of ['zh-Hans', 'en', 'ja', 'ko']) {
         await confirmCompatibility(page);
         await selectInterfaceLocale(page, locale);
         await page.getByRole('button', { name: common.covro_updates, exact: true }).click();
-        const dialog = page.locator('.update-dialog');
+        const dialog = page.locator('.sidebar-settings-dialog[open] .update-settings');
         await dialog.getByRole('button', { name: strings.check_for_updates, exact: true }).click();
         const running = dialog.getByRole('region', { name: strings.current_codex, exact: true });
         const candidate = dialog.getByRole('region', {

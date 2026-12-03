@@ -22,7 +22,7 @@
   "network_and_access": "ネットワークとアクセス",
   "local_tailscale_local": "ローカル / Tailscale（local）",
   "local_mode_listens_only_on_loopback_addresses_use": "ローカルモードはループバックのみで待ち受けます。インターネット公開には Cloudflare Access を使用してください。",
-  "data_and_projects": "データとプロジェクト",
+  "path_settings": "パス設定",
   "work_dir": "プロジェクトの基準ディレクトリ（workDir、任意）",
   "work_dir_help": "サービスホスト上の絶対パスを指定します。保存後の追加とクローンにすぐ適用されます。空欄の場合は絶対パスが必要です。既存のプロジェクトは移動しません。",
   "service_settings_apply_help": "サービスを実行するコンピューターを設定します。workDir は保存時に適用され、他の設定は再起動が必要です。",

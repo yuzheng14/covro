@@ -22,7 +22,7 @@
   "network_and_access": "Network and access",
   "local_tailscale_local": "Local / Tailscale (local)",
   "local_mode_listens_only_on_loopback_addresses_use": "Local mode listens only on loopback addresses. Use Cloudflare Access for public internet access.",
-  "data_and_projects": "Data and projects",
+  "path_settings": "Path settings",
   "work_dir": "Project base directory (workDir, optional)",
   "work_dir_help": "Absolute directory on the service host. Applies immediately to future imports and clones; leave blank to require absolute paths. Existing projects stay in place.",
   "service_settings_apply_help": "Configure the computer running this service. workDir applies when saved; other settings require a restart.",

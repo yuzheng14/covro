@@ -22,7 +22,7 @@
   "network_and_access": "네트워크 및 접근",
   "local_tailscale_local": "로컬 / Tailscale(local)",
   "local_mode_listens_only_on_loopback_addresses_use": "로컬 모드는 루프백 주소에서만 수신합니다. 공개 인터넷 접속에는 Cloudflare Access를 사용하세요.",
-  "data_and_projects": "데이터 및 프로젝트",
+  "path_settings": "경로 설정",
   "work_dir": "프로젝트 기본 디렉터리(workDir, 선택 사항)",
   "work_dir_help": "서비스 호스트의 절대 경로를 입력하세요. 저장 후 추가 및 복제에 즉시 적용됩니다. 비워 두면 절대 경로가 필요합니다. 기존 프로젝트는 이동하지 않습니다.",
   "service_settings_apply_help": "서비스를 실행하는 컴퓨터를 설정합니다. workDir는 저장 즉시 적용되며 다른 설정은 다시 시작해야 합니다.",

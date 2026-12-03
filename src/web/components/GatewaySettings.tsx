@@ -36,9 +36,11 @@ const describeFailure = (error: unknown) =>
 export function GatewaySettings({
   onClose: onDismiss,
   connected = true,
+  focusPaths = false,
 }: {
   onClose: () => void;
   connected?: boolean;
+  focusPaths?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const onClose = () => {
@@ -46,6 +48,7 @@ export function GatewaySettings({
     onDismiss();
   };
   const fileInput = useRef<HTMLInputElement>(null);
+  const pathsHeading = useRef<HTMLHeadingElement>(null);
   const [snapshot, setSnapshot] = useState<GatewayConfigSnapshot>();
   const [form, setForm] = useState<ConfigForm>();
   const [review, setReview] = useState<GatewayConfig>();
@@ -90,6 +93,13 @@ export function GatewaySettings({
     window.addEventListener('beforeunload', prevent);
     return () => window.removeEventListener('beforeunload', prevent);
   }, [dirty]);
+
+  const loaded = Boolean(snapshot);
+  useEffect(() => {
+    if (!focusPaths || !loaded) return;
+    pathsHeading.current?.focus({ preventScroll: true });
+    pathsHeading.current?.scrollIntoView({ block: 'start' });
+  }, [focusPaths, loaded]);
 
   const close = () => {
     if (busy) return;
@@ -490,10 +500,12 @@ export function GatewaySettings({
                       {configFields.filter((item) => item.group === 'codex').map(field)}
                     </div>
                   </section>
-                  <section className="gateway-section">
-                    <h3>{t('settings:data_and_projects')}</h3>
+                  <section className="gateway-section" aria-labelledby="gateway-paths-heading">
+                    <h3 id="gateway-paths-heading" ref={pathsHeading} tabIndex={-1}>
+                      {t('settings:path_settings')}
+                    </h3>
                     <div className="gateway-fields">
-                      {configFields.filter((item) => item.group === 'projects').map(field)}
+                      {configFields.filter((item) => item.group === 'paths').map(field)}
                     </div>
                     <div className="gateway-file">
                       <span>{t('settings:data_directory_read_only')}</span>

@@ -23,7 +23,6 @@ import { useWorkspace } from './hooks/useWorkspace';
 import { useThreadReadState } from './hooks/useThreadReadState';
 import { useNewSessionShortcut } from './hooks/useNewSessionShortcut';
 import { Sidebar } from './components/Sidebar';
-import { SidebarSettings } from './components/SidebarSettings';
 import { UpdateShortcut } from './components/UpdateShortcut';
 import { WorkspaceNavigation, useNavigationDrawer } from './components/WorkspaceNavigation';
 import { FilePreviewProvider } from './components/FilePreviewProvider';
@@ -51,7 +50,12 @@ import { CompatibilityNotice } from './components/CompatibilityNotice';
 import { BackgroundTasks } from './components/BackgroundTasks';
 import { useBackgroundTasks } from './hooks/useBackgroundTasks';
 import { ProjectDialog } from './components/ProjectDialog';
-import { UpdateSettings } from './components/UpdateSettings';
+import {
+  SettingsDialog,
+  SettingsTrigger,
+  type SettingsCategory,
+  type SettingsPage,
+} from './components/SettingsDialog';
 import { useConversationHistory } from './hooks/useConversationHistory';
 import { useUpdates } from './hooks/useUpdates';
 import { useShell } from './hooks/useShell';
@@ -104,7 +108,6 @@ export function App() {
   const [shellCollapsed, setShellCollapsed] = useState(false);
   const updates = useUpdates();
   const backgroundTasks = useBackgroundTasks(!workspace.authRequired);
-  const [updatesOpen, setUpdatesOpen] = useState(false);
   const { isUnreadCompletion, markCompletedRead } = useThreadReadState(
     workspace.projectThreads,
     workspace.connection === 'connected' && !workspace.authRequired,
@@ -124,8 +127,10 @@ export function App() {
   const shellTrigger = useRef<HTMLButtonElement>(null);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [skillsRequest, setSkillsRequest] = useState(0);
-  const [notificationSettingsOpen, setNotificationSettingsOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>();
+  const settingsOpen = Boolean(settingsPage);
+  const notificationSettingsOpen = settingsPage?.detail === 'notifications';
+  const openSettings = (category?: SettingsCategory) => setSettingsPage({ category });
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const statusCheck = useRef(false);
@@ -263,8 +268,7 @@ export function App() {
       return;
     if (sidebarOpen || notificationSettingsOpen) {
       setSidebarOpen(false);
-      setNotificationSettingsOpen(false);
-      if (notificationSettingsOpen) setSettingsOpen(false);
+      if (notificationSettingsOpen) setSettingsPage(undefined);
       return;
     }
     const { target } = notificationTarget;
@@ -634,7 +638,7 @@ export function App() {
       />
     ) : null;
   const updateShortcut = {
-    onUpdates: () => setUpdatesOpen(true),
+    onUpdates: () => openSettings('updates'),
     appVersion: updates.status?.version,
     updateAvailable: Boolean(
       updates.status?.available && updates.status.available.version !== updates.status.version,
@@ -786,22 +790,7 @@ export function App() {
               open={diagnosticsOpen}
               onOpen={() => (diagnosticsOpen ? closeDiagnostics() : openDiagnostics())}
             />
-            <SidebarSettings
-              system={system}
-              backupsAvailable
-              offline={offline}
-              settingsOpen={settingsOpen}
-              onSettingsOpenChange={setSettingsOpen}
-              onNotificationPanelChange={setNotificationSettingsOpen}
-              notifications={workspace.notifications}
-              notificationStatus={
-                workspace.notifications.error
-                  ? t('workspace:check_settings')
-                  : workspace.notifications.enabled && workspace.notifications.access === 'granted'
-                    ? t('common:on')
-                    : t('common:off')
-              }
-            />
+            <SettingsTrigger open={settingsOpen} onOpen={() => openSettings()} />
           </>
         }
       >
@@ -1167,7 +1156,6 @@ export function App() {
             !projectDialog &&
             !diagnosticsOpen &&
             !settingsOpen &&
-            !updatesOpen &&
             !questionsOpen &&
             !workspace.authRequired &&
             !compatibilityDialogOpen
@@ -1498,7 +1486,22 @@ export function App() {
             });
         }}
       />
-      {updatesOpen && <UpdateSettings updates={updates} onClose={() => setUpdatesOpen(false)} />}
+      <SettingsDialog
+        page={settingsPage}
+        onPageChange={setSettingsPage}
+        system={system}
+        offline={offline}
+        backupsAvailable
+        notifications={workspace.notifications}
+        notificationStatus={
+          workspace.notifications.error
+            ? t('workspace:check_settings')
+            : workspace.notifications.enabled && workspace.notifications.access === 'granted'
+              ? t('common:on')
+              : t('common:off')
+        }
+        updates={updates}
+      />
     </WorkspaceLayout>
   );
 }

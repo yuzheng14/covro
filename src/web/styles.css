@@ -4328,8 +4328,22 @@ dd {
   }
 }
 
-.update-dialog {
-  width: min(540px, calc(100vw - 32px));
+.update-settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.update-settings-heading .button {
+  color: var(--muted);
+}
+.update-settings > .update-progress {
+  margin-top: 12px;
+}
+.update-settings > .subtle {
+  font-size: 13px;
+  line-height: 1.65;
 }
 .update-version,
 .update-available {
@@ -4484,7 +4498,7 @@ dd {
   background: light-dark(#f7f8fa, var(--dark-surface-raised));
   margin: 18px 0;
 }
-.update-dialog pre {
+.update-settings pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 12px;
@@ -6026,7 +6040,7 @@ dd {
   height: min(700px, calc(100dvh - 32px));
   max-height: calc(100dvh - 32px);
   padding: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 .sidebar-settings-dialog[open] {
   display: flex;

@@ -55,6 +55,10 @@ macOS 使用当前用户的 launchd，Linux 使用 `systemd --user`，`service i
 
 ## 更新与发布渠道
 
+在网页中打开 **设置 → 更新**，也可点击 Covro 品牌旁的更新入口直接到达。桌面收起项目侧栏后，更新入口显示在左侧窄栏。手机上先打开项目与会话抽屉。离开更新页后，可回到这里查看正在进行的升级及结果。通过页内的 **路径设置** 或 **设置 → 服务与数据 → 服务配置**，可以查看数据目录并编辑项目基础目录、Codex 可执行文件和 Codex 主目录。确认保存后，项目基础目录立即生效，修改 Codex 路径需重启。
+
+Open **Settings → Updates** in the web app, or use the update shortcut next to the Covro brand. When the desktop project sidebar is collapsed, the shortcut appears in the left rail. On phones, open the projects and sessions drawer first. Return to Updates to see progress and results after leaving the page. Open **Path settings** from Updates or find it under **Settings → Service & data → Service settings** to view the data directory and edit the project base directory, Codex executable, and Codex home. After you review and save changes, the project base directory applies immediately. Codex path changes take effect after restart.
+
 开发渠道可用 `npm install -g @covro/covro@dev` 安装。
 
 ```sh
@@ -72,9 +76,9 @@ covro update repair
 
 ### 发布说明与 GitHub 查询方式 / Release notes and GitHub query method
 
-在 **Covro 更新 → GitHub 查询方式** 中选择 **直接查询**（默认）或 **GitHub CLI**。选择保存在 Covro 服务的数据目录，立即生效。发布说明始终读取本次升级目标的确切 `v<版本>` 标签，部分预览版和开发版没有 GitHub Release。发布说明查询失败或尚未发布时，可以照常检查和安装更新。
+在 **设置 → 更新 → GitHub 查询方式** 中选择 **直接查询**（默认）或 **GitHub CLI**。选择保存在 Covro 服务的数据目录，立即生效。发布说明始终读取本次升级目标的确切 `v<版本>` 标签，部分预览版和开发版没有 GitHub Release。发布说明查询失败或尚未发布时，可以照常检查和安装更新。
 
-In **Covro Updates → GitHub query method**, choose **Direct** (the default) or **GitHub CLI**. Covro saves the choice in its service data directory and applies it immediately. Release notes use the exact `v<version>` tag of the update target. Some Beta and Dev versions have no GitHub Release. You can check for and install updates when release notes are unavailable.
+In **Settings → Updates → GitHub query method**, choose **Direct** (the default) or **GitHub CLI**. Covro saves the choice in its service data directory and applies it immediately. Release notes use the exact `v<version>` tag of the update target. Some Beta and Dev versions have no GitHub Release. You can check for and install updates when release notes are unavailable.
 
 CLI 查询由 Covro 服务用户执行，复用该用户可访问的 GitHub CLI 登录态。若终端能运行 `gh` 而页面提示不可用，请检查启动服务时的 `PATH`，包括版本管理器的 shim。若页面提示未登录或认证失败，请在宿主机上用相同的服务账号和环境运行 `gh auth status --hostname github.com` 检查，或切回直接查询。Covro 只读查询 GitHub 上的 Covro 仓库，使用已有登录态，认证信息留在宿主机。两种查询方式都有各自的限流期限。
 

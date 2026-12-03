@@ -22,7 +22,7 @@
   "network_and_access": "网络与访问",
   "local_tailscale_local": "本机 / Tailscale（local）",
   "local_mode_listens_only_on_loopback_addresses_use": "本机模式仅监听回环地址；公开互联网入口使用 Cloudflare Access。",
-  "data_and_projects": "数据与项目",
+  "path_settings": "路径设置",
   "work_dir": "项目基础目录（workDir，可选）",
   "work_dir_help": "填写服务主机上的绝对目录。保存后立即用于后续添加和克隆；留空时需要填写绝对路径。不会移动已有项目。",
   "service_settings_apply_help": "配置运行服务的电脑。workDir 保存后立即生效，其他配置需要重启服务。",
