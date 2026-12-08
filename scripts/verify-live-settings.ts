@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { CodexAdapter, type AdapterEvent } from '../src/codex/adapter.js';
+import { captureLogger } from '../tests/fixtures/logging.js';
 
 const args = process.argv.slice(2);
 const versionIndex = args.indexOf('--expected-version');
@@ -97,7 +98,8 @@ await writeFile(
   join(home, 'config.toml'),
   `model = "gpt-6.1-sol"\nmodel_reasoning_effort = "low"\nservice_tier = "default"\nmodel_provider = "live_stub"\napproval_policy = "never"\ndefault_permissions = ":read-only"\n[model_providers.live_stub]\nname = "Isolated live settings check"\nbase_url = "http://127.0.0.1:${address.port}/v1"\nwire_api = "responses"\nrequires_openai_auth = false\nrequest_max_retries = 0\nstream_max_retries = 0\n[features]\nstep_model_switching = true\nguardian_approval = true\nbackground_paginated_rollout_migration = false\n`,
 );
-const adapter = new CodexAdapter({ binary: codex.binary, home });
+const logs = captureLogger();
+const adapter = new CodexAdapter({ binary: codex.binary, home, logger: logs.logger });
 const events: AdapterEvent[] = [];
 adapter.onEvent((event) => events.push(event));
 const checks: string[] = [];
@@ -137,6 +139,20 @@ try {
   });
   const action = events.find((event) => event.type === 'action');
   assert(action?.type === 'action');
+  if (expectedVersion === '0.173.0') {
+    for (const replayCount of [1, 2]) {
+      const resumed = await adapter.resumeThread(thread.id, project);
+      assert.equal(resumed.turns.at(-1)?.id, turn.id);
+      await until(
+        () =>
+          logs.records.filter((entry) => entry.event === 'action.replayed').length >= replayCount,
+      );
+    }
+    assert.equal(events.filter((event) => event.type === 'action').length, 1);
+    checks.push(
+      'Two native resumes replay the same pending approval without recreating its action',
+    );
+  }
   assert.deepEqual(
     await adapter.updateLiveSettings(thread.id, project, turn.id, {
       permissionMode: 'auto-review',

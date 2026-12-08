@@ -262,8 +262,10 @@ try {
           path: join(output, 'provider-archived-history.png'),
           fullPage: true,
         });
-        await page.locator('details.diagnostics > summary').click();
-        await expect(page.locator('.diagnostics-panel')).toContainText(expectedVersion);
+        await page.locator('.diagnostics-trigger').click();
+        await expect(
+          page.locator('.diagnostics-panel').getByText(expectedVersion, { exact: true }),
+        ).toHaveCount(2);
         await page.screenshot({
           path: join(output, 'runtime-version-desktop.png'),
           fullPage: true,
