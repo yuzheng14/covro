@@ -40,6 +40,7 @@ const report: Record<string, unknown> = {
 };
 // Mirror the official app-server test server's minimal Responses SSE stream.
 let titleRequests = 0;
+let sessionRequests = 0;
 let rejectModelRequests = false;
 const server = createServer(async (request, response) => {
   const chunks: Buffer[] = [];
@@ -55,7 +56,7 @@ const server = createServer(async (request, response) => {
     titleRequests++;
     const tools = (JSON.parse(body) as { tools?: unknown[] }).tools;
     assert.equal(tools?.length ?? 0, 0, 'Title requests must not expose tools');
-  }
+  } else sessionRequests++;
   response.writeHead(200, { 'content-type': 'text/event-stream' });
   const item = {
     type: 'message',
@@ -118,8 +119,24 @@ async function stopChild(child: ReturnType<typeof spawn>) {
   await exited;
   clearTimeout(timer);
 }
+const startupPrompt = 'interrupt during isolated session startup';
+async function assertInterruptedPrompt(rpc: RpcTransport, threadId: string, turnId: string) {
+  const { thread } = await rpc.request<ThreadReadResponse>('thread/read', {
+    threadId,
+    includeTurns: true,
+  });
+  const interrupted = thread.turns.find((turn) => turn.id === turnId);
+  assert.equal(interrupted?.status, 'interrupted');
+  const prompts = interrupted.items.flatMap((item) =>
+    item.type === 'userMessage'
+      ? item.content.flatMap((part) => (part.type === 'text' ? [part.text] : []))
+      : [],
+  );
+  assert.deepEqual(prompts, [startupPrompt]);
+}
 try {
   for (const historyMode of ['legacy', 'paginated'] as const) {
+    const savedNetworkAccess = expectedVersion !== '0.174.0';
     const home = join(root, historyMode);
     const project = join(root, `${historyMode}-project`);
     await mkdir(home);
@@ -177,7 +194,7 @@ try {
       serviceTier: 'priority',
       approvalPolicy: 'never',
       approvalsReviewer: 'user',
-      sandboxPolicy: { type: 'readOnly', networkAccess: true },
+      sandboxPolicy: { type: 'readOnly', networkAccess: savedNetworkAccess },
     });
     const profiled = await rpc.request<ThreadStartResponse>('thread/start', {
       cwd: project,
@@ -204,6 +221,52 @@ try {
     });
     const rollout = persisted.thread.path;
     assert(rollout, 'The isolated CLI-created thread must have a persisted rollout');
+    let interrupted: { threadId: string; turnId: string } | undefined;
+    if (historyMode === 'legacy' && expectedVersion === '0.174.0') {
+      const hook = join(root, 'startup-gate.mjs');
+      const marker = join(root, 'startup-gate.waiting');
+      await writeFile(
+        hook,
+        "import { existsSync, writeFileSync } from 'node:fs';\n" +
+          "const marker = new URL('./startup-gate.waiting', import.meta.url);\n" +
+          "if (!existsSync(marker)) { writeFileSync(marker, ''); await new Promise((done) => setTimeout(done, 30000)); }\n" +
+          "console.log('{}');\n",
+      );
+      const command = [process.execPath, hook]
+        .map((path) => "'" + path.replaceAll("'", "'\\''") + "'")
+        .join(' ');
+      const startup = await rpc.request<ThreadStartResponse>('thread/start', {
+        cwd: project,
+        historyMode,
+        config: {
+          bypass_hook_trust: true,
+          features: { hooks: true },
+          hooks: { PreModelRequest: [{ hooks: [{ type: 'command', command }] }] },
+        },
+      });
+      const threadId = startup.thread.id;
+      const requestsBefore = sessionRequests;
+      const { turn: startupTurn } = await rpc.request<TurnStartResponse>('turn/start', {
+        threadId,
+        input: [{ type: 'text', text: startupPrompt, text_elements: [] }],
+      });
+      await waitUntil(() => existsSync(marker));
+      await rpc.request('turn/interrupt', { threadId, turnId: startupTurn.id });
+      await waitUntil(() =>
+        notifications.some(
+          (event) =>
+            event.method === 'turn/completed' &&
+            (event.params as { turn: { id: string; status: string } }).turn.id === startupTurn.id,
+        ),
+      );
+      assert.equal(
+        sessionRequests,
+        requestsBefore,
+        'Interrupted startup must finish before sampling',
+      );
+      await assertInterruptedPrompt(rpc, threadId, startupTurn.id);
+      interrupted = { threadId, turnId: startupTurn.id };
+    }
     await stopChild(child);
     // Only age this test's own file metadata; Codex performs the compression.
     // No rollout contents or database rows are constructed or edited by the test.
@@ -226,6 +289,28 @@ try {
       capabilities: { experimentalApi: true },
     });
     await compressionRpc.notify('initialized');
+    if (interrupted) {
+      await assertInterruptedPrompt(compressionRpc, interrupted.threadId, interrupted.turnId);
+      const completed = new Set<string>();
+      compressionRpc.on('notification', (event: RpcNotification) => {
+        if (event.method !== 'turn/completed') return;
+        const { turn } = event.params as { turn: { id: string; status: string } };
+        if (turn.status === 'completed') completed.add(turn.id);
+      });
+      await compressionRpc.request('thread/resume', {
+        threadId: interrupted.threadId,
+        cwd: project,
+        excludeTurns: true,
+      });
+      const { turn: continued } = await compressionRpc.request<TurnStartResponse>('turn/start', {
+        threadId: interrupted.threadId,
+        input: [{ type: 'text', text: 'continue after interrupted startup', text_elements: [] }],
+      });
+      await waitUntil(() => completed.has(continued.id));
+      checks.push(
+        'interrupted startup preserves the accepted prompt in live and cold history, then allows continuation',
+      );
+    }
     await compressionRpc.request('rollout/compress', undefined);
     await waitUntil(() => existsSync(`${rollout}.zst`) && !existsSync(rollout));
     const compressed = await compressionRpc.request<ThreadReadResponse>('thread/read', {
@@ -243,13 +328,13 @@ try {
     await adapter.start();
     const resumed = await adapter.resumeThread(saved.thread.id, project);
     report[historyMode] = {
-      savedTurnSandbox: { type: 'readOnly', networkAccess: true },
+      savedTurnSandbox: { type: 'readOnly', networkAccess: savedNetworkAccess },
       savedApprovalPolicy: 'never',
       resumed: resumed.runtimeSettings,
     };
     assert.equal(resumed.runtimeSettings?.sandbox, 'read-only');
     assert.equal(resumed.runtimeSettings?.approvalPolicy, 'never');
-    assert.equal(resumed.runtimeSettings?.networkAccess, true);
+    assert.equal(resumed.runtimeSettings?.networkAccess, savedNetworkAccess);
     assert.equal(resumed.runtimeSettings?.model, 'gpt-6-astra');
     assert.equal(resumed.runtimeSettings?.reasoningEffort, 'high');
     assert.equal(resumed.runtimeSettings?.serviceTier, 'fast');
@@ -265,6 +350,20 @@ try {
       code: 'THREAD_IN_USE',
     });
     await adapter.stop();
+    if (expectedVersion === '0.174.0') {
+      await adapter.start();
+      const resumedAgain = await adapter.resumeThread(saved.thread.id, project);
+      assert.equal(resumedAgain.runtimeSettings?.sandbox, 'read-only');
+      assert.equal(resumedAgain.runtimeSettings?.networkAccess, false);
+      assert.equal(resumedAgain.runtimeSettings?.approvalPolicy, 'never');
+      assert.equal(resumedAgain.runtimeSettings?.approvalReviewer, 'user');
+      assert.deepEqual(resumedAgain.runtimeSettings?.writableRoots ?? [], []);
+      assert.deepEqual(resumedAgain.turns, resumed.turns);
+      checks.push(
+        `${historyMode}: repeated cold resume keeps read-only permissions and restricted network`,
+      );
+      await adapter.stop();
+    }
     const overridden = await contender.resumeThread(saved.thread.id, project, {
       sandbox: 'read-only',
       approvalPolicy: 'never',

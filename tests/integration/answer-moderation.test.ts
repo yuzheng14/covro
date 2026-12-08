@@ -22,6 +22,9 @@ it('preserves answer-scoped moderation, false values and unknown display actions
     moderation: {
       moderated: false,
       display: { action: 'future-action', checkTrustedContacts: false, privateField: 'secret' },
+      promptWellbeingResults: [
+        { inputItemId: 'prompt', scores: { label: 0.9 }, labels: ['secret'] },
+      ],
       privateField: 'secret',
     },
   };

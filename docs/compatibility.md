@@ -2,13 +2,13 @@
 
 <!-- codex-compatibility:start -->
 
-推荐 Codex CLI：**0.173.0**。已验证版本：`0.173.0`。
+推荐 Codex CLI：**0.174.0**。已验证版本：`0.174.0`。
 
 <!-- codex-compatibility:end -->
 
-当前适配基线为 `codex-cli 0.173.0`，核验日期为 2026-12-03（Asia/Shanghai）。稳定协议由本机已有完整安装生成。推荐和单一 verified 版本均为 0.173.0，其他版本走 unverified 确认。协议差异、原生/本地模型 stub 与网页验证见 [0.173.0 升级验证](codex-0.173.0-verification.md)。[0.172.0](codex-0.172.0-verification.md)、[0.171.0](codex-0.171.0-verification.md)、[0.170.0](codex-0.170.0-verification.md) 与 [0.167.0](codex-0.167.0-verification.md) 保留为历史证据。
+当前适配基线为 `codex-cli 0.174.0`，核验日期为 2026-12-08（Asia/Shanghai）。稳定协议由本机已有完整安装生成。推荐和单一 verified 版本均为 0.174.0，其他版本走 unverified 确认。协议差异、原生/本地模型 stub 与网页验证见 [0.174.0 升级验证](codex-0.174.0-verification.md)。[0.173.0](codex-0.173.0-verification.md)、[0.172.0](codex-0.172.0-verification.md)、[0.171.0](codex-0.171.0-verification.md)、[0.170.0](codex-0.170.0-verification.md) 与 [0.167.0](codex-0.167.0-verification.md) 保留为历史证据。
 
-以下映射适用于 0.173.0。标有旧日期和版本的实测记录仅对应当时的环境。
+以下映射适用于 0.174.0。标有旧日期和版本的实测记录仅对应当时的环境。
 
 `src/codex/generated/` 是本机该版本执行 `codex app-server generate-ts --out ./src/codex/generated` 的原始产物，未手工修改。`src/codex/protocol-version.json` 记录来源。更新协议需显式执行 `pnpm codex:generate -- --config ./config.local.json`，使用配置中的 `codex.binary`；安装与启动不会更新 CLI 或重新生成协议。生成文件仅用于服务端适配和模拟器的静态类型约束，浏览器使用 `src/shared/types.ts`。
 
@@ -16,7 +16,7 @@
 
 会话创建方 `Thread.originator` 原样进入详情与列表摘要，缺失时返回 `null`。来源展示优先精确识别 `codex_web_ui`、`codex-tui`、`codex_vscode` 和 `Codex Desktop`，其他非空创建方原样显示。仅有 `source: vscode` 时不能判断具体客户端：0.162.1 的独立 app-server 启动路径固定使用 VSCode 来源，网页和连接共享后台服务的终端会话也可能属于此类，因此显示“交互客户端”。协议 `source: appServer` 映射内部 MCP 来源，显示 MCP；原始 `source` 保留以兼容已有接口、关联记录和未知来源兜底。依据为上游 [CLI 启动代码](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/cli/src/main.rs)、[来源映射](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs)、[客户端身份示例](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/app-server-protocol/src/protocol/common.rs)及[初始化处理](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/app-server/src/request_processors/initialize_processor.rs)。这些字段描述创建入口，与当前执行进程、任务状态和连接状态分别展示。
 
-| 项目         | 0.173.0 的映射                                                                                                                                                                                                                                                              |
+| 项目         | 0.174.0 的映射                                                                                                                                                                                                                                                              |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 握手         | `initialize` 成功后发送 `initialized`，随后读认证和模型；`experimentalApi: true` 允许结构化用户请求，`requiredHumanApproval: true` 接收受管人工检查点                                                                                                                       |
 | 历史来源     | `modelProviders: []` 保留跨 provider 的历史和归档识别；`thread/list.sourceKinds` 显式为 `cli`、`appServer`、`vscode`；`cwd` 使用项目的 `canonicalRoot` 精确过滤，每页最多 30 条，按更新时间倒序，不扫描全局历史；其他路径别名和子目录历史不自动收集，服务层继续校验项目归属 |
@@ -38,6 +38,8 @@
 会话模型目录绑定保存的 modelProvider，新草稿绑定有效默认 provider；模型、effort、Fast 都使用该目录。目录查询失败时历史仍可读，设置显示不可用；不回退为其他 provider 的目录。跨 provider 的模型选择只应用当前会话，不改写新会话默认值。`agentMessage.moderation` 按答案 ID 保留，支持 version 1 的 show/hide/block 元数据及旧历史；未知版本或不支持的展示载荷保持 moderated 受限标记，Chat 专属动作不执行；规范化 account/read.userId 参与额度缓存身份，不额外暴露给浏览器。inferenceHookDenied、会话预算、API key / 项目 / 组织支出上限等明确终止错误保留上游错误码，不会因容量文案触发重试。
 
 0.173.0 的 `thread/resume` 回执可先于异步重放的待处理请求。网关按类型敏感的原 RPC ID 关联待处理动作，重复重放沿用首次的动作 ID 和决策范围。MCP 共享连接、旧 stdio 握手回退和同步 hook 失败策略由 CLI 执行，人工与自动审核继续使用既有事件。
+
+0.174.0 的只读会话在重复冷恢复时保留写入和网络限制。生成图像活动保留既有文件引用和内联结果。逐图后端元数据和 prompt wellbeing 评分仅在上游协议内使用。
 
 MCP 表单支持字符串、数字、整数、布尔值、单选和多选，以及必填、长度、数值范围、选项和数组长度约束。服务端在领取请求前校验回答，保留 `false`、`0` 和字符串空白；适配层发送前再次校验。不支持的结构或约束会显示说明并禁止接受，但仍允许明确拒绝或取消；不会默默忽略约束后授权。权限目标和表单控制信息不会随长会话输出一起被截断。
 

@@ -292,6 +292,11 @@ export function mapItem(item: ThreadItem): ItemView {
           diff: change.diff,
         })),
       };
+    case 'imageGeneration': {
+      const details = { ...item };
+      delete details.imageMetadata;
+      return { id: item.id, type: item.type, status: item.status, details };
+    }
     default:
       return {
         id: item.id,

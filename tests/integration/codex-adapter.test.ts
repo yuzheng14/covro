@@ -84,7 +84,7 @@ describe('verified protocol adapter with a real subprocess', () => {
     'does not infer effort or Fast from another catalog model when the effective model is %s',
     async (configModel) => {
       const { adapter, requests } = await fixture({
-        codexVersion: '0.173.0',
+        codexVersion: '0.174.0',
         configModel,
       });
       await expect(adapter.createThread('/tmp', { serviceTier: 'fast' })).rejects.toMatchObject({
@@ -99,7 +99,7 @@ describe('verified protocol adapter with a real subprocess', () => {
   );
   it('keeps a resumed provider catalog on every page and validates effort and Fast against that provider', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.173.0',
+      codexVersion: '0.174.0',
       modelProvider: 'current',
       threadModelProviders: ['old'],
       modelPageSize: 1,
@@ -153,7 +153,7 @@ describe('verified protocol adapter with a real subprocess', () => {
   });
   it('keeps history readable when its provider catalog fails, without borrowing the default catalog', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.173.0',
+      codexVersion: '0.174.0',
       modelProvider: 'current',
       threadModelProviders: ['old'],
       providerModelFailure: 'old',
@@ -171,7 +171,7 @@ describe('verified protocol adapter with a real subprocess', () => {
   });
   it('does not persist a foreign provider selection as the new-session default, even for a shared model name', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.173.0',
+      codexVersion: '0.174.0',
       modelProvider: 'current',
     });
     expect(
@@ -1914,7 +1914,7 @@ describe('verified protocol adapter with a real subprocess', () => {
     },
   );
   it.each([{ fileId: 'attachment-image' }, { result: 'legacy-inline-image' }])(
-    'preserves generated image references and legacy inline results without assuming result exists: %j',
+    'preserves generated image references and legacy results without exposing backend metadata: %j',
     (image) => {
       const item: ThreadItem = {
         id: 'generated-image',
@@ -1926,12 +1926,14 @@ describe('verified protocol adapter with a real subprocess', () => {
         inputImages: [{ path: '/tmp/input.png', sha256: 'a'.repeat(64) }],
         ...image,
       };
-      expect(mapItem(item)).toEqual({
+      const expected = {
         id: item.id,
         type: 'imageGeneration',
         status: 'completed',
         details: item,
-      });
+      };
+      expect(mapItem(item)).toEqual(expected);
+      expect(mapItem({ ...item, imageMetadata: { surfaceSpecific: 'hidden' } })).toEqual(expected);
     },
   );
 });
@@ -2012,7 +2014,7 @@ it('preserves native skill items alongside text and images in turn starts', asyn
 });
 
 describe('configured permission precedence', () => {
-  it.each(['0.171.0', '0.172.0', '0.173.0'])(
+  it.each(['0.171.0', '0.172.0', '0.173.0', '0.174.0'])(
     'does not label a writable layered configuration read-only on Codex %s',
     async (codexVersion) => {
       const user = { type: 'user' as const, file: '/tmp/user-config.toml', profile: null };
@@ -2105,7 +2107,7 @@ describe('configured permission precedence', () => {
 describe('global session defaults', () => {
   it('uses the global provider catalog for defaults and awaits validation before writing', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.173.0',
+      codexVersion: '0.174.0',
       modelProvider: 'startup',
       configOverrides: { model_provider: 'global' },
       configModel: 'global-first',
