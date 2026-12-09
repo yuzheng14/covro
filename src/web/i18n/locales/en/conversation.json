@@ -1,4 +1,11 @@
 {
+  "agent_message_from": "From another Agent",
+  "agent_message_to": "To another Agent",
+  "agent_message_pending": "Sending",
+  "agent_message_queued": "Queued",
+  "agent_message_delivered": "Delivered",
+  "agent_message_failed": "Delivery failed",
+  "agent_message_unknown": "Delivery unconfirmed",
   "activities": "{{v0}} activities",
   "includes_automatic_reviews": "Includes {{v0}} automatic reviews",
   "aborted": "Aborted",

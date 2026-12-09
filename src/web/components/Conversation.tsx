@@ -34,6 +34,7 @@ import { TurnCompletion } from './TurnCompletion';
 import { MarkdownContent as TextContent } from './MarkdownContent';
 import { ImagePreviewProvider } from './ImagePreview';
 import { UserMessage } from './UserMessage';
+import { AgentSessionMessage } from './AgentSessionMessage';
 import { StickyPrompt } from './StickyPrompt';
 import { useDiffPreview } from './FilePreviewProvider';
 
@@ -264,6 +265,7 @@ function Item({
   if (item.type === 'contextCompaction') {
     return item.status === 'inProgress' ? null : <ContextCompaction item={item} />;
   }
+  if (item.sessionMessage) return <AgentSessionMessage item={item} />;
   if (item.type === 'userMessage')
     return <UserMessage item={item} status={item.submissionStatus} />;
   if (item.type === 'autoApprovalReview' && item.autoReview) {
@@ -899,10 +901,11 @@ function ConversationContent({
               ))
             )}
             {unbound.map((item) => (
-              <UserMessage
+              <Item
                 key={item.clientId ?? item.id}
                 item={item}
-                status={item.submissionStatus}
+                threadId={thread?.id ?? ''}
+                turnId=""
               />
             ))}
             <div ref={endRef} />

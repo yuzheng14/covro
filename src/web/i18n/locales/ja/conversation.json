@@ -1,4 +1,11 @@
 {
+  "agent_message_from": "別のエージェントから",
+  "agent_message_to": "別のエージェントへ",
+  "agent_message_pending": "送信中",
+  "agent_message_queued": "キューに追加済み",
+  "agent_message_delivered": "配信済み",
+  "agent_message_failed": "配信失敗",
+  "agent_message_unknown": "配信結果を確認できません",
   "activities": "{{v0}} 件のアクティビティ",
   "includes_automatic_reviews": "自動審査 {{v0}} 件を含む",
   "aborted": "中止済み",

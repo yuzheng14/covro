@@ -1,4 +1,11 @@
 {
+  "agent_message_from": "다른 에이전트가 보냄",
+  "agent_message_to": "다른 에이전트에게 보냄",
+  "agent_message_pending": "전송 중",
+  "agent_message_queued": "대기열에 추가됨",
+  "agent_message_delivered": "전달됨",
+  "agent_message_failed": "전달 실패",
+  "agent_message_unknown": "전달 결과 미확인",
   "activities": "활동 {{v0}}개",
   "includes_automatic_reviews": "자동 검토 {{v0}}건 포함",
   "aborted": "중단됨",
