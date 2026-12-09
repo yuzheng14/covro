@@ -543,7 +543,7 @@ it('delivers to an idle session, queues a reply into the active turn, and restor
   expect(
     (await call('send_session_message', { ...send, message: 'different' })).structuredContent,
   ).toMatchObject({ error: { code: 'OPERATION_CONFLICT' } });
-  const targetTurnId = String(sent.structuredContent!.turn_id);
+  const targetTurnId = (sent.structuredContent as { turn_id: string }).turn_id;
   const target = { ...other, turnId: targetTurnId };
   rememberCall(session, outgoingCallId);
   const actualInput = codex.threads.get(other.threadId)!.turns.at(-1)!.items[0]!.text!;
@@ -566,7 +566,7 @@ it('delivers to an idle session, queues a reply into the active turn, and restor
   expect(steer).toHaveBeenCalledTimes(1);
   expect(codex.starts).toBe(5);
   const [threadId, turnId, text] = steer.mock.calls[0]!;
-  const replyId = String(reply.structuredContent!.operation_id);
+  const replyId = (reply.structuredContent as { operation_id: string }).operation_id;
   rememberCall(target, replyCallId);
   expect((await service.getThread(threadId)).pendingMessages).toEqual([
     expect.objectContaining({ id: replyId, turnId, kind: 'steer', status: 'submitted' }),
@@ -675,7 +675,7 @@ it('rejects unauthorized identities and targets and reconciles a lost receipt wi
     error: { code: 'RESULT_UNKNOWN' },
   });
   expect(await call('send_session_message', unknown)).toEqual(reply);
-  const operationIdFromTool = String(reply.structuredContent!.operation_id);
+  const operationIdFromTool = (reply.structuredContent as { operation_id: string }).operation_id;
   const upstream = codex.threads.get(other.threadId)!;
   upstream.turns.push({
     id: 'recovered-turn',
