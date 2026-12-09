@@ -166,6 +166,7 @@ function usageControl(): {
   failure?: boolean;
   unsupported?: boolean;
   notification?: 'account' | 'limits';
+  delayMs?: number;
 } {
   return options.accountUsagePath && existsSync(options.accountUsagePath)
     ? JSON.parse(readFileSync(options.accountUsagePath, 'utf8'))
@@ -2009,7 +2010,9 @@ function receive(request: ClientRequest): void {
         break;
       }
       const values = options.rateLimitResponses ?? [{ rateLimits: {} }];
-      reply(request.id, control.limits ?? values[Math.min(limitReads++, values.length - 1)]);
+      const limits = control.limits ?? values[Math.min(limitReads++, values.length - 1)];
+      if (control.delayMs) setTimeout(() => reply(request.id, limits), control.delayMs);
+      else reply(request.id, limits);
       if (limitReads === 1 && options.rateLimitNotification)
         setTimeout(() => {
           accountNotified = true;

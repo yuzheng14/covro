@@ -23,6 +23,7 @@ import { useWorkspace } from './hooks/useWorkspace';
 import { useThreadReadState } from './hooks/useThreadReadState';
 import { useNewSessionShortcut } from './hooks/useNewSessionShortcut';
 import { Sidebar } from './components/Sidebar';
+import { SidebarAccountUsage } from './components/SidebarAccountUsage';
 import { UpdateShortcut } from './components/UpdateShortcut';
 import { WorkspaceNavigation, useNavigationDrawer } from './components/WorkspaceNavigation';
 import { FilePreviewProvider } from './components/FilePreviewProvider';
@@ -767,6 +768,8 @@ export function App() {
         onClose={() => setSidebarOpen(false)}
         drawerTrigger={drawerTrigger}
         collapsedActions={<UpdateShortcut {...updateShortcut} compact />}
+        collapsedAccountUsage={<SidebarAccountUsage system={system} offline={offline} />}
+        settingsAction={<SettingsTrigger open={settingsOpen} onOpen={() => openSettings()} />}
         appActions={
           <>
             <BackgroundTasks
@@ -790,7 +793,6 @@ export function App() {
               open={diagnosticsOpen}
               onOpen={() => (diagnosticsOpen ? closeDiagnostics() : openDiagnostics())}
             />
-            <SettingsTrigger open={settingsOpen} onOpen={() => openSettings()} />
           </>
         }
       >

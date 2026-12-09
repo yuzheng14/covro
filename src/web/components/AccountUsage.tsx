@@ -3,8 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Gauge, RefreshCw } from 'lucide-react';
 import type { SystemInfo } from '../../shared/types';
 import type { UsageGroup, UsageWindow } from '../../shared/account-usage';
-import { currentLocale, formatDate, t } from '../i18n';
-import { formatQuotaPercent, remainingQuotaPercent } from '../lib/account-usage';
+import { formatDate, t } from '../i18n';
+import {
+  formatQuotaDuration,
+  formatQuotaRemaining,
+  quotaSpendDetails,
+  remainingQuotaPercent,
+} from '../lib/account-usage';
 import { api } from '../lib/api';
 import { Button } from './ui/button';
 import { Icon } from './Icon';
@@ -28,28 +33,10 @@ function ResetTime({ seconds, now }: { seconds: number | null; now: number }) {
 }
 
 function Window({ value, label, now }: { value: UsageWindow; label: string; now: number }) {
-  const minutes = value.windowDurationMins;
-  const unit =
-    minutes !== null && minutes > 0 && minutes % 1440 === 0
-      ? 'day'
-      : minutes !== null && minutes > 0 && minutes % 60 === 0
-        ? 'hour'
-        : 'minute';
-  const duration =
-    minutes === null
-      ? null
-      : new Intl.NumberFormat(currentLocale(), {
-          style: 'unit',
-          unit,
-          unitDisplay: 'long',
-          maximumFractionDigits: 1,
-        }).format(minutes / (unit === 'day' ? 1440 : unit === 'hour' ? 60 : 1));
+  const duration = formatQuotaDuration(value.windowDurationMins);
   const title = duration === null ? label : `${label} · ${duration}`;
   const remaining = remainingQuotaPercent(value);
-  const remainingLabel =
-    remaining === null
-      ? t('account:usageUnknown')
-      : t('account:remaining', { value: formatQuotaPercent(remaining) });
+  const remainingLabel = formatQuotaRemaining(remaining);
   return (
     <div className="account-window">
       <strong>{title}</strong>
@@ -86,7 +73,6 @@ function Group({ group, now }: { group: UsageGroup; now: number }) {
   const name = group.limitName || group.limitId || t('account:quota');
   const spend = group.individualLimit;
   const unlimitedSpend = spend?.limit === 'unlimited';
-  const spendUnit = spend?.unit === 'usd' ? 'USD' : t('account:credits');
   return (
     <section className="account-group" aria-label={name}>
       <div className="account-group-heading">
@@ -129,20 +115,9 @@ function Group({ group, now }: { group: UsageGroup; now: number }) {
       {spend && (
         <div className="account-window">
           <strong>{t('account:individualLimit')}</strong>
-          {spend.used !== null && (
-            <span>{t('account:reportedUsed', { value: `${spend.used} ${spendUnit}` })}</span>
-          )}
-          {unlimitedSpend && <span>{t('account:unlimited')}</span>}
-          {!unlimitedSpend && spend.limit !== null && (
-            <span>{t('account:reportedLimit', { value: `${spend.limit} ${spendUnit}` })}</span>
-          )}
-          {!unlimitedSpend && spend.remainingPercent !== null && (
-            <span>
-              {t('account:remaining', {
-                value: formatQuotaPercent(spend.remainingPercent),
-              })}
-            </span>
-          )}
+          {quotaSpendDetails(spend).map((detail) => (
+            <span key={detail}>{detail}</span>
+          ))}
           <ResetTime seconds={spend.resetsAt} now={now} />
         </div>
       )}

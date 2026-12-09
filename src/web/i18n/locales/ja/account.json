@@ -14,6 +14,8 @@
   "primary": "主期間",
   "secondary": "副期間",
   "remaining": "残り {{value}}",
+  "outerRing": "外側のリング",
+  "innerRing": "内側のリング",
   "usageUnknown": "使用率は未報告",
   "resetsAt": "リセット時刻：{{time}}",
   "resetUnknown": "リセット時刻は未報告",

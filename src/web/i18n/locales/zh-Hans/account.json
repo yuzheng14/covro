@@ -14,6 +14,8 @@
   "primary": "主窗口",
   "secondary": "次窗口",
   "remaining": "剩余 {{value}}",
+  "outerRing": "外环",
+  "innerRing": "内环",
   "usageUnknown": "未报告使用比例",
   "resetsAt": "重置时间：{{time}}",
   "resetUnknown": "未报告重置时间",
