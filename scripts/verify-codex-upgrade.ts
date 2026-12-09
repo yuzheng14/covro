@@ -4,7 +4,7 @@ import { spawn, execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, readFile, rm, writeFile, utimes } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -30,6 +30,7 @@ const { codex } = JSON.parse(await readFile(resolve(args[configIndex + 1]!), 'ut
 };
 const { stdout } = await promisify(execFile)(codex.binary, ['--version']);
 assert.equal(stdout.trim(), `codex-cli ${expectedVersion}`);
+const preservesColdResume = expectedVersion === '0.174.0' || expectedVersion === '0.175.0';
 const root = await mkdtemp(join(tmpdir(), 'codex-upgrade-'));
 const checks: string[] = [];
 const report: Record<string, unknown> = {
@@ -136,7 +137,7 @@ async function assertInterruptedPrompt(rpc: RpcTransport, threadId: string, turn
 }
 try {
   for (const historyMode of ['legacy', 'paginated'] as const) {
-    const savedNetworkAccess = expectedVersion !== '0.174.0';
+    const savedNetworkAccess = !preservesColdResume;
     const home = join(root, historyMode);
     const project = join(root, `${historyMode}-project`);
     await mkdir(home);
@@ -222,7 +223,7 @@ try {
     const rollout = persisted.thread.path;
     assert(rollout, 'The isolated CLI-created thread must have a persisted rollout');
     let interrupted: { threadId: string; turnId: string } | undefined;
-    if (historyMode === 'legacy' && expectedVersion === '0.174.0') {
+    if (historyMode === 'legacy' && preservesColdResume) {
       const hook = join(root, 'startup-gate.mjs');
       const marker = join(root, 'startup-gate.waiting');
       await writeFile(
@@ -266,6 +267,34 @@ try {
       );
       await assertInterruptedPrompt(rpc, threadId, startupTurn.id);
       interrupted = { threadId, turnId: startupTurn.id };
+    }
+    if (historyMode === 'legacy' && expectedVersion === '0.175.0') {
+      const subdirectory = join(project, 'selected-workspace');
+      await mkdir(subdirectory);
+      const { thread } = await rpc.request<ThreadStartResponse>('thread/start', { cwd: project });
+      await rpc.request('thread/settings/update', { threadId: thread.id, cwd: subdirectory });
+      for (const cwd of [undefined, project]) {
+        const { turn } = await rpc.request<TurnStartResponse>('turn/start', {
+          threadId: thread.id,
+          ...(cwd ? { cwd } : {}),
+          input: [{ type: 'text', text: 'Check the selected workspace', text_elements: [] }],
+        });
+        await waitUntil(() =>
+          notifications.some(
+            (event) =>
+              event.method === 'turn/completed' &&
+              (event.params as { turn: { id: string; status: string } }).turn.id === turn.id &&
+              (event.params as { turn: { status: string } }).turn.status === 'completed',
+          ),
+        );
+        const current = await rpc.request<ThreadReadResponse>('thread/read', {
+          threadId: thread.id,
+        });
+        assert.equal(await realpath(current.thread.cwd), await realpath(cwd ?? subdirectory));
+      }
+      checks.push(
+        'turn/start inherits an updated cwd when omitted and honors an explicit workspace',
+      );
     }
     await stopChild(child);
     // Only age this test's own file metadata; Codex performs the compression.
@@ -350,7 +379,7 @@ try {
       code: 'THREAD_IN_USE',
     });
     await adapter.stop();
-    if (expectedVersion === '0.174.0') {
+    if (preservesColdResume) {
       await adapter.start();
       const resumedAgain = await adapter.resumeThread(saved.thread.id, project);
       assert.equal(resumedAgain.runtimeSettings?.sandbox, 'read-only');
