@@ -14,6 +14,7 @@ export interface UsageGroup {
   secondary: UsageWindow | null;
   credits: { hasCredits: boolean | null; unlimited: boolean | null; balance: string | null } | null;
   individualLimit: {
+    unit: 'credit' | 'usd';
     limit: string | null;
     used: string | null;
     remainingPercent: number | null;

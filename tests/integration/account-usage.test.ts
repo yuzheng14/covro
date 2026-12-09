@@ -126,6 +126,29 @@ describe('account quota snapshots', () => {
     });
     expect(JSON.stringify(failed)).not.toContain('private');
   });
+  it('preserves decimal USD amounts, defaults legacy spend to credits and drops the unlimited percentage', () => {
+    const { groups } = accountUsageValues({
+      rateLimitsByLimitId: {
+        capped: {
+          individualLimit: {
+            unit: 'usd',
+            limit: '20.00',
+            used: '12.3456789',
+            remainingPercent: 38,
+          },
+        },
+        uncapped: {
+          individualLimit: { unit: 'usd', limit: 'unlimited', used: '0.00', remainingPercent: 100 },
+        },
+        legacy: { individualLimit: { limit: '500', used: '100', remainingPercent: 80 } },
+      },
+    });
+    expect(groups.map((group) => group.individualLimit)).toEqual([
+      { unit: 'usd', limit: '20.00', used: '12.3456789', remainingPercent: 38, resetsAt: null },
+      { unit: 'usd', limit: 'unlimited', used: '0.00', remainingPercent: null, resetsAt: null },
+      { unit: 'credit', limit: '500', used: '100', remainingPercent: 80, resetsAt: null },
+    ]);
+  });
   it.each([
     [{ account: null, requiresOpenaiAuth: true }, 'signedOut'],
     [{ account: null, requiresOpenaiAuth: false }, 'unsupported'],

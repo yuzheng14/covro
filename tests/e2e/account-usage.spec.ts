@@ -124,6 +124,55 @@ test('preserves timestamp on quota failure, hides sensitive diagnostics and clea
   await expect(dialog).toContainText('New account');
 });
 
+test('shows spend currency and keeps the unlimited bucket free of placeholder percentages', async ({
+  page,
+  request,
+}, testInfo) => {
+  await controlRuntime(request, {
+    accountUsage: {
+      account,
+      limits: {
+        rateLimitsByLimitId: {
+          capped: {
+            limitName: 'Gateway spend',
+            individualLimit: {
+              unit: 'usd',
+              used: '12.3456789',
+              limit: '20.00',
+              remainingPercent: 38,
+            },
+          },
+          uncapped: {
+            limitName: 'Gateway spend (uncapped)',
+            individualLimit: {
+              unit: 'usd',
+              used: '5.00',
+              limit: 'unlimited',
+              remainingPercent: 100,
+            },
+            spendControlReached: false,
+          },
+        },
+      },
+    },
+  });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const dialog = await openUsage(page);
+  const capped = dialog.getByRole('region', { name: 'Gateway spend', exact: true });
+  const uncapped = dialog.getByRole('region', { name: 'Gateway spend (uncapped)', exact: true });
+  await expect(capped).toContainText('12.3456789 USD');
+  await expect(capped).toContainText('20.00 USD');
+  await expect(capped).toContainText('38%');
+  await expect(uncapped).toContainText('5.00 USD');
+  await expect(uncapped).toContainText('无限额度');
+  await expect(uncapped).not.toContainText(/100%|unlimited|未达到支出限制/);
+  await dialog.screenshot({
+    path: testInfo.outputPath('spend-limits.png'),
+    animations: 'disabled',
+  });
+});
+
 test('handles signed-out, unsupported, empty, missing fields and zero credits', async ({
   page,
   request,
