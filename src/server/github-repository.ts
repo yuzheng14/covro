@@ -40,8 +40,11 @@ export function selectGithubRepository(remotes: { name: string; url: string }[])
   return first && urls.every((url) => url?.toLowerCase() === first.toLowerCase()) ? first : null;
 }
 
-export async function readGithubRepository(cwd: string): Promise<string | null> {
-  const options = { encoding: 'utf8' as const, timeout: 3000, maxBuffer: 64 * 1024 };
+/** undefined means Git could not confirm a repository URL or its absence. */
+export async function readGithubRepository(cwd: string): Promise<string | null | undefined> {
+  const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: 'C' };
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_CONFIG']) delete env[key];
+  const options = { encoding: 'utf8' as const, timeout: 3000, maxBuffer: 64 * 1024, env };
   try {
     const { stdout: inside } = await exec(
       'git',
@@ -49,6 +52,13 @@ export async function readGithubRepository(cwd: string): Promise<string | null> 
       options,
     );
     if (inside.trim() !== 'true') return null;
+  } catch (error) {
+    const failure = error as { code?: unknown; stderr?: string };
+    return failure.code === 128 && failure.stderr?.startsWith('fatal: not a git repository (')
+      ? null
+      : undefined;
+  }
+  try {
     // Git resolves parent checkouts and worktree config; no network or remote commands run.
     const { stdout } = await exec(
       'git',
@@ -63,8 +73,9 @@ export async function readGithubRepository(cwd: string): Promise<string | null> 
         : [];
     });
     return selectGithubRepository(remotes);
-  } catch {
-    // Missing Git, unreadable config, timeouts and non-repositories leave other actions available.
-    return null;
+  } catch (error) {
+    const failure = error as { code?: unknown; stdout?: string; stderr?: string };
+    // Git config exits 1 with no output when no keys match the expression.
+    return failure.code === 1 && failure.stdout === '' && failure.stderr === '' ? null : undefined;
   }
 }

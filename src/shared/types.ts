@@ -70,6 +70,7 @@ export interface Project {
   canonicalRoot: string;
   workspaceKey: string;
   available: boolean;
+  githubRepositoryUrl?: string;
   error?: string;
 }
 export interface CreateProjectInput {

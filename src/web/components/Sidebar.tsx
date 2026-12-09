@@ -13,6 +13,7 @@ import { isActive } from './Status';
 import { ThreadLink } from './ThreadLink';
 import { ThreadListNavigation } from './ThreadListNavigation';
 import { ProjectOrderList } from './ProjectOrderList';
+import { GithubRepositoryLink } from './GithubRepositoryLink';
 import { UpdateShortcut } from './UpdateShortcut';
 import { newSessionShortcut } from '../hooks/useNewSessionShortcut';
 import { useProjectDisclosure } from '../hooks/useProjectDisclosure';
@@ -288,6 +289,12 @@ export function Sidebar(props: Props) {
                       )}
                     </button>
                   </ControlHint>
+                  {project.project?.available && props.canManageProjects && (
+                    <GithubRepositoryLink
+                      key={project.project.canonicalRoot}
+                      project={project.project}
+                    />
+                  )}
                   <ControlHint
                     content={shortcutTarget ? `${createLabel} · ${shortcut.label}` : createLabel}
                   >
