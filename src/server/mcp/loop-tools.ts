@@ -1,4 +1,3 @@
-import { setTimeout } from 'node:timers/promises';
 import { z } from 'zod';
 import { withLogContext } from '../../logging/context.js';
 import { errorFields } from '../../logging/fields.js';
@@ -13,6 +12,7 @@ import {
 import { idSchema, loopVersionSchema, mutateSessionLoopSchema } from '../../shared/validation.js';
 import type { GatewayService } from '../service.js';
 import { hashedOperationKey, toolResult } from './tools.js';
+import { requireManagedSession } from './session-context.js';
 
 export const listLoopsInput = z.object({}).strict();
 
@@ -48,8 +48,6 @@ export const updateLoopInput = z
   })
   .strict();
 
-const metadata = z.object({ threadId: idSchema, callId: idSchema });
-
 type LoopCall =
   | { tool: 'list_loops'; input: z.infer<typeof listLoopsInput> }
   | { tool: 'create_loop'; input: z.infer<typeof createLoopInput> }
@@ -79,18 +77,8 @@ export class SessionLoopTools {
     let operationId: string | undefined;
     try {
       const { tool, input } = call;
-      const parsed = metadata.safeParse(meta);
-      if (!parsed.success) throw this.contextRequired();
-      const { threadId, callId } = parsed.data;
-      // HTTP can reach the listener before the owned stdio notification is delivered.
-      let caller = this.service.managedLoopCaller(threadId, callId, tool, input);
-      for (const delay of [25, 100, 250, 500]) {
-        if (caller || signal.aborted) break;
-        await setTimeout(delay, undefined, { signal });
-        caller = this.service.managedLoopCaller(threadId, callId, tool, input);
-      }
-      if (!caller || signal.aborted) throw this.contextRequired();
-      const context = caller;
+      const context = await requireManagedSession(this.service, meta, tool, input, signal);
+      const { threadId, callId } = context;
       return await withLogContext({ threadId, turnId: context.turnId }, async () => {
         if (call.tool === 'list_loops')
           return toolResult({ loops: await this.service.listSessionLoops(threadId) });
@@ -155,13 +143,5 @@ export class SessionLoopTools {
         true,
       );
     }
-  }
-
-  private contextRequired() {
-    return new AppError(
-      'MCP_SESSION_REQUIRED',
-      'Call this tool from an active Covro-managed session',
-      403,
-    );
   }
 }

@@ -28,7 +28,7 @@ import {
   MANAGED_MCP_TOKEN_ENV,
   ManagedMcpCalls,
   managedMcpArguments,
-  type ManagedLoopTool,
+  type ManagedSessionTool,
 } from './managed-mcp.js';
 import { randomUUID } from 'node:crypto';
 import { readGoal } from './thread-goals.js';
@@ -1737,7 +1737,7 @@ export class CodexAdapter implements CodexClient {
       );
     return entries[0]!;
   }
-  managedLoopCall(threadId: string, callId: string, tool: ManagedLoopTool, args: unknown) {
+  managedSessionCall(threadId: string, callId: string, tool: ManagedSessionTool, args: unknown) {
     if (this.ready) return this.managedMcpCalls.match(threadId, callId, tool, args);
   }
 

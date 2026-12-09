@@ -182,6 +182,7 @@ export interface ItemView {
   type: string;
   /** Submission identity echoed by Codex, independent of its history item ID. */
   clientId?: string;
+  sessionMessage?: import('./session-message.js').SessionMessage;
   status?: string;
   text?: string;
   images?: string[];
