@@ -467,3 +467,124 @@ it('enforces host/origin validation and Cloudflare authentication before reading
     (await accessApp.request(accessUrl, { headers: { 'cf-access-jwt-assertion': token } })).status,
   ).toBe(200);
 });
+
+it('serves default and custom generated images only for the current Codex output', async () => {
+  const { app, codex, directory, project, url } = await setup();
+  const filename = 'nested/输出 #1%20.png';
+  const home = join(directory, 'home');
+  const defaultHome = join(home, '.codex');
+  const customHome = join(home, 'custom');
+  const defaultRoot = join(defaultHome, 'generated_images');
+  const customRoot = join(customHome, 'generated_images');
+  for (const root of [defaultRoot, customRoot]) {
+    mkdirSync(join(root, 'nested'), { recursive: true });
+    writeFileSync(join(root, filename), png);
+  }
+  writeFileSync(join(project, 'ordinary.png'), png);
+  const directoryMatches = vi.fn(async () => true);
+  const isCurrent = vi.fn(() => true);
+  let activeHome = defaultHome;
+  codex.imageOutput = () => ({ home: activeHome, userHome: home, isCurrent, directoryMatches });
+  for (const path of [`~/.codex/generated_images/${filename}`, join(defaultRoot, filename)]) {
+    const response = await app.request(url(path));
+    expect(response.status).toBe(200);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(png);
+  }
+  expect(directoryMatches).toHaveBeenCalledWith(defaultRoot, expect.anything());
+
+  activeHome = customHome;
+  for (const path of [`~/custom/generated_images/${filename}`, join(customRoot, filename)]) {
+    expect((await app.request(url(path))).status).toBe(200);
+  }
+  await expectError(
+    await app.request(url(`~/.codex/generated_images/${filename}`)),
+    403,
+    'IMAGE_OUTSIDE_PROJECT',
+  );
+  await expectError(
+    await app.request(url(join(customRoot, 'missing.png')), { headers: { 'If-None-Match': '*' } }),
+    404,
+    'IMAGE_NOT_FOUND',
+  );
+  directoryMatches.mockResolvedValue(false);
+  await expectError(
+    await app.request(url(join(customRoot, filename))),
+    409,
+    'IMAGE_CODEX_HOME_UNAVAILABLE',
+  );
+  isCurrent.mockReturnValue(false);
+  await expectError(
+    await app.request(url(`~/custom/generated_images/${filename}`)),
+    409,
+    'IMAGE_CODEX_HOME_UNAVAILABLE',
+  );
+  codex.imageOutput = undefined;
+  await expectError(
+    await app.request(url(`~/.codex/generated_images/${filename}`)),
+    409,
+    'IMAGE_CODEX_HOME_UNAVAILABLE',
+  );
+  expect((await app.request(url('ordinary.png'))).status).toBe(200);
+});
+
+it.skipIf(process.platform === 'win32')(
+  'uses only the generated root even when the destination also has a broader allowed root',
+  async () => {
+    const { app, codex, directory, url } = await setup();
+    const home = join(directory, 'codex');
+    const root = join(home, 'generated_images');
+    const outside = join(home, 'outside.png');
+    const canonicalRoot = join(realpathSync(directory), 'codex', 'generated_images');
+    mkdirSync(join(root, 'nested'), { recursive: true });
+    writeFileSync(outside, png);
+    writeFileSync(join(root, 'nested', 'image.png'), png);
+    writeFileSync(join(root, 'plain.txt'), 'plain text');
+    writeFileSync(join(root, 'fake.png'), '<svg />');
+    symlinkSync(outside, join(root, 'escape.png'));
+    symlinkSync(home, join(root, 'escape-directory'));
+    symlinkSync(join(root, 'nested', 'image.png'), join(root, 'inside.png'));
+    codex.imageOutput = () => ({
+      home,
+      userHome: directory,
+      isCurrent: () => true,
+      directoryMatches: async () => true,
+    });
+
+    for (const path of [
+      `${root}/../outside.png`,
+      `${root}/nested/../../outside.png`,
+      join(root, 'escape.png'),
+      join(root, 'escape-directory', 'outside.png'),
+    ])
+      await expectError(await app.request(url(path)), 403, 'IMAGE_OUTSIDE_PROJECT');
+
+    const encodedTraversal = url().concat(
+      '?path=',
+      encodeURIComponent(root) + '%2F%2E%2E%2Foutside.png',
+    );
+    await expectError(await app.request(encodedTraversal), 403, 'IMAGE_OUTSIDE_PROJECT');
+    await expectError(
+      await app.request(url(join(root, 'plain.txt'))),
+      415,
+      'UNSUPPORTED_IMAGE_TYPE',
+    );
+    await expectError(await app.request(url(join(root, 'fake.png'))), 415, 'INVALID_IMAGE_CONTENT');
+
+    for (const path of [join(root, 'inside.png'), join(canonicalRoot, 'nested', 'image.png')])
+      expect((await app.request(url(path))).status).toBe(200);
+
+    const isolatedScope = { cwd: directory, roots: [] };
+    await expect(readLocalImage(outside, isolatedScope, codex.imageOutput())).rejects.toMatchObject(
+      {
+        code: 'IMAGE_OUTSIDE_PROJECT',
+      },
+    );
+    rmSync(root, { recursive: true });
+    symlinkSync(home, root);
+    await expectError(
+      await app.request(url(join(root, 'outside.png'))),
+      403,
+      'IMAGE_OUTSIDE_PROJECT',
+    );
+  },
+);

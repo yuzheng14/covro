@@ -1,3 +1,4 @@
+import type { Stats } from 'node:fs';
 import type { GlobalDefaultsSnapshot, SaveGlobalDefaultsInput } from '../shared/global-defaults.js';
 import type {
   ActionResolution,
@@ -68,7 +69,15 @@ export interface ForkHistoryOptions extends HistoryReadOptions {
   recentOnly?: boolean;
 }
 
+export interface CodexImageOutput {
+  home: string;
+  userHome: string;
+  isCurrent(): boolean;
+  directoryMatches(path: string, expected: Stats): Promise<boolean>;
+}
+
 export interface CodexClient {
+  imageOutput?(): CodexImageOutput | undefined;
   launchIdentity?(): import('./identity.js').CodexIdentity | undefined;
   refreshAccountUsage?(): Promise<import('../shared/account-usage.js').AccountUsage>;
   executeCommand?(

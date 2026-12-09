@@ -99,6 +99,8 @@
   "BODY_TOO_LARGE": "요청 크기가 너무 큽니다. 이미지 또는 텍스트를 줄인 후 다시 시도하세요.",
   "SHELL_BUSY": "Shell 명령이 실행 중입니다. 종료를 기다리거나 중단하세요.",
   "SHELL_NOT_FOUND": "Shell 실행 기록을 찾을 수 없습니다. 서버에서 결과를 확인하세요.",
+  "IMAGE_CODEX_HOME_UNAVAILABLE": "현재 Codex 인스턴스의 이미지 생성 폴더에 로컬로 접근할 수 있는지 확인하지 못했습니다.",
+  "IMAGE_OUTSIDE_PROJECT": "이미지 경로가 미리 볼 수 있는 폴더 범위를 벗어났습니다.",
   "IMAGE_NOT_FOUND": "이미지 파일이 없거나 삭제되었습니다.",
   "IMAGE_UNREADABLE": "이미지 파일을 읽을 수 없습니다.",
   "UNSUPPORTED_IMAGE_TYPE": "PNG, JPEG, WebP 및 GIF 이미지만 지원합니다.",

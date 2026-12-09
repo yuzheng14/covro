@@ -10,6 +10,10 @@ afterEach(() => vi.unstubAllGlobals());
 describe('local image destinations', () => {
   it.each([
     ['/work/设计 稿.PNG', '/work/设计 稿.PNG'],
+    ['~/.codex/generated_images/子目录/image.png', '~/.codex/generated_images/子目录/image.png'],
+    ['file:///codex/generated_images/%2E%2E/image.png', '/codex/generated_images/../image.png'],
+    ['C:/codex/generated_images/image.png', 'C:/codex/generated_images/image.png'],
+    ['file:///C:/codex/generated_images/image.png', 'C:/codex/generated_images/image.png'],
     ['./assets/发布%20图表.png', './assets/发布 图表.png'],
     ['assets/%E4%B8%AD%E6%96%87.webp', 'assets/中文.webp'],
     ['../preview/photo.JPEG?download=1#detail', '../preview/photo.JPEG'],

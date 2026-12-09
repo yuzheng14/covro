@@ -13,7 +13,10 @@ import { SHELL_TIMEOUT_MS, SHELL_OUTPUT_BYTES } from '../shared/shell.js';
 import type { CommandExecResponse } from './generated/v2/CommandExecResponse.js';
 import type { CommandExecTerminateResponse } from './generated/v2/CommandExecTerminateResponse.js';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { realpath } from 'node:fs/promises';
+import { mkdtemp, realpath, rmdir } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { isAbsolute, join, parse, resolve } from 'node:path';
+import type { FsGetMetadataResponse } from './generated/v2/FsGetMetadataResponse.js';
 import {
   codexEnvironment,
   codexFile,
@@ -130,6 +133,7 @@ import {
 } from './transport.js';
 import type {
   CodexClient,
+  CodexImageOutput,
   CodexDiagnostics,
   CodexEvent,
   ForkHistoryOptions,
@@ -193,6 +197,7 @@ type Responses = {
   'command/exec/terminate': CommandExecTerminateResponse;
   'thread/name/set': ThreadSetNameResponse;
   initialize: InitializeResponse;
+  'fs/getMetadata': FsGetMetadataResponse;
   'account/read': GetAccountResponse;
   'account/rateLimits/read': GetAccountRateLimitsResponse;
   'model/list': ModelListResponse;
@@ -297,6 +302,72 @@ export class CodexAdapter implements CodexClient {
   epoch = randomUUID();
   private child?: ChildProcessWithoutNullStreams;
   private identity?: CodexIdentity;
+  private generatedImages?: CodexImageOutput;
+  imageOutput() {
+    return this.generatedImages;
+  }
+
+  private imageOutputFor(initialized: InitializeResponse, userHome: string, rpc: RpcTransport) {
+    const platform = { darwin: 'macos', win32: 'windows', linux: 'linux' } as const;
+    const os = platform[process.platform as keyof typeof platform];
+    const home = initialized.codexHome;
+    if (
+      typeof home !== 'string' ||
+      !isAbsolute(home) ||
+      resolve(home) === parse(home).root ||
+      !os ||
+      initialized.platformOs !== os ||
+      (os === 'windows' && !/^[a-z]:[\\/]/i.test(home))
+    )
+      return;
+    const active = () => this.rpc === rpc && this.ready;
+    // Use a process-private name to distinguish local stdio from a wrapper that
+    // forwards stdio to a different filesystem, even on the same OS.
+    const metadata = (path: string) =>
+      rpc.request<FsGetMetadataResponse>('fs/getMetadata', { path }, undefined, 3000);
+    let locality: Promise<boolean> | undefined;
+    const verifyLocality = async () => {
+      const marker = await mkdtemp(join(tmpdir(), `covro-codex-fs-${randomUUID()}-`));
+      try {
+        const result = await metadata(marker);
+        return result?.isDirectory === true && result.isSymlink === false;
+      } finally {
+        await rmdir(marker);
+      }
+    };
+    return {
+      home: resolve(home),
+      userHome,
+      isCurrent: active,
+      directoryMatches: async (path, expected) => {
+        if (!active()) return false;
+        try {
+          locality ??= verifyLocality().then(
+            (shared) => {
+              if (!shared) locality = undefined;
+              return shared;
+            },
+            () => {
+              locality = undefined;
+              return false;
+            },
+          );
+          if (!(await locality) || !active()) return false;
+          // A stdio wrapper can share temp storage while mounting a different home.
+          const result = await metadata(path);
+          const sameDirectory =
+            expected.birthtimeMs > 0 && result?.createdAtMs > 0
+              ? Math.trunc(expected.birthtimeMs) === result.createdAtMs
+              : Math.trunc(expected.mtimeMs) === result?.modifiedAtMs;
+          return (
+            active() && sameDirectory && result?.isDirectory === true && result.isSymlink === false
+          );
+        } catch {
+          return false;
+        }
+      },
+    } satisfies CodexImageOutput;
+  }
   launchIdentity() {
     return this.identity ? { ...this.identity } : undefined;
   }
@@ -384,8 +455,10 @@ export class CodexAdapter implements CodexClient {
     this.accountUsage.invalidate('loading');
     this.publishRuntime();
     this.identity = undefined;
+    this.generatedImages = undefined;
     try {
       const env = codexEnvironment(this.options.home);
+      const userHome = homedir();
       const managedMcp = this.options.managedMcp;
       if (managedMcp?.token) env[MANAGED_MCP_TOKEN_ENV] = managedMcp.token;
       this.managedMcpCalls.clear();
@@ -527,6 +600,7 @@ export class CodexAdapter implements CodexClient {
           true,
         );
       this.identity = { ...identity, version: serverVersion };
+      this.generatedImages = this.imageOutputFor(initialized, userHome, rpc);
       await rpc.notify('initialized');
       const [account, models] = await Promise.all([
         this.call('account/read', { refreshToken: false }, true),

@@ -99,6 +99,8 @@
   "BODY_TOO_LARGE": "请求内容过大，请减少图片或文本后重试。",
   "SHELL_BUSY": "Shell 命令仍在执行，请等待结束或中断。",
   "SHELL_NOT_FOUND": "未找到 Shell 执行记录，请核对服务器结果。",
+  "IMAGE_CODEX_HOME_UNAVAILABLE": "无法确认当前 Codex 实例的生成图片目录可以在本机读取",
+  "IMAGE_OUTSIDE_PROJECT": "图片路径超出允许的预览目录",
   "IMAGE_NOT_FOUND": "图片文件不存在或已被删除",
   "IMAGE_UNREADABLE": "图片文件不可读取",
   "UNSUPPORTED_IMAGE_TYPE": "仅支持 PNG、JPEG、WebP 和 GIF 图片",

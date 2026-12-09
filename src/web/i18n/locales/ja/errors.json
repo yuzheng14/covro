@@ -99,6 +99,8 @@
   "BODY_TOO_LARGE": "リクエストが大きすぎます。画像やテキストを減らして再試行してください。",
   "SHELL_BUSY": "Shell コマンドは実行中です。終了を待つか中断してください。",
   "SHELL_NOT_FOUND": "Shell の実行記録がありません。サーバーで結果を確認してください。",
+  "IMAGE_CODEX_HOME_UNAVAILABLE": "現在の Codex インスタンスの画像生成フォルダーにローカルでアクセスできることを確認できませんでした。",
+  "IMAGE_OUTSIDE_PROJECT": "画像のパスがプレビュー可能なフォルダーの範囲外です。",
   "IMAGE_NOT_FOUND": "画像ファイルが存在しないか削除されました。",
   "IMAGE_UNREADABLE": "画像ファイルを読み取れません。",
   "UNSUPPORTED_IMAGE_TYPE": "PNG、JPEG、WebP、GIF の画像のみ対応しています。",

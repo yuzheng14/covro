@@ -25,6 +25,7 @@ import { useNewSessionShortcut } from './hooks/useNewSessionShortcut';
 import { Sidebar } from './components/Sidebar';
 import { UpdateShortcut } from './components/UpdateShortcut';
 import { WorkspaceNavigation, useNavigationDrawer } from './components/WorkspaceNavigation';
+import { ImagePreviewEpoch } from './components/ImagePreview';
 import { FilePreviewProvider } from './components/FilePreviewProvider';
 import { Conversation } from './components/Conversation';
 import { PendingQuestionsDialog } from './components/PendingQuestionsDialog';
@@ -77,10 +78,12 @@ const encode = encodeURIComponent;
 
 function WorkspaceLayout({
   threadId,
+  codexEpoch,
   getHistoryCursor,
   children,
 }: {
   threadId?: string;
+  codexEpoch?: string;
   getHistoryCursor: (targetId: string) => string | undefined;
   children: ReactNode;
 }) {
@@ -88,9 +91,11 @@ function WorkspaceLayout({
   useMobileInputViewport(shellRef, usesMobileInput(navigator));
   return (
     <div className="app-shell" ref={shellRef}>
-      <FilePreviewProvider threadId={threadId} getHistoryCursor={getHistoryCursor}>
-        {children}
-      </FilePreviewProvider>
+      <ImagePreviewEpoch value={codexEpoch}>
+        <FilePreviewProvider threadId={threadId} getHistoryCursor={getHistoryCursor}>
+          {children}
+        </FilePreviewProvider>
+      </ImagePreviewEpoch>
     </div>
   );
 }
@@ -760,7 +765,11 @@ export function App() {
     />
   );
   return (
-    <WorkspaceLayout threadId={thread?.id} getHistoryCursor={getHistoryCursor}>
+    <WorkspaceLayout
+      threadId={thread?.id}
+      codexEpoch={system?.codexEpoch}
+      getHistoryCursor={getHistoryCursor}
+    >
       <WorkspaceNavigation
         overlay={sidebarOverlay}
         open={sidebarOpen}
