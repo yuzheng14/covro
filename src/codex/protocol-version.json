@@ -1,5 +1,5 @@
 {
-  "version": "codex-cli 0.174.0",
-  "generatedAt": "2026-12-08T10:08:35.314Z",
+  "version": "codex-cli 0.175.0",
+  "generatedAt": "2026-12-09T07:04:49.764Z",
   "command": "codex app-server generate-ts --out ./src/codex/generated"
 }

@@ -102,11 +102,13 @@ try {
   for (const provider of [
     'amazon-bedrock',
     'amazon-bedrock-runtime',
-    ...(['0.170.0', '0.171.0', '0.172.0', '0.173.0', '0.174.0'].includes(expectedVersion)
+    ...(['0.170.0', '0.171.0', '0.172.0', '0.173.0', '0.174.0', '0.175.0'].includes(expectedVersion)
       ? ['gcp']
       : []),
   ]) {
     for (const optOut of [false, true]) {
+      const usesBundledToolMode =
+        expectedVersion === '0.175.0' && provider === 'amazon-bedrock-runtime';
       const home = join(root, `${provider}-${optOut}`);
       const project = join(home, 'project');
       await mkdir(project, { recursive: true });
@@ -219,8 +221,9 @@ try {
           bodies.push(body);
           const declarations = body.input.filter((item) => item.type === 'additional_tools');
           if (bodies.length === 1) {
-            assert.equal(declarations.length > 0, !optOut);
-            if (optOut) assert((body.tools?.length ?? 0) > 0);
+            const incremental = !optOut || usesBundledToolMode;
+            assert.equal(declarations.length > 0, incremental, `${provider}: opt-out ${optOut}`);
+            if (!incremental) assert((body.tools?.length ?? 0) > 0);
           }
         };
         const checkReplay = (body: RequestBody) => {
@@ -323,7 +326,9 @@ try {
           );
         else
           checks.push(
-            `${provider}: explicit incremental_tools_legacy=false retains top-level tool declarations`,
+            usesBundledToolMode
+              ? `${provider}: GPT-6.2 Sol keeps its bundled tool mode with incremental_tools_legacy=false`
+              : `${provider}: explicit incremental_tools_legacy=false retains top-level tool declarations`,
           );
       } catch (error) {
         process.stderr.write(stderr);
