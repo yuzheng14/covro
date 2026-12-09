@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.17.0](https://github.com/yuzheng14/covro/compare/v0.16.0...v0.17.0) (2026-12-09)
+
+
+### Features
+
+* **codex:** validate Codex CLI 0.173.0 compatibility ([#442](https://github.com/yuzheng14/covro/issues/442)) ([9c05347](https://github.com/yuzheng14/covro/commit/9c0534740fa2cefb4e2520afc29437ce86f22017)), closes [#438](https://github.com/yuzheng14/covro/issues/438)
+* **codex:** validate Codex CLI 0.174.0 compatibility ([#446](https://github.com/yuzheng14/covro/issues/446)) ([e5cc861](https://github.com/yuzheng14/covro/commit/e5cc861262cb7540f6c2c0354dce0bf5bc3a3e0c)), closes [#445](https://github.com/yuzheng14/covro/issues/445)
+* **codex:** validate Codex CLI 0.175.0 compatibility ([#448](https://github.com/yuzheng14/covro/issues/448)) ([22bf317](https://github.com/yuzheng14/covro/commit/22bf317be8e710b4776d3d675aa1bf6438e7772e))
+
+
+### Bug Fixes
+
+* **cli:** support short and command-specific help ([#433](https://github.com/yuzheng14/covro/issues/433)) ([294ff88](https://github.com/yuzheng14/covro/commit/294ff8828ab8b8efe46d848d6b52b18a3f7f63c5)), closes [#391](https://github.com/yuzheng14/covro/issues/391)
+* **codex:** display provider spend units and uncapped limits ([#449](https://github.com/yuzheng14/covro/issues/449)) ([71bb273](https://github.com/yuzheng14/covro/commit/71bb2736c93f2cec75acd0e55ff1f8ff2518ee2b)), closes [#447](https://github.com/yuzheng14/covro/issues/447)
+* **sidebar:** center the project disclosure chevron ([#432](https://github.com/yuzheng14/covro/issues/432)) ([6cadcd2](https://github.com/yuzheng14/covro/commit/6cadcd29af5c0b445bed6df12c3f1e2bc232f9e7)), closes [#431](https://github.com/yuzheng14/covro/issues/431)
+
 ## [0.16.0](https://github.com/yuzheng14/covro/compare/v0.15.0...v0.16.0) (2026-11-30)
 
 
