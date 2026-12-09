@@ -86,6 +86,9 @@ const reachedKeys: Record<string, string> = {
 
 function Group({ group, now }: { group: UsageGroup; now: number }) {
   const name = group.limitName || group.limitId || t('account:quota');
+  const spend = group.individualLimit;
+  const unlimitedSpend = spend?.limit === 'unlimited';
+  const spendUnit = spend?.unit === 'usd' ? 'USD' : t('account:credits');
   return (
     <section className="account-group" aria-label={name}>
       <div className="account-group-heading">
@@ -125,26 +128,27 @@ function Group({ group, now }: { group: UsageGroup; now: number }) {
           )}
         </div>
       )}
-      {group.individualLimit && (
+      {spend && (
         <div className="account-window">
           <strong>{t('account:individualLimit')}</strong>
-          {group.individualLimit.used !== null && (
-            <span>{t('account:reportedUsed', { value: group.individualLimit.used })}</span>
+          {spend.used !== null && (
+            <span>{t('account:reportedUsed', { value: `${spend.used} ${spendUnit}` })}</span>
           )}
-          {group.individualLimit.limit !== null && (
-            <span>{t('account:reportedLimit', { value: group.individualLimit.limit })}</span>
+          {unlimitedSpend && <span>{t('account:unlimited')}</span>}
+          {!unlimitedSpend && spend.limit !== null && (
+            <span>{t('account:reportedLimit', { value: `${spend.limit} ${spendUnit}` })}</span>
           )}
-          {group.individualLimit.remainingPercent !== null && (
+          {!unlimitedSpend && spend.remainingPercent !== null && (
             <span>
               {t('account:remaining', {
-                value: percentage(group.individualLimit.remainingPercent),
+                value: percentage(spend.remainingPercent),
               })}
             </span>
           )}
-          <ResetTime seconds={group.individualLimit.resetsAt} now={now} />
+          <ResetTime seconds={spend.resetsAt} now={now} />
         </div>
       )}
-      {group.spendControlReached !== null && (
+      {group.spendControlReached !== null && (!unlimitedSpend || group.spendControlReached) && (
         <p>
           {t(
             group.spendControlReached
@@ -163,7 +167,7 @@ function Group({ group, now }: { group: UsageGroup; now: number }) {
       {!group.primary &&
         !group.secondary &&
         !group.credits &&
-        !group.individualLimit &&
+        !spend &&
         !group.rateLimitReachedType && <p>{t('account:noWindows')}</p>}
     </section>
   );

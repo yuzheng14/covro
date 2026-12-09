@@ -25,12 +25,20 @@ const group = z.object({
   secondary: window,
   credits: nullable(z.object({ hasCredits: boolean, unlimited: boolean, balance: text })),
   individualLimit: nullable(
-    z.object({
-      limit: text,
-      used: text,
-      remainingPercent: number,
-      resetsAt: timestamp,
-    }),
+    z
+      .object({
+        unit: z
+          .enum(['credit', 'usd'])
+          .nullish()
+          .transform((unit) => unit ?? 'credit'),
+        limit: text,
+        used: text,
+        remainingPercent: number,
+        resetsAt: timestamp,
+      })
+      .transform((limit) =>
+        limit.limit === 'unlimited' ? { ...limit, remainingPercent: null } : limit,
+      ),
   ),
   spendControlReached: boolean,
   rateLimitReachedType: text,
