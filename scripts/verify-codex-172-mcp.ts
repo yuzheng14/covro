@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { RpcTransport, type RpcNotification } from '../src/codex/transport.js';
 import type { AppToolsConfig } from '../src/codex/generated/v2/AppToolsConfig.js';
 import type { ConfigReadResponse } from '../src/codex/generated/v2/ConfigReadResponse.js';
+import type { ListMcpServerStatusResponse } from '../src/codex/generated/v2/ListMcpServerStatusResponse.js';
 import type { McpServerStatusUpdatedNotification } from '../src/codex/generated/v2/McpServerStatusUpdatedNotification.js';
 import type { McpServerToolCallResponse } from '../src/codex/generated/v2/McpServerToolCallResponse.js';
 import type { ThreadStartParams } from '../src/codex/generated/v2/ThreadStartParams.js';
@@ -19,7 +20,10 @@ import type { TurnStartResponse } from '../src/codex/generated/v2/TurnStartRespo
 const binary = process.argv[2];
 const expectedVersion = process.argv[3] ?? '0.172.0';
 assert(binary, 'Pass the path to an existing Codex binary');
-assert(['0.172.0', '0.173.0'].includes(expectedVersion), 'Pass an exact supported version');
+assert(
+  ['0.172.0', '0.173.0', '0.174.0'].includes(expectedVersion),
+  'Pass an exact supported version',
+);
 assert.equal(
   execFileSync(binary, ['--version'], { encoding: 'utf8' }).trim(),
   `codex-cli ${expectedVersion}`,
@@ -157,7 +161,7 @@ const child = spawn(resolve(binary), ['app-server', '--listen', 'stdio://'], {
 });
 child.stderr.resume();
 const rpc = new RpcTransport(child.stdin, child.stdout);
-const ready = new Set<string>();
+const ready = new Map<string, McpServerStatusUpdatedNotification>();
 const completed = new Map<string, TurnCompletedNotification['turn']['status']>();
 rpc.on('notification', (event: RpcNotification) => {
   if (event.method === 'turn/completed') {
@@ -167,7 +171,7 @@ rpc.on('notification', (event: RpcNotification) => {
   if (event.method !== 'mcpServer/startupStatus/updated') return;
   const status = event.params as McpServerStatusUpdatedNotification;
   if (status.threadId && status.name === 'stdio_probe' && status.status === 'ready')
-    ready.add(status.threadId);
+    ready.set(status.threadId, status);
 });
 rpc.on('request', (event: { id: string | number }) => {
   void rpc.reject(event.id, -32601, 'Unexpected approval for local probe');
@@ -221,6 +225,26 @@ try {
   await threadReady(cold);
   assert.equal(await starts(), 1);
   assert((await events()).includes('list'), 'Cold discovery must populate the real catalog cache');
+  if (expectedVersion === '0.174.0') {
+    const catalog = async (connectorId?: string | null) => {
+      const { data } = await rpc.request<ListMcpServerStatusResponse>('mcpServerStatus/list', {
+        threadId: cold,
+        serverName: 'stdio_probe',
+        detail: 'toolsAndAuthOnly',
+        ...(connectorId === undefined ? {} : { connectorId }),
+      });
+      assert.equal(data.length, 1);
+      return Object.keys(data[0]!.tools);
+    };
+    assert.deepEqual(await catalog(), ['echo']);
+    assert.deepEqual(await catalog(null), ['echo']);
+    assert.deepEqual(await catalog('missing-connector'), []);
+    const duration = ready.get(cold)?.durationMs;
+    assert(typeof duration === 'number' && duration >= 0, 'Expected a measured startup duration');
+    checks.push(
+      'connector filters preserve the selected server and ready reports startup duration',
+    );
+  }
   const lazy = await open();
   const { turn } = await rpc.request<TurnStartResponse>('turn/start', {
     threadId: lazy,
@@ -248,7 +272,7 @@ try {
   assert.equal((await events()).filter((event) => event === 'call').length, 1);
   checks.push('opt-out and required servers connect eagerly with a warm catalog');
   assert.equal(await readFile(join(home, 'config.toml'), 'utf8'), config);
-  if (expectedVersion === '0.173.0') {
+  if (['0.173.0', '0.174.0'].includes(expectedVersion)) {
     const openWithProtocol = (mode: 'initialize-first' | 'modern', log: string) =>
       open({ mcp_servers: { stdio_probe: { required: true, args: [fixture, log, mode] } } });
 
