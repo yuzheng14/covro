@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CodexAdapter } from '../src/codex/adapter.js';
+import { HISTORY_PAGE_SIZE } from '../src/codex/history-cursor.js';
 import { startGateway } from '../src/server/main.js';
 import { parseConfig } from '../src/server/config.js';
 
@@ -34,6 +35,14 @@ let modelFailure: Error | undefined;
 let allowCreation = false;
 let approvals = 0;
 let loopId: string | undefined;
+let agentSource: string | undefined;
+let agentTarget: string | undefined;
+const routed = 'Can you confirm the release checklist is clear?';
+const returned = 'The release checklist is clear. Thanks for checking.';
+const occupiedKey = randomUUID();
+const replyKey = randomUUID();
+const sendKey = randomUUID();
+const receivedByModel = new Set<string>();
 const model = createServer(async (request, response) => {
   try {
     const chunks: Buffer[] = [];
@@ -49,21 +58,44 @@ const model = createServer(async (request, response) => {
     const task = JSON.stringify(body.input?.filter((item) => item.role === 'user').at(-1));
     const recap = task.includes('covro-mcp-probe-recap');
     if (title || recap) assert.equal(body.tools?.length ?? 0, 0);
-    const phase = task.includes('covro-mcp-probe-denied')
-      ? 'denied'
-      : task.includes('covro-mcp-probe-parent')
-        ? 'parent'
-        : task.includes('covro-mcp-probe-restart')
-          ? 'restart'
-          : task.includes('covro-mcp-probe-external')
-            ? 'external'
-            : task.includes('covro-mcp-probe-loop-denied')
-              ? 'loop-denied'
-              : task.includes('covro-mcp-probe-loop-create')
-                ? 'loop-create'
-                : task.includes('covro-mcp-probe-loop-update')
-                  ? 'loop-update'
-                  : '';
+    const agentEnvelope = body.input?.filter((entry) => entry.role === 'user').at(-1);
+    for (const entry of body.input ?? []) {
+      if (entry.role !== 'user' || !Array.isArray(entry.content)) continue;
+      for (const part of entry.content) {
+        if (
+          typeof part.text !== 'string' ||
+          !part.text.startsWith('Covro delivered the following Agent message.')
+        )
+          continue;
+        const { source_thread_id, message } = JSON.parse(part.text.split('\n').at(-1)!);
+        if (message !== routed && message !== returned) continue;
+        assert.equal(source_thread_id, message === routed ? agentSource : agentTarget);
+        receivedByModel.add(message);
+      }
+    }
+    const phase = task.includes('covro-agent-send')
+      ? 'message-send'
+      : task.includes(routed) && JSON.stringify(agentEnvelope).includes('Covro delivered')
+        ? 'message-reply'
+        : task.includes('covro-agent-occupied')
+          ? 'message-occupied'
+          : task.includes('covro-agent-recover')
+            ? 'message-recover'
+            : task.includes('covro-mcp-probe-denied')
+              ? 'denied'
+              : task.includes('covro-mcp-probe-parent')
+                ? 'parent'
+                : task.includes('covro-mcp-probe-restart')
+                  ? 'restart'
+                  : task.includes('covro-mcp-probe-external')
+                    ? 'external'
+                    : task.includes('covro-mcp-probe-loop-denied')
+                      ? 'loop-denied'
+                      : task.includes('covro-mcp-probe-loop-create')
+                        ? 'loop-create'
+                        : task.includes('covro-mcp-probe-loop-update')
+                          ? 'loop-update'
+                          : '';
     let item: Record<string, unknown>;
     if (!title && phase && !fired.has(phase)) {
       fired.add(phase);
@@ -74,11 +106,32 @@ const model = createServer(async (request, response) => {
           : phase === 'loop-update'
             ? `const list = all.find(t => t.name.endsWith('__list_loops')); text(await tools[list.name]({})); const update = all.find(t => t.name.endsWith('__update_loop')); text(await tools[update.name]({loop_id:${JSON.stringify(loopId)},version:0,action:'set_interval',interval_minutes:90}));`
             : '';
-      const code = loopCode
-        ? `${find} ${loopCode}`
-        : phase === 'external'
-          ? `${find} if (all.length) throw new Error('External process unexpectedly received Covro tools'); text('external-no-covro');`
-          : `${find} const list = all.find(t => t.name.endsWith('__list_projects')); if (!list) throw new Error('Missing Covro projects tool'); text(await tools[list.name]({})); ${phase === 'parent' || phase === 'denied' ? "const create = all.find(t => t.name.endsWith('__create_session')); text(await tools[create.name]({project_id:'target',prompt:'covro-mcp-probe-child'}));" : ''}`;
+      const messageCode = phase.startsWith('message-')
+        ? `const send = all.find(t => t.name.endsWith('__send_session_message')); if (!send) throw new Error('Missing Covro messaging tool'); const args = ${JSON.stringify(
+            {
+              target_thread_id: phase === 'message-reply' ? agentSource : agentTarget,
+              message:
+                phase === 'message-reply'
+                  ? returned
+                  : phase === 'message-send'
+                    ? routed
+                    : 'One delivery after release.',
+              request_key:
+                phase === 'message-reply'
+                  ? replyKey
+                  : phase === 'message-send'
+                    ? sendKey
+                    : occupiedKey,
+            },
+          )}; text(await tools[send.name](args)); if (${phase === 'message-send'}) text(await tools[send.name](args)); if (${phase === 'message-recover'}) { text(await tools[send.name]({...args, target_thread_id:'missing-session'})); text(await tools[send.name]({...args, request_key:${JSON.stringify(randomUUID())}, target_thread_id:${JSON.stringify(randomUUID())}})); text(await tools[send.name]({...args, request_key:${JSON.stringify(randomUUID())}})); }`
+        : '';
+      const code = messageCode
+        ? `${find} ${messageCode}`
+        : loopCode
+          ? `${find} ${loopCode}`
+          : phase === 'external'
+            ? `${find} if (all.length) throw new Error('External process unexpectedly received Covro tools'); text('external-no-covro');`
+            : `${find} const list = all.find(t => t.name.endsWith('__list_projects')); if (!list) throw new Error('Missing Covro projects tool'); text(await tools[list.name]({})); ${phase === 'parent' || phase === 'denied' ? "const create = all.find(t => t.name.endsWith('__create_session')); text(await tools[create.name]({project_id:'target',prompt:'covro-mcp-probe-child'}));" : ''}`;
       item = {
         type: 'custom_tool_call',
         id: `ctc_${nextId++}`,
@@ -88,6 +141,11 @@ const model = createServer(async (request, response) => {
         input: code,
       };
     } else {
+      if (phase === 'message-send')
+        await waitFor(
+          () => outputs.some((output) => output.includes(replyKey) && output.includes('queued')),
+          'queued reply while A is active',
+        );
       item = {
         type: 'message',
         id: `msg_${nextId++}`,
@@ -175,13 +233,8 @@ async function gatewayTurn(threadId: string, text: string) {
     `gateway turn ${text}`,
   );
 }
-try {
-  runtime = await startGateway(config, { staticDir: resolve('dist/web') });
-  assert.equal(runtime.codex.diagnostics().codexVersion, CODEX_COMPATIBILITY.recommended);
-  assert.equal(runtime.codex.ready, true);
-  const pid = runtime.codex.pid;
-  const managedRuntime = runtime;
-  runtime.codex.onEvent((event) => {
+function acceptProbeApprovals(managedRuntime: NonNullable<typeof runtime>) {
+  managedRuntime.codex.onEvent((event) => {
     if (event.type !== 'action') return;
     if (
       event.action.kind !== 'elicitation' ||
@@ -200,6 +253,14 @@ try {
         modelFailure = error;
       });
   });
+}
+
+try {
+  runtime = await startGateway(config, { staticDir: resolve('dist/web') });
+  assert.equal(runtime.codex.diagnostics().codexVersion, CODEX_COMPATIBILITY.recommended);
+  assert.equal(runtime.codex.ready, true);
+  const pid = runtime.codex.pid;
+  acceptProbeApprovals(runtime);
   const parent = await runtime.service.createThread('source', { clientOperationId: randomUUID() });
   const parentId = (parent.result as { threadId: string }).threadId;
   await gatewayTurn(parentId, 'covro-mcp-probe-denied');
@@ -265,6 +326,135 @@ try {
   );
   assert.equal((await runtime.service.listSessionLoops(childId)).length, 0);
   checks.push('Native Code Mode lists, creates and updates loops in its active managed session');
+  agentSource = parentId;
+  agentTarget = childId;
+  await runtime.service.renameThread(parentId, {
+    clientOperationId: randomUUID(),
+    name: 'Agent A',
+  });
+  await runtime.service.renameThread(childId, { clientOperationId: randomUUID(), name: 'Agent B' });
+  const priorTargetTurns = (await runtime.service.getThread(childId)).turns.length;
+  await gatewayTurn(parentId, 'covro-agent-send');
+  await waitFor(() => receivedByModel.has(returned), 'queued reply reaches native model input');
+  const sides = async () => {
+    const items = async (id: string) =>
+      (await runtime!.service.getThread(id)).turns
+        .flatMap((turn) => turn.items)
+        .filter((item) => item.sessionMessage)
+        .map(({ text, sessionMessage }) => ({ text, ...sessionMessage }));
+    return { a: await items(parentId), b: await items(childId) };
+  };
+  const seen = {
+    a: [
+      {
+        text: routed,
+        direction: 'outgoing',
+        sourceThreadId: parentId,
+        targetThreadId: childId,
+        kind: 'agent',
+        status: 'delivered',
+      },
+      {
+        text: returned,
+        direction: 'incoming',
+        sourceThreadId: childId,
+        targetThreadId: parentId,
+        kind: 'agent',
+        status: 'delivered',
+      },
+    ],
+    b: [
+      {
+        text: routed,
+        direction: 'incoming',
+        sourceThreadId: parentId,
+        targetThreadId: childId,
+        kind: 'agent',
+        status: 'delivered',
+      },
+      {
+        text: returned,
+        direction: 'outgoing',
+        sourceThreadId: childId,
+        targetThreadId: parentId,
+        kind: 'agent',
+        status: 'delivered',
+      },
+    ],
+  };
+  assert.deepEqual(await sides(), seen);
+  assert.equal((await runtime.service.getThread(childId)).turns.length, priorTargetTurns + 1);
+  assert(outputs.some((output) => output.includes(sendKey) && output.includes('delivered')));
+  assert(outputs.some((output) => output.includes(replyKey) && output.includes('queued')));
+  assert.deepEqual([...receivedByModel], [routed, returned]);
+  checks.push(
+    'Native managed MCP starts one idle turn despite a repeated key and queues the reverse reply into the active turn; both model requests include the trusted source',
+  );
+  await runtime.close();
+  runtime = await startGateway(config, { staticDir: resolve('dist/web') });
+  acceptProbeApprovals(runtime);
+  assert.deepEqual(await sides(), seen);
+  checks.push('Both directions and the original bodies survive a full Covro and Codex restart');
+  await runtime.service.resumeThread(parentId, { clientOperationId: randomUUID() });
+  external = new CodexAdapter({ binary, home });
+  await external.start();
+  await external.resumeThread(childId, target);
+  await gatewayTurn(parentId, 'covro-agent-occupied');
+  assert(
+    outputs.some((output) => output.includes('THREAD_IN_USE')),
+    JSON.stringify(outputs),
+  );
+  assert.equal((await runtime.service.getThread(childId)).turns.length, priorTargetTurns + 1);
+  await external.stop();
+  external = undefined;
+  checks.push('An independent writer occupying idle B cannot receive a turn from the managed tool');
+
+  const forged = new Client({ name: 'untrusted-source-probe', version: '1' });
+  try {
+    await forged.connect(new StreamableHTTPClientTransport(new URL(runtime.mcp.url)));
+    assert(!(await forged.listTools()).tools.some((tool) => tool.name === 'send_session_message'));
+    const spoofed = await forged.callTool({
+      name: 'send_session_message',
+      arguments: { target_thread_id: childId, message: 'Never delivered' },
+      _meta: { threadId: parentId, callId: randomUUID() },
+    });
+    assert.equal(spoofed.isError, true);
+  } finally {
+    await forged.close();
+  }
+  await gatewayTurn(parentId, 'covro-agent-recover');
+  const recoveryReceipt = outputs.find(
+    (output) => output.includes('OPERATION_CONFLICT') && output.includes('delivered'),
+  );
+  assert(recoveryReceipt, JSON.stringify(outputs));
+  assert(recoveryReceipt.includes('THREAD_NOT_FOUND'), recoveryReceipt);
+  assert(recoveryReceipt.includes('THREAD_IN_USE'), recoveryReceipt);
+  assert.equal((await runtime.service.getThread(childId)).turns.length, priorTargetTurns + 2);
+  checks.push(
+    'Forged metadata and a missing target are rejected; a definite writer failure is replayed unchanged, and a new intent reaches B once after the writer exits',
+  );
+
+  if (args.includes('--paginate-messages')) {
+    for (let index = 0; index < HISTORY_PAGE_SIZE; index++)
+      await gatewayTurn(parentId, `History check ${index + 1}`);
+    const recent = await runtime.service.getThread(parentId);
+    assert(recent.history?.olderCursor);
+    const page = await runtime.service.getThreadHistory(parentId, recent.history.olderCursor);
+    assert.deepEqual(
+      page.turns
+        .flatMap((turn) => turn.items)
+        .filter(
+          (item) =>
+            item.sessionMessage?.status === 'delivered' &&
+            [routed, returned].includes(item.text ?? ''),
+        )
+        .map(({ text, sessionMessage }) => ({ text, ...sessionMessage })),
+      seen.a,
+    );
+    checks.push(
+      'Native paginated history retains both message directions and source IDs on an older page',
+    );
+  }
   await runtime.codex.stop();
   await runtime.codex.start();
   await runtime.service.resumeThread(childId, { clientOperationId: randomUUID() });
@@ -333,6 +523,8 @@ try {
         projectId: 'target',
         threadId: demoId,
         loopThreadId: parentId,
+        agentA: parentId,
+        agentB: childId,
         root,
         pid: process.pid,
       }),

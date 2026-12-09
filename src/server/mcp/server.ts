@@ -12,6 +12,7 @@ import {
   listLoopsInput,
   updateLoopInput,
 } from './loop-tools.js';
+import { sendSessionMessage, sendSessionMessageInput } from './message-tools.js';
 import { CovroTools, createSessionInput, listProjectsInput } from './tools.js';
 
 const instructions =
@@ -46,6 +47,16 @@ function protocolServer(
     async (input, extra) => ({ ...(await tools.createSession(input, extra._meta)) }),
   );
   if (managed) {
+    server.registerTool(
+      'send_session_message',
+      {
+        description:
+          'Send a direct Agent message to another accessible Covro session and receive a delivery receipt. Use the source_thread_id of a received Agent message to reply. An idle session receives a new turn; an active session may queue the message in its current turn. Delivery does not mean the target has processed it. Reuse request_key with identical arguments to inspect the original delivery; never use a new key to retry an unknown result.',
+        inputSchema: sendSessionMessageInput,
+        annotations: { readOnlyHint: false, destructiveHint: false },
+      },
+      (input, extra) => sendSessionMessage(service, logger, input, extra._meta, extra.signal),
+    );
     const loops = new SessionLoopTools(service, logger);
     server.registerTool(
       'list_loops',
