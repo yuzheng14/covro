@@ -1,6 +1,6 @@
 # Account usage / 账户额度
 
-Open **Settings → Account usage** in the sidebar. The panel reads the account of the running Codex instance; switching conversations does not change its scope. It shows independent quota groups, primary/secondary windows, reported plan/model names, used and remaining percentages, and reset times in the interface language and browser time zone. Credits, individual spend limits, backend permission for included usage, and earned-reset counts appear only when reported. Spend amounts preserve the reported precision and show USD or credits. An unlimited spend cap shows the amount used and the unlimited label.
+Open **Settings → Account usage** in the sidebar. The panel reads the account of the running Codex instance; switching conversations does not change its scope. It shows independent quota groups, primary/secondary windows, and reported plan/model names. Each measured window shows the remaining percentage in both the label and progress bar, with its reset time below in the interface language and browser time zone. Credits, individual spend limits, backend permission for included usage, and earned-reset counts appear only when reported. Spend amounts preserve the reported precision and show USD or credits. An unlimited spend cap shows the amount used and the unlimited label.
 
 **Refresh** reads the account and its quotas again. The displayed data time is the last successful complete read. A failed refresh preserves that snapshot with an explicit failure message; an offline connection hides the snapshot. Account and app-server changes invalidate the previous account's data and in-flight reads. A passed reset time asks you to refresh; it never resets a progress bar or claims quota has recovered. Unlimited credits apply only to the reported credits field, not to other quota windows. Missing fields remain unknown, rather than becoming zero or unlimited.
 
@@ -8,7 +8,7 @@ This is a read-only view. It does not sign in, change credentials, buy credits, 
 
 ## 中文
 
-从侧栏打开「设置 → 账户额度」。数据属于当前运行的 Codex 实例，不随会话切换。面板分别展示上游报告的各额度分组、主/次窗口、计划与模型名称、已用/剩余比例及重置时间。时间沿用界面语言和浏览器时区。Credits、个人支出限制、订阅内用量许可和已获重置次数仅在上游报告时显示。支出值保留原始精度，并标明 USD 或 credits。无上限时展示已用金额和无限额度。
+从侧栏打开「设置 → 账户额度」。数据属于当前运行的 Codex 实例，不随会话切换。面板分别展示上游报告的各额度分组、主/次窗口、计划与模型名称。有使用比例的窗口以文字和进度条展示剩余比例，下方保留重置时间，沿用界面语言和浏览器时区。Credits、个人支出限制、订阅内用量许可和已获重置次数仅在上游报告时显示。支出值保留原始精度，并标明 USD 或 credits。无上限时展示已用金额和无限额度。
 
 「刷新」重新读取账户与额度。数据时间代表最近一次完整读取成功的时间；刷新失败会保留该次快照并标明失败，离线则隐藏旧快照。账户或 app-server 变化会清空旧数据，并丢弃过期请求结果。重置时间经过后提示刷新确认，不自动归零或宣称恢复。无限 credits 只适用于该 credits 字段，不代表其他窗口无限；缺失字段保持未知，不当作零或无限。
 

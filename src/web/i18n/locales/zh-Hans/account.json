@@ -13,7 +13,6 @@
   "quota": "账户额度",
   "primary": "主窗口",
   "secondary": "次窗口",
-  "used": "已用 {{value}}",
   "remaining": "剩余 {{value}}",
   "usageUnknown": "未报告使用比例",
   "resetsAt": "重置时间：{{time}}",
