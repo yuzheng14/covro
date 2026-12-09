@@ -23,6 +23,42 @@ const page = (
 });
 
 describe('multi-project conversation overviews', () => {
+  it('merges newer loop activity independently of execution and completion snapshots', () => {
+    const store = new ProjectThreadsStore();
+    const read = store.beginRead('a');
+    store.applyLoopActivity({ threadId: 'loop', active: true }, cursor(3));
+    store.finishRead(
+      read,
+      page([{ ...summary('loop', 'a', 'waitingApproval'), hasActiveLoops: false }], 2),
+    );
+    expect(store.snapshot.a?.data[0]).toMatchObject({
+      hasActiveLoops: true,
+      status: 'waitingApproval',
+      pendingActionCount: 1,
+    });
+    store.applySummary(
+      {
+        ...summary('loop'),
+        hasActiveLoops: true,
+        lastTurnId: 'completed-turn',
+        lastTurnStatus: 'completed',
+        lastTurnRead: false,
+      },
+      cursor(4),
+    );
+    store.applyLoopActivity({ threadId: 'loop', active: false }, cursor(5));
+    expect(store.snapshot.a?.data[0]).toMatchObject({
+      hasActiveLoops: false,
+      lastTurnStatus: 'completed',
+      lastTurnRead: false,
+    });
+    store.finishRead(store.beginRead('a'), {
+      ...page([{ ...summary('loop'), hasActiveLoops: true }], 0),
+      cursor: cursor(0, 'new-server'),
+    });
+    expect(store.snapshot.a?.data[0]?.hasActiveLoops).toBe(true);
+  });
+
   it('excludes drafts and removes rejected first sends without stale reads restoring them', () => {
     const store = new ProjectThreadsStore();
     store.applySummary({ ...summary('draft'), historyVisible: false }, cursor(1));

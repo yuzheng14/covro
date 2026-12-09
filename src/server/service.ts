@@ -120,6 +120,7 @@ import {
 import {
   type CreateSessionLoop,
   type SessionLoopControl,
+  type SessionLoopReason,
   type SessionLoopResult,
   type SessionLoopTask,
 } from '../shared/session-loop.js';
@@ -986,10 +987,12 @@ export class GatewayService {
       this.store.associateProject(input.clientOperationId, thread.projectId);
       this.archiveChanges.add(threadId);
       try {
-        // Native archive unloads the session. Read fresh metadata before dispatch and
-        // keep start/resume out of this window so an active task cannot slip through.
+        // Native archive unloads the session. Keep turn dispatch and loop activation
+        // out of this window, including while the native RPC or its receipt is pending.
         const actual = await this.codex.readThreadMetadata(threadId);
         this.workspaces.assertOwnership(thread.projectId, actual.cwd, thread.id);
+        if (input.archived && this.loops.hasActive(threadId))
+          throw new AppError('THREAD_ACTIVE_LOOPS', '请先停止定时任务', 409);
         const current = this.projection.get(threadId)!;
         if (
           input.archived &&
@@ -1129,7 +1132,7 @@ export class GatewayService {
 
   private updateArchiveState(threadId: string, archived: boolean): void {
     const thread = this.projection.get(threadId);
-    if (archived) this.loops.archive(threadId);
+    if (archived) this.pauseArchivedLoops(threadId);
     if (!thread || Boolean(thread.archived) === archived) return;
     if (archived) this.capacityRetries.clear(threadId);
     thread.archived = archived;
@@ -1139,6 +1142,12 @@ export class GatewayService {
     // A notification may precede the RPC receipt. Other tabs must not resume an
     // unarchived thread until this gateway's lifecycle lock has been released.
     if (!this.archiveChanges.has(threadId)) this.publishThread(threadId);
+  }
+
+  private pauseArchivedLoops(threadId: string): void {
+    // A separate Codex process can archive outside the gateway. Suspend any
+    // schedules when that native state is discovered so they cannot dispatch.
+    if (this.loops.pauseForArchive(threadId)) this.events.publishLoopActivity(threadId, false);
   }
 
   private async refreshGoal(thread: ThreadView): Promise<void> {
@@ -1975,6 +1984,7 @@ export class GatewayService {
           ...input.settings,
         });
         const now = Date.now();
+        const wasActive = this.loops.hasActive(threadId);
         this.store.dispatch(input.clientOperationId, undefined, undefined, (tx) =>
           this.loops.create(tx, {
             id: input.clientOperationId,
@@ -1988,6 +1998,7 @@ export class GatewayService {
             nextRunAt: now + (input.intervalMs ?? 0),
           }),
         );
+        if (!wasActive) this.events.publishLoopActivity(threadId, true);
         return { result: sessionLoopView(this.loops.get(input.clientOperationId)!) };
       },
       { returnFailure: Boolean(caller) },
@@ -2008,11 +2019,13 @@ export class GatewayService {
       threadId,
       { ...input, loopId },
       async () => {
-        const thread =
+        const loaded =
           input.action === 'resume'
             ? await this.loadThread(threadId, caller && { raw: true, waitForExecution: false })
             : undefined;
         caller?.assertCurrent(threadId);
+        const thread = loaded && (this.projection.get(threadId) ?? loaded);
+        if (thread) this.ensureArchiveAvailable(thread);
         const row = thread ? this.requireOwnedLoop(threadId, loopId) : owned;
         const editable = row.status === 'active' || row.status === 'paused';
         const allowed =
@@ -2027,6 +2040,7 @@ export class GatewayService {
             'The loop has changed or cannot accept this action',
             409,
           );
+        const wasActive = this.loops.hasActive(threadId);
         this.store.dispatch(input.clientOperationId, undefined, undefined, (tx) =>
           this.loops.control(tx, row, input, Date.now()),
         );
@@ -2040,6 +2054,8 @@ export class GatewayService {
           !this.store.activeForThread(threadId)
         )
           this.capacityRetries.cancel(retry);
+        const active = this.loops.hasActive(threadId);
+        if (wasActive !== active) this.events.publishLoopActivity(threadId, active);
         return { result: sessionLoopView(this.loops.get(loopId)!) };
       },
       { returnFailure: Boolean(caller) },
@@ -2136,7 +2152,7 @@ export class GatewayService {
       thread = await this.loadThread(row.threadId);
     } catch (error) {
       const code = this.asAppError(error).code;
-      if (code === 'THREAD_NOT_FOUND') this.loops.suspend(row, 'deleted');
+      if (code === 'THREAD_NOT_FOUND') this.suspendLoop(row, 'deleted');
       else if (
         [
           'PROJECT_NOT_FOUND',
@@ -2145,7 +2161,7 @@ export class GatewayService {
           'WORKSPACE_UNAVAILABLE',
         ].includes(code)
       )
-        this.loops.suspend(row, 'unavailable');
+        this.suspendLoop(row, 'unavailable');
       return;
     }
     const turnId =
@@ -2181,8 +2197,16 @@ export class GatewayService {
       this.completeLoopRun(row, 'failed', turnId ?? null);
     } else if (operation?.state === 'unknown' || marker?.state === 'unknown') {
       this.loops.record(row, 'unknown', turnId ?? null);
-      this.loops.suspend(row, 'uncertain');
+      this.suspendLoop(row, 'uncertain');
     }
+  }
+
+  private suspendLoop(row: SessionLoopRow, reason: SessionLoopReason): void {
+    if (this.loops.suspend(row, reason)) this.publishLoopStopped(row.threadId);
+  }
+
+  private publishLoopStopped(threadId: string): void {
+    if (!this.loops.hasActive(threadId)) this.events.publishLoopActivity(threadId, false);
   }
 
   private completeLoopRun(
@@ -2198,6 +2222,7 @@ export class GatewayService {
     const decision = result === 'completed' && turn ? readAdaptiveLoopDecision(turn) : undefined;
     const outcome = this.loops.settleAdaptive(row, result, turnId, decision, Date.now());
     if (!outcome) return;
+    if (outcome === 'paused' || outcome === 'completed') this.publishLoopStopped(row.threadId);
     const context = { threadId: row.threadId, operationId: row.lastOperationId, turnId, outcome };
     if (outcome === 'paused')
       this.logger.warn('loop.adaptive_paused', {
@@ -2247,7 +2272,7 @@ export class GatewayService {
     try {
       const thread = await this.loadThread(row.threadId);
       if (thread.archived) {
-        this.loops.archive(thread.id);
+        this.pauseArchivedLoops(thread.id);
         return;
       }
       this.assertLoopIdle(thread, row);
@@ -2272,10 +2297,10 @@ export class GatewayService {
     } catch (error) {
       switch (this.asAppError(error).code) {
         case 'THREAD_NOT_FOUND':
-          this.loops.suspend(row, 'deleted');
+          this.suspendLoop(row, 'deleted');
           break;
         case 'THREAD_ARCHIVED':
-          this.loops.archive(row.threadId);
+          this.pauseArchivedLoops(row.threadId);
           break;
         case 'LOOP_WAITING':
         case 'LOOP_CONFLICT':
@@ -2287,12 +2312,12 @@ export class GatewayService {
         case 'BACKUP_MAINTENANCE':
           break;
         case 'RESULT_UNKNOWN':
-          this.loops.suspend(row, 'uncertain');
+          this.suspendLoop(row, 'uncertain');
           break;
         default: {
           const dispatched = this.loops.byRun(operationId);
           if (dispatched) this.completeLoopRun(dispatched, 'failed', null);
-          else this.loops.suspend(row, 'unavailable');
+          else this.suspendLoop(row, 'unavailable');
         }
       }
     }
@@ -2348,10 +2373,12 @@ export class GatewayService {
         ...input,
         text: input.taskKind === 'init' ? PROJECT_INIT_PROMPT : fileText,
       };
-      if (loop) this.assertLoopIdle(this.projection.get(threadId) ?? thread, loop);
       const retryLoop = retry?.previousOperationId
         ? this.loops.byRun(retry.previousOperationId)
         : undefined;
+      const current = this.projection.get(threadId) ?? thread;
+      if (loop || retryLoop) this.ensureManaged(current);
+      if (loop) this.assertLoopIdle(current, loop);
       if (retryLoop && this.loopDispatchDeferred())
         throw new AppError('LOOP_WAITING', 'The service is busy', 409);
       const adaptive = (loop ?? retryLoop)?.mode === 'adaptive';
@@ -3533,6 +3560,7 @@ export class GatewayService {
         ? { ...view, turns: view.turns.slice(-HISTORY_PAGE_SIZE) }
         : view,
     );
+    summary.hasActiveLoops = this.loops.hasActive(view.id);
     const turnId = completedTurnId(summary);
     if (turnId) summary.lastTurnRead = this.turnCompletionReads.has(view.id, turnId);
     return summary;

@@ -47,6 +47,17 @@ export class SessionLoopStore {
     return this.db.select().from(sessionLoops).where(eq(sessionLoops.id, id)).get();
   }
 
+  hasActive(threadId: string): boolean {
+    return Boolean(
+      this.db
+        .select({ id: sessionLoops.id })
+        .from(sessionLoops)
+        .where(and(eq(sessionLoops.threadId, threadId), eq(sessionLoops.status, 'active')))
+        .limit(1)
+        .get(),
+    );
+  }
+
   due(now: number): SessionLoopRow[] {
     return this.db
       .select()
@@ -201,8 +212,8 @@ export class SessionLoopStore {
     if (updated.changes) return 'superseded';
   }
 
-  suspend(row: SessionLoopRow, reason: SessionLoopReason): void {
-    this.db
+  suspend(row: SessionLoopRow, reason: SessionLoopReason): boolean {
+    const result = this.db
       .update(sessionLoops)
       .set({
         status: reason === 'deleted' ? 'cancelled' : 'paused',
@@ -218,10 +229,11 @@ export class SessionLoopStore {
         ),
       )
       .run();
+    return result.changes > 0;
   }
 
-  archive(threadId: string): void {
-    this.db
+  pauseForArchive(threadId: string): boolean {
+    const result = this.db
       .update(sessionLoops)
       .set({
         status: 'paused',
@@ -231,6 +243,7 @@ export class SessionLoopStore {
       })
       .where(and(eq(sessionLoops.threadId, threadId), eq(sessionLoops.status, 'active')))
       .run();
+    return result.changes > 0;
   }
 
   skipMissed(now: number): void {

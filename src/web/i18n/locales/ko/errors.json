@@ -75,6 +75,7 @@
   "CODEX_UNAVAILABLE": "Codex를 사용할 수 없습니다. 상태 진단을 확인하세요.",
   "THREAD_IN_USE": "다른 프로세스가 이 세션을 사용 중입니다. 해제 후 다시 시도하거나 기록에서 분기하세요.",
   "THREAD_BUSY": "세션이 실행 중이거나 대기 중인 요청이 있습니다. 처리 후 다시 시도하세요.",
+  "THREAD_ACTIVE_LOOPS": "예약된 작업을 먼저 중지하세요",
   "THREAD_ARCHIVED": "보관된 세션입니다. 먼저 보관을 해제하세요.",
   "THREAD_NOT_RESUMED": "세션을 재개한 후 다시 시도하세요.",
   "THREAD_NOT_FOUND": "세션을 찾을 수 없습니다. 세션 목록을 새로 고치세요.",

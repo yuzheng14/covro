@@ -72,6 +72,7 @@
   "source_records_the_client_used_at_creation_not": "作成元は作成時のクライアントを示し、現在の実行場所や接続状態ではありません。",
   "untitled_session": "無題のセッション",
   "archive_session": "セッションをアーカイブ",
+  "active_scheduled_tasks": "稼働中のスケジュール済みタスクがあります",
   "unread": " · 未読",
   "pending_requests_2": " · 未処理 {{v0}} 件",
   "session_details_and_source": "セッションの詳細と作成元",

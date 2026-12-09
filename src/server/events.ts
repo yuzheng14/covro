@@ -103,6 +103,18 @@ export class EventHub {
     };
   }
 
+  /** A cold session may have schedules without a live conversation projection. */
+  publishLoopActivity(threadId: string, active: boolean): void {
+    const event: BusinessEvent = {
+      type: 'event',
+      kind: 'threadLoopActivity',
+      threadId,
+      cursor: { serverEpoch: this.serverEpoch, seq: ++this.seq },
+      payload: { threadId, active },
+    };
+    for (const listener of this.overviewListeners) this.deliver(listener, event);
+  }
+
   /** Only connected overview clients receive this signal. It never enters the replay buffer. */
   publishCompletion(completion: TurnCompletion): void {
     const event: BusinessEvent = {

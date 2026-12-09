@@ -374,6 +374,7 @@ describe('project conversation overview', () => {
           status: 'idle',
           managed: false,
           updatedAt: 123,
+          hasActiveLoops: false,
           pendingActionCount: 0,
           pendingQuestionCount: 0,
           lastTurnId: 'turn',

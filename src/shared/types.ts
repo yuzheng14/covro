@@ -336,6 +336,8 @@ export type ThreadSummary = Pick<
   | 'archived'
   | 'historyVisible'
 > & {
+  /** At least one schedule can still trigger, independent of turn execution. */
+  hasActiveLoops?: boolean;
   pendingActionCount: number;
   /** Unanswered async question groups; independent of execution status. */
   pendingQuestionCount?: number;
@@ -542,6 +544,10 @@ export interface ThreadSummaryPage {
   nextCursor: string | null;
   cursor: Cursor;
 }
+export interface ThreadLoopActivity {
+  threadId: string;
+  active: boolean;
+}
 export interface ModelInfo {
   id: string;
   name: string;
@@ -610,6 +616,7 @@ export type ServerMessage = { subscriptionId?: number } & (
         | 'thread'
         | 'threadPatch'
         | 'threadSummary'
+        | 'threadLoopActivity'
         | 'runtime'
         | 'operation'
         | 'projects'
@@ -619,6 +626,7 @@ export type ServerMessage = { subscriptionId?: number } & (
         | ThreadView
         | import('./thread-patch.js').ThreadPatch
         | ThreadSummary
+        | ThreadLoopActivity
         | SystemInfo
         | Operation
         | Project[]

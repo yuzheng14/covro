@@ -75,6 +75,7 @@
   "CODEX_UNAVAILABLE": "Codex 尚不可用，请查看状态诊断。",
   "THREAD_IN_USE": "此会话正被其他进程使用",
   "THREAD_BUSY": "会话仍在执行或有待处理请求，请完成后重试。",
+  "THREAD_ACTIVE_LOOPS": "请先停止定时任务",
   "THREAD_ARCHIVED": "会话已归档，请先取消归档。",
   "THREAD_NOT_RESUMED": "会话尚未恢复，请先恢复后重试。",
   "THREAD_NOT_FOUND": "未找到会话，请刷新会话列表。",

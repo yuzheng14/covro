@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import type { SessionLoop } from '../../src/shared/session-loop';
 import {
   openNavigationDrawer,
   confirmCompatibility,
@@ -54,6 +55,17 @@ test('finds and controls cross-project loops from application navigation, includ
   const source = await createLoop(page, '测试项目', '工作台巡检', '汇总工作台的构建结果');
   const target = await createLoop(page, '另一个项目', '发布检查', '检查发布分支的 CI 状态');
   const archived = await createLoop(page, '另一个项目', '文档维护', '检查文档链接');
+  const [loop] = (await (
+    await page.request.get(`/api/threads/${archived}/loops`)
+  ).json()) as SessionLoop[];
+  expect(
+    (
+      await page.request.post(`/api/threads/${archived}/loops/${loop!.id}`, {
+        data: { clientOperationId: randomUUID(), action: 'pause', version: loop!.version },
+        headers: { Origin: testOrigin },
+      })
+    ).ok(),
+  ).toBe(true);
   expect(
     (
       await page.request.post(`/api/threads/${archived}/archive`, {
@@ -82,7 +94,7 @@ test('finds and controls cross-project loops from application navigation, includ
   await expect(row).toContainText('另一个项目 · 发布检查');
   await expect(row).toContainText('下次');
   const archivedRow = list.locator('.session-loop-row').filter({ hasText: '检查文档链接' });
-  await expect(archivedRow).toContainText('会话已归档');
+  await expect(archivedRow).toContainText('已暂停');
   await expect(archivedRow.getByRole('button', { name: '恢复', exact: true })).toBeDisabled();
   await page.screenshot({ path: info.outputPath('desktop-project-overview.png') });
 

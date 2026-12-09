@@ -1,6 +1,7 @@
 import { scopeKey } from '../../shared/workspace-scope';
 import type {
   Cursor,
+  ThreadLoopActivity,
   ThreadSummary,
   ThreadSummaryPage,
   ThreadMutationResult,
@@ -43,6 +44,7 @@ export class ProjectThreadsStore {
   private readonly sequences = new Map<string, number>();
   private readonly versions = new Map<string, SummaryVersion>();
   private readonly authoritative = new Map<string, ThreadSummary>();
+  private readonly loopActivity = new Map<string, SummaryVersion & { active: boolean }>();
   private revision = 0;
   private readonly seen = new Map<string, Set<string>>();
   archived = false;
@@ -136,7 +138,7 @@ export class ProjectThreadsStore {
   }
 
   get snapshot() {
-    if (!this.mutations.size) return this.value;
+    if (!this.mutations.size && !this.loopActivity.size) return this.value;
     const value = { ...this.value };
     for (const { change, base } of this.mutations.values()) {
       const page = value[scopeKey(change.projectId)] ?? empty();
@@ -147,7 +149,14 @@ export class ProjectThreadsStore {
     for (const [projectId, page] of Object.entries(value))
       value[projectId] = {
         ...page,
-        data: sort(page.data.map((row) => this.project(row)).filter((row) => this.includes(row))),
+        data: sort(
+          page.data
+            .map((row) => {
+              const activity = this.loopActivity.get(row.id);
+              return this.project(activity ? { ...row, hasActiveLoops: activity.active } : row);
+            })
+            .filter((row) => this.includes(row)),
+        ),
       };
     return value;
   }
@@ -210,6 +219,7 @@ export class ProjectThreadsStore {
       if (thread.projectId === projectId) {
         this.authoritative.delete(id);
         this.versions.delete(id);
+        this.loopActivity.delete(id);
       }
     delete next[projectId];
     this.seen.delete(projectId);
@@ -264,6 +274,7 @@ export class ProjectThreadsStore {
         if (current && this.includes(current)) data.set(entry.id, current);
         else data.delete(entry.id);
       } else {
+        this.applyLoopSnapshot(entry.id, page.cursor, read.revision);
         if (this.includes(entry)) data.set(entry.id, entry);
         else data.delete(entry.id);
         this.versions.set(entry.id, { cursor: page.cursor, revision: ++this.revision });
@@ -323,6 +334,7 @@ export class ProjectThreadsStore {
       previousVersion.cursor.seq >= cursor.seq
     )
       return false;
+    this.applyLoopSnapshot(summary.id, cursor);
     this.versions.set(summary.id, { cursor, revision: ++this.revision });
     this.authoritative.set(summary.id, summary);
     for (const mutation of this.mutations.values())
@@ -338,6 +350,25 @@ export class ProjectThreadsStore {
       ]),
     });
     return true;
+  }
+
+  applyLoopActivity({ threadId, active }: ThreadLoopActivity, cursor: Cursor) {
+    for (const version of [this.versions.get(threadId), this.loopActivity.get(threadId)])
+      if (version?.cursor.serverEpoch === cursor.serverEpoch && version.cursor.seq >= cursor.seq)
+        return false;
+    this.loopActivity.set(threadId, { cursor, active, revision: ++this.revision });
+    return true;
+  }
+
+  private applyLoopSnapshot(id: string, cursor: Cursor, readRevision = this.revision) {
+    const activity = this.loopActivity.get(id);
+    if (
+      activity &&
+      (activity.cursor.serverEpoch === cursor.serverEpoch
+        ? activity.cursor.seq <= cursor.seq
+        : activity.revision <= readRevision)
+    )
+      this.loopActivity.delete(id);
   }
 
   private get(projectId: string | null) {

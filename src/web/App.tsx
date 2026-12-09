@@ -700,6 +700,7 @@ export function App() {
       forking={isForking}
       archiveDisabledReason={(entry) => {
         if (busyFor('archive', entry.id)) return t('common:saving');
+        if (!entry.archived && entry.hasActiveLoops) return t('errors:THREAD_ACTIVE_LOOPS');
         if (unsettledFor(entry.id)) return t('workspace:check_the_session_operation_results_first');
         if (!canControl) return t('workspace:available_when_the_connection_recovers');
         if (compatibilityConfirmationRequired(system))
