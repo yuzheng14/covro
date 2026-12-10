@@ -244,12 +244,27 @@ export class DomainCodex implements CodexClient {
   }
 }
 
-export function harness(logger?: Logger, options?: Pick<GatewayOptions, 'maintenancePending'>) {
+export function harness(
+  logger?: Logger,
+  {
+    withUnassigned,
+    ...options
+  }: Pick<GatewayOptions, 'maintenancePending'> & {
+    withUnassigned?: boolean;
+  } = {},
+) {
   const { directory, filename, db, store, close } = databaseHarness(logger);
   const project = join(directory, 'project');
   mkdirSync(project);
   const codex = new DomainCodex();
   const projects = new ProjectRegistry([{ id: 'project', name: '测试项目', path: project }]);
-  const service = new GatewayService({ store, projects, codex, logger, ...options });
+  const service = new GatewayService({
+    store,
+    projects,
+    codex,
+    logger,
+    workspacesRoot: withUnassigned ? join(directory, 'workspaces') : undefined,
+    ...options,
+  });
   return { directory, project, filename, db, store, codex, projects, service, close };
 }

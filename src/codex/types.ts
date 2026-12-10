@@ -113,7 +113,12 @@ export interface CodexClient {
   saveGlobalDefaults?(input: SaveGlobalDefaultsInput): Promise<ModelDefaultsResult>;
   saveModelDefaults(settings: ModelDefaults): Promise<ModelDefaultsResult>;
   onEvent(listener: (event: CodexEvent) => void): () => void;
-  listThreads(cwd: string | string[], cursor?: string, archived?: boolean): Promise<ThreadPage>;
+  listThreads(
+    cwd: string | string[],
+    cursor?: string,
+    archived?: boolean,
+    searchTerm?: string,
+  ): Promise<ThreadPage>;
   archiveThread(id: string): Promise<void>;
   renameThread(id: string, name: string): Promise<void>;
   unarchiveThread(id: string): Promise<ThreadView>;

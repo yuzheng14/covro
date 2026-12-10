@@ -81,12 +81,13 @@ entry. Neither global nor project Codex/MCP configuration is written. Independen
 app-server processes do not automatically obtain this entry, including when they
 resume a conversation created in Covro.
 
-The loop tools are advertised only when the request carries the bearer credential
-injected into the managed app-server process environment. Before each operation,
+The loop, session discovery, and messaging tools are advertised only when the
+request carries the bearer credential injected into the managed app-server process
+environment. Before each operation,
 Covro matches the request's thread ID and call ID, tool name, and arguments to a
 live `item/started` notification from that app-server's stdio connection. It
 checks the active execution marker, Codex epoch, and workspace ownership before
-accessing the loop. Copying a conversation ID into a request does not grant
+accessing session data or applying changes. Copying a conversation ID into a request does not grant
 access. A call without matching live context returns `MCP_SESSION_REQUIRED`.
 
 The existing project and session-creation tools retain their loopback access
@@ -111,6 +112,23 @@ and Codex's [bearer token configuration](https://learn.chatgpt.com/docs/extend/m
 Reproduction commands and validation boundaries are in the [verification record](managed-mcp-verification.md).
 
 ## Direct Agent messages
+
+Use the read-only `list_sessions` tool from a running managed session to find
+another session before sending it a message. An empty object lists unarchived
+peers in the caller’s project or, for an unassigned caller, in the unassigned
+workspace list.
+
+| Optional input | Behavior                                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `project_id`   | Select a registered project from `list_projects`, or pass `null` for unassigned sessions.                                            |
+| `query`        | Filter by a substring of the session title.                                                                                          |
+| `archived`     | Pass `true` to list only archived sessions. Sending requires an unarchived target.                                                   |
+| `cursor`       | Pass the previous `next_cursor` with the same filters until it becomes `null`. A page can be empty while more results are available. |
+
+The result provides the selected `project_id`, a page of session IDs, titles,
+statuses, archive flags and known update times, and `next_cursor`. Pick the
+matching `thread_id` and use it as `target_thread_id`. Covro checks project
+ownership again when sending so that the listing remains a discovery step.
 
 Call `send_session_message` from a running managed Covro session with
 `target_thread_id` and a non-blank `message` of up to 4,000 characters.
