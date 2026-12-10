@@ -12,7 +12,12 @@ export function StickyPrompt({ thread, onJump }: { thread?: ThreadView; onJump: 
   const activePrompt = [
     ...(thread?.turns.flatMap((turn) => turn.items) ?? []),
     ...(thread?.pendingMessages?.map((message) => message.item) ?? []),
-  ].find((item) => item.type === 'userMessage' && (item.clientId ?? item.id) === activeId);
+  ].find(
+    (item) =>
+      item.type === 'userMessage' &&
+      !item.sessionMessage &&
+      (item.clientId ?? item.id) === activeId,
+  );
 
   const update = useCallback(() => {
     const scroll = slotRef.current?.parentElement?.querySelector('.conversation-scroll');

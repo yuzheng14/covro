@@ -34,6 +34,18 @@ export function submittedConversation(thread: ThreadView) {
   for (const message of thread.pendingMessages ?? []) {
     if (messageConfirmed(thread, message)) continue;
     const item: SubmittedItem = { ...message.item, submissionStatus: message.status };
+    if (item.sessionMessage)
+      item.sessionMessage = {
+        ...item.sessionMessage,
+        status:
+          message.status === 'submitting'
+            ? 'pending'
+            : message.status === 'submitted'
+              ? message.kind === 'steer'
+                ? 'queued'
+                : 'delivered'
+              : message.status,
+      };
     const turn = message.turnId ? turns.find((turn) => turn.id === message.turnId) : undefined;
     if (!turn) unbound.push(item);
     else if (message.kind === 'steer') turn.items.push(item);

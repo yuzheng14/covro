@@ -1,4 +1,11 @@
 {
+  "agent_message_from": "来自其他 Agent",
+  "agent_message_to": "发给其他 Agent",
+  "agent_message_pending": "正在投递",
+  "agent_message_queued": "已排队",
+  "agent_message_delivered": "已送达",
+  "agent_message_failed": "投递失败",
+  "agent_message_unknown": "投递结果待核对",
   "activities": "{{v0}} 项活动",
   "includes_automatic_reviews": "含 {{v0}} 次自动审核",
   "aborted": "已中止",

@@ -9,6 +9,7 @@ export function groupConversationItems(items: readonly ItemView[]): Conversation
   const groups: ConversationItemGroup[] = [];
   for (const item of items) {
     if (
+      item.sessionMessage ||
       item.type === 'userMessage' ||
       item.type === 'agentMessage' ||
       item.type === 'exitedReviewMode' ||
