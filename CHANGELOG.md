@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.19.0](https://github.com/yuzheng14/covro/compare/v0.18.0...v0.19.0) (2026-12-10)
+
+
+### Features
+
+* **mcp:** add managed session archiving ([#469](https://github.com/yuzheng14/covro/issues/469)) ([cebe975](https://github.com/yuzheng14/covro/commit/cebe975654892a6971919d90ac09cec964723ff3)), closes [#468](https://github.com/yuzheng14/covro/issues/468)
+* **sidebar:** show quota with the desktop sidebar expanded ([#471](https://github.com/yuzheng14/covro/issues/471)) ([bb93a4e](https://github.com/yuzheng14/covro/commit/bb93a4e146d0a69d6d5bcae93a8719862a344a63)), closes [#466](https://github.com/yuzheng14/covro/issues/466)
+* **ui:** show recipient names on outgoing agent messages ([#470](https://github.com/yuzheng14/covro/issues/470)) ([a2862e3](https://github.com/yuzheng14/covro/commit/a2862e31d653c6fc7dbd2d29d23a4b0c9c55f1e0)), closes [#467](https://github.com/yuzheng14/covro/issues/467)
+
 ## [0.18.0](https://github.com/yuzheng14/covro/compare/v0.17.0...v0.18.0) (2026-12-10)
 
 
