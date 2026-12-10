@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.18.0](https://github.com/yuzheng14/covro/compare/v0.17.0...v0.18.0) (2026-12-10)
+
+
+### Features
+
+* **mcp:** discover accessible Covro sessions ([#465](https://github.com/yuzheng14/covro/issues/465)) ([227432c](https://github.com/yuzheng14/covro/commit/227432c81868244e7c1a05de93932c94bf52d8f9))
+* **mcp:** expose direct messages to managed sessions ([#460](https://github.com/yuzheng14/covro/issues/460)) ([57f09bb](https://github.com/yuzheng14/covro/commit/57f09bbb0f20ab9c40ed75cc07c6fb6a80e77f20))
+* **preview:** support Codex generated images ([#458](https://github.com/yuzheng14/covro/issues/458)) ([fd1c188](https://github.com/yuzheng14/covro/commit/fd1c1889e087a8f5b6382a27a97c38880c2d26e3)), closes [#443](https://github.com/yuzheng14/covro/issues/443)
+* **projects:** move GitHub links to project headings ([#455](https://github.com/yuzheng14/covro/issues/455)) ([5336497](https://github.com/yuzheng14/covro/commit/53364970ee1b351a084547c191d87f33487b31b6)), closes [#451](https://github.com/yuzheng14/covro/issues/451)
+* **session:** persist and deliver directed agent messages ([#459](https://github.com/yuzheng14/covro/issues/459)) ([070f855](https://github.com/yuzheng14/covro/commit/070f855c3dc0132356422c6dd39dd7b0cf833cec))
+* **sessions:** block archiving while scheduled loops are active ([#456](https://github.com/yuzheng14/covro/issues/456)) ([f66f112](https://github.com/yuzheng14/covro/commit/f66f112882bc59d196a1b9e3a613dc8c175f3867)), closes [#452](https://github.com/yuzheng14/covro/issues/452)
+* **sidebar:** show remaining quota in the collapsed rail ([#457](https://github.com/yuzheng14/covro/issues/457)) ([de32775](https://github.com/yuzheng14/covro/commit/de32775338739d504f767578ae0baf4d43c100d3)), closes [#441](https://github.com/yuzheng14/covro/issues/441)
+* **ui:** show agent message provenance in conversation history ([#461](https://github.com/yuzheng14/covro/issues/461)) ([d49f26b](https://github.com/yuzheng14/covro/commit/d49f26b1e9d15896e857946b9eac2249f8ff6a12)), closes [#453](https://github.com/yuzheng14/covro/issues/453)
+
+
+### Bug Fixes
+
+* **account:** prioritize remaining quota in usage cards ([#454](https://github.com/yuzheng14/covro/issues/454)) ([98293fd](https://github.com/yuzheng14/covro/commit/98293fddcc44716fb963951ffed056510202de41)), closes [#440](https://github.com/yuzheng14/covro/issues/440)
+
 ## [0.17.0](https://github.com/yuzheng14/covro/compare/v0.16.0...v0.17.0) (2026-12-09)
 
 
