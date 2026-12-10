@@ -37,6 +37,8 @@ export function WorkspaceNavigation({
   drawerTrigger,
   children,
   appActions,
+  settingsAction,
+  collapsedAccountUsage,
   collapsedActions,
 }: {
   overlay: boolean;
@@ -45,6 +47,8 @@ export function WorkspaceNavigation({
   drawerTrigger: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
   appActions: ReactNode;
+  settingsAction: ReactNode;
+  collapsedAccountUsage: ReactNode;
   collapsedActions: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(true);
@@ -125,6 +129,8 @@ export function WorkspaceNavigation({
           </ControlHint>
           <nav className="navigation-actions" aria-label={t('sidebar:app_navigation')}>
             {appActions}
+            {!overlay && !expanded && collapsedAccountUsage}
+            {settingsAction}
           </nav>
           {!expanded && <div className="navigation-collapsed-actions">{collapsedActions}</div>}
         </div>

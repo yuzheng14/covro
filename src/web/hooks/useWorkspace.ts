@@ -1033,7 +1033,13 @@ export function useWorkspace() {
         setConnection(state);
         if (state === 'connected') {
           clearTimeout(startupFallback);
-          refreshOverview();
+          // The socket can open before the new runtime snapshot arrives.
+          // Keep the previous account out of the UI across that gap.
+          setSystem((previous) =>
+            previous?.accountUsage ? { ...previous, accountUsage: undefined } : previous,
+          );
+          if (overviewRead) void refreshSystem();
+          else refreshOverview();
           void refreshOperations(true);
         }
       },

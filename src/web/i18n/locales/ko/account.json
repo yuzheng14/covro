@@ -14,6 +14,8 @@
   "primary": "기본 기간",
   "secondary": "보조 기간",
   "remaining": "{{value}} 남음",
+  "outerRing": "바깥쪽 링",
+  "innerRing": "안쪽 링",
   "usageUnknown": "사용 비율이 보고되지 않음",
   "resetsAt": "초기화 시각: {{time}}",
   "resetUnknown": "초기화 시각이 보고되지 않음",
