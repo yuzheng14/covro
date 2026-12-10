@@ -20,6 +20,8 @@ type ImageSource = { path: string; url?: never } | { url: string; path?: never }
 type ImageTarget = ImageSource & {
   label: string;
 };
+export const ImagePreviewEpoch = createContext<string | undefined>(undefined);
+
 const ImageContext = createContext<{
   threadId?: string;
   cache?: LocalImageCache;
@@ -38,7 +40,12 @@ function ScopedImagePreviewProvider({
   children: ReactNode;
 }) {
   const [target, setTarget] = useState<ImageTarget>();
-  const cache = useMemo(() => (threadId ? new LocalImageCache(threadId) : undefined), [threadId]);
+  const epoch = useContext(ImagePreviewEpoch);
+  const cache = useMemo(
+    () => (threadId ? new LocalImageCache(threadId) : undefined),
+    [threadId, epoch],
+  );
+  useEffect(() => setTarget(undefined), [epoch]);
   useEffect(() => () => cache?.clear(), [cache]);
   const context = useMemo(() => ({ threadId, cache, open: setTarget }), [threadId, cache]);
   return (

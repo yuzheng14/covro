@@ -1487,7 +1487,9 @@ export class GatewayService {
   }
 
   getThreadImage(threadId: string, path: string | undefined) {
-    return this.readThreadFile(threadId, path, readLocalImage);
+    return this.readThreadFile(threadId, path, (path, scope) =>
+      readLocalImage(path, scope, this.codex.imageOutput?.()),
+    );
   }
 
   getThreadMarkdown(threadId: string, path: string | undefined) {

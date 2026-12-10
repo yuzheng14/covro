@@ -99,6 +99,8 @@
   "BODY_TOO_LARGE": "The request is too large. Reduce images or text and retry.",
   "SHELL_BUSY": "A Shell command is running. Wait or interrupt it.",
   "SHELL_NOT_FOUND": "Shell execution record not found. Check the result on the server.",
+  "IMAGE_CODEX_HOME_UNAVAILABLE": "Covro could not confirm local access to the current Codex instance’s generated images folder.",
+  "IMAGE_OUTSIDE_PROJECT": "The image path is outside the folders available for preview.",
   "IMAGE_NOT_FOUND": "The image file does not exist or was deleted.",
   "IMAGE_UNREADABLE": "The image file cannot be read.",
   "UNSUPPORTED_IMAGE_TYPE": "Only PNG, JPEG, WebP and GIF images are supported.",

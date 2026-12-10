@@ -39,6 +39,7 @@ export function threadView(id: string, cwd: string): ThreadView {
   };
 }
 export class DomainCodex implements CodexClient {
+  imageOutput?: CodexClient['imageOutput'];
   epoch = 'epoch-one';
   pid = 123;
   ready = true;

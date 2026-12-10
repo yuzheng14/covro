@@ -1,4 +1,6 @@
 import { extname } from 'node:path';
+import type { CodexImageOutput } from '../codex/types.js';
+import { generatedImageLocation, generatedImagesUnavailable } from './generated-images.js';
 import { AppError } from '../shared/errors.js';
 import { readLocalFile, type FileScope } from './local-files.js';
 
@@ -34,10 +36,20 @@ function matchesSignature(data: Buffer, contentType: string): boolean {
   }
 }
 
-export async function readLocalImage(path: string | undefined, scope: FileScope) {
+export async function readLocalImage(
+  path: string | undefined,
+  scope: FileScope,
+  output?: CodexImageOutput,
+) {
   let contentType = '';
+  let generated = false;
   const { bytes } = await readLocalFile(path, scope, {
     code: 'IMAGE',
+    async resolveLocation(path, scope) {
+      const location = await generatedImageLocation(path, scope, output);
+      generated = location.generated;
+      return location;
+    },
     label: '图片',
     maxBytes: MAX_LOCAL_IMAGE_BYTES,
     sizeError: '图片超过 20 MiB 预览限制',
@@ -47,6 +59,7 @@ export async function readLocalImage(path: string | undefined, scope: FileScope)
         throw new AppError('UNSUPPORTED_IMAGE_TYPE', '仅支持 PNG、JPEG、WebP 和 GIF 图片', 415);
     },
   });
+  if (generated && !output?.isCurrent()) throw generatedImagesUnavailable();
   if (!matchesSignature(bytes, contentType))
     throw new AppError('INVALID_IMAGE_CONTENT', '文件内容与图片格式不符', 415);
   return { bytes, contentType };

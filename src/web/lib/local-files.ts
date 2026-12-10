@@ -1,5 +1,6 @@
 import { filePreviewFormat } from '../../shared/file-preview';
 
+const drivePath = /^[a-z]:\/(?!\/)/i;
 const scheme = /^[a-z][a-z\d+.-]*:/i;
 const unsafePath = (value: string) =>
   Array.from(value).some(
@@ -8,23 +9,19 @@ const unsafePath = (value: string) =>
   );
 
 /** A server filesystem path, never a browser URL or an authorization decision. */
-export function localFilePath(destination: string): string | undefined {
+export function localFilePath(destination: string, allowDrive = false): string | undefined {
+  const invalidScheme = (value: string) =>
+    scheme.test(value) && !(allowDrive && drivePath.test(value));
   if (!destination || destination !== destination.trim() || unsafePath(destination))
     return undefined;
   let encodedPath: string;
   if (/^file:/i.test(destination)) {
-    // Reject host shares, credentials, and malformed file: forms before URL parsing
-    // can normalize them into something that resembles a local path.
-    if (!/^file:\/\/(?:localhost)?\//i.test(destination)) return undefined;
-    try {
-      const url = new URL(destination);
-      if (url.hostname && url.hostname !== 'localhost') return undefined;
-      encodedPath = url.pathname;
-    } catch {
-      return undefined;
-    }
+    // Parse only local file URIs and preserve dot segments for server validation.
+    const local = /^file:\/\/(?:localhost)?(\/[^?#]*)/i.exec(destination);
+    if (!local) return undefined;
+    encodedPath = local[1]!;
   } else {
-    if (scheme.test(destination) || destination.startsWith('//')) return undefined;
+    if (invalidScheme(destination) || destination.startsWith('//')) return undefined;
     encodedPath = destination.split(/[?#]/, 1)[0] ?? '';
   }
   let path: string;
@@ -37,16 +34,19 @@ export function localFilePath(destination: string): string | undefined {
     !path ||
     path !== path.trim() ||
     path.startsWith('//') ||
-    scheme.test(path) ||
+    invalidScheme(path) ||
     unsafePath(path)
   )
     return undefined;
+  if (allowDrive && /^file:/i.test(destination) && drivePath.test(path.slice(1))) {
+    return path.slice(1);
+  }
   return path;
 }
 
 /** Resolve decoded relative destinations against the previewed file, not the session cwd. */
 export function relativeToFile(path: string, baseFile?: string): string {
-  return baseFile && !path.startsWith('/')
+  return baseFile && !path.startsWith('/') && !path.startsWith('~/') && !drivePath.test(path)
     ? baseFile.slice(0, baseFile.lastIndexOf('/') + 1) + path
     : path;
 }

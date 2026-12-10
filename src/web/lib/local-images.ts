@@ -6,7 +6,7 @@ import { HttpError } from './api';
 // explanatory preview error instead of navigating to a nonexistent web route.
 const imageExtension = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|ico|tiff?|heic|heif)$/i;
 export function localImagePath(destination: string, imageSource = false): string | undefined {
-  const path = localFilePath(destination);
+  const path = localFilePath(destination, true);
   return path && (imageSource || imageExtension.test(path)) ? path : undefined;
 }
 

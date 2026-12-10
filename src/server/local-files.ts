@@ -37,7 +37,17 @@ export function temporaryFileRoots(): FileRoot[] {
   return [...roots.values()];
 }
 
+/** Check the literal spelling before following any filesystem aliases. */
+export function inFileRoots(scope: FileScope, candidate: string): boolean {
+  return scope.roots.some(
+    (root) =>
+      containsPath(root.canonicalRoot, candidate) ||
+      root.aliases.some((alias) => containsPath(alias, candidate)),
+  );
+}
+
 interface FilePolicy {
+  resolveLocation?: (path: string, scope: FileScope) => Promise<{ path: string; scope: FileScope }>;
   code: 'IMAGE' | 'MARKDOWN' | 'JSON' | 'TEXT' | 'VISUALIZATION';
   label: string;
   maxBytes: number;
@@ -76,22 +86,17 @@ export async function readLocalFile(
   )
     throw new AppError(`INVALID_${policy.code}_PATH`, `${policy.label}路径无效`, 400);
 
-  const candidate = resolve(scope.cwd, path);
-  // Both spellings matter on systems where /tmp or the registered directory is an alias.
-  if (
-    !scope.roots.some(
-      (root) =>
-        containsPath(root.canonicalRoot, candidate) ||
-        root.aliases.some((alias) => containsPath(alias, candidate)),
-    )
-  )
-    throw outsideProject(policy);
-  const isAllowed = (path: string) =>
-    !scope.excludedRoots?.some((root) => containsPath(root, path)) &&
-    scope.roots.some((root) => containsPath(root.canonicalRoot, path));
-  policy.validatePath(candidate);
-
   try {
+    const location = policy.resolveLocation
+      ? await policy.resolveLocation(path, scope)
+      : { path, scope };
+    const candidate = resolve(location.scope.cwd, location.path);
+    if (!inFileRoots(location.scope, candidate)) throw outsideProject(policy);
+    const isAllowed = (path: string) =>
+      !location.scope.excludedRoots?.some((root) => containsPath(root, path)) &&
+      location.scope.roots.some((root) => containsPath(root.canonicalRoot, path));
+    policy.validatePath(candidate);
+
     const canonical = await realpath(candidate);
     if (!isAllowed(canonical)) throw outsideProject(policy);
     // NOFOLLOW rejects a last-component symlink swapped in after realpath. NONBLOCK
