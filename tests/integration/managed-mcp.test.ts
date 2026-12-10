@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { ManagedMcpCalls, type ManagedLoopTool } from '../../src/codex/managed-mcp.js';
+import { ManagedMcpCalls, type ManagedSessionTool } from '../../src/codex/managed-mcp.js';
 import type { ThreadItem } from '../../src/codex/generated/v2/ThreadItem.js';
 import type { Operation } from '../../src/shared/types.js';
 import type { SessionLoop } from '../../src/shared/session-loop.js';
@@ -249,7 +249,7 @@ async function setupLoops() {
     }),
   );
   const registry = new ManagedMcpCalls();
-  Object.assign(ctx.codex, { managedLoopCall: registry.match.bind(registry) });
+  Object.assign(ctx.codex, { managedSessionCall: registry.match.bind(registry) });
 
   async function startSession() {
     const created = await ctx.service.createThread('project', { clientOperationId: operationId() });
@@ -271,7 +271,7 @@ async function setupLoops() {
   function observe(
     owner: typeof session,
     callId: string,
-    tool: ManagedLoopTool,
+    tool: ManagedSessionTool,
     args: Record<string, string | number>,
     state?: { started?: boolean; server?: string },
   ) {
@@ -294,7 +294,7 @@ async function setupLoops() {
     registry.observe(ctx.mcp.name, owner.threadId, owner.turnId, item, state?.started ?? true);
   }
   function call(
-    name: ManagedLoopTool,
+    name: ManagedSessionTool,
     args: Record<string, string | number> = {},
     owner = session,
     callId = operationId(),

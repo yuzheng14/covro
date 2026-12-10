@@ -45,6 +45,8 @@ import { cp } from 'node:fs/promises';
 import { WorkspaceRegistry } from './workspaces.js';
 import { UNASSIGNED_SCOPE } from '../shared/workspace-scope.js';
 import { AppError } from '../shared/errors.js';
+import { sessionMessageInput, type SessionMessage } from '../shared/session-message.js';
+import { SessionMessageStore } from './db/session-messages.js';
 import { threadNameError } from '../shared/thread-name.js';
 import { mergeUserMessage, submittedUserMessage } from '../shared/user-message.js';
 import {
@@ -126,7 +128,7 @@ import {
   type SessionLoopResult,
   type SessionLoopTask,
 } from '../shared/session-loop.js';
-import type { ManagedLoopTool } from '../codex/managed-mcp.js';
+import type { ManagedSessionTool } from '../codex/managed-mcp.js';
 import type { AppTransaction } from './db/index.js';
 import {
   adaptiveLoopAnswer,
@@ -139,6 +141,11 @@ import { SessionLoopStore, sessionLoopView, type SessionLoopRow } from './db/ses
 interface SessionLoopCaller {
   turnId: string;
   assertCurrent: (targetThreadId: string) => void;
+}
+
+interface ManagedSessionCaller extends SessionLoopCaller {
+  threadId: string;
+  callId: string;
 }
 
 function deferLiveToolOutput(item: ItemView): ItemView {
@@ -179,6 +186,7 @@ export class GatewayService {
   private readonly logger: Logger;
   private readonly capacityRetries: CapacityRetries;
   private readonly loops: SessionLoopStore;
+  private readonly sessionMessages: SessionMessageStore;
   private loopSchedulerStopped = false;
   private loopTimer?: ReturnType<typeof setInterval>;
   private loopTick?: Promise<void>;
@@ -233,6 +241,7 @@ export class GatewayService {
     this.instructionsHome = globalInstructionsHome(options.codexHome);
     this.logger = (options.logger ?? nullLogger).child({ component: 'operations' });
     this.store = options.store;
+    this.sessionMessages = new SessionMessageStore(this.store.database);
     this.turnUsage = new TurnUsageStore(this.store.database);
     this.turnCompletionReads = new TurnCompletionReads(this.store.database);
     this.questionTracking = new QuestionTrackingStore(
@@ -1497,13 +1506,16 @@ export class GatewayService {
     // Revalidate ownership after the read; a project may have been removed while it was pending.
     if (link) this.workspaces.assertOwnership(link.projectId, thread.cwd, thread.id);
     else this.workspaces.findOwner(thread.cwd, thread.id);
-    return renderThreadExport(thread, {
-      executionUncertain: Boolean(this.store.activeForThread(threadId)),
-      historyChanged:
-        revision !== this.projection.revision(threadId) ||
-        thread.updatedAt !== latest.updatedAt ||
-        thread.status !== latest.status,
-    });
+    return renderThreadExport(
+      { ...thread, turns: this.observeSessionMessages(threadId, thread.turns) },
+      {
+        executionUncertain: Boolean(this.store.activeForThread(threadId)),
+        historyChanged:
+          revision !== this.projection.revision(threadId) ||
+          thread.updatedAt !== latest.updatedAt ||
+          thread.status !== latest.status,
+      },
+    );
   }
 
   getThreadImage(threadId: string, path: string | undefined) {
@@ -1827,7 +1839,7 @@ export class GatewayService {
     }
   }
 
-  private loopWorkspace(threadId: string) {
+  private sessionWorkspace(threadId: string) {
     const link = this.store.getThreadLink(threadId);
     if (!link) throw new AppError('THREAD_NOT_FOUND', 'Session not found', 404);
     return this.workspaces.assertOwnership(link.projectId, link.cwd, threadId);
@@ -1838,14 +1850,14 @@ export class GatewayService {
     if (
       !row ||
       row.threadId !== threadId ||
-      row.workspaceKey !== this.loopWorkspace(threadId).workspaceKey
+      row.workspaceKey !== this.sessionWorkspace(threadId).workspaceKey
     )
       throw new AppError('LOOP_NOT_FOUND', 'Loop not found', 404);
     return row;
   }
 
   /** Context comes from the owned stdio connection, not from an HTTP thread selector. */
-  managedLoopCaller(threadId: string, callId: string, tool: ManagedLoopTool, args: unknown) {
+  managedSessionCaller(threadId: string, callId: string, tool: ManagedSessionTool, args: unknown) {
     const epoch = this.codex.epoch;
     const currentTurn = () => {
       if (
@@ -1854,7 +1866,7 @@ export class GatewayService {
         this.store.getThreadLink(threadId)?.managedEpoch !== epoch
       )
         return;
-      const turnId = this.codex.managedLoopCall?.(threadId, callId, tool, args);
+      const turnId = this.codex.managedSessionCall?.(threadId, callId, tool, args);
       const marker = this.store.activeForThread(threadId);
       if (
         turnId &&
@@ -1867,6 +1879,8 @@ export class GatewayService {
     const turnId = currentTurn();
     if (!turnId) return;
     return {
+      threadId,
+      callId,
       turnId,
       assertCurrent: (targetThreadId) => {
         if (targetThreadId !== threadId || currentTurn() !== turnId)
@@ -1876,12 +1890,235 @@ export class GatewayService {
             403,
           );
       },
-    } satisfies SessionLoopCaller;
+    } satisfies ManagedSessionCaller;
+  }
+
+  async sendSessionMessage(
+    targetThreadId: string,
+    input: OperationInput & { message: string },
+    caller: ManagedSessionCaller,
+  ) {
+    const assertCaller = () => {
+      caller.assertCurrent(caller.threadId);
+      this.sessionWorkspace(caller.threadId);
+    };
+    assertCaller();
+    const operationId = input.clientOperationId;
+    const operation = await this.perform(
+      'session.message',
+      targetThreadId,
+      { ...input, sourceThreadId: caller.threadId },
+      async () => {
+        this.sessionMessages.record({
+          operationId,
+          kind: 'agent',
+          sourceThreadId: caller.threadId,
+          sourceTurnId: caller.turnId,
+          sourceCallId: caller.callId,
+          targetThreadId,
+          body: input.message,
+        });
+        if (targetThreadId === caller.threadId)
+          throw new AppError('SAME_SESSION', 'Choose another session as the target', 400);
+        this.ensureReady();
+        let thread = await this.loadThread(targetThreadId, { raw: true, waitForExecution: false });
+        if (thread.id !== targetThreadId)
+          throw new AppError('THREAD_NOT_FOUND', 'The target session could not be identified', 404);
+        this.ensureArchiveAvailable(thread);
+        if (thread.archived)
+          throw new AppError('THREAD_ARCHIVED', 'The target session is archived', 409);
+        const currentEpoch = this.codex.epoch;
+        const managed = () =>
+          this.store.getThreadLink(targetThreadId)?.managedEpoch === currentEpoch;
+        if (!managed()) {
+          if (this.hasActiveSessionWork(thread))
+            throw new AppError(
+              'THREAD_IN_USE',
+              'The target session has no Covro-owned writer',
+              409,
+            );
+          if (thread.status === 'unknown' || this.store.activeForThread(targetThreadId))
+            throw new AppError('RESULT_UNKNOWN', 'The target has an unresolved execution', 409);
+          assertCaller();
+          const resumed = await this.resumeThread(targetThreadId, {
+            clientOperationId: randomUUID(),
+          });
+          if (resumed.status !== 'acknowledged')
+            throw new AppError(
+              'RESULT_UNKNOWN',
+              'Target writer acquisition requires reconciliation',
+              409,
+            );
+          thread = this.projection.get(targetThreadId)!;
+        }
+
+        assertCaller();
+        if (!this.accepting)
+          throw new AppError('CODEX_UNAVAILABLE', 'Gateway is shutting down', 503);
+        if (this.maintenance) throw this.maintenanceError();
+        this.ensureManaged(thread);
+        this.ensureCompatibilityConfirmed();
+        const ownership = this.workspaces.assertOwnership(
+          thread.projectId,
+          thread.cwd,
+          targetThreadId,
+        );
+        const active = this.store.activeForThread(targetThreadId);
+        if (thread.status === 'unknown' || active?.state === 'unknown')
+          throw new AppError('RESULT_UNKNOWN', 'The target has an unresolved execution', 409);
+        const activeTurnId = active?.turnId;
+        const busy = Boolean(active) || this.hasActiveSessionWork(thread);
+        if (
+          busy &&
+          (!activeTurnId ||
+            active?.codexEpoch !== this.codex.epoch ||
+            !thread.turns.some((turn) => turn.id === activeTurnId && isActive(turn.status)))
+        )
+          throw new AppError(
+            'THREAD_BUSY',
+            'The target has no verified active turn to enqueue into',
+            409,
+          );
+        if (
+          !busy &&
+          (this.manualStarts.has(targetThreadId) ||
+            this.capacityRetries.pending(targetThreadId) ||
+            this.resumes.has(targetThreadId))
+        )
+          throw new AppError('THREAD_BUSY', 'The target is preparing another turn', 409);
+
+        const provenance: SessionMessage = {
+          kind: 'agent',
+          sourceThreadId: caller.threadId,
+          targetThreadId,
+          direction: 'incoming',
+          status: 'pending',
+        };
+        this.store.dispatch(
+          operationId,
+          busy
+            ? undefined
+            : {
+                threadId: targetThreadId,
+                workspaceKey: ownership.workspaceKey,
+                codexEpoch: this.codex.epoch,
+              },
+          {
+            threadId: targetThreadId,
+            ...(activeTurnId ? { turnId: activeTurnId } : {}),
+            item: {
+              id: `submission:${operationId}`,
+              clientId: operationId,
+              type: 'userMessage',
+              text: input.message,
+              sessionMessage: provenance,
+            },
+          },
+        );
+        const text = sessionMessageInput(caller.threadId, input.message);
+        if (!busy)
+          this.turnBaselines.set(operationId, new Set(thread.turns.map((turn) => turn.id)));
+        this.publishThread(targetThreadId);
+        if (activeTurnId) {
+          const result = await this.codex.steerTurn(
+            targetThreadId,
+            activeTurnId,
+            text,
+            undefined,
+            operationId,
+          );
+          if (result.turnId !== activeTurnId)
+            throw new Error('Codex acknowledged a different turn');
+          return { result: { delivery: 'steer', turnId: activeTurnId } };
+        }
+        const revision = this.projection.revision(targetThreadId);
+        const turn = await this.codex.startTurn(
+          targetThreadId,
+          ownership.cwd,
+          text,
+          undefined,
+          undefined,
+          undefined,
+          operationId,
+        );
+        this.store.attachTurn(operationId, turn.id);
+        this.turnBaselines.delete(operationId);
+        this.projection.turn(
+          targetThreadId,
+          turn,
+          this.projection.revision(targetThreadId) !== revision,
+        );
+        const projected = this.projection
+          .get(targetThreadId)
+          ?.turns.find((entry) => entry.id === turn.id);
+        if (projected && isTerminal(projected.status))
+          this.store.finishTurn(targetThreadId, turn.id, this.codex.epoch);
+        return { result: { delivery: 'start', turnId: turn.id }, turnId: turn.id };
+      },
+      { returnFailure: true },
+    );
+    const receipt = this.sessionMessages.receipt(operationId);
+    if (!receipt)
+      return {
+        status: operation.status === 'failed' ? ('failed' as const) : ('unknown' as const),
+        targetThreadId,
+        error: operation.error ?? {
+          code: 'RESULT_UNKNOWN',
+          message: 'Delivery receipt unavailable',
+        },
+      };
+    if (receipt.status === 'unknown' && this.codex.ready) {
+      // A repeat may supply a receipt after a lost response. Read native evidence only.
+      try {
+        const epoch = this.codex.epoch;
+        const history =
+          receipt.turnId && this.codex.readExecutionHistory
+            ? await this.codex.readExecutionHistory(targetThreadId, receipt.turnId)
+            : await this.codex.readThread(targetThreadId);
+        if (history.id === targetThreadId && this.codex.epoch === epoch && this.codex.ready) {
+          const link = this.store.getThreadLink(targetThreadId);
+          if (link) {
+            this.workspaces.assertOwnership(link.projectId, history.cwd, targetThreadId);
+            this.observeSessionMessages(targetThreadId, history.turns);
+          }
+        }
+      } catch {
+        // Unavailable history cannot confirm or disprove delivery.
+      }
+    }
+    const latest = this.sessionMessages.receipt(operationId) ?? receipt;
+    return {
+      ...latest,
+      ...(latest.status === 'unknown' && !latest.error
+        ? {
+            error: {
+              code: 'RESULT_UNKNOWN',
+              message: 'Delivery requires confirmation in target history',
+            },
+          }
+        : {}),
+    };
+  }
+
+  private hasActiveSessionWork(thread: ThreadView): boolean {
+    return (
+      isActive(thread.status) ||
+      thread.turns.some((turn) => isActive(turn.status)) ||
+      thread.actions.some((action) => ['pending', 'responding'].includes(action.status))
+    );
+  }
+
+  private observeSessionMessages(threadId: string, turns: TurnView[]): TurnView[] {
+    return this.sessionMessages.history(threadId, turns, (sourceId) => {
+      queueMicrotask(() => {
+        if (this.accepting) this.publishThread(sourceId);
+      });
+    });
   }
 
   async listSessionLoops(threadId: string) {
     if (!this.store.getThreadLink(threadId)) await this.loadThread(threadId);
-    const workspace = this.loopWorkspace(threadId);
+    const workspace = this.sessionWorkspace(threadId);
     return this.loops.list(threadId, workspace.workspaceKey);
   }
 
@@ -1898,7 +2135,7 @@ export class GatewayService {
           threadIds.slice(start, start + 4).map(async (id) => {
             if (this.projection.get(id)) return;
             try {
-              const workspace = this.loopWorkspace(id);
+              const workspace = this.sessionWorkspace(id);
               if (!this.loops.list(id, workspace.workspaceKey).length) return;
             } catch {
               return;
@@ -1918,7 +2155,7 @@ export class GatewayService {
       const thread = this.projection.get(id) ?? metadata.get(id);
       if ((thread && thread.id !== id) || (!thread && missing.has(id))) return [];
       try {
-        const workspace = this.loopWorkspace(id);
+        const workspace = this.sessionWorkspace(id);
         const workspaceKey = workspace.workspaceKey;
         if (thread) {
           const actual = this.workspaces.assertOwnership(workspace.projectId, thread.cwd, id);
@@ -1981,7 +2218,7 @@ export class GatewayService {
           );
         if (parseQuestionReplies(input.prompt))
           throw new AppError('LOOP_INVALID_PROMPT', 'A loop requires a regular prompt', 400);
-        const workspace = this.loopWorkspace(threadId);
+        const workspace = this.sessionWorkspace(threadId);
         const runtime = thread.runtimeSettings;
         const permissionMode = runtime?.permissionMode;
         const hasPermissionOverrides =
@@ -2197,7 +2434,7 @@ export class GatewayService {
           );
           if (
             history.id !== row.threadId ||
-            this.loopWorkspace(row.threadId).workspaceKey !== row.workspaceKey
+            this.sessionWorkspace(row.threadId).workspaceKey !== row.workspaceKey
           )
             return;
           turn = history.turns.find((entry) => entry.id === completedTurnId) ?? turn;
@@ -2268,7 +2505,7 @@ export class GatewayService {
       thread.actions.some((action) => ['pending', 'responding'].includes(action.status))
     )
       throw new AppError('LOOP_WAITING', 'The session is busy', 409);
-    if (this.loopWorkspace(thread.id).workspaceKey !== row.workspaceKey)
+    if (this.sessionWorkspace(thread.id).workspaceKey !== row.workspaceKey)
       throw new AppError('LOOP_WORKSPACE_CHANGED', 'The loop workspace has changed', 409);
   }
 
@@ -3031,7 +3268,7 @@ export class GatewayService {
     if (['loop.create', 'loop.control', 'loop.create.mcp', 'loop.control.mcp'].includes(row.kind)) {
       const result = row.result as { id?: string } | null;
       if (result?.id) this.requireOwnedLoop(row.target, result.id);
-      else this.loopWorkspace(row.target);
+      else this.sessionWorkspace(row.target);
     }
     return this.operation(row);
   }
@@ -3237,6 +3474,7 @@ export class GatewayService {
       this.inFlightOperations.delete(input.clientOperationId);
       this.pendingThreadCreations.delete(input.clientOperationId);
       if (!this.store.activeForThread(target)) this.turnBaselines.delete(input.clientOperationId);
+      if (kind === 'session.message') this.publishThread(target);
       if (kind === 'thread.compact' || kind === 'turn.start' || kind === 'turn.steer')
         this.publishThread(target);
     }
@@ -3643,6 +3881,7 @@ export class GatewayService {
     const submissions = new Map(
       this.store.pendingMessages(thread.id).map((message) => [message.id, message]),
     );
+    const messageTurns = this.observeSessionMessages(thread.id, thread.turns);
     if (submissions.size)
       for (const turn of thread.turns)
         for (const item of turn.items) {
@@ -3652,7 +3891,8 @@ export class GatewayService {
             this.store.confirmMessage(thread.id, turn.id, item);
           }
         }
-    const result = copy ? structuredClone(thread) : { ...thread };
+    const withMessages = { ...thread, turns: messageTurns };
+    const result = copy ? structuredClone(withMessages) : withMessages;
     const pendingMessages = this.store.pendingMessages(thread.id);
     if (pendingMessages.length) result.pendingMessages = pendingMessages;
     else delete result.pendingMessages;
@@ -3949,6 +4189,13 @@ export class GatewayService {
             event.turn.id,
           );
         this.store.finishTurn(thread.id, event.turn.id, this.codex.epoch);
+        for (const source of this.sessionMessages.sourcesWithUnconfirmedInput(
+          thread.id,
+          event.turn.id,
+        ))
+          queueMicrotask(() => {
+            if (this.accepting) this.publishThread(source);
+          });
         this.projection.expireTurn(thread.id, event.turn.id);
         if (newCompletion && !this.capacityRetries.pending(thread.id)) {
           try {

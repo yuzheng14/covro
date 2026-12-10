@@ -33,7 +33,12 @@ function code(value: string, language = 'text') {
 
 function renderItem(item: ItemView): string {
   const parts: string[] = [];
-  if (item.type === 'userMessage' || item.type === 'agentMessage') {
+  if (item.sessionMessage) {
+    const { direction, sourceThreadId, targetThreadId } = item.sessionMessage;
+    const heading = direction === 'incoming' ? '来自其他 Agent' : '发给其他 Agent';
+    const peer = direction === 'incoming' ? sourceThreadId : targetThreadId;
+    parts.push(`### ${heading} · ${line(peer)}`, item.text ?? '');
+  } else if (item.type === 'userMessage' || item.type === 'agentMessage') {
     parts.push(`### ${item.type === 'userMessage' ? '用户' : '助手'}`, item.text ?? '');
     const count = Math.max(item.imageCount ?? 0, item.images?.length ?? 0);
     if (count) parts.push(`> [${count} 张图片未嵌入导出文件；图片内容、地址和本地路径均已省略。]`);

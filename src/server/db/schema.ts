@@ -91,6 +91,27 @@ export const executionMarkers = sqliteTable(
   ],
 );
 
+/** Durable attribution for native input items and the originating MCP tool call. */
+export const sessionMessages = sqliteTable(
+  'session_messages',
+  {
+    operationId: text('operation_id')
+      .primaryKey()
+      .references(() => operations.clientOperationId),
+    kind: text('kind', { enum: ['agent'] }).notNull(),
+    sourceThreadId: text('source_thread_id').notNull(),
+    sourceTurnId: text('source_turn_id').notNull(),
+    sourceCallId: text('source_call_id').notNull(),
+    targetThreadId: text('target_thread_id').notNull(),
+    body: text('body').notNull(),
+    observedTurnId: text('observed_turn_id'),
+  },
+  (table) => [
+    uniqueIndex('session_messages_source_call').on(table.sourceThreadId, table.sourceCallId),
+    check('session_messages_kind_check', sql`${table.kind} = 'agent'`),
+  ],
+);
+
 /** Temporary submission snapshots; native Codex history remains authoritative. */
 export const pendingUserMessages = sqliteTable(
   'pending_user_messages',

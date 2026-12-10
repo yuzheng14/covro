@@ -428,15 +428,23 @@ export class OperationStore {
 
   pendingMessages(threadId: string): PendingUserMessage[] {
     return this.database
-      .select({ ...getTableColumns(pendingUserMessages), operationKind: operations.kind })
+      .select({
+        ...getTableColumns(pendingUserMessages),
+        operationKind: operations.kind,
+        startedTurn: executionMarkers.operationId,
+      })
       .from(pendingUserMessages)
       .innerJoin(operations, eq(operations.clientOperationId, pendingUserMessages.id))
+      .leftJoin(executionMarkers, eq(executionMarkers.operationId, pendingUserMessages.id))
       .where(eq(pendingUserMessages.threadId, threadId))
       .orderBy(asc(pendingUserMessages.createdAt), asc(pendingUserMessages.id))
       .all()
-      .map(({ turnId, operationKind, ...message }) => ({
+      .map(({ turnId, operationKind, startedTurn, ...message }) => ({
         ...message,
-        kind: operationKind === 'turn.steer' ? 'steer' : 'start',
+        kind:
+          operationKind === 'turn.steer' || (operationKind === 'session.message' && !startedTurn)
+            ? 'steer'
+            : 'start',
         ...(turnId ? { turnId } : {}),
       }));
   }

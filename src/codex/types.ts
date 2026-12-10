@@ -151,10 +151,10 @@ export interface CodexClient {
     outputSchema?: import('./generated/serde_json/JsonValue.js').JsonValue,
   ): Promise<TurnView>;
   /** Match a live call seen on the owned app-server connection to its MCP request. */
-  managedLoopCall?(
+  managedSessionCall?(
     threadId: string,
     callId: string,
-    tool: import('./managed-mcp.js').ManagedLoopTool,
+    tool: import('./managed-mcp.js').ManagedSessionTool,
     args: unknown,
   ): string | undefined;
   /** Native inline review scoped to this session's working directory. */

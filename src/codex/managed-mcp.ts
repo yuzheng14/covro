@@ -3,8 +3,13 @@ import type { ThreadItem } from './generated/v2/ThreadItem.js';
 
 export const MANAGED_MCP_TOKEN_ENV = 'COVRO_MANAGED_MCP_TOKEN';
 
-export const managedLoopToolNames = ['list_loops', 'create_loop', 'update_loop'] as const;
-export type ManagedLoopTool = (typeof managedLoopToolNames)[number];
+export const managedSessionToolNames = [
+  'list_loops',
+  'create_loop',
+  'update_loop',
+  'send_session_message',
+] as const;
+export type ManagedSessionTool = (typeof managedSessionToolNames)[number];
 
 type LiveCall = {
   threadId: string;
@@ -21,7 +26,7 @@ export class ManagedMcpCalls {
     if (
       item.type !== 'mcpToolCall' ||
       item.server !== server ||
-      !managedLoopToolNames.some((tool) => tool === item.tool)
+      !managedSessionToolNames.some((tool) => tool === item.tool)
     )
       return;
     const key = JSON.stringify([threadId, item.id]);
@@ -39,7 +44,7 @@ export class ManagedMcpCalls {
   match(
     threadId: string,
     callId: string,
-    tool: ManagedLoopTool,
+    tool: ManagedSessionTool,
     args: unknown,
   ): string | undefined {
     const call = this.calls.get(JSON.stringify([threadId, callId]));
