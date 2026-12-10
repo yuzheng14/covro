@@ -24,11 +24,13 @@ The browser remembers each project's choice for the current Covro instance and s
 
 ## Open the GitHub repository
 
-The GitHub icon in the header opens the current workspace's repository in a new tab on desktop and mobile. With a conversation selected, Covro uses that conversation's actual working directory; a project draft uses the project's directory. Repository subdirectories and Git worktrees are supported. The link refreshes when switching projects or conversations and when returning focus to the page.
+On desktop and in the mobile drawer, the GitHub icon beside a project name opens its repository in a new tab. The icon stays accessible when the project's conversation list is collapsed. All conversations in the project share the link for its registered directory, including projects in repository subdirectories and Git worktrees.
+
+Covro saves the last confirmed link for each project and directory. The project list can show it immediately while Covro checks Git in the background. Covro checks again when a new project appears in the list or focus returns to the page. A transient Git read failure keeps the saved link for that directory. To use a different directory, register it as a project. A link saved for another directory will not carry over.
 
 Covro reads Git configuration locally without contacting GitHub. HTTPS, SSH (`git@github.com:owner/repo.git` and `ssh://git@github.com/owner/repo.git`), HTTP, and Git protocol URLs on `github.com` become `https://github.com/owner/repo` links with credentials, query strings, fragments, and the `.git` suffix removed. SSH aliases and other hosting domains are not inferred.
 
-Remote selection is conservative: if `origin` exists, only its fetch URL(s) are considered; otherwise all remotes must resolve to the same GitHub repository. Multiple URLs are accepted only when they identify the same repository. If the preferred remote is unrecognized or candidates disagree, the icon is hidden. Non-Git directories, unavailable Git/configuration, and workspaces without a GitHub remote also hide the icon.
+Covro prefers the fetch URLs for `origin` and otherwise considers every remote's fetch URLs. All candidates must identify the same GitHub repository. When Git confirms there is no usable GitHub remote, Covro clears the saved link and hides the icon.
 
 ## 不选择项目直接开始
 
@@ -54,8 +56,10 @@ SQLite 保存分配记录与会话关联，Codex 继续保存会话历史和归�
 
 ## 快捷打开 GitHub 仓库
 
-桌面和手机均可点击顶部 GitHub 图标，在新标签页打开当前工作区的仓库。选中会话时使用会话的实际工作目录，项目草稿则使用项目目录；支持仓库子目录和 Git worktree。切换项目、会话及重新聚焦页面时会更新链接。
+在桌面侧栏或手机抽屉中，点击项目名称旁的 GitHub 图标可在新标签页打开仓库。收起项目的会话列表后仍可访问该入口。同一项目的所有会话共用注册目录对应的链接，支持仓库子目录和 Git worktree。
+
+Covro 按项目和目录保存最近一次确认的链接。加载项目列表时可立即显示该链接，同时在后台校对。列表出现新项目或页面重新获得焦点时会再次校对。Git 暂时读取失败时保留该目录的链接。如需使用其他目录，请将其注册为项目。其他目录的旧链接不会沿用。
 
 识别只读取本地 Git 配置，不请求 GitHub。支持 `github.com` 的 HTTPS、SSH（`git@github.com:owner/repo.git`、`ssh://git@github.com/owner/repo.git`）、HTTP 和 Git 协议地址，统一转换为 `https://github.com/owner/repo`，移除凭据、查询参数、片段和 `.git` 后缀；不推测 SSH 别名或其他托管域名。
 
-优先使用 `origin` 的 fetch URL；没有 `origin` 时，所有 remote 必须指向同一 GitHub 仓库。一个 remote 有多个 URL 时，也须全部指向同一仓库。首选 remote 无法识别或候选仓库不一致时隐藏入口。非 Git 目录、Git 或配置不可用、没有 GitHub remote 时也不显示图标。
+优先使用 `origin` 的 fetch URL；没有 `origin` 时，检查所有 remote 的 fetch URL。候选地址必须全部指向同一 GitHub 仓库。Git 确认可用链接已不存在时，Covro 清除保存的链接并隐藏图标。

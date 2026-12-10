@@ -374,9 +374,9 @@ svg {
 .project-heading > .project-disclosure[aria-expanded='false'] > svg {
   transform: rotate(-90deg);
 }
-/* Give the disclosure a larger hit area on touch without widening the drawer. */
+/* Give project controls a larger hit area on touch without widening the drawer. */
 @media (pointer: coarse) {
-  .project-heading > .project-disclosure {
+  .project-heading > :is(.project-disclosure, .project-github-link) {
     width: 40px;
     height: 40px;
   }

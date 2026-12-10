@@ -34,7 +34,6 @@ import type { PendingQuestion, QuestionLocation } from '../shared/pending-questi
 import { api } from './lib/api';
 import { ThreadTitle } from './components/ThreadTitle';
 import { HeaderActions } from './components/HeaderActions';
-import { GithubRepositoryLink } from './components/GithubRepositoryLink';
 import { Composer } from './components/Composer';
 import { ActionCard } from './components/ActionCard';
 import { Diagnostics, DiagnosticsEntry } from './components/Diagnostics';
@@ -687,9 +686,6 @@ export function App() {
               )}
             </Button>
           </ControlHint>
-          {!workspace.selectedId && project?.available && (
-            <GithubRepositoryLink projectId={project.id} />
-          )}
         </>
       }
       archiveView={workspace.archiveView}
@@ -871,7 +867,6 @@ export function App() {
                 </details>
               )}
             </div>
-            {workspace.selectedId && <GithubRepositoryLink threadId={workspace.selectedId} />}
           </div>
           <div className="topbar-status">
             <HeaderActions

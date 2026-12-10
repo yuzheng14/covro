@@ -37,6 +37,7 @@ import { ShellService } from './shell.js';
 import { assertProjectInstructionsMissing, PROJECT_INIT_PROMPT } from './project-init.js';
 import { recapInput } from './thread-recap.js';
 import { readGithubRepository } from './github-repository.js';
+import { ProjectGithubRepositories } from './project-github-repositories.js';
 import { readWorkspaceDiff } from './workspace-diff.js';
 import type { StartShellInput } from '../shared/shell.js';
 import { realpathSync } from 'node:fs';
@@ -67,6 +68,7 @@ import type {
   OperationInput,
   SaveModelDefaultsInput,
   PendingAction,
+  Project,
   ReconcileInput,
   RenameProjectInput,
   ReorderProjectsInput,
@@ -192,6 +194,7 @@ export class GatewayService {
   private readonly questionTracking: QuestionTrackingStore;
   private readonly questionHistories = new Map<string, QuestionHistory>();
   private readonly projects: ProjectRegistry;
+  private readonly projectGithubRepositories: ProjectGithubRepositories;
   private readonly workspaces: WorkspaceRegistry;
   private readonly codex: CodexClient;
   private readonly removeListener: () => void;
@@ -237,6 +240,10 @@ export class GatewayService {
       this.logger.child({ component: 'question_tracking' }),
     );
     this.projects = options.projects;
+    this.projectGithubRepositories = new ProjectGithubRepositories(
+      this.store.database,
+      this.projects,
+    );
     this.workspaces = new WorkspaceRegistry(
       this.store.database,
       this.projects,
@@ -246,7 +253,7 @@ export class GatewayService {
       (input) => {
         this.workspaces.assertProjectDirectory(input.path);
         const project = this.projects.add(input);
-        this.events.publishProjects(this.projects.list());
+        this.events.publishProjects(this.listProjects());
         return project;
       },
       (path) => this.projects.list().some((project) => project.canonicalRoot === path),
@@ -290,7 +297,12 @@ export class GatewayService {
   }
 
   listProjects() {
-    return this.projects.list();
+    return this.projects.list().map((project) => this.withCachedGithubRepository(project));
+  }
+
+  private withCachedGithubRepository(project: Project): Project {
+    project.githubRepositoryUrl = this.projectGithubRepositories.cached(project);
+    return project;
   }
 
   previewContext(threadId: string, cwd: string) {
@@ -321,11 +333,8 @@ export class GatewayService {
     }
   }
 
-  async getProjectGithubRepository(projectId: string) {
-    const project = this.projects.get(projectId);
-    const url = await readGithubRepository(project.canonicalRoot);
-    this.projects.get(projectId);
-    return { url };
+  getProjectGithubRepository(projectId: string) {
+    return this.projectGithubRepositories.refresh(projectId);
   }
 
   async getProjectDiff(projectId: string) {
@@ -366,7 +375,7 @@ export class GatewayService {
     const { cwd } = this.workspaces.assertOwnership(link.projectId, link.cwd, threadId);
     const url = await readGithubRepository(cwd);
     this.workspaces.assertOwnership(link.projectId, link.cwd, threadId);
-    return { url };
+    return { url: url ?? null };
   }
   startShell(projectId: string, input: StartShellInput) {
     return this.perform('shell.start', projectId, input, async () => {
@@ -500,7 +509,7 @@ export class GatewayService {
     this.workspaces.assertProjectDirectory(input.path);
     this.projectClones.assertIdlePath(input.path);
     const project = this.projects.add(input);
-    this.events.publishProjects(this.projects.list());
+    this.events.publishProjects(this.listProjects());
     return project;
   }
   cloneProject(input: CloneProjectInput, resolvePath = (path: string) => path) {
@@ -518,11 +527,13 @@ export class GatewayService {
   }
   renameProject(projectId: string, input: RenameProjectInput) {
     const project = this.projects.rename(projectId, input);
-    this.events.publishProjects(this.projects.list());
+    this.events.publishProjects(this.listProjects());
     return project;
   }
   reorderProjects(input: ReorderProjectsInput) {
-    const projects = this.projects.reorder(input);
+    const projects = this.projects
+      .reorder(input)
+      .map((project) => this.withCachedGithubRepository(project));
     this.events.publishProjects(projects);
     return { data: projects };
   }
@@ -560,7 +571,7 @@ export class GatewayService {
       );
     // Synchronous check + tombstone prevents a task from dispatching between them.
     this.projects.remove(projectId);
-    this.events.publishProjects(this.projects.list());
+    this.events.publishProjects(this.listProjects());
     return { removed: true };
   }
   getSystem(): SystemInfo {
@@ -3115,6 +3126,7 @@ export class GatewayService {
 
   async shutdown(): Promise<void> {
     this.accepting = false;
+    this.projectGithubRepositories.close();
     this.stopLoopScheduler();
     await Promise.allSettled([...this.instructionWrites, ...this.defaultWrites]);
     this.capacityRetries.clearAll();

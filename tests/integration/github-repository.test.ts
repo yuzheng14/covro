@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   githubRepositoryUrl,
   readGithubRepository,
@@ -79,10 +79,16 @@ describe('GitHub remote links', () => {
     expect(await readGithubRepository(worktree)).toBe('https://github.com/example/project');
     git(checkout, 'remote', 'set-url', 'origin', 'https://user:secret@github.com/another/repo.git');
     expect(await readGithubRepository(nested)).toBe('https://github.com/another/repo');
+    const child = githubCheckout(join(nested, 'child'));
+    const head = join(child, '.git', 'HEAD');
+    renameSync(head, head + '.unavailable');
+    expect(await readGithubRepository(child)).toBeUndefined();
     git(checkout, 'remote', 'remove', 'origin');
     expect(await readGithubRepository(checkout)).toBeNull();
     expect(await readGithubRepository(directory)).toBeNull();
-    expect(await readGithubRepository(join(directory, 'missing'))).toBeNull();
+    expect(await readGithubRepository(join(directory, 'missing'))).toBeUndefined();
+    writeFileSync(join(checkout, '.git', 'config'), '[broken');
+    expect(await readGithubRepository(checkout)).toBeUndefined();
   });
   it('supports unassigned workspaces and rejects foreign or missing conversation directories', async () => {
     const h = harness();
@@ -131,7 +137,7 @@ describe('GitHub remote links', () => {
       const config = parseConfig({ projects: [] }, join(h.directory, 'config.json'));
       const app = createApp({ config, service: h.service, staticDir: h.directory });
       const request = (path: string) => app.request(`http://127.0.0.1:8787/api/${path}`);
-      expect(await (await request('projects/project/github-repository')).json()).toEqual({
+      expect(await (await request('projects/project/github-repository')).json()).toMatchObject({
         url: 'https://github.com/example/project',
       });
       expect(await (await request('threads/nested-thread/github-repository')).json()).toEqual({
@@ -143,6 +149,70 @@ describe('GitHub remote links', () => {
       h.projects.remove('project');
       expect((await request('threads/nested-thread/github-repository')).status).toBe(404);
       expect((await request('projects/project/github-repository')).status).toBe(404);
+    } finally {
+      await h.service.shutdown();
+      h.close();
+    }
+  });
+
+  it('serves saved project links without reading Git and preserves them on read failure', async () => {
+    const h = harness();
+    try {
+      githubCheckout(h.project);
+      expect(h.service.listProjects()[0]?.githubRepositoryUrl).toBeUndefined();
+      const read = h.service.getProjectGithubRepository('project');
+      expect(h.service.getProjectGithubRepository('project')).toBe(read);
+      expect(await read).toMatchObject({ url: 'https://github.com/example/project' });
+      const head = join(h.project, '.git', 'HEAD');
+      renameSync(head, head + '.unavailable');
+      expect(h.service.listProjects()[0]?.githubRepositoryUrl).toBe(
+        'https://github.com/example/project',
+      );
+      await expect(h.service.getProjectGithubRepository('project')).rejects.toMatchObject({
+        code: 'GITHUB_REPOSITORY_UNAVAILABLE',
+      });
+      expect(h.service.listProjects()[0]?.githubRepositoryUrl).toBe(
+        'https://github.com/example/project',
+      );
+    } finally {
+      await h.service.shutdown();
+      h.close();
+    }
+  });
+
+  it('invalidates a changed directory and prevents a superseded lookup from persisting', async () => {
+    const h = harness();
+    try {
+      githubCheckout(h.project);
+      const replacement = githubCheckout(
+        join(h.directory, 'replacement'),
+        'https://github.com/example/replacement.git',
+      );
+      await h.service.getProjectGithubRepository('project');
+      git(h.project, 'remote', 'set-url', 'origin', 'https://github.com/example/old.git');
+      const lateRead = h.service.getProjectGithubRepository('project');
+      const rejection = expect(lateRead).rejects.toMatchObject({
+        code: 'PROJECT_DIRECTORY_CHANGED',
+      });
+
+      // Simulate a new directory snapshot with the same ID at the registry boundary.
+      const next = {
+        ...h.projects.describe('project'),
+        rootPath: replacement,
+        canonicalRoot: replacement,
+      };
+      vi.spyOn(h.projects, 'get').mockReturnValue(next);
+      vi.spyOn(h.projects, 'list').mockReturnValue([next]);
+      expect(h.service.listProjects()[0]?.githubRepositoryUrl).toBeUndefined();
+      const currentRead = h.service.getProjectGithubRepository('project');
+      expect(await currentRead).toEqual({
+        canonicalRoot: replacement,
+        url: 'https://github.com/example/replacement',
+      });
+      await rejection;
+      expect(h.service.listProjects()[0]?.githubRepositoryUrl).toBe(
+        'https://github.com/example/replacement',
+      );
     } finally {
       await h.service.shutdown();
       h.close();

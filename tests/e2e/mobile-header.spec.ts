@@ -121,9 +121,6 @@ test('session tools fit continuous middle widths with long titles in all four la
     data: { clientOperationId: randomUUID(), name: title },
   });
   expect(rename.ok()).toBe(true);
-  await page.route('**/github-repository', (route) =>
-    route.fulfill({ json: { url: 'https://github.com/example/design-system' } }),
-  );
 
   const header = page.locator('.topbar');
   const widths = [760, 761, 762, 780, 816, 852, 888, 924, 960, 964, 965, 966, 1040];
@@ -131,9 +128,6 @@ test('session tools fit continuous middle widths with long titles in all four la
     await page.evaluate((locale) => localStorage.setItem('covro.locale', locale), locale);
     await page.reload();
     await expect(header.locator('h1')).toHaveText(title);
-    await expect(
-      header.locator('a[href="https://github.com/example/design-system"]'),
-    ).toBeVisible();
     for (const width of widths) {
       await page.setViewportSize({ width, height: 844 });
       await expect
