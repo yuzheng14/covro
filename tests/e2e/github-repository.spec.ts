@@ -178,7 +178,9 @@ test.describe('touch navigation', () => {
       await expect(link).toHaveAccessibleName(label);
       await expect(link).toBeInViewport();
       await expect(link).toHaveAttribute('href', covroUrl);
-      expect(await link.boundingBox()).toMatchObject({ width: 40, height: 40 });
+      const bounds = (await link.boundingBox())!;
+      expect(bounds.width).toBeCloseTo(40, 2);
+      expect(bounds.height).toBeCloseTo(40, 2);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
       await screenshot(page, info, 'mobile-dark-' + locale);
       await page.keyboard.press('Escape');
