@@ -1,6 +1,7 @@
 {
   "agent_message_from": "다른 에이전트가 보냄",
   "agent_message_to": "다른 에이전트에게 보냄",
+  "agent_message_target_title_unavailable": "세션 이름을 확인할 수 없음",
   "agent_message_pending": "전송 중",
   "agent_message_queued": "대기열에 추가됨",
   "agent_message_delivered": "전달됨",

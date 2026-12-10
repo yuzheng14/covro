@@ -1,6 +1,7 @@
 {
   "agent_message_from": "別のエージェントから",
   "agent_message_to": "別のエージェントへ",
+  "agent_message_target_title_unavailable": "セッション名を取得できません",
   "agent_message_pending": "送信中",
   "agent_message_queued": "キューに追加済み",
   "agent_message_delivered": "配信済み",

@@ -179,8 +179,8 @@ export const api = {
       undefined,
       signal,
     ),
-  threadMetadata: (threadId: string) =>
-    request<ThreadView>(`/api/threads/${encodeURIComponent(threadId)}/metadata`),
+  threadMetadata: (threadId: string, signal?: AbortSignal) =>
+    request<ThreadView>(`/api/threads/${encodeURIComponent(threadId)}/metadata`, undefined, signal),
   previewFile: (threadId: string, path: string, signal: AbortSignal) =>
     request<TextFile>(localPreviewUrl(threadId, path), undefined, signal),
   operation: (id: string) => request<Operation>(`/api/operations/${encodeURIComponent(id)}`),
