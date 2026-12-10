@@ -22,13 +22,13 @@ const limits = {
 };
 const indicator = (page: Page) => page.locator('.sidebar-quota');
 const tooltip = (page: Page) => page.locator('[data-slot="tooltip-content"]');
-const closeNavigation = (page: Page) => page.locator('.navigation-toggle').click();
+const navigationToggle = (page: Page) => page.locator('.navigation-toggle');
 
 test.beforeEach(async ({ request }) => {
   await controlRuntime(request, { reset: true, accountUsage: { account, limits } });
 });
 
-test('matches account progress and updates the collapsed rail when the returned windows change', async ({
+test('matches account progress in both desktop states as quota windows change', async ({
   page,
   request,
 }) => {
@@ -39,23 +39,25 @@ test('matches account progress and updates the collapsed rail when the returned 
 
   await page.goto('/');
   await confirmCompatibility(page);
-  await expect(indicator(page)).toHaveCount(0);
-  await closeNavigation(page);
-
   const rings = indicator(page).locator('[data-quota-ring]');
-  await expect(rings).toHaveCount(2);
-  await expect(rings.first().locator('.sidebar-quota-fill')).toHaveAttribute(
-    'stroke-dasharray',
-    '96 100',
-  );
-  await expect(rings.last().locator('.sidebar-quota-fill')).not.toHaveAttribute(
-    'stroke-dasharray',
-    /.+/,
-  );
-  await indicator(page).hover();
-  await expect(tooltip(page)).toContainText(/外环.*7.*剩余 96%/);
-  await expect(tooltip(page)).toContainText(/内环.*5.*剩余 100%/);
-  await expect(tooltip(page)).not.toContainText('80%');
+  for (const expanded of [true, false]) {
+    await expect(navigationToggle(page)).toHaveAttribute('aria-expanded', String(expanded));
+    await expect(indicator(page)).toBeInViewport({ ratio: 1 });
+    await expect(rings).toHaveCount(2);
+    await expect(rings.first().locator('.sidebar-quota-fill')).toHaveAttribute(
+      'stroke-dasharray',
+      '96 100',
+    );
+    await expect(rings.last().locator('.sidebar-quota-fill')).not.toHaveAttribute(
+      'stroke-dasharray',
+      /.+/,
+    );
+    await indicator(page).hover();
+    await expect(tooltip(page)).toContainText(/外环.*7.*剩余 96%/);
+    await expect(tooltip(page)).toContainText(/内环.*5.*剩余 100%/);
+    await expect(tooltip(page)).not.toContainText('80%');
+    if (expanded) await navigationToggle(page).click();
+  }
   expect(browserReads).toBe(0);
 
   const settings = await openSidebarSettings(page, 'account');
@@ -74,17 +76,25 @@ test('matches account progress and updates the collapsed rail when the returned 
       limits: { rateLimits: { limitId: 'codex', primary: { ...weekWindow, usedPercent: 100 } } },
     },
   });
-  await expect(rings).toHaveCount(1);
-  await expect(rings.locator('.sidebar-quota-fill')).toHaveCount(0);
-  await expect(rings.locator('.sidebar-quota-track')).not.toHaveAttribute('stroke-dasharray', /.+/);
   const settingsButton = page.locator('.sidebar-settings-trigger');
-  await page.mouse.move(600, 120);
-  await settingsButton.focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(indicator(page)).toBeFocused();
-  await expect(tooltip(page)).toContainText(/7.*剩余 0%/);
-  await page.keyboard.press('Escape');
-  await expect(tooltip(page)).not.toBeVisible();
+  for (const expanded of [false, true]) {
+    await expect(navigationToggle(page)).toHaveAttribute('aria-expanded', String(expanded));
+    await expect(rings).toHaveCount(1);
+    await expect(rings.locator('.sidebar-quota-fill')).toHaveCount(0);
+    await expect(rings.locator('.sidebar-quota-track')).not.toHaveAttribute(
+      'stroke-dasharray',
+      /.+/,
+    );
+    await page.mouse.move(600, 120);
+    await settingsButton.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(indicator(page)).toBeFocused();
+    await expect(indicator(page)).toHaveCSS('outline-style', 'solid');
+    await expect(tooltip(page)).toContainText(/7.*剩余 0%/);
+    await page.keyboard.press('Escape');
+    await expect(tooltip(page)).not.toBeVisible();
+    if (!expanded) await navigationToggle(page).click();
+  }
   await openSidebarSettings(page, 'account');
   await expect(progress).toHaveAttribute('value', '0');
 });
@@ -95,7 +105,7 @@ test('keeps unknown ranges, an unlimited spend cap, and lookup failure distinct'
 }) => {
   await page.goto('/');
   await confirmCompatibility(page);
-  await closeNavigation(page);
+  await navigationToggle(page).click();
   await expect(indicator(page).locator('[data-quota-ring]')).toHaveCount(2);
   await indicator(page).hover();
 
@@ -148,7 +158,7 @@ test('drops the previous quota on account, provider, and runtime changes', async
 }) => {
   await page.goto('/');
   await confirmCompatibility(page);
-  await closeNavigation(page);
+  await navigationToggle(page).click();
   await expect(indicator(page).locator('[data-quota-ring]')).toHaveCount(2);
   await indicator(page).hover();
 
@@ -192,13 +202,10 @@ test('keeps settings available in the wide and mobile navigation and localizes t
     ['zh-Hans', '剩余 96%'],
   ] as const) {
     await selectInterfaceLocale(page, locale);
-    await closeNavigation(page);
     await indicator(page).hover();
     await expect(tooltip(page)).toContainText(remainder);
-    await closeNavigation(page);
-    await expect(indicator(page)).toHaveCount(0);
   }
-  await closeNavigation(page);
+  await navigationToggle(page).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await openNavigationDrawer(page);
   await expect(indicator(page)).toHaveCount(0);
@@ -213,7 +220,7 @@ test('waits for a fresh account snapshot after the overview connection reconnect
 }) => {
   await page.goto('/');
   await confirmCompatibility(page);
-  await closeNavigation(page);
+  await navigationToggle(page).click();
   const rings = indicator(page).locator('[data-quota-ring]');
   await expect(rings).toHaveCount(2);
 

@@ -38,7 +38,7 @@ export function WorkspaceNavigation({
   children,
   appActions,
   settingsAction,
-  collapsedAccountUsage,
+  accountUsage,
   collapsedActions,
 }: {
   overlay: boolean;
@@ -48,7 +48,7 @@ export function WorkspaceNavigation({
   children: ReactNode;
   appActions: ReactNode;
   settingsAction: ReactNode;
-  collapsedAccountUsage: ReactNode;
+  accountUsage: ReactNode;
   collapsedActions: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(true);
@@ -129,7 +129,7 @@ export function WorkspaceNavigation({
           </ControlHint>
           <nav className="navigation-actions" aria-label={t('sidebar:app_navigation')}>
             {appActions}
-            {!overlay && !expanded && collapsedAccountUsage}
+            {!overlay && accountUsage}
             {settingsAction}
           </nav>
           {!expanded && <div className="navigation-collapsed-actions">{collapsedActions}</div>}

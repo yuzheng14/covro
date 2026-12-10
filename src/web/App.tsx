@@ -774,7 +774,7 @@ export function App() {
         onClose={() => setSidebarOpen(false)}
         drawerTrigger={drawerTrigger}
         collapsedActions={<UpdateShortcut {...updateShortcut} compact />}
-        collapsedAccountUsage={<SidebarAccountUsage system={system} offline={offline} />}
+        accountUsage={<SidebarAccountUsage system={system} offline={offline} />}
         settingsAction={<SettingsTrigger open={settingsOpen} onOpen={() => openSettings()} />}
         appActions={
           <>
