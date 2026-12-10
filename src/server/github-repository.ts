@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import { lstat, realpath } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
@@ -40,24 +42,53 @@ export function selectGithubRepository(remotes: { name: string; url: string }[])
   return first && urls.every((url) => url?.toLowerCase() === first.toLowerCase()) ? first : null;
 }
 
+// Git skips some unreadable checkout records during discovery. A closer
+// marker, or one we cannot inspect, makes that discovery inconclusive.
+async function hasCheckoutMarker(cwd: string, worktree?: string): Promise<boolean> {
+  let directory: string;
+  let root: string | undefined;
+  try {
+    [directory, root] = await Promise.all([realpath(cwd), worktree && realpath(worktree)]);
+  } catch {
+    return true;
+  }
+  while (root === undefined || relative(root, directory) !== '') {
+    try {
+      await lstat(join(directory, '.git'));
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return true;
+    }
+    const parent = dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return false;
+}
+
 /** undefined means Git could not confirm a repository URL or its absence. */
 export async function readGithubRepository(cwd: string): Promise<string | null | undefined> {
   const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: 'C' };
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_CONFIG']) delete env[key];
   const options = { encoding: 'utf8' as const, timeout: 3000, maxBuffer: 64 * 1024, env };
+  let worktree: string;
   try {
-    const { stdout: inside } = await exec(
-      'git',
-      ['-C', cwd, 'rev-parse', '--is-inside-work-tree'],
-      options,
-    );
-    if (inside.trim() !== 'true') return null;
+    const { stdout } = await exec('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], options);
+    worktree = stdout.replace(/\r?\n$/, '');
   } catch (error) {
     const failure = error as { code?: unknown; stderr?: string };
-    return failure.code === 128 && failure.stderr?.startsWith('fatal: not a git repository (')
+    if (
+      failure.code === 128 &&
+      failure.stderr?.trim() === 'fatal: this operation must be run in a work tree'
+    )
+      return null;
+    return failure.code === 128 &&
+      failure.stderr?.startsWith('fatal: not a git repository (') &&
+      !(await hasCheckoutMarker(cwd))
       ? null
       : undefined;
   }
+  if (!worktree || (await hasCheckoutMarker(cwd, worktree))) return undefined;
   try {
     // Git resolves parent checkouts and worktree config; no network or remote commands run.
     const { stdout } = await exec(

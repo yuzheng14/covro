@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -79,6 +79,10 @@ describe('GitHub remote links', () => {
     expect(await readGithubRepository(worktree)).toBe('https://github.com/example/project');
     git(checkout, 'remote', 'set-url', 'origin', 'https://user:secret@github.com/another/repo.git');
     expect(await readGithubRepository(nested)).toBe('https://github.com/another/repo');
+    const child = githubCheckout(join(nested, 'child'));
+    const head = join(child, '.git', 'HEAD');
+    renameSync(head, head + '.unavailable');
+    expect(await readGithubRepository(child)).toBeUndefined();
     git(checkout, 'remote', 'remove', 'origin');
     expect(await readGithubRepository(checkout)).toBeNull();
     expect(await readGithubRepository(directory)).toBeNull();
@@ -159,8 +163,8 @@ describe('GitHub remote links', () => {
       const read = h.service.getProjectGithubRepository('project');
       expect(h.service.getProjectGithubRepository('project')).toBe(read);
       expect(await read).toMatchObject({ url: 'https://github.com/example/project' });
-      const config = join(h.project, '.git', 'config');
-      writeFileSync(config, '[broken');
+      const head = join(h.project, '.git', 'HEAD');
+      renameSync(head, head + '.unavailable');
       expect(h.service.listProjects()[0]?.githubRepositoryUrl).toBe(
         'https://github.com/example/project',
       );
