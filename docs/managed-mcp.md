@@ -81,7 +81,7 @@ entry. Neither global nor project Codex/MCP configuration is written. Independen
 app-server processes do not automatically obtain this entry, including when they
 resume a conversation created in Covro.
 
-The loop, session discovery, and messaging tools are advertised only when the
+The loop, session discovery, archive, and messaging tools are advertised only when the
 request carries the bearer credential injected into the managed app-server process
 environment. Before each operation,
 Covro matches the request's thread ID and call ID, tool name, and arguments to a
@@ -127,8 +127,8 @@ workspace list.
 
 The result provides the selected `project_id`, a page of session IDs, titles,
 statuses, archive flags and known update times, and `next_cursor`. Pick the
-matching `thread_id` and use it as `target_thread_id`. Covro checks project
-ownership again when sending so that the listing remains a discovery step.
+matching `thread_id` and use it as `target_thread_id`. Covro checks workspace
+ownership again when sending or changing archive state so that the listing remains a discovery step.
 
 Call `send_session_message` from a running managed Covro session with
 `target_thread_id` and a non-blank `message` of up to 4,000 characters.
@@ -162,3 +162,28 @@ identifiers, including after refresh, reconnect, and restart.
 A key belongs to its source session. Reusing a key with changed arguments
 returns `OPERATION_CONFLICT`. Covro supports explicit point-to-point messages;
 there is no automatic reply, broadcast, or shared channel.
+
+## Session archive
+
+| Tool                | Input                                              | Effect                                                                                                                          |
+| ------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `archive_session`   | `target_thread_id` and optional UUID `request_key` | Archive an idle session through the Web archive workflow. Active tasks, pending approvals and active loops block archiving.     |
+| `unarchive_session` | `target_thread_id` and optional UUID `request_key` | Restore a session to the unarchived list. This leaves its history intact. Continuing the conversation requires a separate send. |
+
+Both tools operate on one accessible peer. A session cannot target itself. For
+example, use `list_sessions` with `archived: true` to find a previous session,
+call `unarchive_session` with its ID, then call `send_session_message` separately
+when the unarchive is acknowledged. The Web lists update as the archive state changes.
+If a browser is viewing that archived history, it stays in the archive list and
+can open the session from the unarchived list. Sending still requires an
+unarchived target and normal writer acquisition.
+
+The receipt includes `action`, `target_thread_id`, `status`, `operation_id`, and
+`request_key`. `archived` is the confirmed result of the original operation and
+is present only on an `acknowledged` receipt. An `accepted` or `dispatching`
+receipt is still pending. If you lose the response, or the result is `unknown`,
+use the same tool, target, and request key to check the saved receipt. Supplying
+a key before the first call makes it available even if the response is lost.
+Covro otherwise derives it from the native call. Replays read the saved receipt. Use `list_sessions` to check the current state and the Web operation
+recovery flow for an unresolved native result. Reusing a key in the same source
+session for a different archive action or target returns `OPERATION_CONFLICT`.

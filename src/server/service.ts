@@ -1006,9 +1006,22 @@ export class GatewayService {
     return { threadId, summary, cursor: this.events.cursor() };
   }
 
-  async setThreadArchived(threadId: string, input: ArchiveThreadInput): Promise<Operation> {
-    return this.perform('thread.archive', threadId, input, async () => {
+  async setThreadArchived(
+    threadId: string,
+    input: ArchiveThreadInput,
+    caller?: ManagedSessionCaller,
+  ): Promise<Operation> {
+    const assertCaller = () => {
+      if (!caller) return;
+      caller.assertCurrent(caller.threadId);
+      this.sessionWorkspace(caller.threadId);
+    };
+    assertCaller();
+    const changeArchive = async () => {
+      if (caller?.threadId === threadId)
+        throw new AppError('SAME_SESSION', 'Choose another session as the target', 400);
       const thread = await this.loadThread(threadId);
+      if (thread.id !== threadId) throw new AppError('THREAD_NOT_FOUND', 'Session not found', 404);
       this.ensureReady();
       this.ensureCompatibilityConfirmed();
       this.ensureArchiveAvailable(thread, input.clientOperationId);
@@ -1019,7 +1032,9 @@ export class GatewayService {
         // Native archive unloads the session. Keep turn dispatch and loop activation
         // out of this window, including while the native RPC or its receipt is pending.
         const actual = await this.codex.readThreadMetadata(threadId);
-        this.workspaces.assertOwnership(thread.projectId, actual.cwd, thread.id);
+        if (actual.id !== threadId)
+          throw new AppError('THREAD_NOT_FOUND', 'Session not found', 404);
+        this.workspaces.assertOwnership(thread.projectId, actual.cwd, threadId);
         if (input.archived && this.loops.hasActive(threadId))
           throw new AppError('THREAD_ACTIVE_LOOPS', '请先停止定时任务', 409);
         const current = this.projection.get(threadId)!;
@@ -1038,6 +1053,7 @@ export class GatewayService {
           throw new AppError('THREAD_BUSY', '任务结束并处理完待办后才能归档会话', 409);
         this.ensureReady();
         this.ensureCompatibilityConfirmed();
+        assertCaller();
         this.store.dispatch(input.clientOperationId);
         if (Boolean(actual.archived) !== input.archived) {
           try {
@@ -1072,7 +1088,16 @@ export class GatewayService {
       } finally {
         this.archiveChanges.delete(threadId);
       }
-    });
+    };
+    const receipt = await this.perform(
+      'thread.archive',
+      threadId,
+      caller ? { ...input, sourceThreadId: caller.threadId } : input,
+      changeArchive,
+      { returnFailure: Boolean(caller) },
+    );
+    if (caller && receipt.status === 'acknowledged') this.sessionWorkspace(threadId);
+    return receipt;
   }
 
   async renameThread(threadId: string, input: RenameThreadInput): Promise<Operation> {

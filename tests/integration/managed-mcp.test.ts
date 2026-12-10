@@ -3,13 +3,14 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ManagedMcpCalls, type ManagedSessionTool } from '../../src/codex/managed-mcp.js';
 import type { ThreadItem } from '../../src/codex/generated/v2/ThreadItem.js';
-import type { Operation } from '../../src/shared/types.js';
+import type { Operation, ServerMessage } from '../../src/shared/types.js';
 import type { SessionLoop } from '../../src/shared/session-loop.js';
 import { GatewayService } from '../../src/server/service.js';
 import { captureLogger } from '../fixtures/logging.js';
 import { startManagedMcp } from '../../src/server/mcp/server.js';
-import { harness, operationId } from './domain-helpers.js';
+import { deferred, harness, operationId } from './domain-helpers.js';
 import { AppError } from '../../src/shared/errors.js';
+import { CodexError } from '../../src/codex/transport.js';
 import { request as httpRequest } from 'node:http';
 import { startGateway } from '../../src/server/main.js';
 import { parseConfig } from '../../src/server/config.js';
@@ -337,6 +338,8 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
     'create_session',
     'list_sessions',
     'send_session_message',
+    'archive_session',
+    'unarchive_session',
     'list_loops',
     'create_loop',
     'update_loop',
@@ -510,6 +513,224 @@ it('shares version checks and persisted loop state with the browser and keeps th
   } finally {
     await restarted.shutdown();
   }
+});
+
+it('archives through MCP, discovers the saved target, and restores it without acquiring a writer', async () => {
+  const { call, codex, service, session, other, records } = await setupLoops();
+  codex.complete(other.threadId, other.turnId);
+  const events: ServerMessage[] = [];
+  service.subscribeOverview((event) => events.push(event));
+  const args = { target_thread_id: other.threadId };
+  const archive = await call('archive_session', args);
+  expect(archive).toMatchObject({
+    structuredContent: {
+      action: 'archive',
+      status: 'acknowledged',
+      archived: true,
+      target_thread_id: other.threadId,
+    },
+  });
+  const archivedReceipt = archive.structuredContent as {
+    operation_id: string;
+    request_key: string;
+  };
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      event: 'operation.acknowledged',
+      kind: 'thread.archive',
+      sourceThreadId: session.threadId,
+      turnId: session.turnId,
+      operationId: archivedReceipt.operation_id,
+    }),
+  );
+  expect((await call('list_sessions', { archived: true })).structuredContent).toMatchObject({
+    sessions: [{ thread_id: other.threadId, archived: true }],
+  });
+  expect(
+    await call('send_session_message', { ...args, message: 'Send only after unarchive' }),
+  ).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'THREAD_ARCHIVED' } },
+  });
+  expect(
+    await call('unarchive_session', { ...args, request_key: archivedReceipt.request_key }),
+  ).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'OPERATION_CONFLICT' } },
+  });
+  expect(await call('unarchive_session', args)).toMatchObject({
+    structuredContent: {
+      action: 'unarchive',
+      status: 'acknowledged',
+      archived: false,
+      target_thread_id: other.threadId,
+    },
+  });
+  expect(
+    await call('archive_session', { ...args, request_key: archivedReceipt.request_key }),
+  ).toEqual(archive);
+  expect(codex.archives).toBe(1);
+  expect(codex.unarchives).toBe(1);
+  expect(codex.starts).toBe(4);
+  expect(codex.resumes).toBe(0);
+  expect((await service.listThreadSummaries('project')).data).toContainEqual(
+    expect.objectContaining({ id: other.threadId, archived: false, managed: false }),
+  );
+  expect(
+    events.filter((event) => event.type === 'event' && event.kind === 'threadSummary'),
+  ).toMatchObject([
+    { payload: { id: other.threadId, archived: true } },
+    { payload: { id: other.threadId, archived: false } },
+  ]);
+});
+
+it('requires a trusted caller and respects workspace, execution, approval and loop guards', async () => {
+  const {
+    call,
+    observe,
+    client,
+    managed,
+    codex,
+    directory,
+    session,
+    other,
+    startSession,
+    records,
+  } = await setupLoops();
+  const args = { target_thread_id: other.threadId };
+  const callId = operationId();
+  const params = {
+    name: 'archive_session',
+    arguments: args,
+    _meta: { threadId: session.threadId, callId },
+  };
+  observe(session, callId, 'unarchive_session', args);
+  expect(await client.callTool(params)).toMatchObject({ isError: true });
+  expect(await managed.callTool(params)).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'MCP_SESSION_REQUIRED' } },
+  });
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      event: 'mcp.session_archive_failed',
+      errorCode: 'MCP_SESSION_REQUIRED',
+      kind: 'archive_session',
+    }),
+  );
+  expect(
+    await call('archive_session', { ...args, target_thread_id: session.threadId }),
+  ).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'SAME_SESSION' } },
+  });
+  const outsideRoot = join(directory, 'outside-registered-projects');
+  mkdirSync(outsideRoot);
+  const outside = await codex.createThread(outsideRoot);
+  expect(await call('unarchive_session', { target_thread_id: outside.id })).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'PROJECT_OWNERSHIP' } },
+  });
+  expect(await call('archive_session', args)).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'THREAD_BUSY' } },
+  });
+  expect(
+    await call('create_loop', { prompt: 'Keep checking', interval_minutes: 60 }, other),
+  ).toMatchObject({
+    structuredContent: { status: 'acknowledged' },
+  });
+  codex.complete(other.threadId, other.turnId);
+  expect(await call('archive_session', args)).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'THREAD_ACTIVE_LOOPS' } },
+  });
+  const approvalTarget = await startSession();
+  codex.complete(approvalTarget.threadId, approvalTarget.turnId);
+  codex.emit({
+    type: 'action',
+    action: {
+      actionId: 'pending-approval',
+      codexEpoch: codex.epoch,
+      rpcId: 1,
+      kind: 'command',
+      threadId: approvalTarget.threadId,
+      status: 'pending',
+      title: 'Private approval',
+      options: [],
+    },
+  });
+  expect(
+    await call('archive_session', { target_thread_id: approvalTarget.threadId }),
+  ).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'THREAD_BUSY' } },
+  });
+  expect(codex.archives).toBe(0);
+  expect(codex.unarchives).toBe(0);
+  expect(codex.interrupts).toBe(0);
+  expect(JSON.stringify(records)).not.toContain('Private approval');
+});
+
+it('rejects an archive whose trusted call ends during the target check', async () => {
+  const { call, codex, session, other } = await setupLoops();
+  codex.complete(other.threadId, other.turnId);
+  const metadata = await codex.readThreadMetadata(other.threadId);
+  const checking = deferred<typeof metadata>();
+  const read = vi.spyOn(codex, 'readThreadMetadata').mockReturnValueOnce(checking.promise);
+  const pending = call('archive_session', { target_thread_id: other.threadId });
+  await vi.waitFor(() => expect(read).toHaveBeenCalledWith(other.threadId));
+  codex.complete(session.threadId, session.turnId);
+  checking.resolve(metadata);
+  expect(await pending).toMatchObject({
+    isError: true,
+    structuredContent: { status: 'failed', error: { code: 'MCP_SESSION_REQUIRED' } },
+  });
+  expect(codex.archives).toBe(0);
+});
+
+it('shares the Web lifecycle lock and replays a pending or lost native receipt without redispatching', async () => {
+  const { call, codex, service, other } = await setupLoops();
+  codex.complete(other.threadId, other.turnId);
+  const args = { target_thread_id: other.threadId, request_key: operationId() };
+  const archiveOriginal = codex.archiveThread.bind(codex);
+  const gate = deferred<void>();
+  const write = vi.spyOn(codex, 'archiveThread').mockImplementation(async (id) => {
+    await gate.promise;
+    await archiveOriginal(id);
+    throw new CodexError('CODEX_TIMEOUT', 'private lost reply', true);
+  });
+  const pending = call('archive_session', args);
+  try {
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    expect(await call('archive_session', args)).toMatchObject({
+      structuredContent: { status: 'dispatching', request_key: args.request_key },
+    });
+    await expect(
+      service.setThreadArchived(other.threadId, {
+        clientOperationId: operationId(),
+        archived: false,
+      }),
+    ).rejects.toMatchObject({ code: 'THREAD_BUSY' });
+    expect(
+      await call('send_session_message', { target_thread_id: other.threadId, message: 'Race' }),
+    ).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: 'THREAD_BUSY' } },
+    });
+  } finally {
+    gate.resolve();
+  }
+  const unknown = await pending;
+  expect(unknown).toMatchObject({
+    isError: true,
+    structuredContent: { status: 'unknown', error: { code: 'RESULT_UNKNOWN' } },
+  });
+  expect(unknown.structuredContent).not.toHaveProperty('archived');
+  expect(await call('archive_session', args)).toEqual(unknown);
+  expect((await call('list_sessions', { archived: true })).structuredContent).toMatchObject({
+    sessions: [{ thread_id: other.threadId, archived: true }],
+  });
+  expect(write).toHaveBeenCalledTimes(1);
 });
 
 it('delivers to an idle session, queues a reply into the active turn, and restores attribution from durable identity', async () => {
