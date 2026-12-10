@@ -106,10 +106,19 @@ const model = createServer(async (request, response) => {
           : phase === 'loop-update'
             ? `const list = all.find(t => t.name.endsWith('__list_loops')); text(await tools[list.name]({})); const update = all.find(t => t.name.endsWith('__update_loop')); text(await tools[update.name]({loop_id:${JSON.stringify(loopId)},version:0,action:'set_interval',interval_minutes:90}));`
             : '';
+      const discoverTarget =
+        phase === 'message-send'
+          ? "const list = all.find(t => t.name.endsWith('__list_sessions')); if (!list) throw new Error('Missing Covro session discovery tool'); const result = await tools[list.name]({project_id:'target',query:'Agent B'}); text(result); const matches = result.structuredContent?.sessions; if (matches?.length !== 1) throw new Error('Expected one unarchived target'); args.target_thread_id = matches[0].thread_id; text(await tools[list.name]({project_id:'target',query:'Agent B',archived:true}));"
+          : '';
       const messageCode = phase.startsWith('message-')
         ? `const send = all.find(t => t.name.endsWith('__send_session_message')); if (!send) throw new Error('Missing Covro messaging tool'); const args = ${JSON.stringify(
             {
-              target_thread_id: phase === 'message-reply' ? agentSource : agentTarget,
+              target_thread_id:
+                phase === 'message-send'
+                  ? undefined
+                  : phase === 'message-reply'
+                    ? agentSource
+                    : agentTarget,
               message:
                 phase === 'message-reply'
                   ? returned
@@ -123,7 +132,7 @@ const model = createServer(async (request, response) => {
                     ? sendKey
                     : occupiedKey,
             },
-          )}; text(await tools[send.name](args)); if (${phase === 'message-send'}) text(await tools[send.name](args)); if (${phase === 'message-recover'}) { text(await tools[send.name]({...args, target_thread_id:'missing-session'})); text(await tools[send.name]({...args, request_key:${JSON.stringify(randomUUID())}, target_thread_id:${JSON.stringify(randomUUID())}})); text(await tools[send.name]({...args, request_key:${JSON.stringify(randomUUID())}})); }`
+          )}; ${discoverTarget} text(await tools[send.name](args)); if (${phase === 'message-send'}) text(await tools[send.name](args)); if (${phase === 'message-recover'}) { text(await tools[send.name]({...args, target_thread_id:'missing-session'})); text(await tools[send.name]({...args, request_key:${JSON.stringify(randomUUID())}, target_thread_id:${JSON.stringify(randomUUID())}})); text(await tools[send.name]({...args, request_key:${JSON.stringify(randomUUID())}})); }`
         : '';
       const code = messageCode
         ? `${find} ${messageCode}`
@@ -334,7 +343,28 @@ try {
   });
   await runtime.service.renameThread(childId, { clientOperationId: randomUUID(), name: 'Agent B' });
   const priorTargetTurns = (await runtime.service.getThread(childId)).turns.length;
+  const archived = await runtime.service.createThread('target', {
+    clientOperationId: randomUUID(),
+  });
+  const archivedId = (archived.result as { threadId: string }).threadId;
+  await gatewayTurn(archivedId, 'Prepare a session for the archive filter probe.');
+  await runtime.service.renameThread(archivedId, {
+    clientOperationId: randomUUID(),
+    name: 'Agent B archived control',
+  });
+  await runtime.service.setThreadArchived(archivedId, {
+    clientOperationId: randomUUID(),
+    archived: true,
+  });
   await gatewayTurn(parentId, 'covro-agent-send');
+  assert(
+    outputs.some(
+      (output) => output.includes(archivedId) && output.includes('Agent B archived control'),
+    ),
+  );
+  checks.push(
+    'Native Code Mode searches by title, selects an unarchived target with no supplied ID, and can explicitly list the archived title match',
+  );
   await waitFor(() => receivedByModel.has(returned), 'queued reply reaches native model input');
   const sides = async () => {
     const items = async (id: string) =>
@@ -385,7 +415,11 @@ try {
   assert.deepEqual(await sides(), seen);
   assert.equal((await runtime.service.getThread(childId)).turns.length, priorTargetTurns + 1);
   assert(outputs.some((output) => output.includes(sendKey) && output.includes('delivered')));
-  assert(outputs.some((output) => output.includes(replyKey) && output.includes('queued')));
+  // A can see the queued message before B's next model request reports the tool receipt.
+  await waitFor(
+    () => outputs.some((output) => output.includes(replyKey) && output.includes('queued')),
+    'queued reply receipt in B',
+  );
   assert.deepEqual([...receivedByModel], [routed, returned]);
   checks.push(
     'Native managed MCP starts one idle turn despite a repeated key and queues the reverse reply into the active turn; both model requests include the trusted source',

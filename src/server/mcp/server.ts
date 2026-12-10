@@ -13,6 +13,7 @@ import {
   updateLoopInput,
 } from './loop-tools.js';
 import { sendSessionMessage, sendSessionMessageInput } from './message-tools.js';
+import { listSessions, listSessionsInput } from './session-tools.js';
 import { CovroTools, createSessionInput, listProjectsInput } from './tools.js';
 
 const instructions =
@@ -48,10 +49,20 @@ function protocolServer(
   );
   if (managed) {
     server.registerTool(
+      'list_sessions',
+      {
+        description:
+          'Find another accessible Covro session and its thread ID for send_session_message. Defaults to unarchived sessions in your current project or unassigned workspace. Repeat the same filters with next_cursor to continue.',
+        inputSchema: listSessionsInput,
+        annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      },
+      (input, extra) => listSessions(service, logger, input, extra._meta, extra.signal),
+    );
+    server.registerTool(
       'send_session_message',
       {
         description:
-          'Send a direct Agent message to another accessible Covro session and receive a delivery receipt. Use the source_thread_id of a received Agent message to reply. An idle session receives a new turn; an active session may queue the message in its current turn. Delivery does not mean the target has processed it. Reuse request_key with identical arguments to inspect the original delivery; never use a new key to retry an unknown result.',
+          'Send a direct Agent message to another accessible Covro session and receive a delivery receipt. Use list_sessions to discover a target or the source_thread_id of a received Agent message to reply. An idle session receives a new turn; an active session may queue the message in its current turn. Delivery does not mean the target has processed it. Reuse request_key with identical arguments to inspect the original delivery; never use a new key to retry an unknown result.',
         inputSchema: sendSessionMessageInput,
         annotations: { readOnlyHint: false, destructiveHint: false },
       },

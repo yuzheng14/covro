@@ -14,6 +14,7 @@ import { request as httpRequest } from 'node:http';
 import { startGateway } from '../../src/server/main.js';
 import { parseConfig } from '../../src/server/config.js';
 import { join } from 'node:path';
+import { mkdirSync } from 'node:fs';
 
 const cleanup: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -21,8 +22,8 @@ afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
 
-async function setup(logger?: ReturnType<typeof captureLogger>['logger']) {
-  const ctx = harness(logger);
+async function setup(logger?: ReturnType<typeof captureLogger>['logger'], withUnassigned = false) {
+  const ctx = harness(logger, { withUnassigned });
   cleanup.push(ctx.close);
   const mcp = await startManagedMcp({
     service: () => ctx.service,
@@ -238,9 +239,11 @@ it('binds the endpoint to the gateway lifecycle without exposing it on browser H
   await expect(fetch(runtime.mcp.url)).rejects.toThrow();
 });
 
-async function setupLoops() {
+type ToolArguments = Record<string, string | number | boolean | null>;
+
+async function setupLoops({ withUnassigned = false } = {}) {
   const logging = captureLogger();
-  const ctx = await setup(logging.logger);
+  const ctx = await setup(logging.logger, withUnassigned);
   const client = new Client({ name: 'managed-codex-test', version: '1' });
   cleanup.push(() => client.close());
   await client.connect(
@@ -251,8 +254,8 @@ async function setupLoops() {
   const registry = new ManagedMcpCalls();
   Object.assign(ctx.codex, { managedSessionCall: registry.match.bind(registry) });
 
-  async function startSession() {
-    const created = await ctx.service.createThread('project', { clientOperationId: operationId() });
+  async function startSession(projectId: string | null = 'project') {
+    const created = await ctx.service.createThread(projectId, { clientOperationId: operationId() });
     const { threadId } = created.result as { threadId: string };
     const saved = await ctx.service.startTurn(threadId, {
       clientOperationId: operationId(),
@@ -272,7 +275,7 @@ async function setupLoops() {
     owner: typeof session,
     callId: string,
     tool: ManagedSessionTool,
-    args: Record<string, string | number>,
+    args: ToolArguments,
     state?: { started?: boolean; server?: string },
   ) {
     const item: ThreadItem = {
@@ -295,7 +298,7 @@ async function setupLoops() {
   }
   function call(
     name: ManagedSessionTool,
-    args: Record<string, string | number> = {},
+    args: ToolArguments = {},
     owner = session,
     callId = operationId(),
   ) {
@@ -306,6 +309,7 @@ async function setupLoops() {
     ...ctx,
     session,
     other,
+    startSession,
     managed: client,
     registry,
     observe,
@@ -331,6 +335,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
   expect((await managed.listTools()).tools.map((tool) => tool.name)).toEqual([
     'list_projects',
     'create_session',
+    'list_sessions',
     'send_session_message',
     'list_loops',
     'create_loop',
@@ -695,4 +700,98 @@ it('rejects unauthorized identities and targets and reconciles a lost receipt wi
     turn_id: 'recovered-turn',
   });
   expect(start).toHaveBeenCalledTimes(1);
+});
+
+it('discovers unarchived peers in the calling workspace by default and supports explicit scope and archive filters', async () => {
+  const { call, codex, directory, managed, other, projects, service, session, startSession } =
+    await setupLoops({ withUnassigned: true });
+  const { tools } = await managed.listTools();
+  expect(tools.find((tool) => tool.name === 'list_sessions')?.annotations?.readOnlyHint).toBe(true);
+
+  await codex.renameThread(other.threadId, 'Release checklist');
+  await service.createThread('project', { clientOperationId: operationId() });
+  const archived = await startSession();
+  codex.complete(archived.threadId, archived.turnId);
+  await codex.renameThread(archived.threadId, 'Release checklist from last week');
+  await service.setThreadArchived(archived.threadId, {
+    clientOperationId: operationId(),
+    archived: true,
+  });
+
+  const outsidePath = join(directory, 'other-project');
+  mkdirSync(outsidePath);
+  const project = projects.add({ name: 'Other project', path: outsidePath });
+  const outside = await startSession(project.id);
+  const unassigned = await startSession(null);
+  const unassignedPeer = await startSession(null);
+
+  expect((await call('list_sessions')).structuredContent).toEqual({
+    project_id: 'project',
+    sessions: [
+      { thread_id: other.threadId, title: 'Release checklist', status: 'running', archived: false },
+    ],
+    next_cursor: null,
+  });
+  expect((await call('list_sessions', { query: '  RELEASE  ' })).structuredContent).toMatchObject({
+    sessions: [{ thread_id: other.threadId }],
+  });
+  expect((await call('list_sessions', { query: 'unmatched' })).structuredContent).toMatchObject({
+    sessions: [],
+  });
+  expect(
+    (await call('list_sessions', { archived: true, query: 'release' })).structuredContent,
+  ).toMatchObject({ sessions: [{ thread_id: archived.threadId, archived: true }] });
+  expect((await call('list_sessions', { project_id: project.id })).structuredContent).toMatchObject(
+    { project_id: project.id, sessions: [{ thread_id: outside.threadId }] },
+  );
+  expect((await call('list_sessions', {}, unassigned)).structuredContent).toMatchObject({
+    project_id: null,
+    sessions: [{ thread_id: unassignedPeer.threadId }],
+  });
+  expect((await call('list_sessions', { project_id: null })).structuredContent).toMatchObject({
+    project_id: null,
+    sessions: expect.arrayContaining([
+      expect.objectContaining({ thread_id: unassigned.threadId }),
+      expect.objectContaining({ thread_id: unassignedPeer.threadId }),
+    ]),
+  });
+  expect(
+    (await call('list_sessions', { project_id: 'missing' }, session)).structuredContent,
+  ).toMatchObject({ error: { code: 'PROJECT_NOT_FOUND' } });
+});
+
+it('validates a live discovery caller and forwards native search and pagination within its scope', async () => {
+  const { call, client, codex, managed, observe, other, projects, records, session } =
+    await setupLoops();
+  const args = { query: 'Release checklist' };
+  const callId = operationId();
+  const params = {
+    name: 'list_sessions',
+    arguments: args,
+    _meta: { threadId: session.threadId, callId },
+  };
+  observe(session, callId, 'list_sessions', args);
+  expect(await client.callTool(params)).toMatchObject({ isError: true });
+  expect(
+    await managed.callTool({ ...params, _meta: { threadId: other.threadId, callId } }),
+  ).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'MCP_SESSION_REQUIRED' } },
+  });
+
+  const root = projects.get('project').canonicalRoot;
+  const list = vi
+    .spyOn(codex, 'listThreads')
+    .mockResolvedValueOnce({ data: [], nextCursor: 'native-next-page' })
+    .mockResolvedValueOnce({ data: [], nextCursor: null });
+  expect((await managed.callTool(params)).structuredContent).toMatchObject({
+    sessions: [],
+    next_cursor: 'native-next-page',
+  });
+  expect(
+    (await call('list_sessions', { ...args, cursor: 'native-next-page' })).structuredContent,
+  ).toMatchObject({ sessions: [], next_cursor: null });
+  expect(list).toHaveBeenNthCalledWith(1, root, undefined, false, args.query);
+  expect(list).toHaveBeenNthCalledWith(2, root, 'native-next-page', false, args.query);
+  expect(JSON.stringify(records)).not.toContain(args.query);
 });

@@ -7,6 +7,7 @@ export const managedSessionToolNames = [
   'list_loops',
   'create_loop',
   'update_loop',
+  'list_sessions',
   'send_session_message',
 ] as const;
 export type ManagedSessionTool = (typeof managedSessionToolNames)[number];

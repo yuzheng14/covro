@@ -866,7 +866,11 @@ export class GatewayService {
     projectId: string | null,
     cursor?: string,
     archived = false,
+    searchTerm?: string,
   ): Promise<ThreadPage> {
+    const titleQuery = searchTerm?.toLowerCase();
+    const matchesTitle = (thread: ThreadView) =>
+      !titleQuery || thread.title.toLowerCase().includes(titleQuery);
     const project = projectId === null ? undefined : this.projects.get(projectId);
     const directories = project
       ? project.canonicalRoot
@@ -883,10 +887,11 @@ export class GatewayService {
         .filter((thread) => thread.projectId === projectId)
         .map((thread) => [thread.id, this.archiveRevisions.get(thread.id) ?? 0]),
     );
+    const searchArgs: [string?] = searchTerm ? [searchTerm] : [];
     const page =
       Array.isArray(directories) && !directories.length
         ? { data: [], nextCursor: null }
-        : await this.codex.listThreads(directories, cursor, archived);
+        : await this.codex.listThreads(directories, cursor, archived, ...searchArgs);
     if (projectId !== null) this.projects.get(projectId);
     const data: ThreadView[] = [];
     for (const thread of page.data) {
@@ -953,7 +958,8 @@ export class GatewayService {
           (thread) =>
             (thread.managed || this.store.activeForThread(thread.id)) &&
             thread.projectId === projectId &&
-            this.historyVisible(thread),
+            this.historyVisible(thread) &&
+            matchesTitle(thread),
         )
         .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
         .slice(0, 30);
@@ -963,7 +969,10 @@ export class GatewayService {
       }
     }
     return {
-      data: data.filter((thread) => thread.historyVisible && Boolean(thread.archived) === archived),
+      data: data.filter(
+        (thread) =>
+          thread.historyVisible && Boolean(thread.archived) === archived && matchesTitle(thread),
+      ),
       nextCursor: page.nextCursor,
     };
   }
@@ -1891,6 +1900,28 @@ export class GatewayService {
           );
       },
     } satisfies ManagedSessionCaller;
+  }
+
+  async listManagedSessions(
+    input: { projectId?: string | null; cursor?: string; archived?: boolean; query?: string },
+    caller: ManagedSessionCaller,
+  ) {
+    caller.assertCurrent(caller.threadId);
+    const source = this.sessionWorkspace(caller.threadId);
+    const projectId = input.projectId === undefined ? source.projectId : input.projectId;
+    const page = await this.listThreads(
+      projectId,
+      input.cursor,
+      input.archived,
+      input.query?.trim(),
+    );
+    caller.assertCurrent(caller.threadId);
+    this.sessionWorkspace(caller.threadId);
+    return {
+      projectId,
+      sessions: page.data.filter((thread) => thread.id !== caller.threadId),
+      nextCursor: page.nextCursor,
+    };
   }
 
   async sendSessionMessage(

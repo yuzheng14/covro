@@ -818,6 +818,7 @@ export class CodexAdapter implements CodexClient {
     cwd: string | string[],
     cursor?: string,
     archived = false,
+    searchTerm?: string,
   ): Promise<ThreadPage> {
     const sequence = ++this.archiveSequence;
     const result = await this.call('thread/list', {
@@ -825,6 +826,7 @@ export class CodexAdapter implements CodexClient {
       cursor,
       limit: 30,
       archived,
+      ...(searchTerm ? { searchTerm } : {}),
       modelProviders: [],
       sourceKinds: ['cli', 'appServer', 'vscode'],
       sortKey: 'updated_at',
