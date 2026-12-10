@@ -109,3 +109,38 @@ The server uses standard
 and Codex's [bearer token configuration](https://learn.chatgpt.com/docs/extend/mcp).
 
 Reproduction commands and validation boundaries are in the [verification record](managed-mcp-verification.md).
+
+## Direct Agent messages
+
+Call `send_session_message` from a running managed Covro session with
+`target_thread_id` and a non-blank `message` of up to 4,000 characters.
+Use a session the current Covro instance can access through its normal workspace
+ownership rules. For a reply, pass the `source_thread_id` supplied in the
+received Agent message. An optional UUID `request_key` identifies one intended
+send. Covro generates a key from the native call when omitted. The managed
+app-server applies its normal tool approval policy.
+
+Covro checks the source against the same live managed-call evidence as the loop
+tools. It records the source session, target session, Agent type, and original body
+as separate fields. The target's model receives a source header and a JSON
+payload with separate source ID and message fields. The session histories show
+incoming and outgoing messages using Covro's stored metadata and native item
+identifiers, including after refresh, reconnect, and restart.
+
+- **Delivered** means Codex accepted a new turn in an idle target or that the
+  input was observed in the target's native history.
+- **Queued** means Codex accepted the input for the verified active target turn
+  via the same queue as Web's `turn/steer`. It becomes delivered when the input
+  appears in history. A receipt does not report target processing or task completion.
+- **Failed** means the attempt was rejected. Archived or inaccessible sessions,
+  self-targets, and sessions held by an independent writer cannot receive a send.
+  Covro uses normal writer acquisition for idle, accessible sessions.
+- **Pending** can be returned by a concurrent duplicate while the first call is
+  still in flight. **Unknown** means there is no conclusive delivery evidence.
+  A queued input may become unknown if its turn ends or the runtime stops before
+  Covro observes it. Reuse the same key and identical input to check the receipt.
+  Covro checks native history without dispatching the message again.
+
+A key belongs to its source session. Reusing a key with changed arguments
+returns `OPERATION_CONFLICT`. Covro supports explicit point-to-point messages;
+there is no automatic reply, broadcast, or shared channel.

@@ -331,6 +331,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
   expect((await managed.listTools()).tools.map((tool) => tool.name)).toEqual([
     'list_projects',
     'create_session',
+    'send_session_message',
     'list_loops',
     'create_loop',
     'update_loop',
@@ -504,4 +505,194 @@ it('shares version checks and persisted loop state with the browser and keeps th
   } finally {
     await restarted.shutdown();
   }
+});
+
+it('delivers to an idle session, queues a reply into the active turn, and restores attribution from durable identity', async () => {
+  const { call, codex, service, session, other, store, projects } = await setupLoops();
+  codex.complete(other.threadId, other.turnId);
+  const message = '  Progress?\nSource: a label embedded in the body  ';
+  const send = {
+    target_thread_id: other.threadId,
+    message,
+    request_key: operationId(),
+  };
+  const outgoingCallId = operationId();
+  const rememberCall = (owner: typeof session, id: string) => {
+    const item = { id, type: 'mcpToolCall', status: 'completed' };
+    const rawTurn = codex.threads
+      .get(owner.threadId)!
+      .turns.find((turn) => turn.id === owner.turnId)!;
+    rawTurn.items.push(item);
+    codex.emit({ type: 'item', threadId: owner.threadId, turnId: owner.turnId, item });
+  };
+  const identity = (threadId: string, turnId: string, clientId: string, text: string) => {
+    const item = { id: operationId(), clientId, type: 'userMessage', text };
+    codex.threads
+      .get(threadId)!
+      .turns.find((turn) => turn.id === turnId)!
+      .items.push(item);
+    codex.emit({ type: 'item', threadId, turnId, item });
+  };
+
+  const sent = await call('send_session_message', send, session, outgoingCallId);
+  expect(sent.structuredContent).toMatchObject({
+    status: 'delivered',
+    target_thread_id: other.threadId,
+  });
+  expect(await call('send_session_message', send)).toEqual(sent);
+  expect(
+    (await call('send_session_message', { ...send, message: 'different' })).structuredContent,
+  ).toMatchObject({ error: { code: 'OPERATION_CONFLICT' } });
+  const targetTurnId = (sent.structuredContent as { turn_id: string }).turn_id;
+  const target = { ...other, turnId: targetTurnId };
+  rememberCall(session, outgoingCallId);
+  const actualInput = codex.threads.get(other.threadId)!.turns.at(-1)!.items[0]!.text!;
+  expect(actualInput).toContain('Agent message');
+  expect(JSON.parse(actualInput.split('\n').at(-1)!)).toEqual({
+    source_thread_id: session.threadId,
+    message,
+  });
+
+  const response = {
+    target_thread_id: session.threadId,
+    message: 'Ready',
+    request_key: operationId(),
+  };
+  const replyCallId = operationId();
+  const steer = vi.spyOn(codex, 'steerTurn');
+  const reply = await call('send_session_message', response, target, replyCallId);
+  expect(reply.structuredContent).toMatchObject({ status: 'queued', turn_id: session.turnId });
+  expect(await call('send_session_message', response, target)).toEqual(reply);
+  expect(steer).toHaveBeenCalledTimes(1);
+  expect(codex.starts).toBe(5);
+  const [threadId, turnId, text] = steer.mock.calls[0]!;
+  const replyId = (reply.structuredContent as { operation_id: string }).operation_id;
+  rememberCall(target, replyCallId);
+  expect((await service.getThread(threadId)).pendingMessages).toEqual([
+    expect.objectContaining({ id: replyId, turnId, kind: 'steer', status: 'submitted' }),
+  ]);
+  identity(threadId, turnId, operationId(), text);
+  identity(threadId, turnId, replyId, text);
+  expect((await call('send_session_message', response, target)).structuredContent).toMatchObject({
+    status: 'delivered',
+  });
+  codex.complete(session.threadId, session.turnId);
+  codex.complete(target.threadId, target.turnId);
+
+  await service.shutdown();
+  const restarted = new GatewayService({ store, projects, codex });
+  cleanup.push(() => restarted.shutdown());
+  await codex.start();
+  const sourceAfterRestart = await restarted.getThread(session.threadId);
+  const aItems = sourceAfterRestart.turns.flatMap((entry) => entry.items);
+  expect(aItems.filter((item) => item.sessionMessage)).toMatchObject([
+    {
+      text: message,
+      sessionMessage: { kind: 'agent', direction: 'outgoing', targetThreadId: target.threadId },
+    },
+    {
+      text: 'Ready',
+      sessionMessage: { kind: 'agent', direction: 'incoming', sourceThreadId: target.threadId },
+    },
+  ]);
+  expect(aItems.some((item) => item.text === text && !item.sessionMessage)).toBe(true);
+  expect(sourceAfterRestart.pendingMessages).toBeUndefined();
+  const b = await restarted.getThread(target.threadId);
+  expect(b.turns.at(-1)?.items).toMatchObject([
+    { text: message, sessionMessage: { direction: 'incoming', sourceThreadId: session.threadId } },
+    { text: 'Ready', sessionMessage: { direction: 'outgoing', targetThreadId: session.threadId } },
+  ]);
+});
+
+it('rejects unauthorized identities and targets and reconciles a lost receipt without another dispatch', async () => {
+  const { call, observe, managed, client, codex, service, session, other } = await setupLoops();
+  const send = {
+    target_thread_id: other.threadId,
+    message: 'Work update',
+    request_key: operationId(),
+  };
+  const itemId = operationId();
+  const params = {
+    name: 'send_session_message',
+    arguments: send,
+    _meta: { threadId: other.threadId, callId: itemId },
+  };
+  observe(session, itemId, 'send_session_message', send);
+  expect(await managed.callTool(params)).toMatchObject({
+    isError: true,
+    structuredContent: { status: 'failed', error: { code: 'MCP_SESSION_REQUIRED' } },
+  });
+  expect(await client.callTool(params)).toMatchObject({ isError: true });
+  expect(
+    await call('send_session_message', { ...send, source_thread_id: other.threadId }),
+  ).toMatchObject({ isError: true });
+  expect(
+    (
+      await call('send_session_message', {
+        ...send,
+        target_thread_id: session.threadId,
+        request_key: operationId(),
+      })
+    ).structuredContent,
+  ).toMatchObject({ status: 'failed', error: { code: 'SAME_SESSION' } });
+
+  const outside = await codex.createThread('/outside-registered-projects');
+  expect(
+    (
+      await call('send_session_message', {
+        ...send,
+        target_thread_id: outside.id,
+        request_key: operationId(),
+      })
+    ).structuredContent,
+  ).toMatchObject({ status: 'failed' });
+  codex.complete(other.threadId, other.turnId);
+  await codex.archiveThread(other.threadId);
+  expect((await call('send_session_message', send)).structuredContent).toMatchObject({
+    status: 'failed',
+    error: { code: 'THREAD_ARCHIVED' },
+  });
+  await codex.unarchiveThread(other.threadId);
+  const resume = vi
+    .spyOn(codex, 'resumeThread')
+    .mockRejectedValueOnce(new AppError('THREAD_IN_USE', 'External writer', 409));
+  const inUse = { ...send, request_key: operationId() };
+  expect((await call('send_session_message', inUse)).structuredContent).toMatchObject({
+    status: 'failed',
+    error: { code: 'THREAD_IN_USE' },
+  });
+  expect(resume).toHaveBeenCalledTimes(1);
+  const managedAgain = await service.resumeThread(other.threadId, {
+    clientOperationId: operationId(),
+  });
+  expect(managedAgain.status).toBe('acknowledged');
+
+  const start = vi.spyOn(codex, 'startTurn').mockRejectedValueOnce(new Error('Lost receipt'));
+  const unknown = { ...send, request_key: operationId() };
+  const reply = await call('send_session_message', unknown);
+  expect(reply.structuredContent).toMatchObject({
+    status: 'unknown',
+    error: { code: 'RESULT_UNKNOWN' },
+  });
+  expect(await call('send_session_message', unknown)).toEqual(reply);
+  const operationIdFromTool = (reply.structuredContent as { operation_id: string }).operation_id;
+  const upstream = codex.threads.get(other.threadId)!;
+  upstream.turns.push({
+    id: 'recovered-turn',
+    threadId: other.threadId,
+    status: 'completed',
+    items: [
+      {
+        id: 'native-input',
+        type: 'userMessage',
+        clientId: operationIdFromTool,
+        text: 'wire input',
+      },
+    ],
+  });
+  expect((await call('send_session_message', unknown)).structuredContent).toMatchObject({
+    status: 'delivered',
+    turn_id: 'recovered-turn',
+  });
+  expect(start).toHaveBeenCalledTimes(1);
 });
