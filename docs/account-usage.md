@@ -2,7 +2,7 @@
 
 Open **Settings → Account usage** in the sidebar. The panel reads the account of the running Codex instance; switching conversations does not change its scope. It shows independent quota groups, primary/secondary windows, and reported plan/model names. Each measured window shows the remaining percentage in both the label and progress bar, with its reset time below in the interface language and browser time zone. Credits, individual spend limits, backend permission for included usage, and earned-reset counts appear only when reported. Spend amounts preserve the reported precision and show USD or credits. An unlimited spend cap shows the amount used and the unlimited label.
 
-Collapse the desktop project sidebar to see the remaining-quota rings above Settings. Hover or tab to the indicator for each window and its remaining percentage. The longer window uses the outer ring and the shorter window uses the inner ring. With one reported window, there is one ring. The rail shows the Codex quota group, falling back to the sole group when the response has no Codex group. A dotted ring marks an unknown percentage, and a solid unfilled ring marks 0% remaining. When the quota read fails, the rail shows the error and Settings can still show the last successful snapshot.
+The remaining-quota rings stay above Settings in the desktop sidebar while the project and session list is expanded, scrolled, or collapsed. Hover or tab to the indicator for each window and its remaining percentage. The longer window uses the outer ring and the shorter window uses the inner ring. With one reported window, there is one ring. The rail shows the Codex quota group, falling back to the sole group when the response has no Codex group. A dotted ring marks an unknown percentage, and a solid unfilled ring marks 0% remaining. When the quota read fails, the rail shows the error and Settings can still show the last successful snapshot.
 
 **Refresh** reads the account and its quotas again. The displayed data time is the last successful complete read. A failed refresh preserves that snapshot with an explicit failure message; an offline connection hides the snapshot. Account and app-server changes invalidate the previous account's data and in-flight reads. A passed reset time asks you to refresh; it never resets a progress bar or claims quota has recovered. Unlimited credits apply only to the reported credits field, not to other quota windows. Missing fields remain unknown, rather than becoming zero or unlimited.
 
@@ -12,7 +12,7 @@ This is a read-only view. It does not sign in, change credentials, buy credits, 
 
 从侧栏打开「设置 → 账户额度」。数据属于当前运行的 Codex 实例，不随会话切换。面板分别展示上游报告的各额度分组、主/次窗口、计划与模型名称。有使用比例的窗口以文字和进度条展示剩余比例，下方保留重置时间，沿用界面语言和浏览器时区。Credits、个人支出限制、订阅内用量许可和已获重置次数仅在上游报告时显示。支出值保留原始精度，并标明 USD 或 credits。无上限时展示已用金额和无限额度。
 
-收起桌面项目侧栏后，设置图标上方会显示剩余额度圆环。将鼠标悬停在圆环上，或按 Tab 聚焦，即可查看各窗口和剩余百分比。较长的窗口在外环，较短的在内环。只报告一个窗口时显示单环。窄栏优先显示 Codex 额度分组，未报告该分组时使用返回的唯一分组。虚线环表示比例未知，无填充的实线环表示剩余 0%。读取失败时，窄栏显示错误，设置中仍可查看上次成功读取的快照。
+桌面侧栏的设置图标上方会显示剩余额度圆环。展开、滚动或收起项目与会话列表时，圆环始终可见。将鼠标悬停在圆环上，或按 Tab 聚焦，即可查看各窗口和剩余百分比。较长的窗口在外环，较短的在内环。只报告一个窗口时显示单环。侧栏优先显示 Codex 额度分组，未报告该分组时使用返回的唯一分组。虚线环表示比例未知，无填充的实线环表示剩余 0%。读取失败时，侧栏显示错误，设置中仍可查看上次成功读取的快照。
 
 「刷新」重新读取账户与额度。数据时间代表最近一次完整读取成功的时间；刷新失败会保留该次快照并标明失败，离线则隐藏旧快照。账户或 app-server 变化会清空旧数据，并丢弃过期请求结果。重置时间经过后提示刷新确认，不自动归零或宣称恢复。无限 credits 只适用于该 credits 字段，不代表其他窗口无限；缺失字段保持未知，不当作零或无限。
 
