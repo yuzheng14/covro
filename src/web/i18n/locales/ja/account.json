@@ -13,7 +13,6 @@
   "quota": "アカウントの割り当て",
   "primary": "主期間",
   "secondary": "副期間",
-  "used": "使用済み {{value}}",
   "remaining": "残り {{value}}",
   "usageUnknown": "使用率は未報告",
   "resetsAt": "リセット時刻：{{time}}",

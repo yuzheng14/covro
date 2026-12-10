@@ -4,16 +4,10 @@ import { Gauge, RefreshCw } from 'lucide-react';
 import type { SystemInfo } from '../../shared/types';
 import type { UsageGroup, UsageWindow } from '../../shared/account-usage';
 import { currentLocale, formatDate, t } from '../i18n';
+import { formatQuotaPercent, remainingQuotaPercent } from '../lib/account-usage';
 import { api } from '../lib/api';
 import { Button } from './ui/button';
 import { Icon } from './Icon';
-
-function percentage(value: number) {
-  return new Intl.NumberFormat(currentLocale(), {
-    style: 'percent',
-    maximumFractionDigits: 1,
-  }).format(value / 100);
-}
 
 function ResetTime({ seconds, now }: { seconds: number | null; now: number }) {
   if (seconds === null) return <span>{t('account:resetUnknown')}</span>;
@@ -50,23 +44,27 @@ function Window({ value, label, now }: { value: UsageWindow; label: string; now:
           unitDisplay: 'long',
           maximumFractionDigits: 1,
         }).format(minutes / (unit === 'day' ? 1440 : unit === 'hour' ? 60 : 1));
-  const used = value.usedPercent;
+  const title = duration === null ? label : `${label} · ${duration}`;
+  const remaining = remainingQuotaPercent(value);
+  const remainingLabel =
+    remaining === null
+      ? t('account:usageUnknown')
+      : t('account:remaining', { value: formatQuotaPercent(remaining) });
   return (
     <div className="account-window">
-      <strong>
-        {label}
-        {duration !== null && ` · ${duration}`}
-      </strong>
-      {used === null ? (
-        <span>{t('account:usageUnknown')}</span>
+      <strong>{title}</strong>
+      {remaining === null ? (
+        <span>{remainingLabel}</span>
       ) : (
         <>
-          <div className="account-window-values">
-            <span>{t('account:used', { value: percentage(used) })}</span>
-            <span>{t('account:remaining', { value: percentage(Math.max(0, 100 - used)) })}</span>
-          </div>
-          <progress aria-label={label} value={Math.max(0, Math.min(100, used))} max={100} />
-          {used >= 100 && (
+          <strong>{remainingLabel}</strong>
+          <progress
+            aria-label={title}
+            aria-valuetext={remainingLabel}
+            value={remaining}
+            max={100}
+          />
+          {remaining === 0 && (
             <strong className="account-limit-reached">{t('account:exhausted')}</strong>
           )}
         </>
@@ -141,7 +139,7 @@ function Group({ group, now }: { group: UsageGroup; now: number }) {
           {!unlimitedSpend && spend.remainingPercent !== null && (
             <span>
               {t('account:remaining', {
-                value: percentage(spend.remainingPercent),
+                value: formatQuotaPercent(spend.remainingPercent),
               })}
             </span>
           )}

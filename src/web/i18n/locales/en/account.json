@@ -13,7 +13,6 @@
   "quota": "Account quota",
   "primary": "Primary window",
   "secondary": "Secondary window",
-  "used": "{{value}} used",
   "remaining": "{{value}} remaining",
   "usageUnknown": "Usage not reported",
   "resetsAt": "Resets {{time}}",

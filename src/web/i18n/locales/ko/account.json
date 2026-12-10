@@ -13,7 +13,6 @@
   "quota": "계정 한도",
   "primary": "기본 기간",
   "secondary": "보조 기간",
-  "used": "{{value}} 사용",
   "remaining": "{{value}} 남음",
   "usageUnknown": "사용 비율이 보고되지 않음",
   "resetsAt": "초기화 시각: {{time}}",

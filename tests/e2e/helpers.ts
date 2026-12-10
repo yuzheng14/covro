@@ -98,6 +98,7 @@ export async function controlRuntime(
       | 'threadSandbox'
       | 'paginated'
       | 'historyPageSize'
+      | 'rateLimitHang'
     >;
     preview?: { threadId: string; projectId: string };
     stopPreview?: string;
