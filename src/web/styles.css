@@ -1616,6 +1616,7 @@ svg {
   font-size: 12px;
   color: var(--muted);
 }
+.session-message-header strong,
 .session-message-header code {
   overflow-wrap: anywhere;
 }
