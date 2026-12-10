@@ -42,6 +42,8 @@ const returned = 'The release checklist is clear. Thanks for checking.';
 const occupiedKey = randomUUID();
 const replyKey = randomUUID();
 const sendKey = randomUUID();
+const archiveKey = randomUUID();
+const unarchiveKey = randomUUID();
 const receivedByModel = new Set<string>();
 const model = createServer(async (request, response) => {
   try {
@@ -73,7 +75,12 @@ const model = createServer(async (request, response) => {
         receivedByModel.add(message);
       }
     }
-    const phase = task.includes('covro-agent-send')
+    const archiveAction = task.includes('covro-probe-archive-target')
+      ? 'archive_session'
+      : task.includes('covro-probe-unarchive-target')
+        ? 'unarchive_session'
+        : undefined;
+    const taskPhase = task.includes('covro-agent-send')
       ? 'message-send'
       : task.includes(routed) && JSON.stringify(agentEnvelope).includes('Covro delivered')
         ? 'message-reply'
@@ -96,6 +103,7 @@ const model = createServer(async (request, response) => {
                         : task.includes('covro-mcp-probe-loop-update')
                           ? 'loop-update'
                           : '';
+    const phase = archiveAction ?? taskPhase;
     let item: Record<string, unknown>;
     if (!title && phase && !fired.has(phase)) {
       fired.add(phase);
@@ -134,7 +142,19 @@ const model = createServer(async (request, response) => {
             },
           )}; ${discoverTarget} text(await tools[send.name](args)); if (${phase === 'message-send'}) text(await tools[send.name](args)); if (${phase === 'message-recover'}) { text(await tools[send.name]({...args, target_thread_id:'missing-session'})); text(await tools[send.name]({...args, request_key:${JSON.stringify(randomUUID())}, target_thread_id:${JSON.stringify(randomUUID())}})); text(await tools[send.name]({...args, request_key:${JSON.stringify(randomUUID())}})); }`
         : '';
-      const code = messageCode
+      const archiveCode = archiveAction
+        ? `${find} const list = all.find(t => t.name.endsWith('__list_sessions'));
+          const result = await tools[list.name]({project_id:'target',query:'Agent B',archived:${archiveAction === 'unarchive_session'}});
+          const peer = result.structuredContent?.sessions.find(session => session.title === 'Agent B');
+          if (!peer) throw new Error('Expected Agent B in session discovery');
+          const change = all.find(t => t.name.endsWith('__${archiveAction}'));
+          const args = {target_thread_id: peer.thread_id, request_key:${JSON.stringify(archiveAction === 'archive_session' ? archiveKey : unarchiveKey)}};
+          const first = await tools[change.name](args);
+          const replay = await tools[change.name](args);
+          if (JSON.stringify(first.structuredContent) !== JSON.stringify(replay.structuredContent)) throw new Error('Archive receipt changed on replay');
+          text(replay);`
+        : '';
+      const taskCode = messageCode
         ? `${find} ${messageCode}`
         : loopCode
           ? `${find} ${loopCode}`
@@ -147,7 +167,7 @@ const model = createServer(async (request, response) => {
         call_id: `call_${nextId++}`,
         name: 'exec',
         namespace: 'functions',
-        input: code,
+        input: archiveCode || taskCode,
       };
     } else {
       if (phase === 'message-send')
@@ -356,6 +376,27 @@ try {
     clientOperationId: randomUUID(),
     archived: true,
   });
+  async function webListsB(archived: boolean) {
+    const response = await fetch(`${origin}/api/projects/target/threads?archived=${archived}`);
+    assert(response.ok);
+    const page = (await response.json()) as { data: { id: string; archived: boolean }[] };
+    return page.data.some((thread) => thread.id === childId && thread.archived === archived);
+  }
+  await gatewayTurn(parentId, 'covro-probe-archive-target');
+  assert(outputs.some((output) => output.includes(archiveKey) && output.includes('acknowledged')));
+  assert(await webListsB(true));
+  assert(!(await webListsB(false)));
+  await gatewayTurn(parentId, 'covro-probe-unarchive-target');
+  assert(
+    outputs.some((output) => output.includes(unarchiveKey) && output.includes('acknowledged')),
+  );
+  assert(await webListsB(false));
+  assert(!(await webListsB(true)));
+  assert.equal((await runtime.service.getThread(childId)).turns.length, priorTargetTurns);
+  assert.equal(runtime.service.projection.get(childId)?.managed, false);
+  checks.push(
+    'Native MCP archives an idle peer, discovers it among archives, and explicitly restores it without a turn or writer. Both keys replay their durable receipts and both Web list filters reflect the change.',
+  );
   await gatewayTurn(parentId, 'covro-agent-send');
   assert(
     outputs.some(

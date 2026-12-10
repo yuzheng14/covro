@@ -411,9 +411,11 @@ export function useWorkspace() {
         setThreadReadFailure(undefined);
         const previous = selectedThreadRef.current;
         const visible = projectStore.current.project(next);
-        if (visible.archived && previous?.id === next.id && !previous.archived) {
-          // A confirmed archive ends the current visit. Opening archived history is
-          // an explicit selection, with no previous detail, and still follows its view.
+        const archiveChanged =
+          previous?.id === next.id && Boolean(previous.archived) !== Boolean(visible.archived);
+        if (archiveChanged && (visible.archived || projectStore.current.archived)) {
+          // End the visit when its session leaves this list. The tab that explicitly
+          // unarchives switches lists before its receipt and can continue the session.
           clearSelection();
         } else {
           selectedThreadRef.current = next;

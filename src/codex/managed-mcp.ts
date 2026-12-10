@@ -9,6 +9,8 @@ export const managedSessionToolNames = [
   'update_loop',
   'list_sessions',
   'send_session_message',
+  'archive_session',
+  'unarchive_session',
 ] as const;
 export type ManagedSessionTool = (typeof managedSessionToolNames)[number];
 

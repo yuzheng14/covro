@@ -9,6 +9,7 @@ import {
   testOrigin,
   expectThreadReady,
   openNavigationDrawer,
+  trackOperationPosts,
 } from './helpers';
 
 const selectedId = (page: Page) =>
@@ -394,6 +395,35 @@ test('disables archive for running approvals and synchronizes completed archive 
   await row(page, id).locator('.thread-link').click();
   await page.getByRole('textbox', { name: '任务内容' }).fill('恢复后继续');
   await expect(page.getByRole('button', { name: '发送任务', exact: true })).toBeEnabled();
+});
+
+test('a passive unarchive removes the archived visit without reopening its writer', async ({
+  page,
+  request,
+}) => {
+  const id = await create(page, '浏览归档历史');
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  await archive(page, id);
+  await openArchived(page, id);
+  const writes = trackOperationPosts(page);
+  const restored = await request.post(`/api/threads/${id}/archive`, {
+    headers: { Origin: testOrigin },
+    data: { clientOperationId: randomUUID(), archived: false },
+  });
+  expect(restored.ok()).toBe(true);
+  await expect(page.locator('.archive-notice')).toHaveCount(0);
+  await expect(row(page, id)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '已归档会话', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(writes).toEqual([]);
+  await page.getByRole('button', { name: '会话', exact: true }).click();
+  await row(page, id).locator('.thread-link').click();
+  await expect(page.locator('.conversation-content')).toContainText('浏览归档历史');
+  await page.getByRole('textbox', { name: '任务内容', exact: true }).fill('用户主动接续');
+  await expect(page.getByRole('button', { name: '发送任务', exact: true })).toBeEnabled();
+  expect(writes.map((url) => new URL(url).pathname)).toEqual([`/api/threads/${id}/resume`]);
 });
 
 test('failed archive and restore writes keep the saved state and show an actionable error', async ({
