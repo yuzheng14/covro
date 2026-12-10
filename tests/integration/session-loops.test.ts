@@ -5,6 +5,7 @@ import { createApp } from '../../src/server/http';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MODEL_CAPACITY_MESSAGE } from '../../src/shared/turn-errors';
 import { GatewayService } from '../../src/server/service';
+import type { ServerMessage } from '../../src/shared/types';
 import {
   LOOP_MIN_INTERVAL,
   parseSessionLoop,
@@ -12,7 +13,7 @@ import {
   type SessionLoop,
 } from '../../src/shared/session-loop';
 import { captureLogger } from '../fixtures/logging';
-import { harness, operationId } from './domain-helpers';
+import { deferred, harness, operationId } from './domain-helpers';
 
 let now = 1_000_000;
 const close: (() => void)[] = [];
@@ -231,10 +232,127 @@ it('counts an automatic capacity retry as the same scheduled run', async () => {
   });
 });
 
-it('pauses on archive and waits for a manual resume after unarchiving', async () => {
+it('blocks archive until the last schedule stops and keeps paused loops stopped after restoring', async () => {
+  const ctx = await setup();
+  const events: ServerMessage[] = [];
+  ctx.service.subscribeOverview((event) => events.push(event));
+  const first = await ctx.createLoop();
+  const second = await ctx.createLoop();
+  const archive = (archived = true) =>
+    ctx.service.setThreadArchived(ctx.id, { clientOperationId: operationId(), archived });
+  const control = (loop: SessionLoop, action: 'pause' | 'cancel' | 'resume', version = 0) =>
+    ctx.service.controlSessionLoop(ctx.id, loop.id, {
+      clientOperationId: operationId(),
+      action,
+      version,
+    });
+  expect((await ctx.service.listThreadSummaries('project')).data[0]).toMatchObject({
+    hasActiveLoops: true,
+    lastTurnStatus: 'completed',
+  });
+  await expect(archive()).rejects.toMatchObject({ code: 'THREAD_ACTIVE_LOOPS' });
+  await control(first, 'cancel');
+  await expect(archive()).rejects.toMatchObject({ code: 'THREAD_ACTIVE_LOOPS' });
+  expect(ctx.codex.archives).toBe(0);
+  await control(second, 'pause');
+  expect(
+    events.filter((event) => event.type === 'event' && event.kind === 'threadLoopActivity'),
+  ).toMatchObject([{ payload: { active: true } }, { payload: { active: false } }]);
+  await archive();
+  expect(ctx.codex.archives).toBe(1);
+  await expect(control(second, 'resume', 1)).rejects.toMatchObject({ code: 'LOOP_CONFLICT' });
+  await archive(false);
+  expect((await ctx.service.listThreadSummaries('project')).data[0]?.hasActiveLoops).toBe(false);
+  expect(await ctx.service.listSessionLoops(ctx.id)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: first.id, status: 'cancelled' }),
+      expect.objectContaining({ id: second.id, status: 'paused', reason: null }),
+    ]),
+  );
+});
+
+it('blocks loop creation and resumption through native archive checks and dispatch', async () => {
   const ctx = await setup();
   const loop = await ctx.createLoop();
-  await ctx.service.setThreadArchived(ctx.id, { clientOperationId: operationId(), archived: true });
+  await ctx.service.controlSessionLoop(ctx.id, loop.id, {
+    clientOperationId: operationId(),
+    action: 'pause',
+    version: 0,
+  });
+  const metadata = await ctx.codex.readThreadMetadata(ctx.id);
+  const checking = deferred<typeof metadata>();
+  const dispatching = deferred<void>();
+  const read = vi.spyOn(ctx.codex, 'readThreadMetadata').mockReturnValueOnce(checking.promise);
+  const native = ctx.codex.archiveThread.bind(ctx.codex);
+  const dispatch = vi.spyOn(ctx.codex, 'archiveThread').mockImplementationOnce(async (id) => {
+    await dispatching.promise;
+    await native(id);
+  });
+  const archive = ctx.service.setThreadArchived(ctx.id, {
+    clientOperationId: operationId(),
+    archived: true,
+  });
+  const attemptActivation = () =>
+    Promise.all([
+      expect(
+        ctx.service.createSessionLoop(ctx.id, {
+          clientOperationId: operationId(),
+          intervalMs: LOOP_MIN_INTERVAL,
+          prompt: 'Check again',
+        }),
+      ).rejects.toMatchObject({ code: 'THREAD_BUSY' }),
+      expect(
+        ctx.service.controlSessionLoop(ctx.id, loop.id, {
+          clientOperationId: operationId(),
+          action: 'resume',
+          version: 1,
+        }),
+      ).rejects.toMatchObject({ code: 'THREAD_BUSY' }),
+    ]);
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    await attemptActivation();
+    checking.resolve(metadata);
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalled());
+    await attemptActivation();
+    now += LOOP_MIN_INTERVAL;
+    await ctx.service.tickSessionLoops();
+    expect(ctx.codex.starts).toBe(1);
+  } finally {
+    checking.resolve(metadata);
+    dispatching.resolve();
+    await archive;
+  }
+  expect(await ctx.service.listSessionLoops(ctx.id)).toMatchObject([{ status: 'paused' }]);
+});
+
+it('still blocks archive while a stopped schedule’s turn is running', async () => {
+  const ctx = await setup();
+  const loop = await ctx.createLoop();
+  now += LOOP_MIN_INTERVAL;
+  await ctx.service.tickSessionLoops();
+  await ctx.service.controlSessionLoop(ctx.id, loop.id, {
+    clientOperationId: operationId(),
+    action: 'pause',
+    version: 0,
+  });
+  expect((await ctx.service.listThreadSummaries('project')).data[0]).toMatchObject({
+    hasActiveLoops: false,
+    status: 'running',
+  });
+  await expect(
+    ctx.service.setThreadArchived(ctx.id, {
+      clientOperationId: operationId(),
+      archived: true,
+    }),
+  ).rejects.toMatchObject({ code: 'THREAD_BUSY' });
+  expect(ctx.codex.interrupts).toBe(0);
+});
+
+it('pauses loops on an archive performed outside Covro and requires manual resume', async () => {
+  const ctx = await setup();
+  const loop = await ctx.createLoop();
+  await ctx.codex.archiveThread(ctx.id);
   now += LOOP_MIN_INTERVAL;
   await ctx.service.tickSessionLoops();
   expect((await ctx.service.listSessionLoops(ctx.id))[0]).toMatchObject({
@@ -515,6 +633,8 @@ it('schedules variable delays from completed runs and stops exactly once', async
     nextRunAt: null,
     lastDecision: { action: 'stop', summary: 'CI passed' },
   });
+  expect((await ctx.service.listThreadSummaries('project')).data[0]?.hasActiveLoops).toBe(false);
+  await ctx.service.setThreadArchived(ctx.id, { clientOperationId: operationId(), archived: true });
 });
 
 it.each(['pause', 'cancel', 'resume'] as const)(

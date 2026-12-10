@@ -72,6 +72,7 @@
   "source_records_the_client_used_at_creation_not": "출처는 생성 시 사용한 클라이언트를 나타내며 현재 실행 위치나 연결 상태를 의미하지 않습니다.",
   "untitled_session": "제목 없는 세션",
   "archive_session": "세션 보관",
+  "active_scheduled_tasks": "활성화된 예약 작업이 있음",
   "unread": " · 읽지 않음",
   "pending_requests_2": " · 대기 중인 요청 {{v0}}개",
   "session_details_and_source": "세션 세부 정보 및 출처",

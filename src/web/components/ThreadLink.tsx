@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { useId, useRef, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import { Clock, LoaderCircle } from 'lucide-react';
 import type { RunStatus, ThreadSummary } from '../../shared/types';
 import { threadOrigin } from '../lib/thread-origin';
 import { formatTime, cn } from '../lib/utils';
@@ -87,6 +87,7 @@ export function ThreadLink({
   const detailsButton = useRef<HTMLButtonElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const title = thread.title || t('sidebar:untitled_session');
+  const loopLabel = thread.hasActiveLoops && t('sidebar:active_scheduled_tasks');
   const origin = threadOrigin(thread);
   const archiveLabel = thread.archived ? t('common:unarchive') : t('sidebar:archive_session');
   const lastResult = thread.lastTurnStatus;
@@ -123,7 +124,21 @@ export function ThreadLink({
         }
       }}
     >
-      <ControlHint asChild content={title} tooltipClassName="thread-title-tooltip">
+      <ControlHint
+        asChild
+        content={
+          loopLabel ? (
+            <>
+              {title}
+              <br />
+              {loopLabel}
+            </>
+          ) : (
+            title
+          )
+        }
+        tooltipClassName="thread-title-tooltip"
+      >
         <button
           className={cn('thread-link', selected && 'thread-selected')}
           data-thread-id={thread.id}
@@ -136,6 +151,11 @@ export function ThreadLink({
           {thread.forkedFromId && <Icon name="fork" size={14} />}
           <span className="thread-link-content">
             <span className="thread-title">{title}</span>
+            {loopLabel && (
+              <span className="thread-loop-indicator" role="img" aria-label={loopLabel}>
+                <Clock aria-hidden="true" size={13} />
+              </span>
+            )}
             <span className="sr-only">
               {' · '}
               {statusLabel}

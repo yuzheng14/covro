@@ -72,6 +72,7 @@
   "source_records_the_client_used_at_creation_not": "来源记录创建时的入口，不代表当前运行位置或连接状态。",
   "untitled_session": "未命名会话",
   "archive_session": "归档会话",
+  "active_scheduled_tasks": "有活跃的定时任务",
   "unread": " · 未读",
   "pending_requests_2": " · {{v0}} 项待处理",
   "session_details_and_source": "会话详情与来源",

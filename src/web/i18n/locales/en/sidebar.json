@@ -72,6 +72,7 @@
   "source_records_the_client_used_at_creation_not": "Source records the client used at creation, not the current execution location or connection state.",
   "untitled_session": "Untitled session",
   "archive_session": "Archive session",
+  "active_scheduled_tasks": "Active scheduled tasks",
   "unread": " · Unread",
   "pending_requests_2": " · {{v0}} pending requests",
   "session_details_and_source": "Session details and source",

@@ -8,6 +8,7 @@ import {
   projectGroup,
   testOrigin,
   expectThreadReady,
+  openNavigationDrawer,
 } from './helpers';
 
 const selectedId = (page: Page) =>
@@ -80,6 +81,156 @@ function deferred() {
 
 test.beforeEach(async ({ request }) => {
   await controlRuntime(request, { reset: true });
+});
+
+test('marks waiting schedules and enables archive only after the final stop', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const id = await create(page, '定时巡检演示 [title-fail]');
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  const post = (path: string, data: object) =>
+    request.post(`/api/threads/${id}/${path}`, {
+      headers: { Origin: testOrigin },
+      data: { clientOperationId: randomUUID(), ...data },
+    });
+  expect((await post('rename', { name: '发布巡检' })).ok()).toBe(true);
+  const sidebarRow = row(page, id);
+  const action = sidebarRow.getByRole('button', { name: '归档会话', exact: true });
+  const clock = sidebarRow.getByRole('img', { name: '有活跃的定时任务' });
+  const tooltip = page.getByRole('tooltip');
+  await expect(sidebarRow.locator('.thread-title')).toHaveText('发布巡检');
+  await expect(action).toBeEnabled();
+  await action.hover();
+  await expect(tooltip).toHaveText('归档会话');
+  await page.screenshot({ path: info.outputPath('01-before-scheduling.png') });
+
+  // Use the slash entry twice, then stop the schedules from the session dialog.
+  const composer = page.getByRole('textbox', { name: '任务内容' });
+  const manager = page.getByRole('dialog', { name: '会话循环', exact: true });
+  for (const task of ['检查构建状态', '检查发布状态']) {
+    await composer.fill(`/loop 1h ${task}`);
+    await composer.press('Enter');
+    await expect(manager.locator('.session-loop-row').filter({ hasText: task })).toContainText(
+      '下次',
+    );
+    await manager.getByRole('button', { name: '关闭', exact: true }).click();
+  }
+  await expect(clock).toHaveCount(1);
+  await clock.hover();
+  await expect(tooltip).toContainText('有活跃的定时任务');
+  await expect(action).toBeDisabled();
+  await action.hover();
+  await expect(tooltip).toHaveText('请先停止定时任务');
+  await page.screenshot({ path: info.outputPath('02-archive-blocked-zh-Hans.png') });
+  const blocked = await post('archive', { archived: true });
+  expect(blocked.status()).toBe(409);
+  expect(await blocked.json()).toMatchObject({ error: { code: 'THREAD_ACTIVE_LOOPS' } });
+
+  // Locales share the same live state. Exercise desktop and drawer layouts in both themes.
+  const peer = await browser.newPage();
+  try {
+    for (const [locale, label, archiveLabel, reason, narrow, dark] of [
+      [
+        'en',
+        'Active scheduled tasks',
+        'Archive session',
+        'Stop the scheduled tasks first',
+        false,
+        true,
+      ],
+      [
+        'ja',
+        '稼働中のスケジュール済みタスクがあります',
+        'セッションをアーカイブ',
+        '先にスケジュール済みタスクを停止してください',
+        true,
+        true,
+      ],
+      [
+        'ko',
+        '활성화된 예약 작업이 있음',
+        '세션 보관',
+        '예약된 작업을 먼저 중지하세요',
+        true,
+        false,
+      ],
+    ] as const) {
+      await peer.setViewportSize(
+        narrow ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      );
+      await peer.goto(testOrigin);
+      await peer.evaluate(
+        ({ language, theme }) => {
+          localStorage.setItem('covro.locale', language);
+          localStorage.setItem('covro.theme', theme);
+        },
+        { language: locale, theme: dark ? 'dark' : 'light' },
+      );
+      await peer.reload();
+      await expect(peer.locator('html')).toHaveAttribute('lang', locale);
+      await expect(peer.locator('html')).toHaveAttribute('data-theme', dark ? 'dark' : 'light');
+      await openNavigationDrawer(peer);
+      await expect(row(peer, id).getByRole('img', { name: label })).toBeVisible();
+      const peerArchive = row(peer, id).getByRole('button', { name: archiveLabel, exact: true });
+      await expect(peerArchive).toBeDisabled();
+      await peerArchive.hover();
+      await expect(peer.getByRole('tooltip')).toHaveText(reason);
+      await peer.screenshot({ path: info.outputPath(`03-archive-blocked-${locale}.png`) });
+    }
+    await peer.evaluate(() => localStorage.setItem('covro.locale', 'zh-Hans'));
+    await peer.setViewportSize({ width: 1440, height: 900 });
+    await peer.reload();
+    await expect(row(peer, id).getByRole('img', { name: '有活跃的定时任务' })).toBeVisible();
+
+    await composer.fill('/loop');
+    await composer.press('Enter');
+    const first = manager.locator('.session-loop-row').filter({ hasText: '检查构建状态' });
+    await first.getByRole('button', { name: '暂停', exact: true }).click();
+    await expect(first).toContainText('已暂停');
+    await manager.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(clock).toBeVisible();
+    await expect(action).toBeDisabled();
+    expect((await post('archive', { archived: true })).status()).toBe(409);
+
+    // Leave the conversation unloaded on both devices before restarting the isolated gateway.
+    await projectGroup(page).getByRole('button', { name: '测试项目', exact: true }).click();
+    await controlRuntime(request, { restart: true });
+    await expect(row(peer, id).getByRole('img', { name: '有活跃的定时任务' })).toBeVisible();
+    await page.reload();
+    await confirmCompatibility(page);
+    await page.getByRole('button', { name: '后台任务', exact: true }).click();
+    const tasks = page.getByRole('dialog', { name: '后台任务', exact: true });
+    await tasks.getByRole('button', { name: '循环任务', exact: true }).click();
+    const remaining = tasks.locator('.session-loop-row').filter({ hasText: '检查发布状态' });
+    await expect(remaining).toContainText('下次');
+    await expect(
+      tasks.locator('.session-loop-row').filter({ hasText: '检查构建状态' }),
+    ).toContainText('已暂停');
+    await page.screenshot({ path: info.outputPath('04-one-paused-one-scheduled.png') });
+    await remaining.getByRole('button', { name: '取消循环', exact: true }).click();
+    await expect(remaining).toContainText('已取消');
+    await expect(row(peer, id).getByRole('img', { name: '有活跃的定时任务' })).toHaveCount(0);
+    await tasks.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(clock).toHaveCount(0);
+    await expect(action).toBeEnabled();
+    await action.hover();
+    await expect(tooltip).toHaveText('归档会话');
+    await page.screenshot({ path: info.outputPath('05-archive-enabled.png') });
+
+    await action.click();
+    await expect(sidebarRow).toHaveCount(0);
+    await page.reload();
+    await openArchived(page, id);
+    await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+    await expect(clock).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('06-archived-after-stop.png') });
+  } finally {
+    await peer.close();
+  }
 });
 
 test('leaves the archived conversation without creating a new one, then explicitly restores its history', async ({

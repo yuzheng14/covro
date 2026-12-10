@@ -7,6 +7,7 @@ import type {
   Project,
   ServerMessage,
   SystemInfo,
+  ThreadLoopActivity,
   ThreadSummary,
   ThreadView,
   TurnCompletion,
@@ -51,7 +52,10 @@ export class ProjectionCache {
     if (message.type === 'error') return true;
     if (message.type === 'resync' || message.type === 'subscribed') return true;
     // Live signals do not establish or advance any snapshot/replay cursor.
-    if (message.type === 'event' && ['turnCompletion', 'attentionRequest'].includes(message.kind))
+    if (
+      message.type === 'event' &&
+      ['turnCompletion', 'attentionRequest', 'threadLoopActivity'].includes(message.kind)
+    )
       return true;
     if (message.type === 'snapshot') {
       const previous = this.threads.get(message.threadId);
@@ -127,6 +131,7 @@ interface Handlers {
   connection: (state: ConnectionState) => void;
   thread: (thread: ThreadView) => void;
   summary: (thread: ThreadSummary, cursor: Cursor) => void;
+  loopActivity?: (activity: ThreadLoopActivity, cursor: Cursor) => void;
   system: (system: SystemInfo) => void;
   projects?: (projects: Project[]) => void;
   operation: (operation: Operation) => void;
@@ -211,6 +216,12 @@ function isMessage(value: unknown): value is ServerMessage {
       typeof payload.title === 'string' &&
       typeof payload.status === 'string' &&
       typeof payload.pendingActionCount === 'number'
+    );
+  if (m.type === 'event' && m.kind === 'threadLoopActivity')
+    return (
+      typeof m.threadId === 'string' &&
+      payload.threadId === m.threadId &&
+      typeof payload.active === 'boolean'
     );
   if (m.type === 'event' && m.kind === 'turnCompletion')
     return (
@@ -574,6 +585,8 @@ export class ThreadStream {
           this.handlers.attention?.(value.payload as AttentionRequest);
         if (value.kind === 'threadSummary')
           this.handlers.summary(value.payload as ThreadSummary, value.cursor);
+        if (value.kind === 'threadLoopActivity')
+          this.handlers.loopActivity?.(value.payload as ThreadLoopActivity, value.cursor);
         if (value.kind === 'runtime') this.handlers.system(value.payload as SystemInfo);
         if (value.kind === 'projects') this.handlers.projects?.(value.payload as Project[]);
         if (value.kind === 'operation') this.handlers.operation(value.payload as Operation);

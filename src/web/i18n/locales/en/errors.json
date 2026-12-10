@@ -75,6 +75,7 @@
   "CODEX_UNAVAILABLE": "Codex is unavailable. Check diagnostics.",
   "THREAD_IN_USE": "This session is in use by another process. Retry after it is released, or fork saved history.",
   "THREAD_BUSY": "The session is running or has pending requests. Resolve them before retrying.",
+  "THREAD_ACTIVE_LOOPS": "Stop the scheduled tasks first",
   "THREAD_ARCHIVED": "This session is archived. Unarchive it first.",
   "THREAD_NOT_RESUMED": "Resume this session before retrying.",
   "THREAD_NOT_FOUND": "Session not found. Refresh the session list.",

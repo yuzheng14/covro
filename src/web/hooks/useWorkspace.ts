@@ -1043,6 +1043,10 @@ export function useWorkspace() {
         report(problem, id);
       },
       summary: updateSummary,
+      loopActivity: (activity, cursor) => {
+        if (projectStore.current.applyLoopActivity(activity, cursor))
+          setProjectThreads(projectStore.current.snapshot);
+      },
       completion: (completion) => {
         void notifyCompletion(completion);
       },
