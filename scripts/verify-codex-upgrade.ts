@@ -30,7 +30,7 @@ const { codex } = JSON.parse(await readFile(resolve(args[configIndex + 1]!), 'ut
 };
 const { stdout } = await promisify(execFile)(codex.binary, ['--version']);
 assert.equal(stdout.trim(), `codex-cli ${expectedVersion}`);
-const preservesColdResume = expectedVersion === '0.174.0' || expectedVersion === '0.175.0';
+const preservesColdResume = ['0.174.0', '0.175.0', '0.177.0'].includes(expectedVersion!);
 const root = await mkdtemp(join(tmpdir(), 'codex-upgrade-'));
 const checks: string[] = [];
 const report: Record<string, unknown> = {
@@ -163,6 +163,28 @@ try {
       capabilities: { experimentalApi: true },
     });
     await rpc.notify('initialized');
+    if (historyMode === 'legacy' && expectedVersion === '0.177.0') {
+      const workspace = {
+        cwd: project,
+        ephemeral: true,
+        modelProvider: 'openai',
+        permissions: ':workspace',
+        runtimeWorkspaceRoots: [project],
+        approvalPolicy: 'on-request',
+        config: { features: { guardian_approval: true } },
+      };
+      const manual = await rpc.request<ThreadStartResponse>('thread/start', workspace);
+      assert.equal(manual.sandbox.type, 'workspaceWrite');
+      assert.equal(manual.approvalsReviewer, 'user');
+      const automatic = await rpc.request<ThreadStartResponse>('thread/start', {
+        ...workspace,
+        approvalsReviewer: 'auto_review',
+      });
+      assert.equal(automatic.approvalsReviewer, 'auto_review');
+      checks.push(
+        'native workspace threads default to manual review and honor explicit auto_review',
+      );
+    }
     const saved = await rpc.request<ThreadStartResponse>('thread/start', {
       cwd: project,
       historyMode,
@@ -268,7 +290,7 @@ try {
       await assertInterruptedPrompt(rpc, threadId, startupTurn.id);
       interrupted = { threadId, turnId: startupTurn.id };
     }
-    if (historyMode === 'legacy' && expectedVersion === '0.175.0') {
+    if (historyMode === 'legacy' && ['0.175.0', '0.177.0'].includes(expectedVersion!)) {
       const subdirectory = join(project, 'selected-workspace');
       await mkdir(subdirectory);
       const { thread } = await rpc.request<ThreadStartResponse>('thread/start', { cwd: project });

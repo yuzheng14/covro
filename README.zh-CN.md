@@ -49,7 +49,7 @@
 
 <!-- codex-compatibility:start -->
 
-推荐 Codex CLI：**0.175.0**。已验证版本：`0.175.0`。
+推荐 Codex CLI：**0.177.0**。已验证版本：`0.177.0`。
 
 <!-- codex-compatibility:end -->
 

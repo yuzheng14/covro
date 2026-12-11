@@ -59,6 +59,7 @@ function conversation(cwd: string, name: string, prompt: string, response: strin
     turns: [
       {
         id: randomUUID(),
+        clientTurnId: null,
         rootTurnId: null,
         itemsView: 'full',
         status: 'completed',

@@ -8,6 +8,7 @@ import { threadView } from './domain-helpers.js';
 
 const turn: Turn = {
   id: 'turn-1',
+  clientTurnId: null,
   rootTurnId: null,
   status: 'completed',
   items: [],

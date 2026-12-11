@@ -7,7 +7,7 @@ import {
   openModelSettings,
 } from './helpers';
 
-test.skip(CODEX_COMPATIBILITY.recommended !== '0.175.0', 'Requires the target protocol layer');
+test.skip(CODEX_COMPATIBILITY.recommended !== '0.177.0', 'Requires the target protocol layer');
 
 test('uses the session provider for model and effort choices, without changing new-session defaults', async ({
   page,
