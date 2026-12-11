@@ -31,7 +31,7 @@
   "agentCompleted": "Agent task completed",
   "agentFailed": "Agent task failed",
   "agentInterrupted": "Agent task interrupted",
-  "events_description": "Show the project and session when work finishes or needs an answer or approval. Click to open the session and find the pending request.",
+  "events_description": "Get Agent updates and alerts when work finishes or needs an answer or approval. Click a notification to open its session.",
   "test_description": "You will be notified when the agent finishes or needs an answer or approval.",
   "answer_required": "Agent needs an answer",
   "approval_required": "Agent needs approval",
@@ -41,5 +41,6 @@
   "delivery_error_unsupported": "This browser cannot use the notification delivery API. Use a browser that supports system notifications.",
   "delivery_error_permission": "Notification permission was revoked. Allow notifications again in the browser’s site settings.",
   "delivery_error_delivery": "Could not send the notification. Check browser and system notification settings, then retry. In-page status and unread indicators remain available.",
-  "test_submitted": "Notification submitted to the browser. Check your system notification center."
+  "test_submitted": "Notification submitted to the browser. Check your system notification center.",
+  "open_source_session": "Open session"
 }

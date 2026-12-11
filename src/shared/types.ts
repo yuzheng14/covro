@@ -594,6 +594,16 @@ export interface TurnCompletion {
   title: string;
   status: 'completed' | 'failed' | 'interrupted';
 }
+/** An independent live-only notice from an active managed turn. */
+export interface AgentNotification {
+  id: string;
+  threadId: string;
+  projectId: string | null;
+  projectName: string | null;
+  threadTitle: string;
+  title: string;
+  message: string;
+}
 export interface AttentionTarget {
   kind: 'action' | 'question';
   id: string;
@@ -624,7 +634,8 @@ export type ServerMessage = { subscriptionId?: number } & (
         | 'operation'
         | 'projects'
         | 'turnCompletion'
-        | 'attentionRequest';
+        | 'attentionRequest'
+        | 'agentNotification';
       payload:
         | ThreadView
         | import('./thread-patch.js').ThreadPatch
@@ -634,7 +645,8 @@ export type ServerMessage = { subscriptionId?: number } & (
         | Operation
         | Project[]
         | TurnCompletion
-        | AttentionRequest;
+        | AttentionRequest
+        | AgentNotification;
     }
   | { type: 'error'; threadId?: string; status?: number; error: ApiError }
 );

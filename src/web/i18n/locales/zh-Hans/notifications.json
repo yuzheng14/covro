@@ -31,7 +31,7 @@
   "agentCompleted": "Agent 已完成",
   "agentFailed": "Agent 执行失败",
   "agentInterrupted": "Agent 已中断",
-  "events_description": "工作结束、需要回答或审批时显示项目与会话。点击通知可返回会话，并定位待处理请求。",
+  "events_description": "接收 Agent 主动发送的进展提醒，以及工作结束、需要回答或审批时的通知。点击通知可返回来源会话。",
   "test_description": "Agent 工作结束、需要回答或审批时，会在这里提醒你。",
   "answer_required": "Agent 需要回答",
   "approval_required": "Agent 需要审批",
@@ -41,5 +41,6 @@
   "delivery_error_unsupported": "当前浏览器无法使用通知发送接口，请使用支持系统通知的浏览器。",
   "delivery_error_permission": "通知权限已被撤销，请在浏览器站点设置中重新允许通知。",
   "delivery_error_delivery": "通知发送失败，请检查浏览器与系统通知设置后重试。页内状态与未读提示仍然可用。",
-  "test_submitted": "通知已提交给浏览器，请查看系统通知栏。"
+  "test_submitted": "通知已提交给浏览器，请查看系统通知栏。",
+  "open_source_session": "打开来源会话"
 }

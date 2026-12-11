@@ -54,6 +54,7 @@ export class OperationStore {
     kind: string,
     target: string,
     request: unknown,
+    acknowledged?: { projectId: string | null; result: unknown },
   ): { operation: OperationRow; inserted: boolean } {
     const digest = requestDigest(request);
     return this.database.transaction((tx) => {
@@ -66,7 +67,9 @@ export class OperationStore {
             kind,
             target,
             requestDigest: digest,
-            state: 'accepted',
+            state: acknowledged ? 'acknowledged' : 'accepted',
+            projectId: acknowledged?.projectId,
+            result: acknowledged?.result,
             createdAt: now,
             updatedAt: now,
           })

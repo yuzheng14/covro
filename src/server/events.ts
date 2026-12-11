@@ -11,6 +11,7 @@ import type {
   ThreadView,
   TurnCompletion,
   AttentionRequest,
+  AgentNotification,
 } from '../shared/types.js';
 
 type BusinessEvent = Extract<ServerMessage, { type: 'event' }>;
@@ -134,6 +135,18 @@ export class EventHub {
       threadId: request.threadId,
       cursor: this.cursor(),
       payload: structuredClone(request),
+    };
+    for (const listener of this.overviewListeners) this.deliver(listener, event);
+  }
+
+  /** Agent notices are independent of thread state and are sent only to online clients. */
+  publishAgentNotification(notification: AgentNotification): void {
+    const event: BusinessEvent = {
+      type: 'event',
+      kind: 'agentNotification',
+      threadId: notification.threadId,
+      cursor: this.cursor(),
+      payload: structuredClone(notification),
     };
     for (const listener of this.overviewListeners) this.deliver(listener, event);
   }

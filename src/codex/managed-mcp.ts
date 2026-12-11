@@ -9,6 +9,7 @@ export const managedSessionToolNames = [
   'update_loop',
   'list_sessions',
   'send_session_message',
+  'notify_user',
   'archive_session',
   'unarchive_session',
   'schedule_restart',

@@ -8,8 +8,9 @@ import {
   type APIRequestContext,
   type BrowserContext,
   type Page,
+  type WebSocketRoute,
 } from '@playwright/test';
-import type { Operation, ThreadView } from '../../src/shared/types';
+import type { AgentNotification, Operation, ThreadView } from '../../src/shared/types';
 import { confirmCompatibility, controlRuntime, testOrigin, openSidebarSettings } from './helpers';
 
 test.use({ launchOptions: { args: ['--disable-blink-features=NotificationConstructor'] } });
@@ -717,4 +718,103 @@ test('notification clicks dismiss notification settings and mobile navigation be
   await expect(page.locator('.action-card')).toBeFocused();
   await expect(page.locator('.action-card')).toBeInViewport();
   await page.screenshot({ path: join(evidence, 'questions-mobile-focused.png') });
+});
+
+test('shows live Agent notices across sessions, deduplicates tabs and honors notification settings', async ({
+  page,
+  context,
+  request,
+}) => {
+  await open(page);
+  const source = await create(request, 'fixture-other', '值守监控');
+  const selected = await create(request, 'fixture', '当前会话');
+  for (const id of [source, selected]) {
+    await start(request, id);
+    await waitStatus(request, id, 'completed');
+  }
+
+  const other = await context.newPage();
+  const tabs = [page, other];
+  const sockets = new Map<Page, WebSocketRoute>();
+  for (const tab of tabs) {
+    await mockNotifications(tab);
+    await tab.routeWebSocket('**/ws?overview=1', (socket) => {
+      socket.connectToServer();
+      sockets.set(tab, socket);
+    });
+    await tab.goto('/');
+    await expect(tab.locator('.connection-badge')).toHaveText('实时连接正常');
+    await tab.locator(`[data-thread-id="${selected}"]`).click();
+  }
+  const notices = (tab: Page) => tab.locator('.agent-notification');
+  const counts = async () => (await notices(page).count()) + (await notices(other).count());
+  const owner = async () => ((await notices(page).count()) ? page : other);
+  const sent = async () => [...(await captured(page)), ...(await captured(other))];
+  const first: AgentNotification = {
+    id: randomUUID(),
+    threadId: source,
+    projectId: 'fixture-other',
+    projectName: '另一个项目',
+    threadTitle: '值守监控',
+    title: '主服务健康检查失败',
+    message: '上游返回 HTTP 503。',
+  };
+  const broadcast = (notification: AgentNotification) => {
+    for (const socket of sockets.values()) {
+      socket.send(
+        JSON.stringify({
+          type: 'event',
+          kind: 'agentNotification',
+          cursor: { serverEpoch: 'notice-test', seq: 1 },
+          threadId: source,
+          payload: notification,
+        }),
+      );
+    }
+  };
+
+  broadcast(first);
+  await expect.poll(counts).toBe(1);
+  const firstTab = await owner();
+  await expect(notices(firstTab)).toContainText('另一个项目 · 值守监控');
+  await expect(notices(firstTab)).toContainText(first.message);
+  expect(await sent()).toEqual([]);
+  await notices(firstTab).getByRole('button', { name: '打开来源会话' }).click();
+  await expect(firstTab.locator(`[data-thread-id="${source}"]`)).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+
+  // Permission is browser-wide. The desktop test double models it independently per tab.
+  for (const tab of tabs) {
+    await tab.evaluate(() => {
+      window.notificationTest.permission = 'granted';
+      sessionStorage.setItem('notification-test-permission', 'granted');
+    });
+  }
+  await enable(page);
+  await page.locator('.settings-heading button').click();
+
+  const second = { ...first, id: randomUUID(), title: '备用节点延迟异常' };
+  broadcast(second);
+  await expect.poll(counts).toBe(1);
+  await expect.poll(sent).toMatchObject([{ title: second.title }]);
+  const secondTab = await owner();
+  await expect(notices(secondTab)).toContainText(second.title);
+  await secondTab.reload();
+  await expect(secondTab.locator('.connection-badge')).toHaveText('实时连接正常');
+  broadcast(first);
+  broadcast(second);
+  // A fresh notice serves as a boundary for the preceding frames on both sockets.
+  const third = { ...first, id: randomUUID(), title: '值守恢复' };
+  broadcast(third);
+  await expect.poll(counts).toBe(1);
+  await expect(notices(await owner())).toContainText(third.title);
+  await expect
+    .poll(async () => (await sent()).some(({ title }) => title === third.title))
+    .toBe(true);
+  const submissions = await sent();
+  expect(submissions.filter(({ title }) => title === first.title)).toEqual([]);
+  expect(submissions.filter(({ title }) => title === third.title)).toHaveLength(1);
+  expect(submissions.filter(({ title }) => title === second.title).length).toBeLessThanOrEqual(1);
 });

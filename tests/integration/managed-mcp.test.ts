@@ -395,6 +395,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
     'create_session',
     'list_sessions',
     'send_session_message',
+    'notify_user',
     'archive_session',
     'unarchive_session',
     'list_loops',
@@ -1072,4 +1073,97 @@ it('validates a live discovery caller and forwards native search and pagination 
   expect(list).toHaveBeenNthCalledWith(1, root, undefined, false, args.query);
   expect(list).toHaveBeenNthCalledWith(2, root, 'native-next-page', false, args.query);
   expect(JSON.stringify(records)).not.toContain(args.query);
+});
+
+it('publishes one live agent notification per request key and keeps the managed turn active', async () => {
+  const { call, client, managed, observe, records, service, session, other, store, startSession } =
+    await setupLoops({ withUnassigned: true });
+  const notices: ServerMessage[] = [];
+  const stop = service.subscribeOverview((event) => {
+    if (event.type === 'event' && event.kind === 'agentNotification') notices.push(event);
+  });
+  const args = {
+    title: 'Health check failed',
+    message: 'Private monitor detail',
+    request_key: operationId(),
+  };
+  const request = (threadId: string, callId: string) => ({
+    name: 'notify_user',
+    arguments: args,
+    _meta: { threadId, callId },
+  });
+  const callId = operationId();
+  observe(session, callId, 'notify_user', args);
+  expect(await managed.callTool(request(other.threadId, callId))).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'MCP_SESSION_REQUIRED' } },
+  });
+  expect(await client.callTool(request(session.threadId, callId))).toMatchObject({ isError: true });
+  expect(await call('notify_user', { ...args, destination: 'https://example.com' })).toMatchObject({
+    isError: true,
+  });
+  expect(notices).toHaveLength(0);
+  const [first, retry] = await Promise.all([call('notify_user', args), call('notify_user', args)]);
+  expect(first).toMatchObject({
+    structuredContent: {
+      status: 'received',
+      browser_display: 'unconfirmed',
+      request_key: args.request_key,
+      source_project_id: 'project',
+      source_thread_id: session.threadId,
+      source_turn_id: session.turnId,
+    },
+  });
+  expect(retry).toEqual(first);
+  expect(await call('notify_user', { ...args, message: 'Changed' })).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'OPERATION_CONFLICT' } },
+  });
+  const second = await call('notify_user', {
+    title: 'Another failure',
+    message: 'Still monitoring',
+  });
+  expect(second.structuredContent).toMatchObject({
+    status: 'received',
+    source_turn_id: session.turnId,
+  });
+  const firstId = (first.structuredContent as { notification_id: string }).notification_id;
+  const secondId = (second.structuredContent as { notification_id: string }).notification_id;
+  expect(notices).toMatchObject([
+    {
+      threadId: session.threadId,
+      payload: {
+        id: firstId,
+        projectId: 'project',
+        projectName: '测试项目',
+        title: args.title,
+        message: args.message,
+      },
+    },
+    { payload: { id: secondId, title: 'Another failure' } },
+  ]);
+  expect(firstId).toEqual(expect.any(String));
+  expect(secondId).toEqual(expect.any(String));
+  expect(firstId).not.toBe(secondId);
+  expect(store.activeForThread(session.threadId)).toMatchObject({
+    state: 'active',
+    turnId: session.turnId,
+  });
+  expect(records.filter((entry) => entry.event === 'agent_notification.received')).toHaveLength(2);
+  expect(JSON.stringify(records)).not.toContain(args.message);
+  stop();
+
+  const afterReconnect: ServerMessage[] = [];
+  service.subscribeOverview((event) => afterReconnect.push(event));
+  expect(await call('notify_user', args)).toEqual(first);
+  expect(afterReconnect).toEqual([]);
+
+  const unassigned = await startSession(null);
+  expect(await call('notify_user', args, unassigned)).toMatchObject({
+    structuredContent: { source_project_id: null, source_thread_id: unassigned.threadId },
+  });
+  expect(afterReconnect.at(-1)).toMatchObject({
+    kind: 'agentNotification',
+    payload: { projectId: null, projectName: null },
+  });
 });
