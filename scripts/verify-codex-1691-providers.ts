@@ -102,13 +102,24 @@ try {
   for (const provider of [
     'amazon-bedrock',
     'amazon-bedrock-runtime',
-    ...(['0.170.0', '0.171.0', '0.172.0', '0.173.0', '0.174.0', '0.175.0'].includes(expectedVersion)
+    ...([
+      '0.170.0',
+      '0.171.0',
+      '0.172.0',
+      '0.173.0',
+      '0.174.0',
+      '0.175.0',
+      '0.177.0',
+      '0.177.1',
+    ].includes(expectedVersion)
       ? ['gcp']
       : []),
   ]) {
     for (const optOut of [false, true]) {
       const usesBundledToolMode =
-        expectedVersion === '0.175.0' && provider === 'amazon-bedrock-runtime';
+        (['0.175.0', '0.177.0', '0.177.1'].includes(expectedVersion) &&
+          provider === 'amazon-bedrock-runtime') ||
+        (['0.177.0', '0.177.1'].includes(expectedVersion) && provider === 'gcp');
       const home = join(root, `${provider}-${optOut}`);
       const project = join(home, 'project');
       await mkdir(project, { recursive: true });
@@ -322,7 +333,7 @@ try {
           );
         } else if (provider === 'gcp')
           checks.push(
-            `gcp: ${optOut ? 'explicit incremental_tools_legacy_gcp=false retains top-level tools' : 'incremental tool declarations enabled by default'} using a fictional command token and loopback only`,
+            `gcp: ${!optOut ? 'incremental tool declarations enabled by default' : usesBundledToolMode ? 'GPT-6.2 Sol keeps its bundled tool mode with incremental_tools_legacy_gcp=false' : 'explicit incremental_tools_legacy_gcp=false retains top-level tools'} using a fictional command token and loopback only`,
           );
         else
           checks.push(

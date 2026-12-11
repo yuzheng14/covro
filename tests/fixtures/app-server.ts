@@ -95,6 +95,7 @@ export interface SimulatorOptions {
   vanishedLoadedThread?: boolean;
   historyPageSize?: number;
   historyItemSummaries?: boolean;
+  historyTurnMetadata?: boolean;
   unsupportedTurnPaginationForName?: string;
   history?: { turns: number; itemsPerTurn: number; itemBytes: number };
   forkHistoryReadError?: boolean;
@@ -2234,6 +2235,7 @@ function receive(request: ClientRequest): void {
       if (options.history && !thread.ephemeral) {
         thread.turns = Array.from({ length: options.history.turns }, () => ({
           id: randomUUID(),
+          clientTurnId: null,
           rootTurnId: null,
           itemsView: 'full',
           status: 'completed',
@@ -2448,13 +2450,31 @@ function receive(request: ClientRequest): void {
       const offset = Number(request.params.cursor ?? 0);
       const limit = Math.min(options.historyPageSize ?? 100, request.params.limit ?? 100);
       reply(request.id, {
-        data: turns
-          .slice(offset, offset + limit)
-          .map((turn) =>
-            options.historyItemSummaries || request.params.itemsView !== 'full'
-              ? { ...turn, items: [], itemsView: 'summary' }
-              : turn,
-          ),
+        data: turns.slice(offset, offset + limit).map((turn) => {
+          if (request.params.itemsView === 'notLoaded')
+            return { ...turn, items: [], itemsView: 'notLoaded' };
+          if (!options.historyItemSummaries && request.params.itemsView === 'full') return turn;
+          return {
+            ...turn,
+            items: [],
+            itemsView: 'summary',
+            ...(options.historyTurnMetadata
+              ? {
+                  metadata: {
+                    data: [
+                      {
+                        turnId: turn.id,
+                        sourceItemId: null,
+                        firstSeenOrdinal: 1,
+                        record: { type: 'attachment', path: '/tmp/protocol-only-attachment' },
+                      },
+                    ],
+                    nextCursor: 'metadata-page',
+                  },
+                }
+              : {}),
+          };
+        }),
         nextCursor: offset + limit < turns.length ? String(offset + limit) : null,
         backwardsCursor: null,
       });
@@ -2513,6 +2533,7 @@ function receive(request: ClientRequest): void {
       }
       const turn: Turn = {
         id: randomUUID(),
+        clientTurnId: null,
         rootTurnId: null,
         itemsView: 'full',
         items: [],
@@ -2628,6 +2649,7 @@ function receive(request: ClientRequest): void {
       };
       const turn: Turn = {
         id: randomUUID(),
+        clientTurnId: null,
         rootTurnId: null,
         items: [item],
         itemsView: 'full',
@@ -2757,6 +2779,7 @@ function receive(request: ClientRequest): void {
       };
       const turn: Turn = {
         id: randomUUID(),
+        clientTurnId: null,
         rootTurnId: null,
         items: text.includes('[pre-turn-compact-')
           ? []

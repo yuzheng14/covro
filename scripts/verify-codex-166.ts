@@ -144,7 +144,11 @@ try {
       { code: 'model_not_found', expected: 'modelNotFound' },
       { code: 'policy_capacity_unavailable', expected: 'policyCapacityUnavailable' },
     ];
-    if (['0.171.0', '0.172.0', '0.173.0', '0.174.0', '0.175.0'].includes(expectedVersion)) {
+    if (
+      ['0.171.0', '0.172.0', '0.173.0', '0.174.0', '0.175.0', '0.177.0', '0.177.1'].includes(
+        expectedVersion,
+      )
+    ) {
       failures.push({ code: 'bio_policy', expected: 'bioPolicy' });
     }
     if (
@@ -157,6 +161,8 @@ try {
         '0.173.0',
         '0.174.0',
         '0.175.0',
+        '0.177.0',
+        '0.177.1',
       ].includes(expectedVersion)
     ) {
       failures.push(
@@ -164,7 +170,9 @@ try {
         { code: 'budget_reached', expected: 'sessionBudgetExceeded' },
       );
     }
-    if (['0.172.0', '0.173.0', '0.174.0', '0.175.0'].includes(expectedVersion)) {
+    if (
+      ['0.172.0', '0.173.0', '0.174.0', '0.175.0', '0.177.0', '0.177.1'].includes(expectedVersion)
+    ) {
       failures.push(
         { code: 'bio_policy', expected: 'bioPolicy', openStream: 'error' },
         { code: 'cyber_policy', expected: 'cyberPolicy', openStream: 'error' },

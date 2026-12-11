@@ -72,6 +72,7 @@ describe('native async question transport', () => {
     expect(mapItem(userReply(ordinary)).questionReplies).toBeUndefined();
     const turn = mapTurn('thread', {
       id: 'turn',
+      clientTurnId: null,
       rootTurnId: null,
       status: 'completed',
       itemsView: 'full',

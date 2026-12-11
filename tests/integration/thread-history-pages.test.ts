@@ -23,6 +23,7 @@ it('opens a long session with one native page, resumes without a full read, and 
       '--options',
       JSON.stringify({
         paginated: true,
+        historyTurnMetadata: true,
         history: { turns: 125, itemsPerTurn: 2, itemBytes: 500 },
         logPath,
       }),
@@ -38,6 +39,8 @@ it('opens a long session with one native page, resumes without a full read, and 
   });
   const recent = await service.getThread(created.id);
   expect(recent.turns).toHaveLength(12);
+  expect(recent.turns[0]?.items).toHaveLength(2);
+  expect(JSON.stringify(recent)).not.toContain('protocol-only-attachment');
   expect(recent.history?.olderCursor).toBeTruthy();
   const requests = () =>
     readFile(logPath, 'utf8').then((text) =>
@@ -197,7 +200,7 @@ it('keeps saved tool output out of a paginated snapshot and reads it by item', a
       resolve('tests/fixtures/app-server.ts'),
       '--options',
       JSON.stringify({
-        codexVersion: '0.175.0',
+        codexVersion: '0.177.1',
         paginated: true,
         history: { turns: 18, itemsPerTurn: 1, itemBytes: 4000 },
       }),
