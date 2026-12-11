@@ -112,6 +112,7 @@ import { readLocalImage } from './images.js';
 import { temporaryFileRoots, type FileScope } from './local-files.js';
 import { readLocalMarkdown } from './markdown.js';
 import { readLocalText } from './text-files.js';
+import { openLocalVideo } from './video-files.js';
 import { readLocalJson } from './json-files.js';
 import { readLocalVisualization } from './visualization.js';
 import { sessionCreationResult } from './session-creation.js';
@@ -1574,10 +1575,15 @@ export class GatewayService {
     return this.readThreadFile(threadId, path, readLocalVisualization);
   }
 
+  openThreadVideo(threadId: string, path: string | undefined) {
+    return this.readThreadFile(threadId, path, openLocalVideo, ({ file }) => file.close());
+  }
+
   private async readThreadFile<T>(
     threadId: string,
     path: string | undefined,
     read: (path: string | undefined, scope: FileScope) => Promise<T>,
+    release?: (value: T) => Promise<void>,
   ): Promise<T> {
     // Persisted ownership also authorizes saved/archived file previews after a
     // gateway restart while Codex is offline. Never accept a cwd from the browser.
@@ -1600,8 +1606,13 @@ export class GatewayService {
       ],
     });
     // The project may have been removed or its directory replaced during the read.
-    this.workspaces.assertOwnership(link.projectId, link.cwd, threadId);
-    return file;
+    try {
+      this.workspaces.assertOwnership(link.projectId, link.cwd, threadId);
+      return file;
+    } catch (error) {
+      await release?.(file);
+      throw error;
+    }
   }
 
   private async loadThread(

@@ -7,7 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { filePreviewFormat } from '../../shared/file-preview';
 import { FilePreview } from './FilePreview';
+import { VideoPreview } from './VideoPreview';
 import { DiffPreview, type DiffPreviewTarget } from './DiffPreview';
 
 const PreviewContext = createContext<{
@@ -51,13 +53,17 @@ export function FilePreviewProvider({
     }),
     [threadId, getHistoryCursor],
   );
+  const Preview =
+    target?.kind === 'file' && filePreviewFormat(target.path) === 'video'
+      ? VideoPreview
+      : FilePreview;
   return (
     <PreviewContext value={context}>
       {children}
       {target &&
         target.threadId === threadId &&
         (target.kind === 'file' ? (
-          <FilePreview
+          <Preview
             key={`${threadId}:${target.path}`}
             threadId={target.threadId}
             path={target.path}

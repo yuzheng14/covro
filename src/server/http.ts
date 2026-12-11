@@ -31,6 +31,7 @@ import { createGithubQuerySettings } from '../updates/github-query-settings.js';
 import { startShellSchema } from '../shared/shell.js';
 import type { PreviewProxy } from './preview/proxy.js';
 import { visualizationCsp, visualizationDocument } from './visualization.js';
+import { streamVideo } from './video-files.js';
 export interface HttpDependencies {
   logger?: Logger;
   config: AppConfig;
@@ -573,6 +574,14 @@ export function createApp({
       'Content-Type': image.contentType,
       'Content-Length': String(image.bytes.length),
     });
+  });
+  app.get('/api/threads/:threadId/video', async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Cross-Origin-Resource-Policy', 'same-origin');
+    const video = await service.openThreadVideo(id(c.req.param('threadId')), c.req.query('path'));
+    const { body, status, headers } = await streamVideo(video, c.req.raw);
+    return c.newResponse(body, status, headers);
   });
   app.get('/api/threads/:threadId/markdown', async (c) => {
     c.header('Cache-Control', 'private, no-store');

@@ -53,7 +53,10 @@ export function relativeToFile(path: string, baseFile?: string): string {
 
 export function localPreviewPath(destination: string): string | undefined {
   // Codex file references can include a source line suffix.
-  const path = localFilePath(destination.replace(/:(\d+)(?::\d+)?$/, ''));
+  const target = destination.replace(/:(\d+)(?::\d+)?$/, '');
+  const video = localFilePath(target, true);
+  if (video && filePreviewFormat(video) === 'video') return video;
+  const path = localFilePath(target);
   return path && filePreviewFormat(path) ? path : undefined;
 }
 
