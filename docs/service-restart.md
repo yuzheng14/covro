@@ -8,6 +8,14 @@ Covro shows what is keeping it busy. Running sessions, approvals, input requests
 
 Keep the workspace tab open while Covro reconnects. The workspace resumes its existing live subscription to the selected conversation and keeps the composer and unsent attachments in memory. Covro reads existing operation receipts and history on reconnect. Sending the draft still requires pressing Send. Service settings shows the same restart when opened in another tab. Each tab keeps its selected conversation and draft.
 
+## Restart from a managed session
+
+Ask the Agent to call `schedule_restart` in the session that should continue. The tool returns a booking receipt so the current turn can finish. The same wait, cancellation, and expiration controls stay available in Service settings.
+
+After the new app-server is ready, Covro resumes the same session, reapplies the originating turn's settings and permission selection, and delivers the successful restart as a tool result linked to that turn. The browser can be closed throughout. Cancelled, expired, and failed restarts do not start a continuation.
+
+The Agent can reuse the receipt's `request_key` from the same session to check the original restart and continuation. If a start receipt goes missing, Covro checks for the retained result in Codex history. A dispatch without matching evidence stays unknown and is never sent again.
+
 ## Support and recovery
 
 - The web control supports POSIX process replacement for `covro run` and its Covro-managed background and login launches on macOS and Linux. It reuses the original launch arguments, process ID, working directory, environment, configuration file and data directory. The old managed app-server exits before Covro starts a new one. Other Covro instances and separately started Codex CLI or IDE processes keep running.
@@ -22,6 +30,14 @@ Keep the workspace tab open while Covro reconnects. The workspace resumes its ex
 等待期间会显示执行中的会话、待处理的审批或输入、Git 克隆、Shell 命令、模型容量重试、待核对的操作或服务维护。可以关闭设置或浏览器，之后回到服务设置查看同一笔请求，或在开始关闭服务前取消。Covro 在阻止新操作前再次确认空闲，等待超过 30 分钟时请求过期。
 
 重启时保留工作区标签页，恢复后会自动重新订阅原会话并读取历史和操作回执。编辑器中的未发送文字和附件仍保留在标签页内，发送草稿需要再次由用户操作。其他标签页打开服务配置后会显示同一笔重启，各自保留会话和草稿。
+
+## 从受管会话预约
+
+让需要续跑的会话调用 `schedule_restart`。工具返回预约回执，当前轮次可以自然结束。等待期间，仍可在服务配置中查看、取消预约，预约也按原有时限过期。
+
+新 app-server 就绪后，Covro 恢复同一会话，重新应用发起轮次的设置和权限选择，并以工具结果交付关联到发起轮次的重启结果。全程可以关闭浏览器。取消、过期或失败后，预约不会开启续跑。
+
+在同一会话内复用回执的 `request_key` 可核对原预约和续跑状态。若续跑回执丢失，Covro 会从 Codex 历史中查找保留的工具结果。缺少匹配证据的派发保留待核对状态。
 
 ## 支持范围与排障
 

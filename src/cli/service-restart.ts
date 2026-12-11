@@ -7,6 +7,10 @@ import { errorFields } from '../logging/fields.js';
 import type { Logger } from '../logging/logger.js';
 import { loadConfig, type AppConfig } from '../server/config.js';
 import type { GatewayService } from '../server/service.js';
+import type {
+  ManagedRestartController,
+  RestartContinuation,
+} from '../server/restart-continuation.js';
 import { AppError } from '../shared/errors.js';
 import {
   restartActive,
@@ -33,6 +37,7 @@ type RestartFailure = NonNullable<RestartRun['failure']>;
 interface RestartRecord {
   run: RestartRun;
   handoff?: Handoff;
+  source?: RestartContinuation;
 }
 interface RestartContext {
   config: AppConfig;
@@ -56,12 +61,13 @@ async function instanceIdentity(config: AppConfig) {
     .digest('hex');
 }
 
-export class ServiceRestart implements RestartController {
+export class ServiceRestart implements RestartController, ManagedRestartController {
   private record?: RestartRecord;
   private context?: RestartContext;
   private controller?: AbortController;
   private blockers: RestartBlocker[] = [];
   private closed = false;
+  private continuing = false;
   committing = false;
   private mutations: Promise<unknown> = Promise.resolve();
   readonly supported =
@@ -99,22 +105,56 @@ export class ServiceRestart implements RestartController {
   ) {
     this.context = { config, identity: await instanceIdentity(config), service, updates, shutdown };
     const run = this.record?.run;
-    if (run && recoveredEpoch) {
-      await this.save({ ...run, phase: 'verifying' });
+    const source = this.record?.source;
+    if (run?.phase === 'waiting') this.launch(run);
+    else if (
+      run &&
+      (recoveredEpoch || (run.phase === 'succeeded' && source && !run.continuationFailure))
+    ) {
+      this.continuing = Boolean(source);
       const signal = (this.controller = new AbortController()).signal;
+      if (recoveredEpoch) await this.save({ ...run, phase: 'verifying' });
       this.background(
-        confirmRestart(
-          async () => {
-            const system = service.getSystem();
-            return system.ready && system.codexEpoch !== recoveredEpoch;
-          },
-          () => this.save({ ...run, phase: 'succeeded' }),
-          { interval: 500, deadline: run.recoveryDeadline, signal },
-        ).catch((error: unknown) => {
-          if (!signal.aborted) return this.fail('codex', error);
+        (async () => {
+          if (recoveredEpoch) {
+            try {
+              await confirmRestart(
+                async () => {
+                  const system = service.getSystem();
+                  return system.ready && system.codexEpoch !== recoveredEpoch;
+                },
+                () => this.save({ ...run, phase: 'succeeded' }),
+                { interval: 500, deadline: run.recoveryDeadline, signal },
+              );
+            } catch (error) {
+              if (!signal.aborted) await this.fail('codex', error);
+              return;
+            }
+          }
+          if (source) {
+            try {
+              await confirmRestart(
+                async () => service.getSystem().ready && !service.isInMaintenance(),
+                () => service.resumeAfterRestart(run.id, source),
+                { interval: 500, deadline: Date.now() + restartRecoveryMs, signal },
+              );
+            } catch (error) {
+              if (signal.aborted) return;
+              this.logger.warn('restart.continuation_failed', {
+                operationId: source.operationId,
+                threadId: source.threadId,
+                turnId: source.turnId,
+                ...errorFields(error),
+              });
+              if (!service.hasRestartContinuation(source))
+                await this.save({ ...this.record!.run, continuationFailure: true });
+            }
+          }
+        })().finally(() => {
+          this.continuing = false;
         }),
       );
-    } else if (run?.phase === 'waiting') this.launch(run);
+    }
   }
 
   close() {
@@ -123,7 +163,7 @@ export class ServiceRestart implements RestartController {
   }
 
   isPending(): boolean {
-    return restartActive(this.record?.run);
+    return this.continuing || restartActive(this.record?.run);
   }
 
   status() {
@@ -140,7 +180,13 @@ export class ServiceRestart implements RestartController {
       if (this.closed) throw new AppError('GATEWAY_STOPPING', 'Covro is stopping', 503);
       const latest = this.record?.run;
       // The observed receipt fences requests delayed across cancellation or a completed restart.
-      if (latest && (this.committing || restartActive(latest) || input.afterId !== latest.id))
+      if (
+        latest &&
+        (this.committing ||
+          this.isPending() ||
+          input.afterId !== latest.id ||
+          input.clientOperationId === latest.id)
+      )
         return { restartId: latest.id };
       if (!latest && input.afterId !== null)
         throw new AppError(
@@ -148,15 +194,64 @@ export class ServiceRestart implements RestartController {
           'Restart status changed; reload it and try again',
           409,
         );
-      const run: RestartRun = {
-        id: input.clientOperationId,
-        phase: 'waiting',
-        createdAt: Date.now(),
-      };
-      await this.save(run);
-      this.launch(run);
-      return { restartId: run.id };
+      if (await readJson<RestartRecord>(this.receiptFile(input.clientOperationId)))
+        throw new AppError('OPERATION_CONFLICT', 'Restart ID was already used', 409);
+      return { restartId: (await this.book(input.clientOperationId)).id };
     });
+  }
+
+  async scheduleManaged(id: string, threadId: string, capture: () => RestartContinuation) {
+    const record = await this.serialize(async () => {
+      if (this.closed) throw new AppError('GATEWAY_STOPPING', 'Covro is stopping', 503);
+      if (!this.supported || !this.context)
+        throw new AppError('RESTART_UNAVAILABLE', 'Restart requires the Covro CLI service', 409);
+      const saved =
+        this.record?.run.id === id
+          ? this.record
+          : await readJson<RestartRecord>(this.receiptFile(id));
+      if (saved) {
+        if (saved.source?.threadId !== threadId)
+          throw new AppError(
+            'OPERATION_CONFLICT',
+            'Restart receipt belongs to another operation',
+            409,
+          );
+        return { run: saved.run, source: saved.source };
+      }
+      if (this.committing || this.isPending())
+        throw new AppError('RESTART_PENDING', 'A restart is already scheduled', 409);
+      const source = capture();
+      const run = await this.book(id, source);
+      return { run, source };
+    });
+    const continuation = record.run.continuationFailure
+      ? ({ status: 'failed' } as const)
+      : await this.context!.service.restartContinuationReceipt(record.source);
+    return {
+      ...record,
+      continuation:
+        continuation ??
+        (record.run.phase === 'succeeded' ? { status: 'pending' as const } : undefined),
+    };
+  }
+
+  private receiptFile(id: string) {
+    return join(this.location.state, 'restart-receipts', `${id}.json`);
+  }
+
+  private async book(id: string, source?: RestartContinuation) {
+    const previous = this.record;
+    if (previous?.source && previous.run.id !== id)
+      await saveJson(this.receiptFile(previous.run.id), previous);
+    const run: RestartRun = { id, phase: 'waiting', createdAt: Date.now() };
+    await this.persist({ run, source });
+    this.logger.info('restart.scheduled', {
+      operationId: id,
+      threadId: source?.threadId,
+      turnId: source?.turnId,
+    });
+    this.launch(run);
+    return run;
   }
 
   cancel(id: string) {
@@ -296,13 +391,23 @@ export class ServiceRestart implements RestartController {
     }
   }
 
-  private async save(run: RestartRun, handoff?: Handoff) {
-    const record = { run, handoff };
+  private save(run: RestartRun, handoff?: Handoff) {
+    return this.persist({ run, handoff, source: this.record?.source });
+  }
+
+  private async persist(record: RestartRecord) {
+    const { run, source } = record;
+    const phaseChanged = this.record?.run.phase !== run.phase;
     await saveJson(restartFile(this.location), record);
     this.record = record;
-    if (run.phase !== 'waiting') {
-      this.blockers = [];
-      this.logger.info('restart.phase_changed', { operationId: run.id, stage: run.phase });
+    if (run.phase !== 'waiting') this.blockers = [];
+    if (phaseChanged && run.phase !== 'waiting') {
+      this.logger.info('restart.phase_changed', {
+        operationId: run.id,
+        threadId: source?.threadId,
+        turnId: source?.turnId,
+        stage: run.phase,
+      });
     }
   }
 

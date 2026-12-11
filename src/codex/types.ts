@@ -76,6 +76,28 @@ export interface CodexImageOutput {
   directoryMatches(path: string, expected: Stats): Promise<boolean>;
 }
 
+/** Native sticky overrides captured from the app-server before a deferred turn. */
+export type ToolTurnSettings = Pick<
+  import('./generated/v2/TurnStartParams.js').TurnStartParams,
+  | 'model'
+  | 'effort'
+  | 'serviceTier'
+  | 'approvalPolicy'
+  | 'approvalsReviewer'
+  | 'sandboxPolicy'
+  | 'summary'
+> &
+  import('./permissions.js').PermissionSelection &
+  import('./collaboration.js').CollaborationProvenance;
+
+export type ToolOutputTurn = Pick<
+  import('./generated/v2/TurnStartParams.js').TurnStartParams,
+  'turnTrigger' | 'parentTurnId' | 'rootTurnId'
+> & {
+  toolOutput: import('./generated/v2/TurnToolOutput.js').TurnToolOutput;
+  settings?: ToolTurnSettings;
+};
+
 export interface CodexClient {
   imageOutput?(): CodexImageOutput | undefined;
   launchIdentity?(): import('./identity.js').CodexIdentity | undefined;
@@ -155,6 +177,8 @@ export interface CodexClient {
     clientUserMessageId?: string,
     outputSchema?: import('./generated/serde_json/JsonValue.js').JsonValue,
   ): Promise<TurnView>;
+  captureToolTurnSettings?(id: string): ToolTurnSettings;
+  startToolOutputTurn?(id: string, turn: ToolOutputTurn): Promise<TurnView>;
   /** Match a live call seen on the owned app-server connection to its MCP request. */
   managedSessionCall?(
     threadId: string,

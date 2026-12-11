@@ -114,6 +114,7 @@ export function mapTurn(threadId: string, turn: Turn): TurnView {
     throw new CodexError('PROTOCOL_INCOMPATIBLE', 'Codex turn response is missing items', true);
   return {
     id: turn.id,
+    ...(turn.rootTurnId ? { rootTurnId: turn.rootTurnId } : {}),
     threadId,
     status: turn.status === 'inProgress' ? 'running' : turn.status,
     ...(validTiming(turn.startedAt) ? { startedAt: turn.startedAt * 1000 } : {}),
@@ -292,6 +293,8 @@ export function mapItem(item: ThreadItem): ItemView {
           diff: change.diff,
         })),
       };
+    case 'functionCallOutput':
+      return { id: item.id, type: item.type, status: 'completed', details: item };
     case 'imageGeneration': {
       const details = { ...item };
       delete details.imageMetadata;

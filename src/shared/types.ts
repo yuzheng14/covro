@@ -230,6 +230,7 @@ export interface TurnErrorMetadata {
   errorDetails?: string;
 }
 export interface TurnView extends TurnErrorMetadata {
+  rootTurnId?: string;
   /** Original turn for a gateway capacity continuation; execution IDs remain native. */
   retryOf?: string;
   id: string;

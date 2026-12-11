@@ -52,6 +52,9 @@ const activityLabels: Record<string, string> = {
   get mcpToolCall() {
     return t('conversation:tool_call');
   },
+  get functionCallOutput() {
+    return t('conversation:tool_call');
+  },
   get webSearch() {
     return t('conversation:web_search');
   },

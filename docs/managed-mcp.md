@@ -187,3 +187,7 @@ a key before the first call makes it available even if the response is lost.
 Covro otherwise derives it from the native call. Replays read the saved receipt. Use `list_sessions` to check the current state and the Web operation
 recovery flow for an unresolved native result. Reusing a key in the same source
 session for a different archive action or target returns `OPERATION_CONFLICT`.
+
+## Schedule a restart and continue
+
+Use `schedule_restart` in the managed session that should continue when the Covro CLI service comes back. Pass the original `request_key` to check an existing booking. If a different restart is already pending, the tool reports that conflict and leaves the existing booking in place. See [Restarting the Covro service](service-restart.md) for waiting, cancellation, expiration, and continuation behavior.
