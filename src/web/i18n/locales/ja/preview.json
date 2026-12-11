@@ -129,5 +129,10 @@
   "dev_reopen": "設定を適用しました。新しいポリシーでプレビューを開き直してください。",
   "dev_inspection_failed": "プロセスの確認に失敗したため、プレビューへのアクセスを取り消しました。",
   "dev_unavailable": "このプラットフォームではサービス検出を利用できません。",
-  "dev_workspace": "セッションのワークスペース"
+  "dev_workspace": "セッションのワークスペース",
+  "video_preview": "動画プレビュー",
+  "video_error_missing": "動画ファイルが見つからないか、削除されています。",
+  "video_error_access": "この動画にアクセスできません。",
+  "video_error_unsupported": "お使いのブラウザーはこの動画の形式またはコーデックに対応していません。",
+  "video_error_network": "動画を読み込めませんでした。もう一度お試しください。"
 }

@@ -798,7 +798,8 @@ function markdownReply(
     | 'mermaid'
     | 'text'
     | 'browser-completion'
-    | 'visualization',
+    | 'visualization'
+    | 'video',
 ): void {
   const item: Extract<ThreadItem, { type: 'agentMessage' }> = {
     id: randomUUID(),
@@ -880,6 +881,13 @@ function markdownReply(
         ['csv', 'tsv', 'toml', 'yaml', 'yml', 'jsonl', 'log', 'ini']
           .map((extension) => `[${extension.toUpperCase()}](docs/sample.${extension})`)
           .join(' · '),
+    ];
+  if (kind === 'video')
+    chunks = [
+      '录屏已准备好，可以在会话里播放。\n\n' +
+        '[MP4 录屏](<video/演示 录屏.MP4>) · [WebM 录屏](video/demo.webm) · [播放说明](video/index.md)\n\n' +
+        '[缺失文件](video/missing.mp4) · [受限文件](video/restricted.webm) · [不支持的编码](video/unsupported.mp4)\n\n' +
+        '[长视频](video/large.mp4) · [外部视频](https://example.com/demo.mp4)',
     ];
   if (kind === 'mermaid') chunks = mermaidChunks;
   if (kind === 'highlight') chunks = highlightChunks;
@@ -3032,6 +3040,7 @@ function receive(request: ClientRequest): void {
         );
       } else if (prompt.includes('[json-files]')) markdownReply(thread, turn, 'json');
       else if (prompt.includes('[diff-preview')) diffPreviewScenario(thread, turn, prompt);
+      else if (prompt.includes('[video-files]')) markdownReply(thread, turn, 'video');
       else if (prompt.includes('[text-files]')) markdownReply(thread, turn, 'text');
       else if (prompt.includes('[markdown-files]')) markdownReply(thread, turn, 'files');
       else if (

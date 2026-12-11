@@ -129,5 +129,10 @@
   "dev_reopen": "Settings applied. Reopen previews to use the new policy.",
   "dev_inspection_failed": "Process inspection failed. Preview access has been withdrawn.",
   "dev_unavailable": "Service discovery is unavailable on this platform.",
-  "dev_workspace": "Session workspace"
+  "dev_workspace": "Session workspace",
+  "video_preview": "Video preview",
+  "video_error_missing": "This video is missing or has been deleted.",
+  "video_error_access": "You do not have access to this video.",
+  "video_error_unsupported": "Your browser cannot play this video format or codec.",
+  "video_error_network": "The video could not be loaded. Try again."
 }

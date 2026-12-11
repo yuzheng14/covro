@@ -11,7 +11,16 @@ export const PLAIN_TEXT_EXTENSIONS = [
   'ini',
 ] as const;
 
-export function filePreviewFormat(path: string): 'markdown' | 'json' | 'text' | undefined {
+export function videoContentType(path: string): 'video/mp4' | 'video/webm' | undefined {
+  if (/\.mp4$/i.test(path)) return 'video/mp4';
+  if (/\.webm$/i.test(path)) return 'video/webm';
+  return undefined;
+}
+
+export function filePreviewFormat(
+  path: string,
+): 'markdown' | 'json' | 'text' | 'video' | undefined {
+  if (videoContentType(path)) return 'video';
   if (/\.(md|markdown)$/i.test(path)) return 'markdown';
   if (/\.json$/i.test(path)) return 'json';
   const extension = /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase();

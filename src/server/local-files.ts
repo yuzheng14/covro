@@ -48,12 +48,12 @@ export function inFileRoots(scope: FileScope, candidate: string): boolean {
 
 interface FilePolicy {
   resolveLocation?: (path: string, scope: FileScope) => Promise<{ path: string; scope: FileScope }>;
-  code: 'IMAGE' | 'MARKDOWN' | 'JSON' | 'TEXT' | 'VISUALIZATION';
+  code: 'IMAGE' | 'MARKDOWN' | 'JSON' | 'TEXT' | 'VIDEO' | 'VISUALIZATION';
   label: string;
-  maxBytes: number;
-  sizeError: string;
   validatePath: (path: string) => void;
 }
+
+type BufferedFilePolicy = FilePolicy & { maxBytes: number; sizeError: string };
 
 function outsideProject(policy: FilePolicy): AppError {
   return new AppError(
@@ -67,11 +67,20 @@ function changedFile(policy: FilePolicy): AppError {
   return new AppError(`${policy.code}_CHANGED`, `${policy.label}文件已变化，请重新打开预览`, 409);
 }
 
-/** Shared project/temp authorization and bounded, verified file reads for previews. */
-export async function readLocalFile(
+function fileError(error: unknown, policy: FilePolicy): AppError {
+  if (error instanceof AppError) return error;
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === 'ENOENT' || code === 'ENOTDIR')
+    return new AppError(`${policy.code}_NOT_FOUND`, `${policy.label}文件不存在或已被删除`, 404);
+  if (code === 'ELOOP') return outsideProject(policy);
+  return new AppError(`${policy.code}_UNREADABLE`, `${policy.label}文件不可读取`, 403);
+}
+
+/** Open a verified workspace or server-temp file. The caller owns the returned handle. */
+export async function openLocalFile(
   path: string | undefined,
   scope: FileScope,
-  policy: FilePolicy,
+  policy: FilePolicy | BufferedFilePolicy,
 ) {
   const windowsDrivePath = process.platform === 'win32' && /^[a-z]:[\\/]/i.test(path ?? '');
   if (
@@ -109,7 +118,7 @@ export async function readLocalFile(
       const before = await file.stat();
       if (!before.isFile())
         throw new AppError(`${policy.code}_NOT_FILE`, `${policy.label}路径不是普通文件`, 415);
-      if (before.size > policy.maxBytes)
+      if ('maxBytes' in policy && before.size > policy.maxBytes)
         throw new AppError(`${policy.code}_TOO_LARGE`, policy.sizeError, 413);
 
       // Recheck the path and opened inode to detect ordinary concurrent replacements.
@@ -123,31 +132,43 @@ export async function readLocalFile(
           throw changedFile(policy);
       };
       await verifyPath();
-      // One extra byte detects growth without letting readFile allocate unbounded data.
-      const data = Buffer.alloc(before.size + 1);
-      let length = 0;
-      while (length < data.length) {
-        const { bytesRead } = await file.read(data, length, data.length - length, length);
-        if (!bytesRead) break;
-        length += bytesRead;
-      }
-      if (length > policy.maxBytes)
-        throw new AppError(`${policy.code}_TOO_LARGE`, policy.sizeError, 413);
-      const after = await file.stat();
-      if (length !== before.size || after.size !== before.size || after.mtimeMs !== before.mtimeMs)
-        throw changedFile(policy);
-      await verifyPath();
-      const bytes = data.subarray(0, length);
-      return { bytes, path: canonical };
-    } finally {
+      return { file, candidate, path: canonical, before, verifyPath };
+    } catch (error) {
       await file.close();
+      throw error;
     }
   } catch (error) {
-    if (error instanceof AppError) throw error;
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT' || code === 'ENOTDIR')
-      throw new AppError(`${policy.code}_NOT_FOUND`, `${policy.label}文件不存在或已被删除`, 404);
-    if (code === 'ELOOP') throw outsideProject(policy);
-    throw new AppError(`${policy.code}_UNREADABLE`, `${policy.label}文件不可读取`, 403);
+    throw fileError(error, policy);
+  }
+}
+
+/** Bounded reads revalidate the path and file contents before returning any bytes. */
+export async function readLocalFile(
+  path: string | undefined,
+  scope: FileScope,
+  policy: BufferedFilePolicy,
+) {
+  const { file, path: canonical, before, verifyPath } = await openLocalFile(path, scope, policy);
+  try {
+    // One extra byte detects growth without letting readFile allocate unbounded data.
+    const data = Buffer.alloc(before.size + 1);
+    let length = 0;
+    while (length < data.length) {
+      const { bytesRead } = await file.read(data, length, data.length - length, length);
+      if (!bytesRead) break;
+      length += bytesRead;
+    }
+    if (length > policy.maxBytes)
+      throw new AppError(`${policy.code}_TOO_LARGE`, policy.sizeError, 413);
+    const after = await file.stat();
+    if (length !== before.size || after.size !== before.size || after.mtimeMs !== before.mtimeMs)
+      throw changedFile(policy);
+    await verifyPath();
+    const bytes = data.subarray(0, length);
+    return { bytes, path: canonical };
+  } catch (error) {
+    throw fileError(error, policy);
+  } finally {
+    await file.close();
   }
 }
