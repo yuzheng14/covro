@@ -139,7 +139,7 @@ try {
   });
   const action = events.find((event) => event.type === 'action');
   assert(action?.type === 'action');
-  if (['0.173.0', '0.174.0', '0.175.0', '0.177.0'].includes(expectedVersion!)) {
+  if (['0.173.0', '0.174.0', '0.175.0', '0.177.0', '0.177.1'].includes(expectedVersion!)) {
     for (const replayCount of [1, 2]) {
       const resumed = await adapter.resumeThread(thread.id, project);
       assert.equal(resumed.turns.at(-1)?.id, turn.id);

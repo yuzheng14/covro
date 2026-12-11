@@ -102,17 +102,24 @@ try {
   for (const provider of [
     'amazon-bedrock',
     'amazon-bedrock-runtime',
-    ...(['0.170.0', '0.171.0', '0.172.0', '0.173.0', '0.174.0', '0.175.0', '0.177.0'].includes(
-      expectedVersion,
-    )
+    ...([
+      '0.170.0',
+      '0.171.0',
+      '0.172.0',
+      '0.173.0',
+      '0.174.0',
+      '0.175.0',
+      '0.177.0',
+      '0.177.1',
+    ].includes(expectedVersion)
       ? ['gcp']
       : []),
   ]) {
     for (const optOut of [false, true]) {
       const usesBundledToolMode =
-        (['0.175.0', '0.177.0'].includes(expectedVersion) &&
+        (['0.175.0', '0.177.0', '0.177.1'].includes(expectedVersion) &&
           provider === 'amazon-bedrock-runtime') ||
-        (expectedVersion === '0.177.0' && provider === 'gcp');
+        (['0.177.0', '0.177.1'].includes(expectedVersion) && provider === 'gcp');
       const home = join(root, `${provider}-${optOut}`);
       const project = join(home, 'project');
       await mkdir(project, { recursive: true });
