@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.0](https://github.com/yuzheng14/covro/compare/v0.19.0...v0.20.0) (2026-12-11)
+
+
+### Features
+
+* **codex:** validate Codex CLI 0.177.1 compatibility ([#474](https://github.com/yuzheng14/covro/issues/474)) ([7c8d685](https://github.com/yuzheng14/covro/commit/7c8d685f65d8258f24c921c43f2fc53ed7de83ed))
+* **preview:** stream session video previews ([#478](https://github.com/yuzheng14/covro/issues/478)) ([8dec5e6](https://github.com/yuzheng14/covro/commit/8dec5e63bc526efd1d86e81c623394b438881e76)), closes [#475](https://github.com/yuzheng14/covro/issues/475)
+
 ## [0.19.0](https://github.com/yuzheng14/covro/compare/v0.18.0...v0.19.0) (2026-12-10)
 
 
