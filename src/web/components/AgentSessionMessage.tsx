@@ -1,19 +1,21 @@
+import { sessionMessagePeerId } from '../../shared/session-message';
 import { t } from '../i18n';
 import type { SubmittedItem } from '../lib/pending-user-messages';
 
 export function AgentSessionMessage({
   item,
-  targetTitle,
+  peerTitle,
 }: {
   item: SubmittedItem;
-  targetTitle?: string;
+  peerTitle?: string;
 }) {
   const message = item.sessionMessage!;
   const incoming = message.direction === 'incoming';
-  const label = incoming
-    ? t('conversation:agent_message_from')
-    : `${t('conversation:agent_message_to')} · ${targetTitle ?? t('conversation:agent_message_target_title_unavailable')}`;
-  const peer = incoming ? message.sourceThreadId : message.targetThreadId;
+  const directionLabel = t(
+    incoming ? 'conversation:agent_message_from' : 'conversation:agent_message_to',
+  );
+  const label = `${directionLabel} · ${peerTitle ?? t('conversation:agent_message_target_title_unavailable')}`;
+  const peer = sessionMessagePeerId(message);
   const status = message.status;
   return (
     <article
