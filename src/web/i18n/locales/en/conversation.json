@@ -13,6 +13,7 @@
   "activities_2": "{{v0}} activities{{v1}}",
   "collapse": "Collapse",
   "expand": "Expand",
+  "expand_full_message": "Show full message",
   "compacting_context": "Compacting context…",
   "context_compacted": "Context compacted",
   "context_compaction_failed": "Context compaction failed",

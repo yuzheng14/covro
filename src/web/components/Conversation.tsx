@@ -488,15 +488,24 @@ function ConversationContent({
     }
     if (stickToBottom.current) endRef.current?.scrollIntoView({ block: 'end' });
     else if (box && anchor.current) {
+      const position = anchor.current;
       const target = [...box.querySelectorAll<HTMLElement>('[data-turn-id]')].find(
-        (element) => element.dataset.turnId === anchor.current!.id,
+        (element) => element.dataset.turnId === position.id,
       );
       if (target) {
         restoringPosition.current = false;
-        box.scrollTop +=
-          target.getBoundingClientRect().top -
-          box.getBoundingClientRect().top -
-          anchor.current.offset;
+        const align = () => {
+          box.scrollTop +=
+            target.getBoundingClientRect().top - box.getBoundingClientRect().top - position.offset;
+        };
+        align();
+        // An older page can mount previews above the anchor. Re-align after their layout
+        // effects apply the measured heights, while this turn still owns the reading position.
+        queueMicrotask(() => {
+          if (stickToBottom.current || anchor.current !== position || !target.isConnected) return;
+          align();
+          lastScrollTop.current = box.scrollTop;
+        });
       }
     }
     if (box) lastScrollTop.current = box.scrollTop;
@@ -677,6 +686,10 @@ function ConversationContent({
           className="conversation-scroll"
           ref={containerRef}
           onScroll={updateScrollPosition}
+          onClick={(event) => {
+            if (event.target instanceof Element && event.target.closest('.user-message-toggle'))
+              updateScrollPosition();
+          }}
           onFocusCapture={(event) => {
             if (
               !(event.target instanceof HTMLElement) ||
