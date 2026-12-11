@@ -54,7 +54,7 @@ test.beforeEach(async ({ page, request }) => {
   await mkdir(dir, { recursive: true });
   await copyFile(fixture('mp4'), join(dir, '演示 录屏.MP4'));
   await copyFile(fixture('webm'), join(dir, 'demo.webm'));
-  await writeFile(join(dir, 'invalid.mp4'), 'Not a playable video');
+  await copyFile('tests/fixtures/video/unsupported.mp4', join(dir, 'unsupported.mp4'));
   await writeFile(join(dir, 'index.md'), '[打开 WebM](demo.webm)');
   await rm(join(dir, 'missing.mp4'), { force: true });
   await rm(join(dir, 'restricted.webm'), { force: true });

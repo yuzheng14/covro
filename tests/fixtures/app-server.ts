@@ -885,7 +885,7 @@ function markdownReply(
     chunks = [
       '录屏已准备好，可以在会话里播放。\n\n' +
         '[MP4 录屏](<video/演示 录屏.MP4>) · [WebM 录屏](video/demo.webm) · [播放说明](video/index.md)\n\n' +
-        '[缺失文件](video/missing.mp4) · [受限文件](video/restricted.webm) · [不支持的编码](video/invalid.mp4)\n\n' +
+        '[缺失文件](video/missing.mp4) · [受限文件](video/restricted.webm) · [不支持的编码](video/unsupported.mp4)\n\n' +
         '[长视频](video/large.mp4) · [外部视频](https://example.com/demo.mp4)',
     ];
   if (kind === 'mermaid') chunks = mermaidChunks;
