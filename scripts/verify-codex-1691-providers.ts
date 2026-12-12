@@ -17,6 +17,8 @@ const args = process.argv.slice(2);
 const versionIndex = args.indexOf('--expected-version');
 const expectedVersion = versionIndex >= 0 ? args[versionIndex + 1]! : '0.169.1';
 assert.match(expectedVersion, /^\d+\.\d+\.\d+$/);
+const hasAstra63 = expectedVersion === '0.177.3';
+const defaultModel = hasAstra63 ? 'gpt-6.3-astra' : 'gpt-6.2-sol';
 const configIndex = args.indexOf('--config');
 assert(configIndex >= 0, 'Pass --config selecting the existing complete target installation');
 const { codex } = JSON.parse(await readFile(resolve(args[configIndex + 1]!), 'utf8')) as {
@@ -111,15 +113,16 @@ try {
       '0.175.0',
       '0.177.0',
       '0.177.1',
+      '0.177.3',
     ].includes(expectedVersion)
       ? ['gcp']
       : []),
   ]) {
     for (const optOut of [false, true]) {
       const usesBundledToolMode =
-        (['0.175.0', '0.177.0', '0.177.1'].includes(expectedVersion) &&
+        (['0.175.0', '0.177.0', '0.177.1', '0.177.3'].includes(expectedVersion) &&
           provider === 'amazon-bedrock-runtime') ||
-        (['0.177.0', '0.177.1'].includes(expectedVersion) && provider === 'gcp');
+        (['0.177.0', '0.177.1', '0.177.3'].includes(expectedVersion) && provider === 'gcp');
       const home = join(root, `${provider}-${optOut}`);
       const project = join(home, 'project');
       await mkdir(project, { recursive: true });
@@ -183,7 +186,7 @@ try {
                 : id === 'amazon-bedrock-runtime'
                   ? 'global.openai.'
                   : '';
-            assert.equal(models[0]?.id, `${prefix}gpt-6.2-sol`);
+            assert.equal(models[0]?.id, `${prefix}${defaultModel}`);
             const astra = models.find((model) => model.id === `${prefix}gpt-6.2-astra`);
             assert(astra);
             if (id !== 'gcp') {
@@ -197,8 +200,20 @@ try {
               assert(models.some((model) => model.id === 'us.openai.gpt-6.2-astra'));
             catalogs.push({ provider: id, models: models.map((model) => model.id) });
             checks.push(
-              `${id}: native scoped catalog includes GPT-6.2 Sol/Astra and new default ordering${id === 'gcp' ? '' : '; ultrafast stays independent of Fast'}`,
+              `${id}: native scoped catalog from ${provider} defaults to ${defaultModel} and retains GPT-6.2 Astra${id === 'gcp' ? '' : '; ultrafast stays independent of Fast'}`,
             );
+            if (hasAstra63) {
+              for (const model of models) {
+                assert(!model.reasoningEfforts.includes('persistent'), `${id}: ${model.id}`);
+                assert.notEqual(model.defaultReasoningEffort, 'persistent', `${id}: ${model.id}`);
+                if (id === 'gcp') assert(!model.serviceTiers?.includes('fast'), model.id);
+              }
+              if (id === 'amazon-bedrock-runtime')
+                assert(models.some((model) => model.id === 'us.openai.gpt-6.3-astra'));
+              checks.push(
+                `${id} from ${provider}: Persistent is unavailable across the catalog${id === 'gcp' ? ' and Vertex does not advertise Fast' : ''}`,
+              );
+            }
           }
         }
         // Fictional local credentials only. Both native provider endpoints are pinned to loopback.
@@ -221,7 +236,7 @@ try {
           modelProvider: provider,
           allowProviderModelFallback: true,
         });
-        assert.equal(thread.model, `${prefix}gpt-6.2-sol`);
+        assert.equal(thread.model, `${prefix}${defaultModel}`);
         const start = (text: string) =>
           rpc.request<TurnStartResponse>('turn/start', {
             threadId: thread.id,
@@ -333,12 +348,12 @@ try {
           );
         } else if (provider === 'gcp')
           checks.push(
-            `gcp: ${!optOut ? 'incremental tool declarations enabled by default' : usesBundledToolMode ? 'GPT-6.2 Sol keeps its bundled tool mode with incremental_tools_legacy_gcp=false' : 'explicit incremental_tools_legacy_gcp=false retains top-level tools'} using a fictional command token and loopback only`,
+            `gcp: ${!optOut ? 'incremental tool declarations enabled by default' : usesBundledToolMode ? `${defaultModel} keeps its bundled tool mode with incremental_tools_legacy_gcp=false` : 'explicit incremental_tools_legacy_gcp=false retains top-level tools'} using a fictional command token and loopback only`,
           );
         else
           checks.push(
             usesBundledToolMode
-              ? `${provider}: GPT-6.2 Sol keeps its bundled tool mode with incremental_tools_legacy=false`
+              ? `${provider}: ${defaultModel} keeps its bundled tool mode with incremental_tools_legacy=false`
               : `${provider}: explicit incremental_tools_legacy=false retains top-level tool declarations`,
           );
       } catch (error) {

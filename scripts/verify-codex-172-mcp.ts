@@ -21,7 +21,9 @@ const binary = process.argv[2];
 const expectedVersion = process.argv[3] ?? '0.172.0';
 assert(binary, 'Pass the path to an existing Codex binary');
 assert(
-  ['0.172.0', '0.173.0', '0.174.0', '0.175.0', '0.177.0', '0.177.1'].includes(expectedVersion),
+  ['0.172.0', '0.173.0', '0.174.0', '0.175.0', '0.177.0', '0.177.1', '0.177.3'].includes(
+    expectedVersion,
+  ),
   'Pass an exact supported version',
 );
 assert.equal(
@@ -225,7 +227,7 @@ try {
   await threadReady(cold);
   assert.equal(await starts(), 1);
   assert((await events()).includes('list'), 'Cold discovery must populate the real catalog cache');
-  if (['0.174.0', '0.175.0', '0.177.0', '0.177.1'].includes(expectedVersion)) {
+  if (['0.174.0', '0.175.0', '0.177.0', '0.177.1', '0.177.3'].includes(expectedVersion)) {
     const catalog = async (connectorId?: string | null) => {
       const { data } = await rpc.request<ListMcpServerStatusResponse>('mcpServerStatus/list', {
         threadId: cold,
@@ -272,7 +274,9 @@ try {
   assert.equal((await events()).filter((event) => event === 'call').length, 1);
   checks.push('opt-out and required servers connect eagerly with a warm catalog');
   assert.equal(await readFile(join(home, 'config.toml'), 'utf8'), config);
-  if (['0.173.0', '0.174.0', '0.175.0', '0.177.0', '0.177.1'].includes(expectedVersion)) {
+  if (
+    ['0.173.0', '0.174.0', '0.175.0', '0.177.0', '0.177.1', '0.177.3'].includes(expectedVersion)
+  ) {
     const openWithProtocol = (mode: 'initialize-first' | 'modern', log: string) =>
       open({ mcp_servers: { stdio_probe: { required: true, args: [fixture, log, mode] } } });
 
