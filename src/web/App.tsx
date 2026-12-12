@@ -48,6 +48,7 @@ import { downloadThreadExport } from './lib/thread-export';
 import { encodeQuestionReplies } from '../shared/async-questions';
 import { pendingAttention } from '../shared/thread-attention';
 import { CompatibilityNotice } from './components/CompatibilityNotice';
+import { AgentNotifications } from './components/AgentNotifications';
 import { BackgroundTasks } from './components/BackgroundTasks';
 import { useBackgroundTasks } from './hooks/useBackgroundTasks';
 import { ProjectDialog } from './components/ProjectDialog';
@@ -962,6 +963,7 @@ export function App() {
             </div>
           )}
         </header>
+        {!workspace.authRequired && <AgentNotifications notifications={workspace.notifications} />}
         {questionsOpen && thread && questions && (
           <PendingQuestionsDialog
             key={thread.id}

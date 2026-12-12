@@ -15,6 +15,7 @@ import {
   updateLoopInput,
 } from './loop-tools.js';
 import { sendSessionMessage, sendSessionMessageInput } from './message-tools.js';
+import { notifyUser, notifyUserInput } from './notification-tool.js';
 import { listSessions, listSessionsInput } from './session-tools.js';
 import { changeSessionArchive, sessionArchiveInput, sessionArchiveTools } from './archive-tools.js';
 import { CovroTools, createSessionInput, listProjectsInput } from './tools.js';
@@ -71,6 +72,16 @@ function protocolServer(
         annotations: { readOnlyHint: false, destructiveHint: false },
       },
       (input, extra) => sendSessionMessage(service, logger, input, extra._meta, extra.signal),
+    );
+    server.registerTool(
+      'notify_user',
+      {
+        description:
+          'Notify the user about an important alert or progress from this running Covro session. Covro sends the notice to connected pages and the current turn continues. The receipt confirms server acceptance only. Reuse request_key with identical content to retry the same notice. Use a fresh key for a different notice.',
+        inputSchema: notifyUserInput,
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      },
+      (input, extra) => notifyUser(service, logger, input, extra._meta, extra.signal),
     );
     for (const [tool, description] of Object.entries(sessionArchiveTools)) {
       const name = tool as keyof typeof sessionArchiveTools;

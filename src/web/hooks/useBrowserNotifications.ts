@@ -2,7 +2,12 @@ import { scopeKey } from '../../shared/workspace-scope';
 import { message } from '../i18n/messages';
 import { t } from '../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AttentionRequest, AttentionTarget, TurnCompletion } from '../../shared/types';
+import type {
+  AgentNotification,
+  AttentionRequest,
+  AttentionTarget,
+  TurnCompletion,
+} from '../../shared/types';
 import { attentionKey } from '../../shared/thread-attention';
 import { api } from '../lib/api';
 import {
@@ -41,6 +46,7 @@ export function useBrowserNotifications(options: Options) {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<string>();
   const [destination, setDestination] = useState<NotificationDestination>();
+  const [agentNotifications, setAgentNotifications] = useState<AgentNotification[]>([]);
 
   const deliveryError = useCallback((problem: unknown) => {
     if (!mounted.current) return;
@@ -169,7 +175,12 @@ export function useBrowserNotifications(options: Options) {
   };
 
   const show = useCallback(
-    (title: string, options: NotificationOptions, destination?: NotificationDestination) =>
+    (
+      title: string,
+      options: NotificationOptions,
+      destination?: NotificationDestination,
+      allowBeforeNavigationReady = false,
+    ) =>
       showBrowserNotification(
         title,
         options,
@@ -187,7 +198,9 @@ export function useBrowserNotifications(options: Options) {
           mounted.current &&
           notificationsEnabled() &&
           notificationAccess() === 'granted' &&
-          (!destination || Boolean(latest.current.projectName(destination.projectId))),
+          (!destination ||
+            (allowBeforeNavigationReady && !latest.current.navigationReady) ||
+            Boolean(latest.current.projectName(destination.projectId))),
       ),
     [deliveryError],
   );
@@ -278,6 +291,46 @@ export function useBrowserNotifications(options: Options) {
     [show, deliveryError],
   );
 
+  const notifyAgent = useCallback(
+    async (notification: AgentNotification) => {
+      try {
+        // Give the visible page the first chance to display the notice.
+        if (document.hidden) await new Promise((resolve) => setTimeout(resolve, 200));
+        if (!mounted.current) return;
+        const tag = JSON.stringify(['agent-notification', notification.id]);
+        if (!(await claimNotification(tag)) || !mounted.current) return;
+        setAgentNotifications((current) => [...current.slice(-4), notification]);
+        if (!notificationsEnabled() || notificationAccess() !== 'granted') return;
+        const project = notification.projectName ?? t('common:unassigned');
+        const source = [project, notification.threadTitle].filter(Boolean).join(' · ');
+        await show(
+          notification.title,
+          { body: `${source}\n${notification.message}`, tag },
+          { threadId: notification.threadId, projectId: scopeKey(notification.projectId) },
+          true,
+        );
+      } catch (problem) {
+        if (problem instanceof NotificationDeliveryError) deliveryError(problem);
+        else if (mounted.current)
+          setError(
+            message('notifications:cannot_show_notifications_or_save_deduplication_records_check'),
+          );
+      }
+    },
+    [show, deliveryError],
+  );
+
+  const dismissAgentNotification = (id: string) =>
+    setAgentNotifications((current) => current.filter((notification) => notification.id !== id));
+
+  const openAgentNotification = (notification: AgentNotification) => {
+    dismissAgentNotification(notification.id);
+    setDestination({
+      threadId: notification.threadId,
+      projectId: scopeKey(notification.projectId),
+    });
+  };
+
   return {
     enabled,
     access,
@@ -291,6 +344,10 @@ export function useBrowserNotifications(options: Options) {
     test,
     notify,
     notifyAttention,
+    notifyAgent,
+    agentNotifications,
+    dismissAgentNotification,
+    openAgentNotification,
   };
 }
 

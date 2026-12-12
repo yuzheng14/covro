@@ -12,6 +12,7 @@ import type {
   ThreadView,
   TurnCompletion,
   AttentionRequest,
+  AgentNotification,
 } from '../../shared/types';
 
 export type ConnectionState =
@@ -54,7 +55,9 @@ export class ProjectionCache {
     // Live signals do not establish or advance any snapshot/replay cursor.
     if (
       message.type === 'event' &&
-      ['turnCompletion', 'attentionRequest', 'threadLoopActivity'].includes(message.kind)
+      ['turnCompletion', 'attentionRequest', 'agentNotification', 'threadLoopActivity'].includes(
+        message.kind,
+      )
     )
       return true;
     if (message.type === 'snapshot') {
@@ -139,6 +142,7 @@ interface Handlers {
   readError?: (threadId: string, problem: unknown) => void;
   completion?: (completion: TurnCompletion) => void;
   attention?: (request: AttentionRequest) => void;
+  agentNotification?: (notification: AgentNotification) => void;
   refresh?: () => void;
 }
 
@@ -231,6 +235,19 @@ function isMessage(value: unknown): value is ServerMessage {
       (payload.projectId === null || typeof payload.projectId === 'string') &&
       typeof payload.title === 'string' &&
       ['completed', 'failed', 'interrupted'].includes(String(payload.status))
+    );
+  if (m.type === 'event' && m.kind === 'agentNotification')
+    return (
+      typeof m.threadId === 'string' &&
+      payload.threadId === m.threadId &&
+      typeof payload.id === 'string' &&
+      (payload.projectId === null || typeof payload.projectId === 'string') &&
+      (payload.projectId === null
+        ? payload.projectName === null
+        : typeof payload.projectName === 'string') &&
+      typeof payload.threadTitle === 'string' &&
+      typeof payload.title === 'string' &&
+      typeof payload.message === 'string'
     );
   if (m.type === 'event' && m.kind === 'attentionRequest') {
     const target = payload.target as Record<string, unknown> | undefined;
@@ -583,6 +600,8 @@ export class ThreadStream {
           this.handlers.completion?.(value.payload as TurnCompletion);
         if (value.kind === 'attentionRequest')
           this.handlers.attention?.(value.payload as AttentionRequest);
+        if (value.kind === 'agentNotification')
+          this.handlers.agentNotification?.(value.payload as AgentNotification);
         if (value.kind === 'threadSummary')
           this.handlers.summary(value.payload as ThreadSummary, value.cursor);
         if (value.kind === 'threadLoopActivity')

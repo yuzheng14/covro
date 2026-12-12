@@ -81,7 +81,7 @@ entry. Neither global nor project Codex/MCP configuration is written. Independen
 app-server processes do not automatically obtain this entry, including when they
 resume a conversation created in Covro.
 
-The loop, session discovery, archive, and messaging tools are advertised only when the
+The loop, session discovery, archive, messaging, and notification tools are advertised only when the
 request carries the bearer credential injected into the managed app-server process
 environment. Before each operation,
 Covro matches the request's thread ID and call ID, tool name, and arguments to a
@@ -162,6 +162,24 @@ identifiers, including after refresh, reconnect, and restart.
 A key belongs to its source session. Reusing a key with changed arguments
 returns `OPERATION_CONFLICT`. Covro supports explicit point-to-point messages;
 there is no automatic reply, broadcast, or shared channel.
+
+## Agent notifications
+
+Call `notify_user` during an active managed turn to report a brief alert or progress update.
+Supply a non-blank `title` (up to 120 characters), a non-blank `message` (up to 600
+characters), and optionally a UUID `request_key`. Covro takes the source project and session
+from the verified runtime call. The current turn keeps running after the receipt.
+
+A receipt with `status: received` confirms that Covro accepted the notice.
+`browser_display: unconfirmed` means Covro has no confirmation that a page or system notification
+displayed it. Keep the returned key and use it with the same title and message to retry without
+another alert. Different content with that key returns `OPERATION_CONFLICT`. Use a fresh key
+for a separate alert within the same turn. Covro derives a key from the native call when omitted.
+
+Connected Covro pages receive an in-page alert with a link to the source session. With
+browser notifications enabled and permission granted, Covro also submits a system notification.
+Tabs in the same browser profile on the same origin coordinate via site storage.
+Alerts are live only. Keep a Covro page connected to receive them.
 
 ## Session archive
 

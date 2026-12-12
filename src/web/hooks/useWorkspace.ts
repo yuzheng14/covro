@@ -1018,6 +1018,7 @@ export function useWorkspace() {
   });
   const notifyCompletion = notifications.notify;
   const notifyAttention = notifications.notifyAttention;
+  const notifyAgent = notifications.notifyAgent;
 
   useEffect(() => {
     let overviewRead: Promise<unknown> | undefined;
@@ -1061,6 +1062,9 @@ export function useWorkspace() {
       attention: (request) => {
         void notifyAttention(request);
       },
+      agentNotification: (notification) => {
+        void notifyAgent(notification);
+      },
       refresh: () => {
         refreshOverview();
         void refreshThread().then(() => refreshOperations(true));
@@ -1101,6 +1105,7 @@ export function useWorkspace() {
     applyProjects,
     notifyCompletion,
     notifyAttention,
+    notifyAgent,
     refreshThread,
     refreshOperations,
     report,

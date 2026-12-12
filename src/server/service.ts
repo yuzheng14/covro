@@ -2145,6 +2145,45 @@ export class GatewayService {
     };
   }
 
+  notifyUser(id: string, input: { title: string; message: string }, caller: ManagedSessionCaller) {
+    if (!this.accepting) throw new AppError('CODEX_UNAVAILABLE', 'Gateway is shutting down', 503);
+    if (this.maintenance) throw this.maintenanceError();
+    caller.assertCurrent(caller.threadId);
+    const { projectId } = this.sessionWorkspace(caller.threadId);
+    const projectName = projectId === null ? null : this.projects.get(projectId).name;
+    const threadTitle = this.projection.get(caller.threadId)?.title ?? '';
+    let accepted;
+    try {
+      accepted = this.store.accept(id, 'agent.notification', caller.threadId, input, {
+        projectId,
+        result: { threadId: caller.threadId, projectId, turnId: caller.turnId },
+      });
+    } catch (error) {
+      throw this.asAppError(error);
+    }
+    if (accepted.inserted) {
+      this.events.publishAgentNotification({
+        id,
+        threadId: caller.threadId,
+        projectId,
+        projectName,
+        threadTitle,
+        ...input,
+      });
+      this.logger.info('agent_notification.received', {
+        operationId: id,
+        threadId: caller.threadId,
+        turnId: caller.turnId,
+        state: 'acknowledged',
+      });
+    }
+    return accepted.operation.result as {
+      threadId: string;
+      projectId: string | null;
+      turnId: string;
+    };
+  }
+
   async sendSessionMessage(
     targetThreadId: string,
     input: OperationInput & { message: string },
