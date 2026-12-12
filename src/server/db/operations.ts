@@ -222,6 +222,35 @@ export class OperationStore {
     return this.get(id)!;
   }
 
+  /** Retained native tool output can prove a restart turn was started after a lost receipt. */
+  confirmRestartContinuation(id: string, threadId: string, turnId: string): boolean {
+    return this.database.transaction((tx) => {
+      const result = tx
+        .update(operations)
+        .set({
+          state: 'acknowledged',
+          result: { threadId, turnId },
+          error: null,
+          updatedAt: Date.now(),
+        })
+        .where(
+          and(
+            eq(operations.clientOperationId, id),
+            eq(operations.kind, 'service.restart.resume'),
+            eq(operations.target, threadId),
+            eq(operations.state, 'unknown'),
+          ),
+        )
+        .run();
+      if (!result.changes) return false;
+      tx.update(executionMarkers)
+        .set({ turnId })
+        .where(and(eq(executionMarkers.operationId, id), isNull(executionMarkers.endedAt)))
+        .run();
+      return true;
+    });
+  }
+
   confirmWorkspaceCreation(id: string, threadId: string): OperationRow {
     const operation = this.get(id)!;
     this.database

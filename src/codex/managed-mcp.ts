@@ -11,6 +11,7 @@ export const managedSessionToolNames = [
   'send_session_message',
   'archive_session',
   'unarchive_session',
+  'schedule_restart',
 ] as const;
 export type ManagedSessionTool = (typeof managedSessionToolNames)[number];
 

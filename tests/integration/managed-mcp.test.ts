@@ -8,6 +8,7 @@ import type { SessionLoop } from '../../src/shared/session-loop.js';
 import { GatewayService } from '../../src/server/service.js';
 import { captureLogger } from '../fixtures/logging.js';
 import { startManagedMcp } from '../../src/server/mcp/server.js';
+import type { ManagedRestartController } from '../../src/server/restart-continuation.js';
 import { deferred, harness, operationId } from './domain-helpers.js';
 import { AppError } from '../../src/shared/errors.js';
 import { CodexError } from '../../src/codex/transport.js';
@@ -23,13 +24,18 @@ afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
 
-async function setup(logger?: ReturnType<typeof captureLogger>['logger'], withUnassigned = false) {
+async function setup(
+  logger?: ReturnType<typeof captureLogger>['logger'],
+  withUnassigned = false,
+  restart?: ManagedRestartController,
+) {
   const ctx = harness(logger, { withUnassigned });
   cleanup.push(ctx.close);
   const mcp = await startManagedMcp({
     service: () => ctx.service,
     publicOrigin: 'http://127.0.0.1:8787',
     logger,
+    restart,
   });
   cleanup.push(mcp.close);
   const client = new Client({ name: 'covro-test', version: '1' });
@@ -242,9 +248,12 @@ it('binds the endpoint to the gateway lifecycle without exposing it on browser H
 
 type ToolArguments = Record<string, string | number | boolean | null>;
 
-async function setupLoops({ withUnassigned = false } = {}) {
+async function setupLoops({
+  withUnassigned = false,
+  restart,
+}: { withUnassigned?: boolean; restart?: ManagedRestartController } = {}) {
   const logging = captureLogger();
-  const ctx = await setup(logging.logger, withUnassigned);
+  const ctx = await setup(logging.logger, withUnassigned, restart);
   const client = new Client({ name: 'managed-codex-test', version: '1' });
   cleanup.push(() => client.close());
   await client.connect(
@@ -329,6 +338,54 @@ function mutationReceipt(reply: Awaited<ReturnType<Client['callTool']>>) {
   expect(body?.status).toBe('acknowledged');
   return body;
 }
+
+it('takes restart identity from a live managed call and rejects forged selectors', async () => {
+  const scheduleManaged = vi.fn<ManagedRestartController['scheduleManaged']>(
+    async (id, _threadId, capture) => ({
+      run: { id, phase: 'waiting', createdAt: Date.now() },
+      source: capture(),
+    }),
+  );
+  const { client, managed, codex, observe, session, other } = await setupLoops({
+    restart: { scheduleManaged },
+  });
+  Object.assign(codex, {
+    captureToolTurnSettings: () => ({ model: 'test-model', approvalPolicy: 'on-request' }),
+  });
+  expect((await managed.listTools()).tools.map((tool) => tool.name)).toContain('schedule_restart');
+  expect((await client.listTools()).tools.map((tool) => tool.name)).not.toContain(
+    'schedule_restart',
+  );
+  const callId = operationId();
+  const args = {};
+  const params = {
+    name: 'schedule_restart',
+    arguments: args,
+    _meta: { threadId: session.threadId, callId },
+  };
+  observe(session, callId, 'schedule_restart', args);
+  expect(await client.callTool(params)).toMatchObject({ isError: true });
+  expect(
+    await managed.callTool({ ...params, arguments: { thread_id: other.threadId } }),
+  ).toMatchObject({ isError: true });
+  expect(await managed.callTool({ ...params, _meta: { ...other, callId } })).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'MCP_SESSION_REQUIRED' } },
+  });
+  expect(scheduleManaged).not.toHaveBeenCalled();
+
+  const reply = await managed.callTool({
+    ...params,
+    _meta: { ...session, turnId: other.turnId, callId },
+  });
+  expect(reply.structuredContent).toMatchObject({
+    status: 'scheduled',
+    thread_id: session.threadId,
+    source_turn_id: session.turnId,
+  });
+  expect(await managed.callTool(params)).toEqual(reply);
+  expect(scheduleManaged.mock.calls[0]?.[0]).toBe(scheduleManaged.mock.calls[1]?.[0]);
+});
 
 it('exposes loop tools only to the owned transport and verifies a live turn, server, tool and arguments', async () => {
   const { client, managed, mcp, observe, session, other, service, codex, records } =

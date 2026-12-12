@@ -22,6 +22,8 @@ export interface RestartRun {
   phase: 'waiting' | 'restarting' | 'verifying' | 'succeeded' | 'failed' | 'cancelled';
   createdAt: number;
   recoveryDeadline?: number;
+  /** The service recovered, but its managed continuation could not reach dispatch. */
+  continuationFailure?: boolean;
   failure?:
     | 'timedOut'
     | 'config'

@@ -118,6 +118,12 @@ import { readLocalVisualization } from './visualization.js';
 import { sessionCreationResult } from './session-creation.js';
 import type { RestartBlocker, RestartRequest } from '../shared/service-restart.js';
 import {
+  matchesRestartResult,
+  restartResultTool,
+  type ManagedRestartReceipt,
+  type RestartContinuation,
+} from './restart-continuation.js';
+import {
   createSessionLoopSchema,
   createSessionSchema,
   mutateSessionLoopSchema,
@@ -508,6 +514,185 @@ export class GatewayService {
       return { result: await start() };
     });
   }
+  captureRestartContinuation(
+    operationId: string,
+    caller: ManagedSessionCaller,
+  ): RestartContinuation {
+    const { threadId, turnId } = caller;
+    caller.assertCurrent(threadId);
+    if (!this.accepting || this.maintenance) throw this.maintenanceError();
+    const thread = this.projection.get(threadId);
+    const turn = thread?.turns.find((entry) => entry.id === turnId);
+    const live = thread?.liveSettings?.turnId === turnId ? thread.liveSettings : undefined;
+    const settings = this.codex.captureToolTurnSettings?.(threadId);
+    if (!turn || !settings)
+      throw new AppError(
+        'RESTART_RESUME_UNAVAILABLE',
+        'Unable to confirm the current Codex turn',
+        409,
+      );
+    return {
+      operationId,
+      threadId,
+      turnId,
+      rootTurnId: turn.rootTurnId ?? turnId,
+      workspaceKey: this.sessionWorkspace(threadId).workspaceKey,
+      settings: {
+        ...settings,
+        ...(live?.serviceTier === undefined
+          ? {}
+          : { serviceTier: live.serviceTier === 'fast' ? 'priority' : 'default' }),
+        ...(live?.approvalReviewer === undefined
+          ? {}
+          : { approvalsReviewer: live.approvalReviewer }),
+      },
+    };
+  }
+
+  hasRestartContinuation(source: RestartContinuation) {
+    const row = this.store.get(source.operationId);
+    return row?.kind === 'service.restart.resume' && row.target === source.threadId;
+  }
+
+  async restartContinuationReceipt(
+    source: RestartContinuation,
+  ): Promise<ManagedRestartReceipt['continuation']> {
+    let row = this.store.get(source.operationId);
+    if (!row || row.kind !== 'service.restart.resume' || row.target !== source.threadId) return;
+    if (row.state === 'unknown' && this.codex.ready) {
+      const marker = this.store.activeForThread(source.threadId);
+      if (marker?.operationId === source.operationId) await this.refreshExecution(marker);
+      else {
+        try {
+          const epoch = this.codex.epoch;
+          const thread = await this.codex.readThread(source.threadId);
+          if (
+            this.codex.ready &&
+            this.codex.epoch === epoch &&
+            thread.id === source.threadId &&
+            this.workspaces.assertOwnership(
+              this.sessionWorkspace(source.threadId).projectId,
+              thread.cwd,
+              thread.id,
+            ).workspaceKey === source.workspaceKey
+          )
+            this.confirmRestartContinuation(thread, source.operationId);
+        } catch (error) {
+          this.logger.debug('restart.continuation_read_failed', {
+            operationId: source.operationId,
+            threadId: source.threadId,
+            ...errorFields(error),
+          });
+        }
+      }
+      row = this.store.get(source.operationId)!;
+    }
+    const operation = this.operation(row);
+    if (operation.status === 'acknowledged')
+      return { status: 'started', turnId: (operation.result as { turnId: string }).turnId };
+    if (operation.status === 'failed' || operation.status === 'unknown')
+      return { status: operation.status, error: operation.error };
+    return { status: 'pending' };
+  }
+
+  async resumeAfterRestart(restartId: string, source: RestartContinuation) {
+    if (await this.restartContinuationReceipt(source)) return;
+    const { operationId, threadId } = source;
+    await this.perform(
+      'service.restart.resume',
+      threadId,
+      { clientOperationId: operationId, restartId },
+      async () => {
+        if (!this.codex.startToolOutputTurn)
+          throw new AppError(
+            'RESTART_RESUME_UNAVAILABLE',
+            'Codex continuation is unavailable',
+            409,
+          );
+        const assertSourceWorkspace = () => {
+          const ownership = this.sessionWorkspace(threadId);
+          if (ownership.workspaceKey !== source.workspaceKey)
+            throw new AppError('PROJECT_OWNERSHIP', 'The session workspace has changed', 409);
+          return ownership;
+        };
+        assertSourceWorkspace();
+        const epoch = this.codex.epoch;
+        const resumed = await this.resumeThread(threadId, { clientOperationId: randomUUID() });
+        const thread = this.projection.get(threadId);
+        if (resumed.status !== 'acknowledged' || !thread || thread.id !== threadId)
+          throw new AppError('RESTART_RESUME_FAILED', 'Unable to resume the original session', 409);
+        this.ensureManaged(thread);
+        this.ensureCompatibilityConfirmed();
+        if (epoch !== this.codex.epoch || !this.accepting || this.maintenance)
+          throw new AppError(
+            'RESTART_RESUME_UNAVAILABLE',
+            'The Codex runtime is no longer available',
+            409,
+          );
+        const ownership = assertSourceWorkspace();
+        if (this.hasActiveSessionWork(thread) || thread.status === 'unknown')
+          throw new AppError('THREAD_BUSY', 'The session has active or unconfirmed work', 409);
+        this.store.associateProject(operationId, ownership.projectId);
+        // Never create a user-message reservation for a tool-only turn.
+        this.store.dispatch(operationId, {
+          threadId,
+          workspaceKey: ownership.workspaceKey,
+          codexEpoch: epoch,
+        });
+        this.turnBaselines.set(operationId, new Set(thread.turns.map((turn) => turn.id)));
+        this.publishThread(threadId);
+        const revision = this.projection.revision(threadId);
+        const turn = await this.codex.startToolOutputTurn(threadId, {
+          turnTrigger: restartResultTool,
+          parentTurnId: source.turnId,
+          rootTurnId: source.rootTurnId,
+          toolOutput: {
+            name: restartResultTool,
+            namespace: null,
+            output: JSON.stringify({
+              state: 'succeeded',
+              restartId,
+              operationId,
+              sourceTurnId: source.turnId,
+            }),
+            retain: true,
+          },
+          settings: source.settings,
+        });
+        this.store.attachTurn(operationId, turn.id);
+        this.turnBaselines.delete(operationId);
+        this.projection.turn(threadId, turn, this.projection.revision(threadId) !== revision);
+        const projected = this.projection
+          .get(threadId)
+          ?.turns.find((entry) => entry.id === turn.id);
+        if (projected && isTerminal(projected.status))
+          this.store.finishTurn(threadId, turn.id, epoch);
+        this.publishThread(threadId);
+        return { result: { threadId, turnId: turn.id }, turnId: turn.id };
+      },
+      { returnFailure: true },
+    );
+    await this.restartContinuationReceipt(source);
+  }
+
+  private confirmRestartContinuation(thread: ThreadView, operationId: string) {
+    const candidates = thread.turns.filter((turn) =>
+      turn.items.some((item) => matchesRestartResult(item, operationId)),
+    );
+    if (candidates.length !== 1) return;
+    const turn = candidates[0]!;
+    if (!this.store.confirmRestartContinuation(operationId, thread.id, turn.id)) return;
+    this.logger.info('restart.continuation_recovered', {
+      operationId,
+      threadId: thread.id,
+      turnId: turn.id,
+    });
+    const marker = this.store.marker(operationId);
+    if (marker && isTerminal(turn.status))
+      this.store.finishTurn(thread.id, turn.id, marker.codexEpoch);
+    this.events.publish('operation', this.getOperation(operationId), thread.id);
+  }
+
   prepareUpdate(
     reason: 'update' | 'backup' = 'update',
     closeAdmission = true,
@@ -3623,7 +3808,11 @@ export class GatewayService {
             ? latest
             : undefined;
         };
-        const actual = await ((marker.turnId &&
+        const latestOperation = this.store.get(marker.operationId);
+        const restartContinuation =
+          latestOperation?.kind === 'service.restart.resume' && latestOperation.state === 'unknown';
+        const actual = await ((!restartContinuation &&
+          marker.turnId &&
           this.codex.readExecutionHistory?.(marker.threadId, marker.turnId)) ||
           this.codex.readThread(marker.threadId));
         const latest = current();
@@ -3633,6 +3822,11 @@ export class GatewayService {
           ? this.workspaces.assertOwnership(link.projectId, actual.cwd, actual.id)
           : this.workspaces.findOwner(actual.cwd, actual.id);
         if (ownership.workspaceKey !== marker.workspaceKey) return;
+        if (restartContinuation) {
+          this.confirmRestartContinuation(actual, marker.operationId);
+          // An exact output with a terminal turn may already have released the marker.
+          return;
+        }
         // A lost start receipt can leave turnId absent. Only the native client ID,
         // never matching text, timestamps or an arbitrary terminal turn, can bind it.
         const candidates = marker.turnId

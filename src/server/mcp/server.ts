@@ -6,6 +6,8 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { GatewayService } from '../service.js';
+import type { ManagedRestartController } from '../restart-continuation.js';
+import { scheduleManagedRestart, scheduleRestartInput } from './restart-tool.js';
 import {
   SessionLoopTools,
   createLoopInput,
@@ -25,6 +27,7 @@ function protocolServer(
   origin: string,
   managed: boolean,
   logger: Logger,
+  restart?: ManagedRestartController,
 ): McpServer {
   const server = new McpServer({ name: 'covro', version: '1.0.0' }, { instructions });
   const tools = new CovroTools(service, origin);
@@ -82,6 +85,19 @@ function protocolServer(
           changeSessionArchive(service, logger, name, input, extra._meta, extra.signal),
       );
     }
+    if (restart) {
+      server.registerTool(
+        'schedule_restart',
+        {
+          description:
+            'Schedule this Covro instance to restart when idle, then continue the current session from its restart result. Let the current turn finish after booking. Reuse request_key to check the original receipt.',
+          inputSchema: scheduleRestartInput,
+          annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+        },
+        (input, extra) =>
+          scheduleManagedRestart(service, restart, logger, input, extra._meta, extra.signal),
+      );
+    }
     const loops = new SessionLoopTools(service, logger);
     server.registerTool(
       'list_loops',
@@ -121,6 +137,7 @@ function protocolServer(
 export async function startManagedMcp(options: {
   service: () => GatewayService | undefined;
   publicOrigin: string;
+  restart?: ManagedRestartController;
   logger?: Logger;
 }) {
   const active = new Set<McpServer>();
@@ -162,7 +179,7 @@ export async function startManagedMcp(options: {
     const authorization = Buffer.from(request.headers.authorization ?? '');
     const managed =
       authorization.length === expected.length && timingSafeEqual(authorization, expected);
-    const server = protocolServer(service, options.publicOrigin, managed, logger);
+    const server = protocolServer(service, options.publicOrigin, managed, logger, options.restart);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

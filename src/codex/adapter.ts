@@ -87,6 +87,7 @@ import type { ConfigWriteResponse } from './generated/v2/ConfigWriteResponse.js'
 import type { ConfigRequirementsReadResponse } from './generated/v2/ConfigRequirementsReadResponse.js';
 import type { ExperimentalFeatureListResponse } from './generated/v2/ExperimentalFeatureListResponse.js';
 import type { Thread } from './generated/v2/Thread.js';
+import type { ThreadSettings } from './generated/v2/ThreadSettings.js';
 import type { ThreadArchiveResponse } from './generated/v2/ThreadArchiveResponse.js';
 import type { ThreadSetNameResponse } from './generated/v2/ThreadSetNameResponse.js';
 import type { ThreadUnarchiveResponse } from './generated/v2/ThreadUnarchiveResponse.js';
@@ -138,6 +139,8 @@ import type {
   CodexEvent,
   ForkHistoryOptions,
   HistoryReadOptions,
+  ToolOutputTurn,
+  ToolTurnSettings,
 } from './types.js';
 import type { ThreadCompactStartResponse } from './generated/v2/ThreadCompactStartResponse.js';
 export type {
@@ -393,6 +396,7 @@ export class CodexAdapter implements CodexClient {
     string,
     NonNullable<RuntimeSettings['liveSettingsCapabilities']>
   >();
+  private toolTurnSettings = new Map<string, ToolTurnSettings>();
   private permissionState = new Map<string, RuntimeSettings>();
   private state: CodexDiagnostics = {
     ready: false,
@@ -473,6 +477,7 @@ export class CodexAdapter implements CodexClient {
       this.state.codexVersion = version;
       this.logger.info('codex.starting', { codexEpoch: this.epoch, codexVersion: version });
       this.permissionState.clear();
+      this.toolTurnSettings.clear();
       this.liveCapabilities.clear();
       this.denials.clear();
       this.state.compatibility = CODEX_COMPATIBILITY.verified.includes(version)
@@ -1550,7 +1555,82 @@ export class CodexAdapter implements CodexClient {
       : permissionReviewerUnavailable(settings.approvalReviewer!, capabilities, model);
     if (reason) throw new AppError('PERMISSION_MODE_UNAVAILABLE', reason);
   }
+  private rememberToolTurnSettings(
+    id: string,
+    settings: Pick<
+      ThreadSettings,
+      'model' | 'serviceTier' | 'approvalPolicy' | 'approvalsReviewer' | 'sandboxPolicy' | 'effort'
+    > &
+      Partial<Pick<ThreadSettings, 'activePermissionProfile' | 'summary'>> &
+      CollaborationProvenance,
+  ) {
+    if (this.state.codexVersion !== VERIFIED_ADAPTER_CODEX_VERSION) return;
+    const { model, serviceTier, approvalPolicy, approvalsReviewer, sandboxPolicy, effort } =
+      settings;
+    const collaboration = reportedCollaborationMode(settings.collaborationMode).collaborationMode;
+    this.toolTurnSettings.set(id, {
+      model,
+      serviceTier: serviceTier ?? 'default',
+      approvalPolicy,
+      approvalsReviewer,
+      ...(settings.activePermissionProfile?.id
+        ? { permissions: settings.activePermissionProfile.id }
+        : { sandboxPolicy }),
+      effort,
+      summary: settings.summary,
+      ...collaborationSelection(
+        { collaborationMode: collaboration },
+        { model, reasoningEffort: effort },
+      ),
+    });
+  }
+
+  captureToolTurnSettings(id: string) {
+    const settings = this.toolTurnSettings.get(id);
+    if (this.state.codexVersion !== VERIFIED_ADAPTER_CODEX_VERSION || !settings)
+      throw new AppError(
+        'RESTART_RESUME_UNAVAILABLE',
+        'Unable to confirm the current Codex turn settings',
+        409,
+      );
+    return settings;
+  }
+
+  async startToolOutputTurn(id: string, { settings, ...turn }: ToolOutputTurn): Promise<TurnView> {
+    if (this.state.codexVersion !== VERIFIED_ADAPTER_CODEX_VERSION)
+      throw new AppError(
+        'RESTART_RESUME_UNAVAILABLE',
+        'Tool-only turns require a verified Codex version',
+        409,
+      );
+    return mapTurn(
+      id,
+      (await this.call('turn/start', { ...settings, ...turn, threadId: id, input: [] })).turn,
+    );
+  }
+
   private async responseRuntimeSettings(result: ThreadStartResponse): Promise<RuntimeSettings> {
+    const {
+      thread,
+      model,
+      serviceTier,
+      approvalPolicy,
+      approvalsReviewer,
+      sandbox,
+      reasoningEffort,
+    } = result;
+    this.rememberToolTurnSettings(thread.id, {
+      model,
+      serviceTier,
+      approvalPolicy,
+      approvalsReviewer,
+      sandboxPolicy: sandbox,
+      effort: reasoningEffort,
+      activePermissionProfile: (result as ThreadStartResponse & ProfileProvenance)
+        .activePermissionProfile,
+      collaborationMode: (result as ThreadStartResponse & CollaborationProvenance)
+        .collaborationMode,
+    });
     const previous = this.permissionState.get(result.thread.id);
     const settings: RuntimeSettings = {
       modelProvider: result.modelProvider,
@@ -1620,6 +1700,8 @@ export class CodexAdapter implements CodexClient {
         throw new AppError('THREAD_IN_USE', '此会话正被其他进程使用', 409, { threadId: id });
       throw error;
     }
+    if (result.thread.id !== id)
+      throw new CodexError('PROTOCOL_INCOMPATIBLE', 'Codex resumed a different thread', true);
     titles?.register(result);
     const view = await this.readThreadPage(result.thread.id, undefined, options);
     return { ...view, runtimeSettings: await this.responseRuntimeSettings(result) };
@@ -1970,6 +2052,7 @@ export class CodexAdapter implements CodexClient {
         break;
       case 'thread/settings/updated':
         {
+          this.rememberToolTurnSettings(event.params.threadId, event.params.threadSettings);
           const provider = event.params.threadSettings.modelProvider;
           const catalog = this.permissionState.get(event.params.threadId)?.modelCatalog;
           const observed: RuntimeSettings = {
