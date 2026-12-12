@@ -159,9 +159,11 @@ test('prefetches one page at a time, preserves the visible turn and stops at the
     const cursor = new URL(route.request().url()).searchParams.get('cursor')!;
     requests.push(cursor);
     if (cursor === '24') await gate;
-    await route.fulfill({
-      json: cursor === '24' ? historyPage(12, 24, '12') : historyPage(0, 12, null),
-    });
+    const older = cursor === '24' ? historyPage(12, 24, '12') : historyPage(0, 12, null);
+    if (cursor === '24') {
+      older.turns[0]!.items[0]!.text += '\n' + '一条分页加载的长消息。\n'.repeat(60);
+    }
+    await route.fulfill({ json: older });
   });
   await page.screenshot({ path: testInfo.outputPath('initial-page.png') });
   await page.locator('.conversation-scroll').evaluate((box) => {
@@ -175,6 +177,10 @@ test('prefetches one page at a time, preserves the visible turn and stops at the
   expect(requests).toEqual(['24']);
   release();
   await expect(page.locator('.turn')).toHaveCount(24);
+  await expect(page.getByRole('button', { name: '展开全部', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   expect(
     Math.abs((await anchor.evaluate((element) => element.getBoundingClientRect().top)) - before),
   ).toBeLessThan(3);

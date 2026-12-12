@@ -1,7 +1,86 @@
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import type { ItemView, PendingUserMessage } from '../../shared/types';
 import { MarkdownContent } from './MarkdownContent';
+import { Button } from './ui/button';
+import { Icon } from './Icon';
+
+function UserMessageText({ text }: { text?: string }) {
+  const id = useId();
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const [previewHeight, setPreviewHeight] = useState<number>();
+  const [expanded, setExpanded] = useState(false);
+  const collapsed = previewHeight !== undefined && !expanded;
+
+  useLayoutEffect(() => {
+    const paragraph = textRef.current!;
+    const viewport = window.visualViewport;
+    const measure = () => {
+      const limit = (viewport?.height ?? window.innerHeight) / 2;
+      const height = paragraph.getBoundingClientRect().height;
+      const lineHeight = Number.parseFloat(getComputedStyle(paragraph).lineHeight);
+      // Measure the full paragraph after wrapping, then clip at a whole line.
+      setPreviewHeight(
+        height > limit ? Math.max(1, Math.floor(limit / lineHeight)) * lineHeight : undefined,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(paragraph);
+    const resizeTarget = viewport ?? window;
+    resizeTarget.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      resizeTarget.removeEventListener('resize', measure);
+    };
+  }, [text]);
+
+  return (
+    <>
+      <div
+        id={id}
+        className="user-message-preview"
+        data-collapsed={collapsed || undefined}
+        style={{ maxHeight: collapsed ? previewHeight : undefined }}
+      >
+        <p className="user-text" ref={textRef}>
+          {text}
+        </p>
+      </div>
+      {previewHeight !== undefined && (
+        <div className="user-message-disclosure" data-expanded={expanded || undefined}>
+          <Button
+            className="user-message-toggle"
+            variant="ghost"
+            size="sm"
+            aria-expanded={expanded}
+            aria-controls={id}
+            onClick={(event) => {
+              const button = event.currentTarget;
+              // Apply the new height before scrolling or saving the conversation anchor.
+              flushSync(() => setExpanded(!expanded));
+              if (expanded) {
+                const scroll = button.closest('.conversation-scroll');
+                if (!scroll) return;
+                const padding = Number.parseFloat(getComputedStyle(scroll).scrollPaddingTop) || 0;
+                if (
+                  button.getBoundingClientRect().top <
+                  scroll.getBoundingClientRect().top + padding
+                )
+                  button.scrollIntoView({ block: 'end' });
+              }
+            }}
+          >
+            {t(expanded ? 'conversation:collapse' : 'conversation:expand_full_message')}
+            <Icon name="down" size={14} />
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
 
 export function UserMessage({
   item,
@@ -31,7 +110,7 @@ export function UserMessage({
             </div>
           ))
         ) : (
-          <p className="user-text">{item.text}</p>
+          <UserMessageText text={item.text} />
         )}
         {item.images && (
           <div className="message-images">

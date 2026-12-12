@@ -13,6 +13,7 @@
   "activities_2": "{{v0}} 件のアクティビティ{{v1}}",
   "collapse": "折りたたむ",
   "expand": "展開",
+  "expand_full_message": "全文を表示",
   "compacting_context": "コンテキストを圧縮中…",
   "context_compacted": "コンテキストを圧縮しました",
   "context_compaction_failed": "コンテキストの圧縮に失敗しました",

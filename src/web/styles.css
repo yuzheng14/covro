@@ -1667,6 +1667,28 @@ svg {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.user-message-preview[data-collapsed] {
+  overflow: clip;
+  mask-image: linear-gradient(#000 calc(100% - 1lh), transparent);
+}
+.user-message-disclosure {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+  background: var(--accent-soft);
+}
+.user-message-disclosure[data-expanded] {
+  position: sticky;
+  bottom: 0;
+  padding-bottom: 4px;
+}
+.user-message-toggle {
+  color: inherit;
+  scroll-margin-block: 4px;
+}
+.user-message-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
 .submission-status {
   margin: 8px 0 0;
   font-size: 12px;
