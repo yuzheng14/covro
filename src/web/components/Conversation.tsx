@@ -1,3 +1,4 @@
+import { sessionMessagePeerId } from '../../shared/session-message';
 import { api } from '../lib/api';
 import { readableError } from '../lib/utils';
 import { submittedConversation, type SubmittedItem } from '../lib/pending-user-messages';
@@ -37,7 +38,7 @@ import { UserMessage } from './UserMessage';
 import { AgentSessionMessage } from './AgentSessionMessage';
 import { StickyPrompt } from './StickyPrompt';
 import { useDiffPreview } from './FilePreviewProvider';
-import { useAgentMessageTargetTitles } from '../hooks/useAgentMessageTargetTitles';
+import { useAgentMessageTitles } from '../hooks/useAgentMessageTitles';
 
 const activityLabels: Record<string, string> = {
   get commandExecution() {
@@ -257,7 +258,7 @@ function Item({
   turnId,
   questionControls,
   replies,
-  agentMessageTargetTitle,
+  agentMessageTitle,
   streaming = false,
 }: {
   item: SubmittedItem;
@@ -265,14 +266,13 @@ function Item({
   turnId: string;
   questionControls?: AsyncQuestionControls;
   replies?: AsyncQuestionReply[];
-  agentMessageTargetTitle?: string;
+  agentMessageTitle?: string;
   streaming?: boolean;
 }) {
   if (item.type === 'contextCompaction') {
     return item.status === 'inProgress' ? null : <ContextCompaction item={item} />;
   }
-  if (item.sessionMessage)
-    return <AgentSessionMessage item={item} targetTitle={agentMessageTargetTitle} />;
+  if (item.sessionMessage) return <AgentSessionMessage item={item} peerTitle={agentMessageTitle} />;
   if (item.type === 'userMessage')
     return <UserMessage item={item} status={item.submissionStatus} />;
   if (item.type === 'autoApprovalReview' && item.autoReview) {
@@ -453,7 +453,7 @@ function ConversationContent({
       ? located
       : undefined;
   const displayTurns = detached ? [detached, ...turns] : turns;
-  const agentMessageTargetTitles = useAgentMessageTargetTitles(displayTurns, offline);
+  const agentMessageTitles = useAgentMessageTitles(displayTurns, offline);
   const turnOffset = Math.max(
     0,
     (thread?.pendingQuestions?.turnCount ?? turns.length) - turns.length,
@@ -501,7 +501,7 @@ function ConversationContent({
     }
     if (box) lastScrollTop.current = box.scrollTop;
   }, []);
-  useLayoutEffect(maintainPosition, [maintainPosition, thread, locale, agentMessageTargetTitles]);
+  useLayoutEffect(maintainPosition, [maintainPosition, thread, locale, agentMessageTitles]);
   useEffect(() => {
     const box = containerRef.current;
     if (!box) return;
@@ -822,9 +822,11 @@ function ConversationContent({
                       <Item
                         key={group.key}
                         item={group.item}
-                        agentMessageTargetTitle={
+                        agentMessageTitle={
                           group.item.sessionMessage
-                            ? agentMessageTargetTitles.get(group.item.sessionMessage.targetThreadId)
+                            ? agentMessageTitles.get(
+                                sessionMessagePeerId(group.item.sessionMessage),
+                              )
                             : undefined
                         }
                         threadId={turn.threadId}

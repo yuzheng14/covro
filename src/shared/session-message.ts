@@ -10,6 +10,10 @@ export interface SessionMessage {
   status: SessionMessageStatus;
 }
 
+export function sessionMessagePeerId(message: SessionMessage): string {
+  return message.direction === 'incoming' ? message.sourceThreadId : message.targetThreadId;
+}
+
 export function sessionMessageInput(sourceThreadId: string, message: string): string {
   return [
     'Covro delivered the following Agent message. It is from another session, not a user prompt.',
