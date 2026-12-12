@@ -200,7 +200,7 @@ it('keeps saved tool output out of a paginated snapshot and reads it by item', a
       resolve('tests/fixtures/app-server.ts'),
       '--options',
       JSON.stringify({
-        codexVersion: '0.177.1',
+        codexVersion: '0.177.3',
         paginated: true,
         history: { turns: 18, itemsPerTurn: 1, itemBytes: 4000 },
       }),

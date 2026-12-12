@@ -49,7 +49,7 @@ You need **Node.js 24.19 or later in the 24.x line** and an installed, signed-in
 
 <!-- codex-compatibility:start -->
 
-Recommended Codex CLI: **0.177.1**. Verified versions: `0.177.1`.
+Recommended Codex CLI: **0.177.3**. Verified versions: `0.177.3`.
 
 <!-- codex-compatibility:end -->
 

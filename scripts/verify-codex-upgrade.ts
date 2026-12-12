@@ -30,7 +30,9 @@ const { codex } = JSON.parse(await readFile(resolve(args[configIndex + 1]!), 'ut
 };
 const { stdout } = await promisify(execFile)(codex.binary, ['--version']);
 assert.equal(stdout.trim(), `codex-cli ${expectedVersion}`);
-const preservesColdResume = ['0.174.0', '0.175.0', '0.177.0', '0.177.1'].includes(expectedVersion!);
+const preservesColdResume = ['0.174.0', '0.175.0', '0.177.0', '0.177.1', '0.177.3'].includes(
+  expectedVersion!,
+);
 const root = await mkdtemp(join(tmpdir(), 'codex-upgrade-'));
 const checks: string[] = [];
 const report: Record<string, unknown> = {
@@ -163,7 +165,7 @@ try {
       capabilities: { experimentalApi: true },
     });
     await rpc.notify('initialized');
-    if (historyMode === 'legacy' && ['0.177.0', '0.177.1'].includes(expectedVersion!)) {
+    if (historyMode === 'legacy' && ['0.177.0', '0.177.1', '0.177.3'].includes(expectedVersion!)) {
       const workspace = {
         cwd: project,
         ephemeral: true,
@@ -290,7 +292,10 @@ try {
       await assertInterruptedPrompt(rpc, threadId, startupTurn.id);
       interrupted = { threadId, turnId: startupTurn.id };
     }
-    if (historyMode === 'legacy' && ['0.175.0', '0.177.0', '0.177.1'].includes(expectedVersion!)) {
+    if (
+      historyMode === 'legacy' &&
+      ['0.175.0', '0.177.0', '0.177.1', '0.177.3'].includes(expectedVersion!)
+    ) {
       const subdirectory = join(project, 'selected-workspace');
       await mkdir(subdirectory);
       const { thread } = await rpc.request<ThreadStartResponse>('thread/start', { cwd: project });
