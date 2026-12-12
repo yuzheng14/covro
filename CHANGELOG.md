@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.21.0](https://github.com/yuzheng14/covro/compare/v0.20.0...v0.21.0) (2026-12-12)
+
+
+### Features
+
+* **conversation:** collapse long user messages by default ([#486](https://github.com/yuzheng14/covro/issues/486)) ([72e3d2d](https://github.com/yuzheng14/covro/commit/72e3d2d23458034cc7778e20fe675551aa5d930d)), closes [#479](https://github.com/yuzheng14/covro/issues/479)
+* **mcp:** notify users from running sessions ([#484](https://github.com/yuzheng14/covro/issues/484)) ([3248d75](https://github.com/yuzheng14/covro/commit/3248d75fba99d6585631e1695d03bbf26a6cedd6)), closes [#476](https://github.com/yuzheng14/covro/issues/476)
+* **mcp:** resume sessions after scheduled restarts ([#483](https://github.com/yuzheng14/covro/issues/483)) ([4dadc5c](https://github.com/yuzheng14/covro/commit/4dadc5c1071e9743a6299aea03bcb82059324cab)), closes [#481](https://github.com/yuzheng14/covro/issues/481)
+
+
+### Bug Fixes
+
+* **codex:** validate Codex CLI 0.177.3 compatibility ([#488](https://github.com/yuzheng14/covro/issues/488)) ([9fcdeed](https://github.com/yuzheng14/covro/commit/9fcdeed2a6fc1b8fcb0a9ff06ab2828ac9f0e0a1))
+* **conversation:** show sender titles on incoming Agent messages ([#485](https://github.com/yuzheng14/covro/issues/485)) ([01bedbd](https://github.com/yuzheng14/covro/commit/01bedbdcc6dbc3a88248a6831b6735842db80dfc)), closes [#477](https://github.com/yuzheng14/covro/issues/477)
+
 ## [0.20.0](https://github.com/yuzheng14/covro/compare/v0.19.0...v0.20.0) (2026-12-11)
 
 
