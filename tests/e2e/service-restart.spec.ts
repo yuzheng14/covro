@@ -88,7 +88,7 @@ exec ${quote(resolve('tests/fixtures/codex.mjs'))} "$@" --options ${quote(option
   };
 }
 
-async function openRestart(page: Page, serviceLabel = '服务配置') {
+async function openRestart(page: Page, serviceLabel = '重启 Covro') {
   const settings = await openSidebarSettings(page, 'service');
   await settings.getByRole('button', { name: serviceLabel, exact: true }).click();
   const control = page.locator('.service-restart');
@@ -274,15 +274,15 @@ test('shows the restart entry in every interface language at narrow and desktop 
       .poll(async () => (await http.get<SystemInfo>('/api/system').catch(() => undefined))?.ready)
       .toBe(true);
     await page.goto(instance.origin);
-    for (const [locale, serviceLabel, title, width] of [
-      ['zh-Hans', '服务配置', '重启 Covro', 320],
-      ['en', 'Service settings', 'Restart Covro', 1440],
-      ['ja', 'サービス設定', 'Covro を再起動', 390],
-      ['ko', '서비스 설정', 'Covro 재시작', 390],
+    for (const [locale, title, width] of [
+      ['zh-Hans', '重启 Covro', 320],
+      ['en', 'Restart Covro', 1440],
+      ['ja', 'Covro を再起動', 390],
+      ['ko', 'Covro 재시작', 390],
     ] as const) {
       await page.setViewportSize({ width, height: 860 });
       await selectInterfaceLocale(page, locale);
-      const control = await openRestart(page, serviceLabel);
+      const control = await openRestart(page, title);
       await expect(control.getByRole('heading', { name: title, exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Folder,
+  Network,
+  RotateCw,
   ArrowUpCircle,
   Bot,
   ChevronRight,
@@ -32,7 +35,7 @@ import { Icon } from './Icon';
 import { ControlHint } from './ControlHint';
 
 export type SettingsCategory = 'general' | 'ai' | 'account' | 'service' | 'updates';
-type Detail = 'instructions' | 'gateway' | 'paths' | 'backups';
+type Detail = 'instructions' | 'network' | 'paths' | 'advanced' | 'restart' | 'backups';
 export interface SettingsPage {
   category?: SettingsCategory;
   detail?: Detail;
@@ -93,9 +96,11 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
       ? t('sidebar:instructions_edit')
       : detail === 'backups'
         ? t('backups:title')
-        : detail
-          ? t('common:service_settings')
-          : t(`sidebar:settings_category_${category}`);
+        : detail === 'restart'
+          ? t('settings:restart_title')
+          : detail
+            ? t('common:service_settings')
+            : t(`sidebar:settings_category_${category}`);
   const backLabel = detail
     ? t(`sidebar:settings_category_${page?.returnTo ?? category}`)
     : t('sidebar:settings_categories');
@@ -258,11 +263,15 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                 disabled={props.offline ?? false}
                 onClose={finishNavigation}
               />
-            ) : detail === 'gateway' || detail === 'paths' ? (
+            ) : detail === 'network' ||
+              detail === 'advanced' ||
+              detail === 'restart' ||
+              detail === 'paths' ? (
               <GatewaySettings
                 onClose={finishNavigation}
                 connected={!props.offline}
-                focusPaths={detail === 'paths'}
+                initialSection={detail}
+                focusBinary={page?.returnTo === 'updates'}
               />
             ) : detail === 'backups' ? (
               <BackupSettings onClose={finishNavigation} />
@@ -341,23 +350,35 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                 <section className="settings-section" aria-labelledby="settings-server-title">
                   <h4 id="settings-server-title">{t('common:service_settings')}</h4>
                   {entry(
-                    t('common:service_settings'),
-                    t('sidebar:settings_service_help'),
-                    'gateway',
-                    Server,
+                    t('settings:network_and_access'),
+                    t('settings:networkHint'),
+                    'network',
+                    Network,
+                  )}
+                  {entry(t('settings:pathsTask'), t('settings:pathsHint'), 'paths', Folder)}
+                  {entry(
+                    t('settings:advanced_settings'),
+                    t('settings:limitsHint'),
+                    'advanced',
+                    SlidersHorizontal,
                   )}
                 </section>
-                {props.backupsAvailable && (
-                  <section className="settings-section" aria-labelledby="settings-data-title">
-                    <h4 id="settings-data-title">{t('sidebar:settings_data')}</h4>
-                    {entry(
+                <section className="settings-section" aria-labelledby="settings-data-title">
+                  <h4 id="settings-data-title">{t('settings:maintenance')}</h4>
+                  {entry(
+                    t('settings:restart_title'),
+                    t('settings:restart_description'),
+                    'restart',
+                    RotateCw,
+                  )}
+                  {props.backupsAvailable &&
+                    entry(
                       t('backups:title'),
                       t('sidebar:settings_backups_help'),
                       'backups',
                       DatabaseBackup,
                     )}
-                  </section>
-                )}
+                </section>
                 <div className="sidebar-settings-execution">
                   <Server size={17} aria-hidden="true" />
                   <div>

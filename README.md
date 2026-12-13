@@ -91,7 +91,7 @@ For local development, run `pnpm dev` instead and open <http://127.0.0.1:5173>.
 
 Fresh installations listen on loopback only. To connect from another device, configure **Tailscale Serve** or **Cloudflare Tunnel with Access** using the [deployment guide](docs/deployment.md).
 
-The host computer must stay awake and online. When adding projects remotely, enter directories on that computer.
+The host computer must stay awake and online. When adding projects remotely, enter directories on that computer. Review configuration under **Settings → Service & data**. The project base directory applies on save. Other service changes take effect after restart.
 
 ## Updates and release channels
 

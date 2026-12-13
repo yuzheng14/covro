@@ -68,7 +68,7 @@ async function openAdd(page: Page) {
 }
 async function saveBase(page: Page, path: string) {
   await openSidebarSettings(page, 'service');
-  await page.getByRole('button', { name: '服务配置', exact: true }).click();
+  await page.getByRole('button', { name: '项目与 Codex 路径', exact: true }).click();
   const dialog = settings(page);
   await dialog.getByLabel('项目基础目录（workDir，可选）', { exact: true }).fill(path);
   await dialog.getByRole('button', { name: '检查更改', exact: true }).click();

@@ -118,7 +118,7 @@ export const configFields = [
     get label() {
       return t('settings:request_timeout_milliseconds');
     },
-    group: 'codex',
+    group: 'advanced',
     type: 'number',
     get help() {
       return t('settings:range_100_300000_default_30000');
@@ -198,12 +198,19 @@ function parseMiB(text: string, field: SizeField): { bytes: number; error?: stri
 }
 
 export function configFormErrors(form: ConfigForm): ConfigFormErrors {
-  return Object.fromEntries(
+  const errors: ConfigFormErrors = Object.fromEntries(
     sizeFields.flatMap((field) => {
       const { error } = parseMiB(form[field.key], field);
       return error ? [[field.key, error]] : [];
     }),
   );
+  for (const item of configFields) {
+    if (!('type' in item)) continue;
+    const value = Number(form[item.key]);
+    const [min, max] = item.key === 'port' ? [1, 65535] : [100, 300000];
+    if (!Number.isInteger(value) || value < min || value > max) errors[item.key] = item.help;
+  }
+  return errors;
 }
 
 export function configFieldValue(field: ConfigField, value: string) {
@@ -244,7 +251,14 @@ export function configChanges(before: GatewayConfig, after: GatewayConfig) {
   return [
     ...(a.mode === b.mode
       ? []
-      : [{ label: t('common:authentication_mode'), before: a.mode, after: b.mode }]),
+      : [
+          {
+            key: 'mode' as const,
+            label: t('common:authentication_mode'),
+            before: a.mode,
+            after: b.mode,
+          },
+        ]),
     ...configFields
       .filter(
         (field) =>
@@ -252,6 +266,7 @@ export function configChanges(before: GatewayConfig, after: GatewayConfig) {
           a[field.key] !== b[field.key],
       )
       .map((field) => ({
+        key: field.key,
         label: field.label,
         before: configFieldValue(field, a[field.key]),
         after: configFieldValue(field, b[field.key]),

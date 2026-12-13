@@ -3,7 +3,7 @@ import { errorMessage } from '../lib/error-message';
 import { message, displayMessage, messageDetails } from '../i18n/messages';
 import { t, formatList } from '../i18n';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Download, Upload, Settings2 } from 'lucide-react';
+import { Download, Upload, FileCode2 } from 'lucide-react';
 import type {
   GatewayConfig,
   GatewayConfigImport,
@@ -23,7 +23,7 @@ import {
 } from '../lib/gateway-config';
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { Icon } from './Icon';
+import { DiscardChanges, FormField, SettingsForm } from './SettingsForm';
 import { ServiceRestartControl } from './ServiceRestart';
 
 const describeFailure = (error: unknown) =>
@@ -33,14 +33,71 @@ const describeFailure = (error: unknown) =>
       ? error.message
       : t('settings:operation_failed_please_retry');
 
+const groups = {
+  network: 'network_and_access',
+  paths: 'paths',
+  advanced: 'advanced_settings',
+} as const;
+type Group = keyof typeof groups;
+type Change = ReturnType<typeof configChanges>[number];
+
+function Changes({ items }: { items: Change[] }) {
+  return (
+    <div className="gateway-changes">
+      {items.map((change) => (
+        <div key={change.key}>
+          <strong>{change.label}</strong>
+          <span>{t('settings:saved', { v0: change.before || t('settings:not_set') })}</span>
+          <span>{t('settings:change_to', { v0: change.after || t('settings:not_set') })}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ReviewChanges({ changes }: { changes: Change[] }) {
+  const immediate = changes.filter((item) => item.key === 'workDir');
+  const restart = changes.filter((item) => item.key !== 'workDir');
+  const access = restart.some((item) =>
+    ['host', 'port', 'publicOrigin', 'mode', 'issuer', 'audience'].includes(item.key),
+  );
+  if (!changes.length) return <p>{t('settings:no_differences_from_the_saved_configuration')}</p>;
+  return (
+    <>
+      {immediate.length > 0 && (
+        <section>
+          <h4>{t('settings:afterSave')}</h4>
+          <Changes items={immediate} />
+          <p>{t(immediate[0]?.after ? 'settings:workApplied' : 'settings:workCleared')}</p>
+        </section>
+      )}
+      {restart.length > 0 && (
+        <section>
+          <h4>{t('settings:afterRestart')}</h4>
+          <Changes items={restart} />
+          <p>
+            {t(
+              access
+                ? 'settings:accessChanged'
+                : 'settings:saving_does_not_restart_the_service_or_interrupt',
+            )}
+          </p>
+        </section>
+      )}
+    </>
+  );
+}
+
 export function GatewaySettings({
   onClose: onDismiss,
   connected = true,
-  focusPaths = false,
+  initialSection,
+  focusBinary,
 }: {
   onClose: () => void;
   connected?: boolean;
-  focusPaths?: boolean;
+  initialSection: Group | 'restart';
+  focusBinary?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const onClose = () => {
@@ -48,7 +105,14 @@ export function GatewaySettings({
     onDismiss();
   };
   const fileInput = useRef<HTMLInputElement>(null);
-  const pathsHeading = useRef<HTMLHeadingElement>(null);
+  const restartOnly = initialSection === 'restart';
+  const [section, setSection] = useState<Group>(restartOnly ? 'network' : initialSection);
+  const errorSummary = useRef<HTMLDivElement>(null);
+  const reviewTitle = useRef<HTMLHeadingElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  const [uncertain, setUncertain] = useState(false);
+  const inFlight = useRef(false);
+  const [saved, setSaved] = useState(false);
   const [snapshot, setSnapshot] = useState<GatewayConfigSnapshot>();
   const [form, setForm] = useState<ConfigForm>();
   const [review, setReview] = useState<GatewayConfig>();
@@ -88,35 +152,57 @@ export function GatewaySettings({
   }, []);
   useEffect(() => {
     const prevent = (event: BeforeUnloadEvent) => {
-      if (dirty) event.preventDefault();
+      if (dirty || imported) event.preventDefault();
     };
     window.addEventListener('beforeunload', prevent);
     return () => window.removeEventListener('beforeunload', prevent);
-  }, [dirty]);
+  }, [dirty, imported]);
 
   const loaded = Boolean(snapshot);
   useEffect(() => {
-    if (!focusPaths || !loaded) return;
-    pathsHeading.current?.focus({ preventScroll: true });
-    pathsHeading.current?.scrollIntoView({ block: 'start' });
-  }, [focusPaths, loaded]);
+    if (focusBinary && loaded) revealField('binary');
+  }, [focusBinary, loaded]);
+  useEffect(() => {
+    if (error) errorSummary.current?.focus();
+  }, [error]);
+  useEffect(() => {
+    if (review || imported) reviewTitle.current?.focus({ preventScroll: true });
+    editor.current?.closest('.settings-content')?.scrollTo(0, 0);
+  }, [review, imported, section]);
 
+  function revealField(key: ConfigField['key']) {
+    const field = configFields.find((item) => item.key === key);
+    if (!field) return;
+    setSection(field.group);
+    requestAnimationFrame(() => {
+      const control = document.getElementById('gateway-' + key);
+      control?.focus({ preventScroll: true });
+      control?.closest('label')?.scrollIntoView({ block: 'nearest' });
+    });
+  }
   const close = () => {
-    if (busy) return;
+    if (busy && snapshot) return;
     if (dirty || imported) setConfirmClose(true);
     else onClose();
   };
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, saving = false) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError('');
     setNotice('');
     try {
       await action();
     } catch (failure) {
-      setError(describeFailure(failure));
+      if (saving && (!(failure instanceof HttpError) || failure.status >= 500)) {
+        setUncertain(true);
+        setConflict(true);
+        setError(message('settings:readBack'));
+      } else setError(describeFailure(failure));
       if (failure instanceof HttpError && failure.problem.code === 'CONFIG_CONFLICT')
         setConflict(true);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -129,6 +215,8 @@ export function GatewaySettings({
       setReview(undefined);
       setImported(undefined);
       setConflict(false);
+      setUncertain(false);
+      setSaved(false);
     });
   }
   async function importFile(event: ChangeEvent<HTMLInputElement>) {
@@ -166,14 +254,27 @@ export function GatewaySettings({
   }
   const running = snapshot && configForm(snapshot.running);
   const preview = imported?.config ?? review;
+  const pending = snapshot?.restartRequired ? configChanges(snapshot.running, snapshot.saved) : [];
   const changes = snapshot && preview ? configChanges(snapshot.saved, preview) : [];
   function field(item: ConfigField) {
     if (!form || !running) return null;
     if (['issuer', 'audience'].includes(item.key) && form.mode !== 'cloudflare-access') return null;
+    const help =
+      item.key === 'binary' || item.key === 'home'
+        ? item.help + ' ' + t('settings:afterRestart')
+        : item.key === 'host' || item.key === 'port'
+          ? undefined
+          : item.help;
     const props = {
       id: `gateway-${item.key}`,
       'aria-labelledby': `gateway-${item.key}-label`,
-      'aria-describedby': `gateway-${item.key}-help${fieldErrors[item.key] ? ` gateway-${item.key}-error` : ''}`,
+      'aria-describedby':
+        [
+          help && 'gateway-' + item.key + '-help',
+          fieldErrors[item.key] && 'gateway-' + item.key + '-error',
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined,
       'aria-invalid': !!fieldErrors[item.key],
       value: form[item.key],
       disabled: busy || !snapshot?.writable,
@@ -184,10 +285,21 @@ export function GatewaySettings({
       },
     };
     return (
-      <label className="project-field" key={item.key} htmlFor={props.id}>
-        <span id={`gateway-${item.key}-label`}>{item.label}</span>
+      <FormField
+        key={item.key}
+        id={props.id}
+        label={item.label}
+        help={help}
+        error={fieldErrors[item.key]}
+        running={
+          form[item.key] !== running[item.key] &&
+          t('settings:currently_running', {
+            v0: configFieldValue(item, running[item.key]) || t('settings:not_set'),
+          })
+        }
+      >
         {'multiline' in item ? (
-          <textarea {...props} rows={3} spellCheck={false} />
+          <textarea {...props} rows={item.key === 'publicOrigin' ? 2 : 3} spellCheck={false} />
         ) : (
           <input
             {...props}
@@ -196,21 +308,44 @@ export function GatewaySettings({
             spellCheck={false}
           />
         )}
-        <small id={`gateway-${item.key}-help`}>{item.help}</small>
-        {fieldErrors[item.key] && (
-          <small id={`gateway-${item.key}-error`} className="gateway-error" role="alert">
-            {fieldErrors[item.key]}
-          </small>
-        )}
-        {form[item.key] !== running[item.key] && (
-          <small className="gateway-running">
-            {t('settings:currently_running', {
-              v0: configFieldValue(item, running[item.key]) || t('settings:not_set'),
-            })}
-          </small>
-        )}
-      </label>
+      </FormField>
     );
+  }
+
+  async function validate() {
+    if (!form || !snapshot?.writable || busy || !dirty || conflict) return;
+    const errors = configFormErrors(form);
+    setFieldErrors(errors);
+    setError('');
+    const invalid = configFields.find((item) => errors[item.key]);
+    if (invalid) {
+      revealField(invalid.key);
+      return;
+    }
+    await run(async () => {
+      try {
+        setReview((await api.importGatewayConfig(formConfig(form, snapshot.saved))).config);
+      } catch (problem) {
+        if (problem instanceof HttpError && problem.problem.code === 'INVALID_CONFIG') {
+          const reason = problem.problem.message;
+          const invalidField =
+            configFields.find((item) => reason.includes(item.key))?.key ??
+            (/Development origins/.test(reason)
+              ? 'developmentOrigins'
+              : /public origins/.test(reason)
+                ? 'publicOrigin'
+                : undefined);
+          if (invalidField) {
+            setFieldErrors({
+              [invalidField]: displayMessage(describeFailure(problem)) + ' ' + reason,
+            });
+            revealField(invalidField);
+            return;
+          }
+        }
+        throw problem;
+      }
+    });
   }
 
   useSettingsLeaveGuard(close);
@@ -224,319 +359,336 @@ export function GatewaySettings({
         close();
       }}
     >
-      <div className="project-dialog-heading">
-        <div>
-          <Settings2 size={20} aria-hidden="true" />
-          <h2 id="gateway-title">{t('common:service_settings')}</h2>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('settings:close_service_settings')}
-          disabled={busy}
-          onClick={close}
-        >
-          <Icon name="close" size={17} />
-        </Button>
-      </div>
-      <ServiceRestartControl
-        connected={connected}
-        editing={busy || dirty || !!review || !!imported}
-      />
-      <p className="gateway-intro">{t('settings:service_settings_apply_help')}</p>
-      {error && (
-        <div className="gateway-error" role="alert">
-          <p>{displayMessage(error)}</p>
-          {messageDetails(error) && (
-            <details>
-              <summary>{t('common:technical_details')}</summary>
-              <pre>{messageDetails(error)}</pre>
-            </details>
-          )}
-        </div>
-      )}
-      {!snapshot && (
-        <Button variant="secondary" disabled={busy} onClick={() => void reload()}>
-          {busy ? t('settings:loading_configuration') : t('settings:reload_configuration')}
-        </Button>
-      )}
-      {snapshot && form && (
-        <>
-          <div className="gateway-file">
-            <span>{t('settings:configuration_file')}</span>
-            <code>{snapshot.path}</code>
-          </div>
-          <div className="gateway-status" role="status" data-pending={snapshot.restartRequired}>
-            <strong>
-              {snapshot.restartRequired
-                ? t('settings:saved_restart_to_apply')
-                : t('settings:saved_and_running_configurations_match')}
-            </strong>
-            <span>{t('settings:saving_does_not_restart_the_service_or_interrupt')}</span>
-          </div>
-          {!snapshot.writable && <p className="gateway-error">{snapshot.readOnlyReason}</p>}
-          {notice && (
-            <p className="gateway-notice" role="status">
-              {displayMessage(notice)}
-            </p>
-          )}
-          {conflict && (
-            <div className="gateway-conflict">
-              <p>{t('settings:reloading_discards_current_edits_and_loads_the_latest')}</p>
-              <Button variant="secondary" disabled={busy} onClick={() => void reload()}>
-                {t('settings:discard_edits_and_reload')}
-              </Button>
-            </div>
-          )}
-          {confirmClose ? (
-            <section className="gateway-review" aria-label={t('settings:confirm_discarding_edits')}>
-              <h3>{t('settings:discard_unsaved_changes')}</h3>
-              <p>{t('settings:the_configuration_file_has_not_been_changed')}</p>
-              <div className="project-dialog-actions">
-                <Button variant="secondary" onClick={() => setConfirmClose(false)}>
-                  {t('settings:keep_editing')}
-                </Button>
-                <Button variant="destructive" onClick={onClose}>
-                  {t('settings:discard_changes_and_close')}
-                </Button>
-              </div>
-            </section>
-          ) : preview ? (
-            <section
-              className="gateway-review"
-              aria-label={
-                imported
-                  ? t('settings:import_configuration_preview')
-                  : t('settings:save_configuration_preview')
-              }
-            >
-              <h3>
-                {imported
-                  ? t('settings:preview_imported_configuration')
-                  : t('settings:confirm_configuration_changes')}
-              </h3>
-              <p>
-                {imported
-                  ? t('settings:applying_to_the_form_replaces_editable_settings_but')
-                  : t('settings:these_changes_apply_after_restarting_the_service_confirm')}
-              </p>
-              {imported && (
-                <p>
-                  {t('settings:keep_the_current_data_directory_and_initial_project', {
-                    v0:
-                      imported.preserved.length > 0
-                        ? t('settings:ignored_from_the_imported_file', {
-                            v0: formatList(imported.preserved),
-                          })
-                        : '',
-                  })}
-                </p>
-              )}
-              {changes.length ? (
-                <div className="gateway-changes">
-                  {changes.map((change) => (
-                    <div key={change.label}>
-                      <strong>{change.label}</strong>
-                      <span>
-                        {t('settings:saved', { v0: change.before || t('settings:not_set') })}
-                      </span>
-                      <span>
-                        {t('settings:change_to', { v0: change.after || t('settings:not_set') })}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p>{t('settings:no_differences_from_the_saved_configuration')}</p>
-              )}
-              <details className="gateway-json">
-                <summary>{t('settings:view_full_json')}</summary>
-                <pre>{JSON.stringify(preview, null, 2)}</pre>
+      <h2 className="sr-only" id="gateway-title">
+        {t('common:service_settings')}
+      </h2>
+      <div ref={editor}>
+        {restartOnly && <ServiceRestartControl connected={connected} editing={false} />}
+        {error && (
+          <div className="gateway-error" role="alert" ref={errorSummary} tabIndex={-1}>
+            <p>{displayMessage(error)}</p>
+            {messageDetails(error) && (
+              <details>
+                <summary>{t('common:technical_details')}</summary>
+                <pre>{messageDetails(error)}</pre>
               </details>
-              <div className="project-dialog-actions">
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    setImported(undefined);
-                    setReview(undefined);
-                  }}
-                >
-                  {t('settings:back_to_editing')}
-                </Button>
-                {imported ? (
-                  <Button
-                    disabled={busy}
-                    onClick={() => {
-                      setForm(configForm(imported.config));
-                      setFieldErrors({});
-                      setImported(undefined);
-                      setNotice(
-                        message('settings:imported_configuration_applied_to_form_not_saved_yet'),
-                      );
-                    }}
-                  >
-                    {t('settings:apply_to_form')}
-                  </Button>
-                ) : (
-                  <Button
-                    disabled={busy || conflict || !changes.length}
-                    onClick={() =>
-                      void run(async () => {
-                        const next = await api.saveGatewayConfig(snapshot.revision, preview);
-                        setSnapshot(next);
-                        setForm(configForm(next.saved));
-                        setReview(undefined);
-                        setNotice(
-                          next.restartRequired
-                            ? message(
-                                'settings:configuration_saved_restart_the_service_manually_when_convenient',
-                              )
-                            : message(
-                                'settings:configuration_saved_and_matches_the_running_configuration',
-                              ),
-                        );
-                      })
-                    }
-                  >
-                    {busy ? t('common:saving') : t('settings:confirm_save')}
-                  </Button>
+            )}
+          </div>
+        )}
+        {!snapshot && (
+          <Button variant="secondary" disabled={busy} onClick={() => void reload()}>
+            {busy ? t('settings:loading_configuration') : t('settings:reload_configuration')}
+          </Button>
+        )}
+        {snapshot && form && (
+          <>
+            {(saved || restartOnly || snapshot.restartRequired) && !preview && (
+              <div className="gateway-status" role="status" data-pending={snapshot.restartRequired}>
+                <strong>
+                  {t(
+                    snapshot.restartRequired
+                      ? 'settings:saved_restart_to_apply'
+                      : 'settings:saved_and_running_configurations_match',
+                  )}
+                </strong>
+                {pending.length > 0 && (
+                  <details>
+                    <summary>{t('settings:pendingRestart')}</summary>
+                    {pending.map((item) => (
+                      <div key={item.key}>
+                        <strong>{item.label}</strong> · {item.before || t('settings:not_set')} →{' '}
+                        {item.after || t('settings:not_set')}
+                      </div>
+                    ))}
+                    {pending.some((item) =>
+                      ['host', 'port', 'mode', 'publicOrigin', 'issuer', 'audience'].includes(
+                        item.key,
+                      ),
+                    ) && <p>{t('settings:accessChanged')}</p>}
+                  </details>
                 )}
               </div>
-            </section>
-          ) : (
-            <>
-              <div className="gateway-tools">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy || !snapshot.writable}
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <Upload size={15} aria-hidden="true" />
-                  {t('settings:import_configuration')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void exportFile()}
-                >
-                  <Download size={15} aria-hidden="true" />
-                  {t('settings:export_saved_configuration')}
-                </Button>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept=".json,application/json"
-                  aria-label={t('settings:choose_configuration_file')}
-                  hidden
-                  onChange={(event) => void importFile(event)}
-                />
-              </div>
-              <p className="gateway-help">
-                {t('settings:import_updates_service_settings_only_export_includes_initial')}
-              </p>
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const errors = configFormErrors(form);
-                  setFieldErrors(errors);
-                  const invalid = configFields.find((item) => errors[item.key]);
-                  if (invalid) {
-                    requestAnimationFrame(() => {
-                      const input = document.getElementById(`gateway-${invalid.key}`);
-                      input?.closest('details')?.setAttribute('open', '');
-                      input?.focus({ preventScroll: true });
-                      input?.closest('label')?.scrollIntoView({ block: 'center' });
-                    });
-                    return;
-                  }
-                  void run(async () => {
-                    setReview(
-                      (await api.importGatewayConfig(formConfig(form, snapshot.saved))).config,
-                    );
-                  });
-                }}
-              >
-                <fieldset disabled={busy || !snapshot.writable}>
-                  <section className="gateway-section">
-                    <h3>{t('settings:network_and_access')}</h3>
-                    <div className="gateway-fields">
-                      {configFields.filter((item) => item.group === 'network').map(field)}
-                      <label className="project-field">
-                        <span>{t('common:authentication_mode')}</span>
-                        <Select
-                          value={form.mode}
-                          disabled={busy || !snapshot.writable}
-                          onValueChange={(value) =>
-                            setForm({ ...form, mode: value as ConfigForm['mode'] })
+            )}
+            {!restartOnly && (
+              <>
+                {!snapshot.writable && <p className="gateway-error">{snapshot.readOnlyReason}</p>}
+                {notice && (
+                  <p className="gateway-notice" role="status">
+                    {displayMessage(notice)}
+                  </p>
+                )}
+                {conflict && (
+                  <div className="gateway-conflict">
+                    <p>{t('settings:reloading_discards_current_edits_and_loads_the_latest')}</p>
+                    <Button variant="secondary" disabled={busy} onClick={() => void reload()}>
+                      {t('settings:discard_edits_and_reload')}
+                    </Button>
+                  </div>
+                )}
+                {confirmClose && (
+                  <DiscardChanges
+                    message={t('settings:discard_unsaved_changes')}
+                    onKeep={() => setConfirmClose(false)}
+                    onDiscard={onClose}
+                    discardLabel={t('settings:discard_changes_and_close')}
+                  />
+                )}
+                {preview ? (
+                  <section
+                    className="gateway-review"
+                    aria-label={
+                      imported
+                        ? t('settings:import_configuration_preview')
+                        : t('settings:save_configuration_preview')
+                    }
+                  >
+                    <h3 ref={reviewTitle} tabIndex={-1}>
+                      {imported
+                        ? t('settings:preview_imported_configuration')
+                        : t('settings:confirm_configuration_changes')}
+                    </h3>
+                    {imported && (
+                      <p>{t('settings:applying_to_the_form_replaces_editable_settings_but')}</p>
+                    )}
+                    {imported && (
+                      <p>
+                        {t('settings:keep_the_current_data_directory_and_initial_project', {
+                          v0:
+                            imported.preserved.length > 0
+                              ? t('settings:ignored_from_the_imported_file', {
+                                  v0: formatList(imported.preserved),
+                                })
+                              : '',
+                        })}
+                      </p>
+                    )}
+                    <ReviewChanges changes={changes} />
+                    <details className="gateway-json">
+                      <summary>{t('settings:view_full_json')}</summary>
+                      <pre>{JSON.stringify(preview, null, 2)}</pre>
+                    </details>
+                    <div className="project-dialog-actions">
+                      <Button
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => {
+                          setImported(undefined);
+                          setReview(undefined);
+                          setError('');
+                          requestAnimationFrame(() =>
+                            document
+                              .querySelector<HTMLElement>('.gateway-tabs [aria-pressed="true"]')
+                              ?.focus(),
+                          );
+                        }}
+                      >
+                        {t('settings:back_to_editing')}
+                      </Button>
+                      {imported ? (
+                        <Button
+                          disabled={busy}
+                          onClick={() => {
+                            setForm(configForm(imported.config));
+                            setFieldErrors({});
+                            setImported(undefined);
+                            setNotice(
+                              message(
+                                'settings:imported_configuration_applied_to_form_not_saved_yet',
+                              ),
+                            );
+                          }}
+                        >
+                          {t('settings:apply_to_form')}
+                        </Button>
+                      ) : (
+                        <Button
+                          disabled={busy || conflict || uncertain || !changes.length}
+                          onClick={() =>
+                            void run(async () => {
+                              const next = await api.saveGatewayConfig(snapshot.revision, preview);
+                              setSnapshot(next);
+                              setSaved(true);
+                              setForm(configForm(next.saved));
+                              setReview(undefined);
+                            }, true)
                           }
                         >
-                          <SelectTrigger aria-label={t('common:authentication_mode')}>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="local">
-                              {t('settings:local_tailscale_local')}
-                            </SelectItem>
-                            <SelectItem value="cloudflare-access">Cloudflare Access</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <small>
-                          {t('settings:local_mode_listens_only_on_loopback_addresses_use')}
-                        </small>
-                        {form.mode !== running?.mode && (
-                          <small className="gateway-running">
-                            {t('settings:currently_running', { v0: running?.mode })}
-                          </small>
+                          {busy ? t('common:saving') : t('settings:confirm_save')}
+                        </Button>
+                      )}
+                    </div>
+                  </section>
+                ) : (
+                  <SettingsForm busy={busy} onSubmit={() => void validate()}>
+                    <div
+                      className="gateway-tabs"
+                      role="group"
+                      aria-label={t('common:service_settings')}
+                    >
+                      {(Object.keys(groups) as Group[]).map((group) => (
+                        <Button
+                          key={group}
+                          variant="ghost"
+                          aria-pressed={section === group}
+                          disabled={busy}
+                          onClick={() => setSection(group)}
+                        >
+                          {t('settings:' + groups[group])}
+                        </Button>
+                      ))}
+                    </div>
+                    <fieldset disabled={busy || !snapshot.writable}>
+                      <section
+                        className="gateway-section"
+                        aria-labelledby="gateway-section-heading"
+                      >
+                        <div className="gateway-section-title">
+                          <h3 id="gateway-section-heading">
+                            {section === 'network'
+                              ? t('settings:connections')
+                              : section === 'paths'
+                                ? t('settings:path_settings')
+                                : t('settings:advanced_settings')}
+                          </h3>
+                          {section !== 'paths' && <small>{t('settings:afterRestart')}</small>}
+                        </div>
+                        {section === 'network' ? (
+                          <div className="gateway-fields gateway-network">
+                            {configFields
+                              .filter(
+                                (item) =>
+                                  item.group === 'network' &&
+                                  item.key !== 'issuer' &&
+                                  item.key !== 'audience',
+                              )
+                              .map(field)}
+                            <label className="project-field">
+                              <span>{t('common:authentication_mode')}</span>
+                              <Select
+                                value={form.mode}
+                                disabled={busy || !snapshot.writable}
+                                onValueChange={(value) =>
+                                  setForm({ ...form, mode: value as ConfigForm['mode'] })
+                                }
+                              >
+                                <SelectTrigger aria-label={t('common:authentication_mode')}>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="local">
+                                    {t('settings:local_tailscale_local')}
+                                  </SelectItem>
+                                  <SelectItem value="cloudflare-access">
+                                    Cloudflare Access
+                                  </SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <small>
+                                {t('settings:local_mode_listens_only_on_loopback_addresses_use')}
+                              </small>
+                              {form.mode !== running?.mode && (
+                                <small className="gateway-running">
+                                  {t('settings:currently_running', { v0: running?.mode })}
+                                </small>
+                              )}
+                            </label>
+                            {configFields
+                              .filter((item) => item.key === 'issuer' || item.key === 'audience')
+                              .map(field)}
+                          </div>
+                        ) : section === 'paths' ? (
+                          <>
+                            <div className="gateway-fields gateway-paths">
+                              {configFields.filter((item) => item.group === 'paths').map(field)}
+                            </div>
+                            <div className="gateway-file">
+                              <span>{t('settings:data_directory_read_only')}</span>
+                              <code>{snapshot.saved.dataDir}</code>
+                              <span>{t('settings:current_runtime_directory')}</span>
+                              <code>{snapshot.running.dataDir}</code>
+                            </div>
+                            <p className="gateway-help">
+                              {t(
+                                'settings:changing_the_data_directory_requires_database_migration_while',
+                              )}
+                            </p>
+                          </>
+                        ) : (
+                          <div className="gateway-fields">
+                            {configFields.filter((item) => item.group === 'advanced').map(field)}
+                          </div>
                         )}
-                      </label>
+                      </section>
+                    </fieldset>
+                    <details className="gateway-file-tools">
+                      <summary>
+                        <FileCode2 size={16} aria-hidden />
+                        {t('settings:fileTools')}
+                      </summary>
+                      <div className="gateway-file">
+                        <span>{t('settings:configuration_file')}</span>
+                        <code>{snapshot.path}</code>
+                      </div>
+                      <div className="gateway-tools">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={busy || !snapshot.writable}
+                          onClick={() => fileInput.current?.click()}
+                        >
+                          <Upload size={15} aria-hidden="true" />
+                          {t('settings:import_configuration')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void exportFile()}
+                        >
+                          <Download size={15} aria-hidden="true" />
+                          {t('settings:export_saved_configuration')}
+                        </Button>
+                        <input
+                          ref={fileInput}
+                          type="file"
+                          accept=".json,application/json"
+                          aria-label={t('settings:choose_configuration_file')}
+                          hidden
+                          onChange={(event) => void importFile(event)}
+                        />
+                      </div>
+                      <p className="gateway-help">
+                        {t('settings:import_updates_service_settings_only_export_includes_initial')}
+                      </p>
+                    </details>
+                    <div className="project-dialog-actions settings-save">
+                      <span>{t(dirty ? 'settings:unsaved_changes' : 'settings:savedStatus')}</span>
+                      <Button
+                        variant="secondary"
+                        disabled={busy || !dirty || !snapshot.writable || conflict}
+                        onClick={() => {
+                          setForm(configForm(snapshot.saved));
+                          setError('');
+                          setNotice('');
+                          setFieldErrors({});
+                        }}
+                      >
+                        {t('settings:undo')}
+                      </Button>
+                      <Button
+                        type="submit"
+                        disabled={busy || !dirty || !snapshot.writable || conflict}
+                      >
+                        {busy ? t('settings:validating') : t('settings:review_changes')}
+                      </Button>
                     </div>
-                  </section>
-                  <section className="gateway-section">
-                    <h3>Codex</h3>
-                    <div className="gateway-fields">
-                      {configFields.filter((item) => item.group === 'codex').map(field)}
-                    </div>
-                  </section>
-                  <section className="gateway-section" aria-labelledby="gateway-paths-heading">
-                    <h3 id="gateway-paths-heading" ref={pathsHeading} tabIndex={-1}>
-                      {t('settings:path_settings')}
-                    </h3>
-                    <div className="gateway-fields">
-                      {configFields.filter((item) => item.group === 'paths').map(field)}
-                    </div>
-                    <div className="gateway-file">
-                      <span>{t('settings:data_directory_read_only')}</span>
-                      <code>{snapshot.saved.dataDir}</code>
-                      <span>{t('settings:current_runtime_directory')}</span>
-                      <code>{snapshot.running.dataDir}</code>
-                    </div>
-                    <p className="gateway-help">
-                      {t('settings:changing_the_data_directory_requires_database_migration_while')}
-                    </p>
-                  </section>
-                  <details className="gateway-section">
-                    <summary>{t('settings:advanced_settings')}</summary>
-                    <div className="gateway-fields">
-                      {configFields.filter((item) => item.group === 'advanced').map(field)}
-                    </div>
-                  </details>
-                </fieldset>
-                <div className="gateway-save-bar">
-                  <span>
-                    {dirty ? t('settings:unsaved_changes') : t('settings:no_unsaved_changes')}
-                  </span>
-                  <Button type="submit" disabled={busy || !dirty || !snapshot.writable || conflict}>
-                    {busy ? t('settings:validating') : t('settings:review_changes')}
-                  </Button>
-                </div>
-              </form>
-            </>
-          )}
-        </>
-      )}
+                  </SettingsForm>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
     </SettingsSurface>
   );
 }

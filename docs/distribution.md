@@ -55,9 +55,9 @@ macOS 使用当前用户的 launchd，Linux 使用 `systemd --user`，`service i
 
 ## 更新与发布渠道
 
-在网页中打开 **设置 → 更新**，也可点击 Covro 品牌旁的更新入口直接到达。桌面收起项目侧栏后，更新入口显示在左侧窄栏。手机上先打开项目与会话抽屉。离开更新页后，可回到这里查看正在进行的升级及结果。通过页内的 **路径设置** 或 **设置 → 服务与数据 → 服务配置**，可以查看数据目录并编辑项目基础目录、Codex 可执行文件和 Codex 主目录。确认保存后，项目基础目录立即生效，修改 Codex 路径需重启。
+在网页中打开 **设置 → 更新**，也可点击 Covro 品牌旁的更新入口直接到达。桌面收起项目侧栏后，更新入口显示在左侧窄栏。手机上先打开项目与会话抽屉。离开更新页后，可回到这里查看正在进行的升级及结果。通过页内的 **路径设置** 或 **设置 → 服务与数据 → 项目与 Codex 路径**，可以查看数据目录并编辑项目基础目录、Codex 可执行文件和 Codex 主目录。网络、路径和高级限制共用一份草稿。导入文件先预览，再应用到草稿。检查更改并确认保存后，项目基础目录立即生效，其他配置需重启。
 
-Open **Settings → Updates** in the web app, or use the update shortcut next to the Covro brand. When the desktop project sidebar is collapsed, the shortcut appears in the left rail. On phones, open the projects and sessions drawer first. Return to Updates to see progress and results after leaving the page. Open **Path settings** from Updates or find it under **Settings → Service & data → Service settings** to view the data directory and edit the project base directory, Codex executable, and Codex home. After you review and save changes, the project base directory applies immediately. Codex path changes take effect after restart.
+Open **Settings → Updates** in the web app, or use the update shortcut next to the Covro brand. When the desktop project sidebar is collapsed, the shortcut appears in the left rail. On phones, open the projects and sessions drawer first. Return to Updates to see progress and results after leaving the page. Open **Path settings** from Updates or find it under **Settings → Service & data → Project and Codex paths** to view the data directory and edit the project base directory, Codex executable, and Codex home. Network settings, paths and advanced limits share one draft. Preview an imported file before applying it to the draft. After you review and confirm the changes, the project base directory applies immediately. Other settings take effect after restart.
 
 开发渠道可用 `npm install -g @covro/covro@dev` 安装。
 

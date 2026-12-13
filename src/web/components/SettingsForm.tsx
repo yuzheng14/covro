@@ -38,7 +38,9 @@ export function FormField({
   help,
   error,
   children,
+  running,
 }: {
+  running?: ReactNode;
   id: string;
   label: string;
   help?: string;
@@ -56,6 +58,7 @@ export function FormField({
           {help}
         </small>
       )}
+      {running && <small className="gateway-running">{running}</small>}
       {error && (
         <small data-slot="form-message" id={id + '-error'} className="gateway-error" role="alert">
           {error}

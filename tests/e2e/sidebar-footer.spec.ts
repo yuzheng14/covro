@@ -74,7 +74,7 @@ for (const locale of supportedLocales) {
   }
 }
 for (const target of [
-  { category: 'service', button: '服务配置', panel: '.gateway-dialog' },
+  { category: 'service', button: '网络与访问', panel: '.gateway-dialog' },
   { category: 'service', button: '备份与恢复', panel: '.backup-dialog' },
 ] as const) {
   test(`${target.panel} opens inside one settings window and returns to its category`, async ({

@@ -37,13 +37,16 @@ test.afterEach(async () => {
   await runtime?.close();
   await rm(root, { recursive: true, force: true });
 });
+async function tab(page: Page, name: string) {
+  await settings(page).getByRole('button', { name, exact: true }).click();
+}
 async function open(page: Page) {
   await page.goto(origin);
   if (page.viewportSize()!.width <= 760)
     await page.getByRole('button', { name: '打开项目与会话' }).click();
   await openSidebarSettings(page, 'service');
-  await page.getByRole('button', { name: '服务配置', exact: true }).click();
-  await expect(settings(page).getByLabel('Codex 可执行文件', { exact: true })).toHaveValue('codex');
+  await page.getByRole('button', { name: '网络与访问', exact: true }).click();
+  await expect(settings(page).getByLabel('监听地址', { exact: true })).toBeVisible();
 }
 async function capture(page: Page, info: TestInfo, name: string, target?: Locator) {
   const path = info.outputPath(`${name}.png`);
@@ -59,6 +62,7 @@ test('edit, review, save and restart distinguish file settings from running valu
   await open(page);
   await capture(page, info, 'gateway-settings-desktop');
   const dialog = settings(page);
+  await tab(page, '高级限制');
   await dialog.getByLabel('请求超时（毫秒）', { exact: true }).fill('18000');
   await dialog.getByRole('button', { name: '检查更改' }).click();
   await expect(dialog.getByRole('region', { name: '保存配置预览' })).toContainText('18000');
@@ -76,10 +80,9 @@ test('edit, review, save and restart distinguish file settings from running valu
   await start();
   await page.reload();
   await openSidebarSettings(page, 'service');
-  await page.getByRole('button', { name: '服务配置', exact: true }).click();
-  await expect(
-    settings(page).getByText('已保存配置与当前运行配置一致', { exact: true }),
-  ).toBeVisible();
+  await page.getByRole('button', { name: '网络与访问', exact: true }).click();
+  await tab(page, '高级限制');
+  await expect(settings(page).locator('.gateway-status[data-pending=true]')).toHaveCount(0);
   await expect(settings(page).getByLabel('请求超时（毫秒）', { exact: true })).toHaveValue('18000');
 });
 
@@ -117,10 +120,12 @@ test('mobile import previews JSON, preserves local data, and exports saved value
   expect(await readFile(path, 'utf8')).toBe(before);
   await capture(page, info, 'gateway-settings-import-mobile');
   await dialog.getByRole('button', { name: '应用到表单' }).click();
+  await tab(page, '路径');
   await expect(dialog.getByLabel('Codex 可执行文件', { exact: true })).toHaveValue(
     '/usr/local/bin/codex',
   );
   const download = page.waitForEvent('download');
+  await dialog.locator('.gateway-file-tools summary').click();
   await dialog.getByRole('button', { name: '导出已保存配置' }).click();
   const exported = await download;
   expect(exported.suggestedFilename()).toBe('codex-web-config.json');
@@ -151,7 +156,7 @@ test('validation, stale writes and close confirmation preserve user edits', asyn
   await surface.getByRole('button', { name: '路径设置', exact: true }).click();
   const dialog = settings(page);
   const paths = dialog.getByRole('region', { name: '路径设置', exact: true });
-  await expect(paths.getByRole('heading')).toBeFocused();
+  await expect(paths.getByLabel('Codex 可执行文件', { exact: true })).toBeFocused();
   expect((await header.boundingBox())?.y).toBe(headerTop);
   await expect(page.locator('dialog[open]')).toHaveCount(1);
   await expect(paths.getByLabel('Codex 可执行文件', { exact: true })).toHaveValue('codex');
@@ -161,12 +166,14 @@ test('validation, stale writes and close confirmation preserve user edits', asyn
   const draft = join(root, 'draft');
   await mkdir(saved);
   await mkdir(draft);
+  await tab(page, '网络与访问');
   await dialog.getByLabel('允许访问地址', { exact: true }).fill('https://example.test/path');
   await dialog.getByRole('button', { name: '检查更改' }).click();
   await expect(dialog.getByRole('alert')).toContainText('publicOrigin');
   await dialog.getByLabel('允许访问地址', { exact: true }).fill(origin);
   const other = await context.newPage();
   await open(other);
+  await tab(other, '路径');
   await workDir(other).fill(saved);
   await settings(other).getByRole('button', { name: '检查更改' }).click();
   await settings(other).getByRole('button', { name: '确认保存' }).click();
@@ -174,6 +181,7 @@ test('validation, stale writes and close confirmation preserve user edits', asyn
     settings(other).getByText('已保存配置与当前运行配置一致', { exact: true }),
   ).toBeVisible();
   await page.bringToFront();
+  await tab(page, '路径');
   await workDir(page).fill(draft);
   await dialog.getByRole('button', { name: '检查更改' }).click();
   await dialog.getByRole('button', { name: '确认保存' }).click();
@@ -182,7 +190,7 @@ test('validation, stale writes and close confirmation preserve user edits', asyn
   await expect(workDir(page)).toHaveValue(saved);
   await workDir(page).fill(draft);
   await surface.locator('[data-settings-category="updates"]').click();
-  await expect(dialog.getByRole('region', { name: '放弃编辑确认' })).toBeVisible();
+  await expect(dialog.getByRole('alertdialog', { name: '放弃未保存的更改？' })).toBeVisible();
   await dialog.getByRole('button', { name: '继续编辑' }).click();
   await expect(workDir(page)).toHaveValue(draft);
   await surface.locator('[data-settings-category="updates"]').click();
@@ -216,7 +224,7 @@ test('Access fields and advanced limits validate together without changing the a
     node.scrollTop = 0;
   });
   await capture(page, info, 'gateway-settings-access');
-  await dialog.getByText('高级设置', { exact: true }).click();
+  await tab(page, '高级限制');
   await dialog.getByLabel('Codex 单行消息上限（MiB）', { exact: true }).fill('32');
   await dialog.getByLabel('开发环境来源', { exact: true }).fill('https://foreign.test');
   await dialog.getByRole('button', { name: '检查更改' }).click();
@@ -242,7 +250,7 @@ test('MiB defaults, decimal edits, review and saved byte values stay consistent'
   await open(page);
   const dialog = settings(page);
   await expect(dialog.getByRole('button', { name: '检查更改' })).toBeDisabled();
-  await dialog.getByText('高级设置', { exact: true }).click();
+  await tab(page, '高级限制');
   const inputs = [
     ['Codex 单行消息上限（MiB）', '64', '32'],
     ['事件缓冲上限（MiB）', '16', '1.5'],
@@ -252,7 +260,7 @@ test('MiB defaults, decimal edits, review and saved byte values stay consistent'
   for (const [label, initial] of inputs)
     await expect(dialog.getByLabel(label!, { exact: true })).toHaveValue(initial!);
   await dialog.locator('#gateway-maxLineBytes').scrollIntoViewIfNeeded();
-  await capture(page, info, 'gateway-mib-defaults', dialog.locator('details.gateway-section'));
+  await capture(page, info, 'gateway-mib-defaults', dialog.locator('.gateway-section'));
   for (const [label, , value] of inputs)
     await dialog.getByLabel(label!, { exact: true }).fill(value!);
   const validation = page.waitForRequest(
@@ -275,7 +283,7 @@ test('MiB defaults, decimal edits, review and saved byte values stay consistent'
     codex: { maxLineBytes: 33554432 },
     limits: { eventBytes: 1572864, wsBytes: 262144, itemBytes: 1048577 },
   });
-  await dialog.getByText('高级设置', { exact: true }).click();
+  await tab(page, '高级限制');
   await expect(dialog.getByText('当前运行：64 MiB', { exact: true })).toBeVisible();
   await expect(dialog.getByText('当前运行：16 MiB', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -299,6 +307,7 @@ test('legacy non-MiB byte limits survive opening, unrelated saves, import and ex
   await page.locator('.settings-heading button').click();
   await expect(dialog).not.toBeVisible();
   await open(page);
+  await tab(page, '高级限制');
   await dialog.getByLabel('请求超时（毫秒）', { exact: true }).fill('18000');
   await dialog.getByRole('button', { name: '检查更改' }).click();
   await expect(dialog.locator('.gateway-changes > div')).toHaveCount(1);
@@ -313,14 +322,15 @@ test('legacy non-MiB byte limits survive opening, unrelated saves, import and ex
   });
   await expect(dialog.getByRole('region', { name: '导入配置预览' })).toBeVisible();
   await dialog.getByRole('button', { name: '应用到表单' }).click();
-  await dialog.getByText('高级设置', { exact: true }).click();
+  await tab(page, '高级限制');
   await expect(dialog.locator('#gateway-maxLineBytes')).toHaveValue('64.00000095367431640625');
   await expect(dialog.locator('#gateway-itemBytes')).toHaveValue('0.00097751617431640625');
   await dialog.getByRole('button', { name: '检查更改' }).click();
   await expect(dialog.locator('.gateway-changes > div')).toHaveCount(1);
   await dialog.getByRole('button', { name: '确认保存' }).click();
-  await expect(dialog.getByText('配置已保存，与当前运行配置一致。', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('已保存配置与当前运行配置一致', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
+  await dialog.locator('.gateway-file-tools summary').click();
   await dialog.getByRole('button', { name: '导出已保存配置' }).click();
   const exported = await download;
   expect(JSON.parse(await readFile((await exported.path())!, 'utf8'))).toMatchObject({
@@ -340,7 +350,7 @@ test('MiB validation names the field and units, blocks invalid requests and focu
     if (request.method() === 'POST' && request.url().includes('/api/config'))
       requests.push(request.url());
   });
-  await dialog.getByText('高级设置', { exact: true }).click();
+  await tab(page, '高级限制');
   const input = dialog.getByLabel('Codex 单行消息上限（MiB）', { exact: true });
   for (const [value, message] of [
     ['', '请输入 MiB'],
@@ -351,7 +361,7 @@ test('MiB validation names the field and units, blocks invalid requests and focu
     ['64.00000000000000001', '不会自动舍入'],
   ]) {
     await input.fill(value!);
-    await dialog.getByText('高级设置', { exact: true }).click();
+    await tab(page, '网络与访问');
     await dialog.getByRole('button', { name: '检查更改' }).click();
     await expect(input).toBeFocused();
     await expect(input).toHaveAttribute('aria-invalid', 'true');
@@ -374,7 +384,7 @@ for (const edge of ['minimum', 'maximum'] as const) {
   test(`all four MiB ${edge} values save as the original byte boundaries`, async ({ page }) => {
     await open(page);
     const dialog = settings(page);
-    await dialog.getByText('高级设置', { exact: true }).click();
+    await tab(page, '高级限制');
     const maxima = { maxLineBytes: 256, eventBytes: 64, wsBytes: 16, itemBytes: 8 };
     for (const [key, max] of Object.entries(maxima))
       await dialog.locator(`#gateway-${key}`).fill(String(edge === 'minimum' ? 1 / 1024 : max));
@@ -389,3 +399,102 @@ for (const edge of ['minimum', 'maximum'] as const) {
       );
   });
 }
+
+for (const width of [390, 1440]) {
+  test(`one draft reviews immediate and restart changes before writing once at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    const original = await readFile(path, 'utf8');
+    const port = JSON.parse(original).port === 9021 ? '9022' : '9021';
+    let writes = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url() === origin + '/api/config') writes++;
+    });
+    await page.goto(origin);
+    const d = await openSidebarSettings(page, 'service');
+    const region = settings(page);
+    const shot = async (name: string) => {
+      const directory = process.env.COVRO_SCREENSHOTS;
+      if (directory)
+        await d.screenshot({
+          path: join(directory, name + '-' + width + '.png'),
+          animations: 'disabled',
+          mask: [d.locator('.gateway-file code:visible')],
+          maskColor: '#d7dfdc',
+        });
+    };
+    await shot('service');
+    await d.getByRole('button', { name: '网络与访问', exact: true }).click();
+    await expect(region.locator('#gateway-port')).toBeVisible();
+    await shot('network');
+    await region.locator('#gateway-port').fill(port);
+    await tab(page, '路径');
+    await region.locator('#gateway-workDir').fill('/tmp');
+    const check = region.getByRole('button', { name: '检查更改' });
+    await check.click();
+    const review = region.getByRole('region', { name: '保存配置预览' });
+    await expect(review.locator('h3')).toBeFocused();
+    await expect(review.getByRole('heading', { name: '保存后立即生效' })).toBeVisible();
+    await expect(review.getByRole('heading', { name: '重启后生效' })).toBeVisible();
+    await expect(review).toContainText(port);
+    await expect(review).toContainText('/tmp');
+    expect(await region.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    expect(await readFile(path, 'utf8')).toBe(original);
+    await shot('review');
+    await review.getByRole('button', { name: '返回编辑' }).click();
+    await expect(region.locator('#gateway-workDir')).toHaveValue('/tmp');
+    await tab(page, '网络与访问');
+    await expect(region.locator('#gateway-port')).toHaveValue(port);
+    expect(writes).toBe(0);
+    await check.click();
+    await review.getByRole('button', { name: '确认保存' }).click();
+    await expect(region.getByText('已保存，待重启生效', { exact: true })).toBeVisible();
+    expect(writes).toBe(1);
+    const current = await (await page.request.get(origin + '/api/config')).json();
+    expect(current.saved).toMatchObject({ workDir: '/tmp', port: Number(port) });
+    expect(current.running).toMatchObject({ workDir: '/tmp', port: JSON.parse(original).port });
+  });
+}
+test('path shortcut focuses the executable and returns to updates', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin);
+  const dialog = await openSidebarSettings(page, 'updates');
+  const shortcut = dialog.getByRole('button', { name: '路径设置', exact: true });
+  await shortcut.click();
+  const binary = dialog.locator('#gateway-binary');
+  await expect(binary).toBeFocused();
+  await binary.fill('/usr/local/bin/codex');
+  await dialog.getByRole('button', { name: '检查更改' }).click();
+  const review = dialog.getByRole('region', { name: '保存配置预览' });
+  await expect(review.getByRole('heading', { name: '重启后生效' })).toBeVisible();
+  await expect(review).not.toContainText('保存后立即生效');
+  await expect(review).not.toContainText('访问入口可能改变');
+  await review.getByRole('button', { name: '返回编辑' }).click();
+  await dialog.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(binary).toHaveValue('codex');
+  await dialog.locator('.settings-back').click();
+  await expect(shortcut).toBeVisible();
+});
+
+test('a lost save response requires readback before another write', async ({ page }) => {
+  await open(page);
+  const region = settings(page);
+  await region.locator('#gateway-port').fill('9123');
+  await region.getByRole('button', { name: '检查更改' }).click();
+  let writes = 0;
+  await page.route('**/api/config', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    writes++;
+    await route.fetch();
+    await route.abort('failed');
+  });
+  const confirm = region.getByRole('button', { name: '确认保存' });
+  await confirm.click();
+  await expect(region.getByRole('alert')).toContainText('保存结果尚未确认');
+  await expect(confirm).toBeDisabled();
+  await region.getByRole('button', { name: '丢弃编辑并重新读取' }).click();
+  await expect(region.locator('#gateway-port')).toHaveValue('9123');
+  await expect(region.getByRole('button', { name: '检查更改' })).toBeDisabled();
+  expect(writes).toBe(1);
+});

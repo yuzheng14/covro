@@ -34,6 +34,7 @@ it('shows byte defaults, ranges and change summaries consistently in MiB', () =>
   expect(config.limits).toEqual({ eventBytes: 1572864, wsBytes: 1572864, itemBytes: 1572864 });
   expect(configChanges(defaults, config)).toEqual(
     fields.map(([key, initial]) => ({
+      key,
       label: configFields.find((field) => field.key === key)!.label,
       before: `${initial} MiB`,
       after: '1.5 MiB',
@@ -118,8 +119,22 @@ it('round-trips optional workDir without creating unsaved edits and supports cle
   expect(JSON.parse(JSON.stringify(cleared))).not.toHaveProperty('workDir');
   expect(parseFileConfig(cleared).workDir).toBeUndefined();
   expect(configChanges(saved, cleared)).toContainEqual({
+    key: 'workDir',
     label: '项目基础目录（workDir，可选）',
     before: '/workspace/projects',
     after: '',
   });
 });
+
+for (const [field, min, max] of [
+  ['port', 1, 65535],
+  ['requestTimeoutMs', 100, 300000],
+] as const) {
+  it(`validates ${field} before sending the draft for review`, () => {
+    const check = (value: string) =>
+      configFormErrors({ ...configForm(defaults), [field]: value })[field];
+    for (const value of ['', String(min - 1), String(max + 1), String(min + 0.5)])
+      expect(check(value)).toBeTruthy();
+    for (const value of [min, max]) expect(check(String(value))).toBeUndefined();
+  });
+}

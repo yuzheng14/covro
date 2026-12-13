@@ -28,7 +28,9 @@ export function ServiceRestartControl({
   const waiting = status?.run?.phase === 'waiting';
   return (
     <section className="service-restart" aria-labelledby="service-restart-title">
-      <h3 id="service-restart-title">{t('settings:restart_title')}</h3>
+      <h3 className="sr-only" id="service-restart-title">
+        {t('settings:restart_title')}
+      </h3>
       <p>
         {status?.supported === false
           ? t('settings:restart_unsupported')
