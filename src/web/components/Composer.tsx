@@ -734,6 +734,7 @@ export function Composer(props: Props) {
           </p>
         )}
         <ReferenceInput
+          data-session-shortcut=""
           draftKey={key}
           skills={draft.skills}
           files={draft.files}

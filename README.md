@@ -34,7 +34,7 @@
 - 📖 **Read results while you chat.** Choose [which folders to preview](docs/preview-access.md) and view documents, [generated images](docs/generated-image-preview.md), [audio](docs/audio-preview.md) and [video](docs/video-preview.md), [highlighted code](docs/markdown-code-blocks.md), themed diagrams and code changes beside the chat on desktop or full-screen on mobile, and [copy local file paths](docs/file-references.md) even for ZIPs or restricted files. Submitted messages stay visible during compaction, loaded history stays complete as replies stream in, and macOS, Linux and Windows x64 hosts can open session services in isolated tabs with the optional [development preview proxy](docs/dev-preview.md).
 - 🔔 **Know when your attention is needed.** Enable browser notifications for completed work, questions, and approvals on supported desktop or Android browsers, or [limit a session to explicit Agent alerts](docs/managed-mcp.md#session-notifications). Keep the page online; notifications are not pushed while it is frozen or closed.
 
-Find controls, shortcuts, and supported commands in the [usage guide · 中文](docs/usage.zh-CN.md), [command guide](docs/slash-commands.md), [session loop and archive guide](docs/session-loops.md), and [setting timing](docs/session-live-settings.md).
+Customize [new session and free-text answer shortcuts](docs/usage.zh-CN.md#自定义快捷键) in **Settings → General** for this browser. See the [usage guide · 中文](docs/usage.zh-CN.md), [command guide](docs/slash-commands.md), [session loop and archive guide](docs/session-loops.md), and [setting timing](docs/session-live-settings.md).
 
 <details>
   <summary><strong>📱 A workspace that fits your phone</strong></summary>

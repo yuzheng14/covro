@@ -232,10 +232,10 @@ test('disabled project and runtime states share the button restrictions', async 
   await expect(
     projectGroup(page, '不可用项目').getByRole('button', { name: '新建会话', exact: true }),
   ).toBeDisabled();
-  const search = page.getByRole('searchbox', { name: '搜索项目与已加载会话' });
-  await search.focus();
+  const project = projectGroup(page).getByRole('button', { name: '测试项目', exact: true });
+  await project.focus();
   await page.keyboard.press(chord);
-  await expect(search).toBeFocused();
+  await expect(project).toBeFocused();
 });
 
 test('saving defaults and first-message creation block shortcuts until their receipts arrive', async ({
@@ -251,7 +251,7 @@ test('saving defaults and first-message creation block shortcuts until their rec
     await saved;
     await route.fulfill({ response });
   });
-  const search = page.getByRole('searchbox', { name: '搜索项目与已加载会话' });
+  const project = projectGroup(page).getByRole('button', { name: '测试项目', exact: true });
   try {
     await openModelSettings(page);
     await page
@@ -259,9 +259,11 @@ test('saving defaults and first-message creation block shortcuts until their rec
       .click();
     await page.getByRole('option', { name: 'high', exact: true }).click();
     await expect(createThreadButton(page)).toBeDisabled();
-    await search.focus();
+    // Close the popover and use a navigation target so only the pending write blocks the shortcut.
+    await page.getByRole('button', { name: '关闭模型设置', exact: true }).click();
+    await project.focus();
     await page.keyboard.press(chord);
-    await expect(search).toBeFocused();
+    await expect(project).toBeFocused();
   } finally {
     releaseSave();
   }
@@ -284,9 +286,9 @@ test('saving defaults and first-message creation block shortcuts until their rec
     await expect(
       projectGroup(page).getByRole('button', { name: '正在创建…', exact: true }),
     ).toBeDisabled();
-    await search.focus();
+    await project.focus();
     await page.keyboard.press(chord);
-    await expect(search).toBeFocused();
+    await expect(project).toBeFocused();
     await expect(input(page)).toHaveValue('创建完成前保留草稿 [title-fail]');
     expect(requests).toBe(1);
   } finally {

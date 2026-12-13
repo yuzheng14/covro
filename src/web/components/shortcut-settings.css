@@ -1,0 +1,71 @@
+.shortcut-settings {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.shortcut-heading,
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.shortcut-heading {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.shortcut-settings .shortcut-heading h4 {
+  margin: 0;
+}
+.shortcut-heading .button {
+  color: var(--accent);
+}
+.shortcut-row {
+  flex-wrap: wrap;
+  padding-block: 5px;
+}
+.shortcut-row > span:first-child {
+  flex: 1 1 6em;
+  margin-right: auto;
+}
+.shortcut-record.button {
+  width: 160px;
+  height: auto;
+  white-space: normal;
+  color: inherit;
+}
+.shortcut-record kbd {
+  font: inherit;
+}
+.shortcut-record[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: currentColor;
+}
+.shortcut-settings :is([role='alert'], [role='status']),
+.shortcut-mobile {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.shortcut-settings :is([role='alert'], [role='status']) {
+  text-align: right;
+  padding-block: 4px;
+}
+.shortcut-settings [role='alert'] {
+  color: var(--destructive);
+}
+@media (max-width: 640px) {
+  .shortcut-row .button {
+    min-height: 40px;
+  }
+  .shortcut-row .button-icon {
+    width: 40px;
+  }
+  .shortcut-record.button {
+    width: clamp(92px, 100% - 196px, 160px);
+    padding-inline: 5px;
+  }
+  .shortcut-row > span:first-child {
+    flex-basis: 4em;
+    font-size: 13px;
+  }
+}

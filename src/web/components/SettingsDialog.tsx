@@ -26,6 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { GlobalDefaultsDialog } from './GlobalDefaultsDialog';
 import { GlobalInstructionsEditor } from './GlobalInstructionsEditor';
 import { AccountUsage } from './AccountUsage';
+import { ShortcutSettings } from './ShortcutSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { GatewaySettings } from './GatewaySettings';
 import { PreviewAccessEditor } from './PreviewAccessEditor';
@@ -327,6 +328,7 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                     </Select>
                   </label>
                 </section>
+                <ShortcutSettings />
                 <NotificationSettings notifications={props.notifications} />
               </>
             ) : category === 'ai' ? (

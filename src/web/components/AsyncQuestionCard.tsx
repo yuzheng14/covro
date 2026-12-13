@@ -8,6 +8,13 @@ import { Button } from './ui/button';
 import { Icon } from './Icon';
 import { ControlHint } from './ControlHint';
 import { usesMobileInput } from '../lib/mobile-input';
+import { mac, useShortcuts } from '../hooks/useShortcuts';
+import {
+  isShortcutRelease,
+  shortcutBlocked,
+  shortcutFromEvent,
+  shortcutLabel,
+} from '../lib/shortcuts';
 import { MarkdownContent } from './MarkdownContent';
 
 export interface AsyncQuestionControls {
@@ -34,10 +41,9 @@ export function AsyncQuestionCard({
 }) {
   const id = useId();
   const shortcutId = `${id}-shortcut`;
-  const mac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
-  const mobileInput = usesMobileInput(navigator);
-  const shortcut = mac ? '⌘ + Enter' : 'Ctrl + Enter';
-  const shortcutAria = mac ? 'Meta+Enter' : 'Control+Enter';
+  const { bindings } = useShortcuts();
+  const binding = usesMobileInput(navigator) ? null : bindings.sendAnswer;
+  const shortcut = binding && shortcutLabel(binding, mac);
   const composingRef = useRef(false);
   const compositionEndedAtRef = useRef(-Infinity);
   const [choices, setChoices] = useState<number[]>(() =>
@@ -83,8 +89,7 @@ export function AsyncQuestionCard({
   const locked = disabled || sending || pendingSubmission || resolved;
   const answerLocked = locked || skipPending.some(Boolean);
   const incomplete = answers.some((answer, index) => !settled[index] && !answer);
-  const showShortcut =
-    !mobileInput && choices.some((choice, index) => choice === -1 && recorded[index] === undefined);
+  const showShortcut = shortcut && available.some((index) => choices[index] === -1);
   return (
     <section
       className="async-question-card"
@@ -244,8 +249,8 @@ export function AsyncQuestionCard({
                     aria-label={t('common:free_text_answer', { v0: question.title })}
                     placeholder={t('common:enter_your_answer')}
                     enterKeyHint="enter"
-                    aria-describedby={mobileInput ? undefined : shortcutId}
-                    aria-keyshortcuts={mobileInput ? undefined : shortcutAria}
+                    aria-describedby={showShortcut ? shortcutId : undefined}
+                    aria-keyshortcuts={binding ?? undefined}
                     onCompositionStart={() => {
                       composingRef.current = true;
                     }}
@@ -258,23 +263,16 @@ export function AsyncQuestionCard({
                       compositionEndedAtRef.current = -Infinity;
                     }}
                     onKeyUp={(event) => {
-                      if (event.key === 'Enter') compositionEndedAtRef.current = -Infinity;
+                      if (isShortcutRelease(event, binding))
+                        compositionEndedAtRef.current = -Infinity;
                     }}
                     onKeyDown={(event) => {
                       if (
-                        mobileInput ||
-                        event.defaultPrevented ||
-                        event.key !== 'Enter' ||
-                        event.shiftKey ||
-                        event.altKey ||
-                        (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey)
-                      )
-                        return;
-                      // Keep IME confirmation native, including Safari's early compositionend.
-                      if (
-                        event.nativeEvent.isComposing ||
-                        event.nativeEvent.keyCode === 229 ||
-                        composingRef.current
+                        !binding ||
+                        event.currentTarget !== document.activeElement ||
+                        composingRef.current ||
+                        shortcutFromEvent(event) !== binding ||
+                        shortcutBlocked(event.nativeEvent)
                       )
                         return;
                       event.preventDefault();

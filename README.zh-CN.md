@@ -34,7 +34,7 @@
 - 📖 **一边看产出，一边讨论。** 可[设置预览目录](docs/usage.zh-CN.md#文件预览权限)，在电脑上并排查看文档、[生成的图片](docs/usage.zh-CN.md#图片输入与预览)、[会话音频](docs/usage.zh-CN.md#会话音频预览)和[视频](docs/usage.zh-CN.md#会话视频预览)、[语法高亮的代码](docs/markdown-code-blocks.md)、风格统一的图表和代码变更，在手机上全屏预览，遇到 ZIP 或无权预览的文件也可直接[复制本地路径](docs/file-references.md)。上下文压缩期间仍可查看已提交消息，新回复实时到达时已加载的历史正文保持完整，macOS、Linux 和 Windows x64 主机还可启用[开发预览代理](docs/dev-preview.zh-CN.md)，在隔离标签页中打开会话的开发服务。
 - 🔔 **及时收到待办提醒。** 在支持通知的桌面或 Android 浏览器中，接收工作结束、需要回答或审批的提醒，也可[按会话仅接收 Agent 主动通知](docs/managed-mcp.md#session-notifications)。需保持页面在线；页面冻结或关闭期间不推送通知。
 
-操作、快捷键和命令用法见[使用指南](docs/usage.zh-CN.md)、[Slash 命令说明](docs/slash-commands.md)、[会话循环与归档说明](docs/session-loops.md)和[配置生效时机](docs/session-live-settings.md)。
+在**设置 → 通用**中可为当前浏览器[自定义新建会话和提交自由回答的快捷键](docs/usage.zh-CN.md#自定义快捷键)。更多操作见[使用指南](docs/usage.zh-CN.md)、[Slash 命令说明](docs/slash-commands.md)、[会话循环与归档说明](docs/session-loops.md)和[配置生效时机](docs/session-live-settings.md)。
 
 <details>
   <summary><strong>📱 手机上也能舒服地使用</strong></summary>

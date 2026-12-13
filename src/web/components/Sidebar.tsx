@@ -15,7 +15,8 @@ import { ThreadListNavigation } from './ThreadListNavigation';
 import { ProjectOrderList } from './ProjectOrderList';
 import { GithubRepositoryLink } from './GithubRepositoryLink';
 import { UpdateShortcut } from './UpdateShortcut';
-import { newSessionShortcut } from '../hooks/useNewSessionShortcut';
+import { mac, useShortcuts } from '../hooks/useShortcuts';
+import { shortcutLabel } from '../lib/shortcuts';
 import { useProjectDisclosure } from '../hooks/useProjectDisclosure';
 
 interface Props {
@@ -57,7 +58,7 @@ interface Props {
 }
 
 export function Sidebar(props: Props) {
-  const shortcut = newSessionShortcut(navigator.platform);
+  const { bindings } = useShortcuts();
   const [search, setSearch] = useState('');
   const [collapsedSearchGroups, setCollapsedSearchGroups] = useState(new Set<string>());
   const { collapsedProjects, setCollapsed } = useProjectDisclosure(props.preferenceScope);
@@ -234,7 +235,10 @@ export function Sidebar(props: Props) {
               : project.project
                 ? t('sidebar:new_session')
                 : t('sidebar:new_unassigned_session');
-            const shortcutTarget = props.projectId === project.id && !props.creating(project.id);
+            const shortcut =
+              props.projectId === project.id && !props.creating(project.id)
+                ? bindings.newSession
+                : null;
             return (
               <section
                 key={project.id}
@@ -296,13 +300,15 @@ export function Sidebar(props: Props) {
                     />
                   )}
                   <ControlHint
-                    content={shortcutTarget ? `${createLabel} · ${shortcut.label}` : createLabel}
+                    content={
+                      shortcut ? `${createLabel} · ${shortcutLabel(shortcut, mac)}` : createLabel
+                    }
                   >
                     <Button
                       variant="ghost"
                       size="icon"
                       aria-label={createLabel}
-                      aria-keyshortcuts={shortcutTarget ? shortcut.aria : undefined}
+                      aria-keyshortcuts={shortcut ?? undefined}
                       onClick={() => props.onCreate(project.id)}
                       disabled={!props.canCreate(project.id) || props.creating(project.id)}
                     >
