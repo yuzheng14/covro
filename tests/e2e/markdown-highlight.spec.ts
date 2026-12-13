@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import type { ThreadView } from '../../src/shared/types';
 import { codeSamples, highlightDocument } from '../fixtures/markdown-highlight';
 import {
-  chooseSelectOption,
   confirmCompatibility,
   controlRuntime,
   createEmptyThread,
@@ -96,14 +95,10 @@ test('streamed fences retain their source, focus and clipboard text as language 
     await expectCopied(page, blocks(markdown).nth(index), source);
 
   const settings = await openSidebarSettings(page);
-  await chooseSelectOption(page, settings.getByRole('combobox', { name: '外观' }), '浅色');
+  await settings.getByRole('radio', { name: '浅色', exact: true }).check();
   await page.keyboard.press('Escape');
   expect(await color()).toBe(light);
-  await chooseSelectOption(
-    page,
-    (await openSidebarSettings(page)).getByRole('combobox', { name: '外观' }),
-    '暗色',
-  );
+  await (await openSidebarSettings(page)).getByRole('radio', { name: '暗色', exact: true }).check();
   await page.keyboard.press('Escape');
   await page.emulateMedia({ colorScheme: 'light' });
   expect(await color()).toBe(dark);

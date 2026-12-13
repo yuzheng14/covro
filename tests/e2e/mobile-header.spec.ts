@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import {
-  chooseSelectOption,
   confirmCompatibility,
   controlRuntime,
   createEmptyThread,
@@ -89,20 +88,20 @@ test('the mobile drawer follows app and system appearance without losing keyboar
   const peer = await context.newPage();
   await peer.goto('/');
   const settings = await openSidebarSettings(peer);
-  const appearance = settings.getByRole('combobox', { name: '外观', exact: true });
+  const appearance = settings.getByRole('radiogroup', { name: '外观', exact: true });
   await page.emulateMedia({ colorScheme: 'light' });
   await page.setViewportSize({ width: 390, height: 844 });
   await openNavigationDrawer(page);
   const task = navigation(page).getByRole('button', { name: '后台任务', exact: true });
   await task.focus();
   const light = await drawer(page).evaluate((element) => getComputedStyle(element).backgroundColor);
-  await chooseSelectOption(peer, appearance, '暗色');
+  await appearance.getByRole('radio', { name: '暗色', exact: true }).check();
   await expect(task).toBeFocused();
   await expect(drawer(page)).not.toHaveCSS('background-color', light);
   await page.emulateMedia({ colorScheme: 'dark' });
-  await chooseSelectOption(peer, appearance, '浅色');
+  await appearance.getByRole('radio', { name: '浅色', exact: true }).check();
   await expect(drawer(page)).toHaveCSS('background-color', light);
-  await chooseSelectOption(peer, appearance, '跟随系统');
+  await appearance.getByRole('radio', { name: '跟随系统', exact: true }).check();
   await expect(drawer(page)).not.toHaveCSS('background-color', light);
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(drawer(page)).toHaveCSS('background-color', light);

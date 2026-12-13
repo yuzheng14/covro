@@ -194,8 +194,7 @@ test('the application palette takes precedence over OS appearance and a denied c
   await expectDiagram(block);
   await expect(block).toHaveAttribute('data-theme', 'light');
   const settings = await openSidebarSettings(page);
-  await settings.getByRole('combobox', { name: '外观', exact: true }).click();
-  await page.getByRole('option', { name: '暗色', exact: true }).click();
+  await settings.getByRole('radio', { name: '暗色', exact: true }).check();
   await page.keyboard.press('Escape');
   await expect(block).toHaveAttribute('data-theme', 'dark');
   await expectDiagram(block);
