@@ -6672,6 +6672,7 @@ dd {
   outline-offset: 3px;
 }
 .settings-themes span {
+  display: grid;
   border: 1px solid var(--border);
   border-radius: 6px;
   height: 76px;
@@ -6680,8 +6681,6 @@ dd {
 }
 .settings-themes span:before {
   content: '';
-  display: block;
-  height: 78%;
   margin: 18px 12% 0;
   border: 1px solid #92a89d66;
   border-radius: 5px 5px 0 0;

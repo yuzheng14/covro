@@ -27,9 +27,14 @@ for (const locale of supportedLocales) {
       await expect(
         dialog.getByRole('combobox', { name: catalog('common').language }),
       ).toHaveAttribute('data-value', locale);
-      await expect(
-        dialog.getByRole('radiogroup', { name: catalog('common').appearance }),
-      ).toBeVisible();
+      const appearance = dialog.getByRole('radiogroup', { name: catalog('common').appearance });
+      await expect(appearance).toBeVisible();
+      // The miniature window must fit inside the preview, including its top margin and borders.
+      const previews = appearance.locator('[data-theme-choice] > span');
+      await expect(previews).toHaveCount(3);
+      for (const preview of await previews.all()) {
+        expect(await preview.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+      }
       await expect(
         dialog.getByRole('switch', { name: sidebar.browser_notifications!, exact: true }),
       ).toBeVisible();
