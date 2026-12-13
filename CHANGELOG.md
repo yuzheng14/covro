@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.22.0](https://github.com/yuzheng14/covro/compare/v0.21.0...v0.22.0) (2026-12-13)
+
+
+### Features
+
+* **approvals:** review pending requests across sessions ([#507](https://github.com/yuzheng14/covro/issues/507)) ([bebdffc](https://github.com/yuzheng14/covro/commit/bebdffc02fb9cb09ccf0d8426391e816e1a9b880)), closes [#501](https://github.com/yuzheng14/covro/issues/501)
+* **conversation:** copy local file paths without opening previews ([#505](https://github.com/yuzheng14/covro/issues/505)) ([e474a14](https://github.com/yuzheng14/covro/commit/e474a144ddfe1a15098fd2c076de68fd3681f117)), closes [#495](https://github.com/yuzheng14/covro/issues/495)
+* **mcp:** create unassigned sessions with an explicit null project ID ([#503](https://github.com/yuzheng14/covro/issues/503)) ([b058568](https://github.com/yuzheng14/covro/commit/b058568c54336ee5f211136ec09426ddc819e13f)), closes [#493](https://github.com/yuzheng14/covro/issues/493)
+* **notifications:** mute automatic alerts per session ([#504](https://github.com/yuzheng14/covro/issues/504)) ([0bab9ad](https://github.com/yuzheng14/covro/commit/0bab9adc672279f39f2abd8e9a5445c35c9fb1b4)), closes [#492](https://github.com/yuzheng14/covro/issues/492)
+* **settings:** review service changes by activation time ([#499](https://github.com/yuzheng14/covro/issues/499)) ([9c1292b](https://github.com/yuzheng14/covro/commit/9c1292bfc04bf7dab9bc1179e879793fe53aadd0))
+* **updates:** show the restart target and separate plans from preferences ([#496](https://github.com/yuzheng14/covro/issues/496)) ([bf8b7e2](https://github.com/yuzheng14/covro/commit/bf8b7e256bed5ee2786087d640e3bac8f66697a3))
+
+
+### Bug Fixes
+
+* **conversation:** distinguish pending approvals from questions ([#502](https://github.com/yuzheng14/covro/issues/502)) ([076be62](https://github.com/yuzheng14/covro/commit/076be62e596c301173a2588980d0c8d7fbfaf5cf)), closes [#482](https://github.com/yuzheng14/covro/issues/482)
+* **conversation:** put the copy icon before the file path ([#508](https://github.com/yuzheng14/covro/issues/508)) ([1271348](https://github.com/yuzheng14/covro/commit/1271348bb1695640f650066bb0b3f6c3d717964d))
+* **updates:** select the newest release verified for the restart Codex CLI ([#506](https://github.com/yuzheng14/covro/issues/506)) ([5b620ae](https://github.com/yuzheng14/covro/commit/5b620aefcc5d0d0b3f6fca7ae2e71aae35fe08ae)), closes [#490](https://github.com/yuzheng14/covro/issues/490)
+
 ## [0.21.0](https://github.com/yuzheng14/covro/compare/v0.20.0...v0.21.0) (2026-12-13)
 
 
