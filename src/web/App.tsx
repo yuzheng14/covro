@@ -135,7 +135,7 @@ export function App() {
   const [skillsRequest, setSkillsRequest] = useState(0);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>();
   const settingsOpen = Boolean(settingsPage);
-  const notificationSettingsOpen = settingsPage?.detail === 'notifications';
+  const notificationSettingsOpen = settingsPage?.category === 'general';
   const openSettings = (category?: SettingsCategory) => setSettingsPage({ category });
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
@@ -1505,13 +1505,6 @@ export function App() {
         offline={offline}
         backupsAvailable
         notifications={workspace.notifications}
-        notificationStatus={
-          workspace.notifications.error
-            ? t('workspace:check_settings')
-            : workspace.notifications.enabled && workspace.notifications.access === 'granted'
-              ? t('common:on')
-              : t('common:off')
-        }
         updates={updates}
       />
     </WorkspaceLayout>

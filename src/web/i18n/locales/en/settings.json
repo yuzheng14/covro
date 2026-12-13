@@ -10,7 +10,7 @@
   "keep_editing": "Keep editing",
   "discard_changes_and_close": "Discard changes and close",
   "keep_the_current_data_directory_and_initial_project": "Keep the current data directory and initial project configuration. {{v0}}",
-  "saved": "Saved: {{v0}}",
+  "saved": "Saved",
   "change_to": "Change to: {{v0}}",
   "no_differences_from_the_saved_configuration": "No differences from the saved configuration.",
   "view_full_json": "View full JSON",
@@ -245,5 +245,10 @@
   "global_default_permission": "Default permission mode",
   "global_default_model": "Default model",
   "global_default_effort": "Default reasoning effort",
-  "global_defaults_invalid_effort": "The saved reasoning effort is not supported by the selected model. Choose another effort or use its default."
+  "global_defaults_invalid_effort": "The saved reasoning effort is not supported by the selected model. Choose another effort or use its default.",
+  "undo": "Undo",
+  "modelReasoning": "Model and reasoning",
+  "permissions": "Permissions",
+  "effortReset": "This model doesn’t support the previous effort. Its default is selected.",
+  "permissionReset": "Saving this mode may replace a named permission profile and clear extra grants."
 }

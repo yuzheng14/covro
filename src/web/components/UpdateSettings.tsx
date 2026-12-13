@@ -273,10 +273,13 @@ export function UpdateSettings({
     );
   };
   return (
-    <section className="update-settings" aria-labelledby="update-title" hidden={!visible}>
-      <div className="settings-pane-heading update-settings-heading">
-        <h3 id="update-title">{t('sidebar:settings_category_updates')}</h3>
-        {status?.checkedAt && (
+    <section
+      className="update-settings"
+      aria-label={t('sidebar:settings_category_updates')}
+      hidden={!visible}
+    >
+      {status?.checkedAt && (
+        <div className="update-settings-heading">
           <small>
             {t('updates:checked', {
               time: formatDate(new Date(status.checkedAt), {
@@ -285,8 +288,8 @@ export function UpdateSettings({
               }),
             })}
           </small>
-        )}
-      </div>
+        </div>
+      )}
       <section
         className={active ? 'update-decision update-progress' : 'update-decision'}
         data-phase={active ? run?.phase : undefined}

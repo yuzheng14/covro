@@ -2,13 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpCircle,
-  Bell,
   Bot,
   ChevronRight,
   DatabaseBackup,
   Gauge,
   Languages,
-  Moon,
   Server,
   Settings,
   SlidersHorizontal,
@@ -34,10 +32,11 @@ import { Icon } from './Icon';
 import { ControlHint } from './ControlHint';
 
 export type SettingsCategory = 'general' | 'ai' | 'account' | 'service' | 'updates';
-type Detail = 'instructions' | 'notifications' | 'gateway' | 'paths' | 'backups';
+type Detail = 'instructions' | 'gateway' | 'paths' | 'backups';
 export interface SettingsPage {
   category?: SettingsCategory;
   detail?: Detail;
+  returnTo?: SettingsCategory;
 }
 const categories = [
   { id: 'general', icon: SlidersHorizontal },
@@ -50,7 +49,7 @@ interface Props {
   system?: SystemInfo;
   offline?: boolean;
   notifications: BrowserNotifications;
-  notificationStatus: string;
+
   page?: SettingsPage;
   onPageChange: (page?: SettingsPage) => void;
   backupsAvailable?: boolean;
@@ -89,9 +88,21 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
   const showUpdates = open && !showIndex && category === 'updates' && !detail;
   const content = useRef<HTMLDivElement>(null);
   const theme = useTheme();
+  const title =
+    detail === 'instructions'
+      ? t('sidebar:instructions_edit')
+      : detail === 'backups'
+        ? t('backups:title')
+        : detail
+          ? t('common:service_settings')
+          : t(`sidebar:settings_category_${category}`);
+  const backLabel = detail
+    ? t(`sidebar:settings_category_${page?.returnTo ?? category}`)
+    : t('sidebar:settings_categories');
   useEffect(() => {
     if (page?.category) setLastCategory(page.category);
-  }, [page?.category]);
+    else if (open && !compact) onPageChange({ category });
+  }, [page?.category, open, compact, category, onPageChange]);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 640px)');
     const update = () => setCompact(media.matches);
@@ -108,11 +119,42 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
     if (!open) return;
     content.current?.scrollTo(0, 0);
     if (!showIndex) content.current?.focus({ preventScroll: true });
+    else dialog.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
   }, [open, category, detail, showIndex]);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const element = dialog.current;
+    if (!open || !compact || !viewport || !element) return;
+    const measure = () => {
+      const scaled = viewport.scale !== 1;
+      const height = scaled ? '100dvh' : viewport.height + 'px';
+      const changed = height !== element.style.getPropertyValue('--settings-height');
+      element.style.setProperty('--settings-height', height);
+      element.style.setProperty('--settings-top', scaled ? '0px' : viewport.offsetTop + 'px');
+      const editor = document.activeElement;
+      if (
+        changed &&
+        editor instanceof HTMLElement &&
+        editor.matches('input, textarea') &&
+        element.contains(editor)
+      )
+        editor.scrollIntoView({ block: 'nearest' });
+    };
+    measure();
+    viewport.addEventListener('resize', measure);
+    viewport.addEventListener('scroll', measure);
+    return () => {
+      viewport.removeEventListener('resize', measure);
+      viewport.removeEventListener('scroll', measure);
+      element.style.removeProperty('--settings-height');
+      element.style.removeProperty('--settings-top');
+    };
+  }, [open, compact]);
   useEffect(() => {
     if (showUpdates) setUpdatesVisited(true);
   }, [showUpdates]);
   function navigate(next?: SettingsPage) {
+    if (next?.category === category && !detail && !next.detail && !showIndex) return;
     pending.current = () => onPageChange(next);
     if (guard.current) guard.current();
     else finishNavigation();
@@ -124,9 +166,9 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
     else onPageChange();
   }
   function back() {
-    navigate(detail ? { category } : {});
+    navigate(detail ? { category: page?.returnTo ?? category } : {});
   }
-  function entry(label: string, description: string, target: Detail, EntryIcon: typeof Bell) {
+  function entry(label: string, description: string, target: Detail, EntryIcon: typeof Bot) {
     return (
       <Button
         variant="ghost"
@@ -149,6 +191,7 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
       className="project-dialog sidebar-settings-dialog"
       aria-labelledby="sidebar-settings-title"
       data-mobile-index={mobileIndex && !detail}
+      data-index={showIndex}
       onCancel={(event) => {
         event.preventDefault();
         navigate();
@@ -182,32 +225,37 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
           ))}
         </nav>
         <div className="settings-content" ref={content} tabIndex={-1}>
-          <Button
-            variant="ghost"
-            size="sm"
-            className={`settings-back${detail ? ' settings-back-detail' : ''}`}
-            onClick={back}
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-            {detail ? t(`sidebar:settings_category_${category}`) : t('sidebar:settings_categories')}
-          </Button>
+          {!showIndex && (
+            <div className="settings-page-heading">
+              {(compact || detail) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="settings-back"
+                  aria-label={backLabel}
+                  onClick={back}
+                >
+                  <ArrowLeft size={17} aria-hidden="true" />
+                  {!compact && backLabel}
+                </Button>
+              )}
+              <h3>{title}</h3>
+            </div>
+          )}
           <SettingsNavigationContext.Provider value={guard}>
             {/* Keep requests, selections and receipts alive once the update page has been visited. */}
             {(updatesVisited || showUpdates) && (
               <UpdateSettings
                 updates={props.updates}
                 visible={showUpdates}
-                onOpenPaths={() => navigate({ category: 'service', detail: 'paths' })}
+                onOpenPaths={() =>
+                  navigate({ category: 'service', detail: 'paths', returnTo: 'updates' })
+                }
               />
             )}
             {!open || showIndex || showUpdates ? null : detail === 'instructions' ? (
               <GlobalInstructionsEditor
                 disabled={props.offline ?? false}
-                onClose={finishNavigation}
-              />
-            ) : detail === 'notifications' ? (
-              <NotificationSettings
-                notifications={props.notifications}
                 onClose={finishNavigation}
               />
             ) : detail === 'gateway' || detail === 'paths' ? (
@@ -221,11 +269,28 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
             ) : category === 'general' ? (
               <>
                 <div className="settings-pane-heading">
-                  <h3>{t('sidebar:settings_category_general')}</h3>
                   <p>{t('sidebar:settings_browser_scope')}</p>
                 </div>
                 <section className="settings-section" aria-labelledby="settings-interface-title">
-                  <h4 id="settings-interface-title">{t('sidebar:settings_interface')}</h4>
+                  <h4 id="settings-interface-title">{t('common:appearance')}</h4>
+                  <div
+                    className="settings-themes"
+                    role="radiogroup"
+                    aria-labelledby="settings-interface-title"
+                  >
+                    {(['light', 'dark', 'system'] as const).map((value) => (
+                      <label key={value} data-theme-choice={value}>
+                        <input
+                          type="radio"
+                          name="appearance"
+                          checked={theme === value}
+                          onChange={() => setTheme(value as Theme)}
+                        />
+                        <span aria-hidden="true" />
+                        {t(`common:theme_${value}`)}
+                      </label>
+                    ))}
+                  </div>
                   <label className="language-selector">
                     <Languages size={18} aria-hidden="true" />
                     <span>{t('common:language')}</span>
@@ -245,49 +310,25 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                       </SelectContent>
                     </Select>
                   </label>
-                  <label className="appearance-selector">
-                    <Moon size={18} aria-hidden="true" />
-                    <span>{t('common:appearance')}</span>
-                    <Select value={theme} onValueChange={(value) => setTheme(value as Theme)}>
-                      <SelectTrigger aria-label={t('common:appearance')}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="system">{t('common:theme_system')}</SelectItem>
-                        <SelectItem value="light">{t('common:theme_light')}</SelectItem>
-                        <SelectItem value="dark">{t('common:theme_dark')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </label>
                 </section>
-                <section
-                  className="settings-section"
-                  aria-labelledby="settings-notifications-title"
-                >
-                  <h4 id="settings-notifications-title">{t('sidebar:settings_notifications')}</h4>
-                  {entry(
-                    t('sidebar:browser_notifications'),
-                    props.notificationStatus,
-                    'notifications',
-                    Bell,
-                  )}
-                </section>
+                <NotificationSettings notifications={props.notifications} />
               </>
             ) : category === 'ai' ? (
               <>
-                <GlobalDefaultsDialog
-                  disabled={props.offline ?? false}
-                  onClose={finishNavigation}
-                />
-                <section className="settings-section" aria-labelledby="settings-instructions-title">
-                  <h4 id="settings-instructions-title">{t('sidebar:instructions_edit')}</h4>
-                  {entry(
-                    t('sidebar:instructions_edit'),
-                    t('sidebar:settings_instructions_help'),
-                    'instructions',
-                    FileText,
-                  )}
-                </section>
+                <GlobalDefaultsDialog disabled={props.offline ?? false} onClose={finishNavigation}>
+                  <section
+                    className="settings-section"
+                    aria-labelledby="settings-instructions-title"
+                  >
+                    <h4 id="settings-instructions-title">{t('sidebar:instructions_edit')}</h4>
+                    {entry(
+                      t('sidebar:instructions_edit'),
+                      t('sidebar:settings_instructions_help'),
+                      'instructions',
+                      FileText,
+                    )}
+                  </section>
+                </GlobalDefaultsDialog>
               </>
             ) : category === 'account' ? (
               <AccountUsage
@@ -297,9 +338,6 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
               />
             ) : (
               <>
-                <div className="settings-pane-heading">
-                  <h3>{t('sidebar:settings_category_service')}</h3>
-                </div>
                 <section className="settings-section" aria-labelledby="settings-server-title">
                   <h4 id="settings-server-title">{t('common:service_settings')}</h4>
                   {entry(

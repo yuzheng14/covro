@@ -210,7 +210,15 @@ export function AccountUsage({
       </div>
       <p className="account-scope">{t('account:scope')}</p>
       <div className="account-refresh">
-        <Button variant="secondary" size="sm" disabled={unavailable || busy} onClick={refresh}>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={unavailable}
+          aria-disabled={busy || undefined}
+          onClick={() => {
+            if (!busy) refresh();
+          }}
+        >
           <RefreshCw size={14} aria-hidden="true" />
           {t(busy ? 'account:refreshing' : 'account:refresh')}
         </Button>

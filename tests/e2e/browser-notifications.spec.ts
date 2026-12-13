@@ -36,7 +36,7 @@ const deliveryEvidence = join(tmpdir(), 'covro-issue-284-evidence');
 const dialog = (page: Page) => page.getByRole('region', { name: '浏览器通知' });
 async function openNotificationSettings(page: Page) {
   await openSidebarSettings(page);
-  await page.getByRole('button', { name: /浏览器通知/ }).click();
+  await expect(dialog(page)).toBeVisible();
 }
 const toggle = (page: Page) => page.getByRole('switch', { name: '浏览器通知' });
 const captured = (page: Page) =>

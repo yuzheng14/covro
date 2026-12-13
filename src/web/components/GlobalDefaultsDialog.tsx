@@ -7,7 +7,8 @@ import { permissionModeUnavailable } from '../lib/permissions';
 import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import { Button } from './ui/button';
-import { Icon } from './Icon';
+import { DiscardChanges, FormField, SettingsForm } from './SettingsForm';
+import type { ReactNode } from 'react';
 import { PermissionModeSelect } from './PermissionModeSelect';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 const automatic = '__codex_default__';
@@ -22,9 +23,11 @@ function notifyDefaultsChanged() {
 export function GlobalDefaultsDialog({
   disabled,
   onClose,
+  children,
 }: {
   disabled: boolean;
   onClose: () => void;
+  children?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const busy = useRef(false);
@@ -36,6 +39,7 @@ export function GlobalDefaultsDialog({
   const [status, setStatus] = useState<string>();
   const [uncertain, setUncertain] = useState(false);
   const [reloadRequired, setReloadRequired] = useState(false);
+  const [effortReset, setEffortReset] = useState(false);
   const [discard, setDiscard] = useState(false);
   const dirty = Boolean(
     snapshot && draft && JSON.stringify(snapshot.settings) !== JSON.stringify(draft),
@@ -47,6 +51,7 @@ export function GlobalDefaultsDialog({
   const invalidEffort =
     draft?.reasoningEffort != null && !model?.reasoningEfforts.includes(draft.reasoningEffort);
   function accept(value: GlobalDefaultsSnapshot) {
+    setEffortReset(false);
     setSnapshot(value);
     setDraft(value.settings);
   }
@@ -102,6 +107,7 @@ export function GlobalDefaultsDialog({
   }
   async function save() {
     if (
+      !dirty ||
       !snapshot ||
       !draft ||
       busy.current ||
@@ -146,6 +152,7 @@ export function GlobalDefaultsDialog({
     }
   }
   function change(value: Partial<GlobalDefaultSettings>) {
+    if ('reasoningEffort' in value && !('model' in value)) setEffortReset(false);
     if (draft) setDraft({ ...draft, ...value });
     setStatus(undefined);
     setDiscard(false);
@@ -161,150 +168,199 @@ export function GlobalDefaultsDialog({
         close();
       }}
     >
-      <div className="project-dialog-heading">
-        <h2 id="global-defaults-title">{t('settings:global_defaults_title')}</h2>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('common:close')}
-          disabled={saving}
-          onClick={close}
-        >
-          <Icon name="close" size={17} />
-        </Button>
-      </div>
-      <p className="subtle">{t('settings:global_defaults_description')}</p>
-      {loading && <p role="status">{t('common:loading_2')}</p>}
-      {snapshot && draft && (
-        <fieldset className="global-defaults-fields" disabled={disabled || loading || saving}>
-          <label className="project-field">
-            <span>{t('settings:global_default_model')}</span>
-            <Select
-              value={draft.model ?? automatic}
-              onValueChange={(value) => {
-                const selected = snapshot.models.find((item) => item.id === value);
-                change({
-                  model: value === automatic ? null : value,
-                  reasoningEffort:
-                    draft.reasoningEffort &&
-                    selected?.reasoningEfforts.includes(draft.reasoningEffort)
-                      ? draft.reasoningEffort
-                      : null,
-                });
+      <h2 className="sr-only" id="global-defaults-title">
+        {t('settings:global_defaults_title')}
+      </h2>
+      <SettingsForm busy={loading || saving} onSubmit={() => void save()}>
+        <p className="subtle">{t('settings:global_defaults_description')}</p>
+        {loading && <p role="status">{t('common:loading_2')}</p>}
+        {snapshot && draft && (
+          <>
+            <fieldset className="global-defaults-fields" disabled={disabled || loading || saving}>
+              <legend>{t('settings:modelReasoning')}</legend>
+              <FormField id="default-model" label={t('settings:global_default_model')}>
+                <Select
+                  value={draft.model ?? automatic}
+                  onValueChange={(value) => {
+                    const selected = snapshot.models.find((item) => item.id === value);
+                    setEffortReset(
+                      Boolean(
+                        draft.reasoningEffort &&
+                        !selected?.reasoningEfforts.includes(draft.reasoningEffort),
+                      ),
+                    );
+                    change({
+                      model: value === automatic ? null : value,
+                      reasoningEffort:
+                        draft.reasoningEffort &&
+                        selected?.reasoningEfforts.includes(draft.reasoningEffort)
+                          ? draft.reasoningEffort
+                          : null,
+                    });
+                  }}
+                >
+                  <SelectTrigger id="default-model" aria-label={t('settings:global_default_model')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={automatic}>
+                      {t('settings:global_defaults_automatic')}
+                    </SelectItem>
+                    {draft.model && !model && (
+                      <SelectItem value={draft.model} disabled>
+                        {draft.model}
+                      </SelectItem>
+                    )}
+                    {snapshot.models.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.id}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FormField>
+              <FormField
+                id="default-effort"
+                label={t('settings:global_default_effort')}
+                error={invalidEffort ? t('settings:global_defaults_invalid_effort') : undefined}
+                help={effortReset ? t('settings:effortReset') : undefined}
+              >
+                <Select
+                  value={draft.reasoningEffort ?? automatic}
+                  onValueChange={(value) =>
+                    change({ reasoningEffort: value === automatic ? null : value })
+                  }
+                >
+                  <SelectTrigger
+                    id="default-effort"
+                    aria-invalid={invalidEffort || undefined}
+                    aria-describedby={
+                      invalidEffort
+                        ? 'default-effort-error'
+                        : effortReset
+                          ? 'default-effort-help'
+                          : undefined
+                    }
+                    aria-label={t('settings:global_default_effort')}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={automatic}>
+                      {t('settings:global_defaults_model_effort')}
+                    </SelectItem>
+                    {invalidEffort && draft.reasoningEffort && (
+                      <SelectItem value={draft.reasoningEffort} disabled>
+                        {draft.reasoningEffort}
+                      </SelectItem>
+                    )}
+                    {model?.reasoningEfforts.map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {value}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FormField>
+            </fieldset>
+            <fieldset className="global-defaults-fields" disabled={disabled || loading || saving}>
+              <legend>{t('settings:permissions')}</legend>
+              <FormField
+                id="default-permission"
+                label={t('settings:global_default_permission')}
+                error={unavailable}
+                help={
+                  draft.permissionMode && draft.permissionMode !== snapshot.settings.permissionMode
+                    ? t('settings:permissionReset')
+                    : undefined
+                }
+              >
+                <PermissionModeSelect
+                  id="default-permission"
+                  error={!!unavailable}
+                  describedBy={
+                    unavailable
+                      ? 'default-permission-error'
+                      : draft.permissionMode &&
+                          draft.permissionMode !== snapshot.settings.permissionMode
+                        ? 'default-permission-help'
+                        : undefined
+                  }
+                  value={draft.permissionMode ?? automatic}
+                  label={t('settings:global_default_permission')}
+                  capabilities={snapshot.capabilities}
+                  model={draft.model}
+                  disabled={disabled || loading || saving}
+                  extraOptions={[
+                    {
+                      value: automatic,
+                      label: t('settings:global_defaults_keep_permission'),
+                      icon: 'settings',
+                    },
+                  ]}
+                  onChange={(value) =>
+                    change({ permissionMode: value === automatic ? null : value })
+                  }
+                />
+              </FormField>
+            </fieldset>
+          </>
+        )}
+        {children}
+        {error && (
+          <p className="inline-error" role="alert">
+            {displayMessage(error)}
+          </p>
+        )}
+        {status && <p role="status">{status}</p>}
+        {uncertain && <p className="subtle">{t('settings:global_defaults_uncertain')}</p>}
+        {discard && (
+          <DiscardChanges
+            message={t('settings:global_defaults_discard')}
+            onKeep={() => setDiscard(false)}
+            onDiscard={onClose}
+          />
+        )}
+        <div className="project-dialog-actions settings-save">
+          {snapshot && !error && !status && (
+            <span>{t(dirty ? 'sidebar:instructions_unsaved' : 'settings:saved')}</span>
+          )}
+          {dirty && !reloadRequired ? (
+            <Button
+              variant="secondary"
+              disabled={saving || loading}
+              onClick={() => {
+                if (snapshot) accept(snapshot);
               }}
             >
-              <SelectTrigger aria-label={t('settings:global_default_model')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={automatic}>{t('settings:global_defaults_automatic')}</SelectItem>
-                {draft.model && !model && (
-                  <SelectItem value={draft.model} disabled>
-                    {draft.model}
-                  </SelectItem>
-                )}
-                {snapshot.models.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.id}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-          <label className="project-field">
-            <span>{t('settings:global_default_effort')}</span>
-            <Select
-              value={draft.reasoningEffort ?? automatic}
-              onValueChange={(value) =>
-                change({ reasoningEffort: value === automatic ? null : value })
-              }
+              {t('settings:undo')}
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              disabled={saving || loading || (dirty && !reloadRequired)}
+              onClick={() => void reload()}
             >
-              <SelectTrigger aria-label={t('settings:global_default_effort')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={automatic}>
-                  {t('settings:global_defaults_model_effort')}
-                </SelectItem>
-                {invalidEffort && draft.reasoningEffort && (
-                  <SelectItem value={draft.reasoningEffort} disabled>
-                    {draft.reasoningEffort}
-                  </SelectItem>
-                )}
-                {model?.reasoningEfforts.map((value) => (
-                  <SelectItem key={value} value={value}>
-                    {value}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-          <label className="project-field">
-            <span>{t('settings:global_default_permission')}</span>
-            <PermissionModeSelect
-              value={draft.permissionMode ?? automatic}
-              label={t('settings:global_default_permission')}
-              capabilities={snapshot.capabilities}
-              model={draft.model}
-              disabled={disabled || loading || saving}
-              extraOptions={[
-                {
-                  value: automatic,
-                  label: t('settings:global_defaults_keep_permission'),
-                  icon: 'settings',
-                },
-              ]}
-              onChange={(value) => change({ permissionMode: value === automatic ? null : value })}
-            />
-          </label>
-        </fieldset>
-      )}
-      {unavailable && <p className="inline-error">{unavailable}</p>}
-      {invalidEffort && (
-        <p className="inline-error">{t('settings:global_defaults_invalid_effort')}</p>
-      )}
-      {error && (
-        <p className="inline-error" role="alert">
-          {displayMessage(error)}
-        </p>
-      )}
-      {status && <p role="status">{status}</p>}
-      {uncertain && <p className="subtle">{t('settings:global_defaults_uncertain')}</p>}
-      {discard && (
-        <div className="global-defaults-discard" role="alert">
-          <p>{t('settings:global_defaults_discard')}</p>
-          <Button variant="secondary" onClick={() => setDiscard(false)}>
-            {t('settings:global_defaults_continue')}
-          </Button>
-          <Button variant="destructive" onClick={onClose}>
-            {t('settings:global_defaults_discard_confirm')}
+              {t('settings:global_defaults_reload')}
+            </Button>
+          )}
+          <Button
+            disabled={
+              disabled ||
+              loading ||
+              saving ||
+              !dirty ||
+              !snapshot ||
+              Boolean(unavailable) ||
+              invalidEffort ||
+              reloadRequired
+            }
+            type="submit"
+          >
+            {t(saving ? 'settings:global_defaults_saving' : 'settings:global_defaults_save')}
           </Button>
         </div>
-      )}
-      <div className="project-dialog-actions">
-        <Button
-          variant="secondary"
-          disabled={saving || loading || (dirty && !reloadRequired)}
-          onClick={() => void reload()}
-        >
-          {t('settings:global_defaults_reload')}
-        </Button>
-        <Button
-          disabled={
-            disabled ||
-            loading ||
-            saving ||
-            !dirty ||
-            !snapshot ||
-            Boolean(unavailable) ||
-            invalidEffort ||
-            reloadRequired
-          }
-          onClick={() => void save()}
-        >
-          {t(saving ? 'settings:global_defaults_saving' : 'settings:global_defaults_save')}
-        </Button>
-      </div>
+      </SettingsForm>
     </SettingsSurface>
   );
 }

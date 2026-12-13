@@ -395,7 +395,7 @@ for (const viewport of [
     const dialog = await openSidebarSettings(page, 'updates');
     const section = dialog.getByRole('region', { name: '更新', exact: true });
     const shortcut = page.getByRole('button', { name: 'Covro 更新', exact: true });
-    await expect(section.getByRole('heading', { name: '更新', exact: true })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: '更新', exact: true })).toBeVisible();
     await expect(page.locator('dialog[open]')).toHaveCount(1);
     await screenshot(page, `settings-394-${viewport.name}-regular-entry.png`);
     await section.getByRole('button', { name: '检查更新', exact: true }).click();

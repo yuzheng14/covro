@@ -10,7 +10,7 @@
   "keep_editing": "계속 편집",
   "discard_changes_and_close": "변경 내용 버리고 닫기",
   "keep_the_current_data_directory_and_initial_project": "현재 데이터 디렉터리 및 프로젝트 초기 설정을 유지합니다. {{v0}}",
-  "saved": "저장됨: {{v0}}",
+  "saved": "저장됨",
   "change_to": "변경 후: {{v0}}",
   "no_differences_from_the_saved_configuration": "저장된 설정과 차이가 없습니다.",
   "view_full_json": "전체 JSON 보기",
@@ -245,5 +245,10 @@
   "global_default_permission": "기본 권한 모드",
   "global_default_model": "기본 모델",
   "global_default_effort": "기본 추론 강도",
-  "global_defaults_invalid_effort": "현재 추론 강도는 선택한 모델에서 지원되지 않습니다. 다시 선택하거나 모델 기본값을 사용하세요."
+  "global_defaults_invalid_effort": "현재 추론 강도는 선택한 모델에서 지원되지 않습니다. 다시 선택하거나 모델 기본값을 사용하세요.",
+  "undo": "실행 취소",
+  "modelReasoning": "모델 및 추론",
+  "permissions": "권한",
+  "effortReset": "이 모델에서 이전 추론 강도를 지원하지 않아 기본값을 선택했습니다.",
+  "permissionReset": "저장하면 이름이 지정된 권한 프로필이 바뀌고 추가 권한이 삭제될 수 있습니다."
 }

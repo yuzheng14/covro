@@ -10,7 +10,7 @@
   "keep_editing": "继续编辑",
   "discard_changes_and_close": "放弃更改并关闭",
   "keep_the_current_data_directory_and_initial_project": "保留当前数据目录和项目初始配置。 {{v0}}",
-  "saved": "已保存：{{v0}}",
+  "saved": "已保存",
   "change_to": "更改为：{{v0}}",
   "no_differences_from_the_saved_configuration": "与已保存配置没有差异。",
   "view_full_json": "查看完整 JSON",
@@ -245,5 +245,10 @@
   "global_default_permission": "默认权限模式",
   "global_default_model": "默认模型",
   "global_default_effort": "默认推理强度",
-  "global_defaults_invalid_effort": "当前推理强度不受所选模型支持，请重新选择或使用模型默认强度。"
+  "global_defaults_invalid_effort": "当前推理强度不受所选模型支持，请重新选择或使用模型默认强度。",
+  "undo": "撤销",
+  "modelReasoning": "模型与推理",
+  "permissions": "权限",
+  "effortReset": "此模型不支持原强度，已改用模型默认值。",
+  "permissionReset": "保存此模式可能会替换命名权限配置并清除额外授权。"
 }

@@ -204,8 +204,8 @@
   "settings_interface": "界面",
   "settings_notifications": "通知",
   "settings_data": "数据管理",
-  "settings_browser_scope": "这些偏好设置仅用于当前浏览器。",
-  "settings_instructions_help": "编辑全局开发约定与行为指令",
+  "settings_browser_scope": "仅在此浏览器生效，修改后自动保存。",
+  "settings_instructions_help": "单独编辑与保存",
   "settings_service_help": "管理运行服务的电脑与连接配置",
   "settings_backups_help": "查看备份状态与数据恢复方式"
 }

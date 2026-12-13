@@ -28,10 +28,10 @@ for (const locale of supportedLocales) {
         dialog.getByRole('combobox', { name: catalog('common').language }),
       ).toHaveAttribute('data-value', locale);
       await expect(
-        dialog.getByRole('combobox', { name: catalog('common').appearance }),
+        dialog.getByRole('radiogroup', { name: catalog('common').appearance }),
       ).toBeVisible();
       await expect(
-        dialog.getByRole('button', { name: sidebar.browser_notifications!, exact: true }),
+        dialog.getByRole('switch', { name: sidebar.browser_notifications!, exact: true }),
       ).toBeVisible();
       const bounds = (await dialog.boundingBox())!;
       expect(bounds.x).toBeGreaterThanOrEqual(0);
@@ -74,7 +74,6 @@ for (const locale of supportedLocales) {
   }
 }
 for (const target of [
-  { category: 'general', button: '浏览器通知', panel: '.notification-dialog' },
   { category: 'service', button: '服务配置', panel: '.gateway-dialog' },
   { category: 'service', button: '备份与恢复', panel: '.backup-dialog' },
 ] as const) {
@@ -153,3 +152,42 @@ test('mobile category navigation discards drafts and unmounts hidden panels', as
   await settings.locator('.settings-back').click();
   await expect(settings.locator('.account-dialog')).toHaveCount(0);
 });
+
+for (const width of [320, 390, 640, 641, 1440]) {
+  test(`keyboard users keep their defaults draft at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : width === 1440 ? 900 : 844 });
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const d = await openSidebarSettings(page);
+    async function capture(name: string) {
+      if (process.env.COVRO_SCREENSHOTS)
+        await d.screenshot({ path: `${process.env.COVRO_SCREENSHOTS}/${name}-${width}.png` });
+    }
+    await expect(d.getByRole('switch')).toBeVisible();
+    await capture('general');
+    await openSidebarSettings(page, 'ai');
+    const model = d.getByRole('combobox', { name: '默认模型', exact: true });
+    await expect(model).toBeEnabled();
+    expect(
+      await d.locator('.settings-content').evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await capture('ai');
+    await model.click();
+    await page.getByRole('option', { name: 'simulated-alternative', exact: true }).click();
+    await expect(model).toBeFocused();
+    await page.keyboard.press('Escape');
+    const keep = d.getByRole('button', { name: '继续编辑' });
+    await expect(keep).toBeFocused();
+    await expect(keep).toBeInViewport({ ratio: 1 });
+    await capture('discard');
+    await page.keyboard.press('Enter');
+    await expect(model).toBeFocused();
+    await expect(model).toContainText('simulated-alternative');
+    await d.getByRole('button', { name: '撤销' }).click();
+    await expect(model).toContainText('simulated-model');
+    await openSidebarSettings(page, 'account');
+    await expect(d.locator('.account-refresh button')).toBeEnabled();
+    await expect(d.getByRole('button', { name: /保存/ })).toHaveCount(0);
+    await capture('account');
+  });
+}

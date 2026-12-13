@@ -10,7 +10,7 @@
   "keep_editing": "編集を続ける",
   "discard_changes_and_close": "変更を破棄して閉じる",
   "keep_the_current_data_directory_and_initial_project": "現在のデータディレクトリとプロジェクトの初期設定を保持します。{{v0}}",
-  "saved": "保存済み：{{v0}}",
+  "saved": "保存済み",
   "change_to": "変更後：{{v0}}",
   "no_differences_from_the_saved_configuration": "保存済み設定との差分はありません。",
   "view_full_json": "JSON 全体を表示",
@@ -245,5 +245,10 @@
   "global_default_permission": "既定の権限モード",
   "global_default_model": "既定モデル",
   "global_default_effort": "既定の推論強度",
-  "global_defaults_invalid_effort": "保存された推論強度はこのモデルに対応していません。再選択するかモデルの既定値を使ってください。"
+  "global_defaults_invalid_effort": "保存された推論強度はこのモデルに対応していません。再選択するかモデルの既定値を使ってください。",
+  "undo": "元に戻す",
+  "modelReasoning": "モデルと推論",
+  "permissions": "権限",
+  "effortReset": "以前の推論強度は使えないため、モデルの既定値に戻しました。",
+  "permissionReset": "保存すると名前付き権限プロファイルが置き換わり、追加の許可が解除される場合があります。"
 }

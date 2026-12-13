@@ -1,29 +1,12 @@
-import { SettingsSurface } from './SettingsSurface';
+import { Switch } from './ui/switch';
 import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
-import { useEffect, useRef } from 'react';
+
 import { Bell } from 'lucide-react';
 import type { BrowserNotifications } from '../hooks/useBrowserNotifications';
 import { Button } from './ui/button';
-import { Icon } from './Icon';
 
-export function NotificationSettings({
-  notifications,
-  onClose: onDismiss,
-}: {
-  notifications: BrowserNotifications;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const onClose = () => {
-    dialog.current?.close();
-    onDismiss();
-  };
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
+export function NotificationSettings({ notifications }: { notifications: BrowserNotifications }) {
   const { enabled, access, requesting, error, ready, initializing, testing, testResult } =
     notifications;
   const active = enabled && access === 'granted';
@@ -36,35 +19,18 @@ export function NotificationSettings({
   }[access];
   const unavailable = !['default', 'granted'].includes(access);
   return (
-    <SettingsSurface
-      ref={dialog}
-      className="project-dialog notification-dialog"
+    <section
+      className="notification-dialog settings-section"
       aria-labelledby="notification-dialog-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
     >
-      <div className="project-dialog-heading">
-        <div>
-          <Bell size={20} aria-hidden="true" />
-          <h2 id="notification-dialog-title">{t('notifications:browser_notifications')}</h2>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('notifications:close_notification_settings')}
-          onClick={onClose}
-        >
-          <Icon name="close" size={17} />
-        </Button>
-      </div>
-      <p>{t('notifications:events_description')}</p>
       <div className="notification-control">
         <div>
-          <strong>{t('notifications:browser_notifications')}</strong>
+          <strong id="notification-dialog-title">
+            <Bell size={16} aria-hidden />
+            {t('notifications:browser_notifications')}
+          </strong>
           <span role="status">
-            {status} ·{' '}
+            {requesting ? t('notifications:waiting_for_permission') : status} ·{' '}
             {active
               ? error || (!ready && !initializing)
                 ? t('notifications:delivery_unavailable')
@@ -74,23 +40,15 @@ export function NotificationSettings({
               : t('common:off')}
           </span>
         </div>
-        <Button
-          role="switch"
-          aria-label={t('notifications:browser_notifications')}
-          aria-checked={active}
+        <Switch
+          aria-labelledby="notification-dialog-title"
+          checked={active}
           aria-describedby="notification-permission-help"
-          variant={active ? 'secondary' : 'default'}
-          size="sm"
           disabled={requesting || (unavailable && !enabled)}
-          onClick={() => void notifications.toggle()}
-        >
-          {requesting
-            ? t('notifications:waiting_for_permission')
-            : enabled
-              ? t('notifications:disable_notifications')
-              : t('notifications:enable_notifications')}
-        </Button>
+          onCheckedChange={() => void notifications.toggle()}
+        />
       </div>
+      <p>{t('notifications:events_description')}</p>
       <p id="notification-permission-help" className="notification-help">
         {access === 'denied'
           ? t('notifications:allow_notifications_in_the_browser_s_site_settings')
@@ -152,6 +110,6 @@ export function NotificationSettings({
           <p>{t('notifications:configure_this_manually_in_the_browser_names_may')}</p>
         </details>
       </section>
-    </SettingsSurface>
+    </section>
   );
 }

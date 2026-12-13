@@ -10,20 +10,17 @@ test('appearance follows the system and preserves explicit choices', async ({ pa
     await page.locator('.compatibility-dialog-actions button').last().click();
   }
   let settings = await openSidebarSettings(page);
-  await settings.locator('.appearance-selector [role="combobox"]').click();
-  await page.getByRole('option', { name: '浅色', exact: true }).click();
+  await settings.getByRole('radio', { name: '浅色', exact: true }).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   settings = await openSidebarSettings(page);
-  await settings.locator('.appearance-selector [role="combobox"]').click();
-  await page.getByRole('option', { name: '暗色', exact: true }).click();
+  await settings.getByRole('radio', { name: '暗色', exact: true }).check();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(settings).toHaveCSS('background-color', 'rgb(36, 38, 42)');
   await expect(settings).toHaveCSS('color', 'rgb(205, 208, 213)');
   await page.screenshot({ path: 'test-results/theme-dark.png', fullPage: true });
-  await settings.locator('.appearance-selector [role="combobox"]').click();
-  await page.getByRole('option', { name: '跟随系统', exact: true }).click();
+  await settings.getByRole('radio', { name: '跟随系统', exact: true }).check();
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.screenshot({ path: 'test-results/theme-light.png', fullPage: true });

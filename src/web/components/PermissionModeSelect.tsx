@@ -26,6 +26,9 @@ const modes = Object.keys(permissionModes) as PermissionMode[];
 export function PermissionModeSelect<Extra extends string>({
   value,
   label,
+  id,
+  error,
+  describedBy,
   selectedLabel,
   hint,
   pendingLabel,
@@ -41,6 +44,9 @@ export function PermissionModeSelect<Extra extends string>({
 }: {
   value: PermissionMode | NoInfer<Extra> | '';
   label: string;
+  id?: string;
+  error?: boolean;
+  describedBy?: string;
   selectedLabel?: string;
   hint?: string;
   pendingLabel?: string;
@@ -68,7 +74,14 @@ export function PermissionModeSelect<Extra extends string>({
     })),
   ];
   const trigger = (
-    <SelectTrigger className={triggerClassName} aria-label={label} data-value={value}>
+    <SelectTrigger
+      id={id}
+      aria-invalid={error || undefined}
+      aria-describedby={describedBy}
+      className={triggerClassName}
+      aria-label={label}
+      data-value={value}
+    >
       {hint && <Icon name="shield" size={16} />}
       <SelectValue placeholder={selectedLabel}>{selectedLabel}</SelectValue>
       {pendingLabel && <span className="permission-pending-dot" aria-label={pendingLabel} />}

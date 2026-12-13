@@ -2,7 +2,7 @@
 
 [简体中文](global-defaults.zh-CN.md)
 
-Open **Settings → Session defaults** to select the default permission mode, model, and reasoning effort. Saving writes to the connected Codex user configuration; other clients using that environment may share it.
+Open **Settings → AI configuration** to select the default permission mode, model, and reasoning effort. Saving writes to the connected Codex user configuration; other clients using that environment may share it.
 
 Models and supported efforts come from the connected Codex global provider, separately from project or historical-session catalogs. Permission availability also comes from Codex. Changing models retains a supported effort or resets it to the model default. Keeping the current permission mode preserves custom permission configuration. Selecting a named built-in mode writes its standard sandbox, approval policy, and reviewer and clears existing named-profile and extra-workspace overrides.
 

@@ -114,7 +114,9 @@ for (const locale of supportedLocales) {
         await other.goto(origin);
         await selectInterfaceLocale(other, 'en');
         await expect(
-          dialog(page).getByRole('heading', { name: 'Backups and recovery' }),
+          page
+            .locator('.settings-page-heading')
+            .getByRole('heading', { name: 'Backups and recovery' }),
         ).toBeVisible();
         await expect(progress).toContainText('Waiting for a safe point');
         const after = await (runtime.backups as BackupManager).status();

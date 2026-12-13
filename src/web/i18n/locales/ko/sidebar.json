@@ -204,8 +204,8 @@
   "settings_interface": "화면",
   "settings_notifications": "알림",
   "settings_data": "데이터 관리",
-  "settings_browser_scope": "이 환경설정은 현재 브라우저에만 적용됩니다.",
-  "settings_instructions_help": "전역 개발 규칙과 동작 지침 편집",
+  "settings_browser_scope": "이 브라우저에만 즉시 적용되고 자동 저장됩니다.",
+  "settings_instructions_help": "별도로 편집 및 저장",
   "settings_service_help": "서비스 호스트 및 연결 설정 관리",
   "settings_backups_help": "백업 상태 및 복구 방법 확인"
 }

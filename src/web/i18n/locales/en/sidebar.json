@@ -204,8 +204,8 @@
   "settings_interface": "Interface",
   "settings_notifications": "Notifications",
   "settings_data": "Data management",
-  "settings_browser_scope": "These preferences apply to this browser only.",
-  "settings_instructions_help": "Edit global development guidelines and behavior instructions",
+  "settings_browser_scope": "Changes apply immediately in this browser and save automatically.",
+  "settings_instructions_help": "Edit and save separately",
   "settings_service_help": "Manage the service host and connection settings",
   "settings_backups_help": "View backup status and recovery options"
 }

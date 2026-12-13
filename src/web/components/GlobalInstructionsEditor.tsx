@@ -6,7 +6,7 @@ import { readableError } from '../lib/utils';
 import { t } from '../i18n';
 import { displayMessage } from '../i18n/messages';
 import { Button } from './ui/button';
-import { Icon } from './Icon';
+import { DiscardChanges, SettingsForm } from './SettingsForm';
 
 export function GlobalInstructionsEditor({
   disabled,
@@ -82,7 +82,8 @@ export function GlobalInstructionsEditor({
     }
   }
   async function save() {
-    if (!snapshot || snapshot.overridden || disabled || busy.current) return;
+    if (!snapshot || snapshot.overridden || (snapshot.exists && !dirty) || disabled || busy.current)
+      return;
     busy.current = true;
     setSaving(true);
     setError(undefined);
@@ -113,95 +114,84 @@ export function GlobalInstructionsEditor({
         close();
       }}
     >
-      <div className="project-dialog-heading">
-        <h2 id="instructions-title">{t('sidebar:instructions_title')}</h2>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('common:close')}
-          disabled={saving || loading}
-          onClick={close}
-        >
-          <Icon name="close" size={17} />
-        </Button>
-      </div>
-      <p className="subtle">{t('sidebar:instructions_description')}</p>
-      {loading && <p role="status">{t('common:loading_2')}</p>}
-      {snapshot && (
-        <>
-          <code className="instructions-path">{snapshot.path}</code>
-          {snapshot.overridden && (
-            <p role="alert" className="inline-error">
-              {t('sidebar:instructions_override')}
-            </p>
-          )}
-          {!snapshot.exists && <p className="subtle">{t('sidebar:instructions_missing')}</p>}
-          <label className="instructions-label" htmlFor="instructions-content">
-            AGENTS.md
-          </label>
-          <textarea
-            id="instructions-content"
-            className="instructions-content mono"
-            value={content}
-            spellCheck={false}
-            disabled={disabled || loading || saving || snapshot.overridden}
-            onChange={(event) => {
-              setContent(event.target.value);
-              setSaved(false);
-              setDiscard(undefined);
+      <h2 className="sr-only" id="instructions-title">
+        {t('sidebar:instructions_title')}
+      </h2>
+      <SettingsForm busy={loading || saving} onSubmit={() => void save()}>
+        <p className="subtle">{t('sidebar:instructions_description')}</p>
+        {loading && <p role="status">{t('common:loading_2')}</p>}
+        {snapshot && (
+          <>
+            <code className="instructions-path">{snapshot.path}</code>
+            {snapshot.overridden && (
+              <p role="alert" className="inline-error">
+                {t('sidebar:instructions_override')}
+              </p>
+            )}
+            {!snapshot.exists && <p className="subtle">{t('sidebar:instructions_missing')}</p>}
+            <label className="instructions-label" htmlFor="instructions-content">
+              AGENTS.md
+            </label>
+            <textarea
+              id="instructions-content"
+              className="instructions-content mono"
+              value={content}
+              spellCheck={false}
+              disabled={disabled || loading || saving || snapshot.overridden}
+              onChange={(event) => {
+                setContent(event.target.value);
+                setSaved(false);
+                setDiscard(undefined);
+              }}
+            />
+            {dirty && <p className="subtle">{t('sidebar:instructions_unsaved')}</p>}
+          </>
+        )}
+        {error && (
+          <p role="alert" className="inline-error">
+            {displayMessage(error)}
+          </p>
+        )}
+        {saved && <p role="status">{t('sidebar:instructions_saved')}</p>}
+        {discard && (
+          <DiscardChanges
+            message={t('sidebar:instructions_discard')}
+            onKeep={() => setDiscard(undefined)}
+            onDiscard={() => {
+              if (discard === 'close') onClose();
+              else {
+                setDiscard(undefined);
+                void reload();
+              }
             }}
           />
-          {dirty && <p className="subtle">{t('sidebar:instructions_unsaved')}</p>}
-        </>
-      )}
-      {error && (
-        <p role="alert" className="inline-error">
-          {displayMessage(error)}
-        </p>
-      )}
-      {saved && <p role="status">{t('sidebar:instructions_saved')}</p>}
-      {discard && (
-        <div className="instructions-discard" role="alert">
-          <p>{t('sidebar:instructions_discard')}</p>
-          <Button variant="secondary" onClick={() => setDiscard(undefined)}>
-            {t('sidebar:instructions_keep')}
-          </Button>
+        )}
+        <div className="project-dialog-actions settings-save">
           <Button
-            variant="destructive"
+            variant="secondary"
+            disabled={loading || saving}
             onClick={() => {
-              if (discard === 'close') onClose();
+              if (dirty) setDiscard('reload');
               else void reload();
             }}
           >
-            {t('sidebar:instructions_discard_confirm')}
+            {t('sidebar:instructions_reload')}
+          </Button>
+          <Button
+            disabled={
+              disabled ||
+              loading ||
+              saving ||
+              !snapshot ||
+              snapshot.overridden ||
+              (snapshot.exists && !dirty)
+            }
+            type="submit"
+          >
+            {t(saving ? 'sidebar:instructions_saving' : 'sidebar:instructions_save')}
           </Button>
         </div>
-      )}
-      <div className="project-dialog-actions">
-        <Button
-          variant="secondary"
-          disabled={loading || saving}
-          onClick={() => {
-            if (dirty) setDiscard('reload');
-            else void reload();
-          }}
-        >
-          {t('sidebar:instructions_reload')}
-        </Button>
-        <Button
-          disabled={
-            disabled ||
-            loading ||
-            saving ||
-            !snapshot ||
-            snapshot.overridden ||
-            (snapshot.exists && !dirty)
-          }
-          onClick={() => void save()}
-        >
-          {t(saving ? 'sidebar:instructions_saving' : 'sidebar:instructions_save')}
-        </Button>
-      </div>
+      </SettingsForm>
     </SettingsSurface>
   );
 }
