@@ -40,6 +40,18 @@ class ControlledFixture implements CodexClient {
       );
     });
   }
+  // Test-only home shared with the browser fixture. Never use the developer's home.
+  imageOutput() {
+    const userHome = join(this.historyPath, '..', 'user');
+    const epoch = this.epoch;
+    return {
+      userHome,
+      home: join(userHome, '.codex'),
+      isCurrent: () => this.ready && this.epoch === epoch,
+      directoryMatches: async (path: string) =>
+        path === join(userHome, '.codex', 'skills', 'release-notes'),
+    };
+  }
   get epoch() {
     return this.inner.epoch;
   }

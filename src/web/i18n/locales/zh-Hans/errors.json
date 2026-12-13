@@ -218,5 +218,6 @@
   "PREVIEW_ACCESS_DIRECTORY": "请填写服务主机上已有目录的绝对路径，不能使用根目录或目标已更改的别名。",
   "PREVIEW_ACCESS_CONFLICT": "其他页面已修改文件预览权限，请重新加载后再保存。",
   "PREVIEW_ACCESS_CONFIRM": "请先确认完全访问的风险。",
-  "PREVIEW_ACCESS_CHANGED": "文件预览权限已变更，请重新打开文件。"
+  "PREVIEW_ACCESS_CHANGED": "文件预览权限已变更，请重新打开文件。",
+  "MARKDOWN_SKILL_UNAVAILABLE": "无法确认当前 Codex 实例的 Skill 目录。请检查实例连接和目录访问权限。"
 }

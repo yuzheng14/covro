@@ -218,5 +218,6 @@
   "PREVIEW_ACCESS_DIRECTORY": "サーバー上に存在するフォルダーの絶対パスを入力してください。ルートやリンク先が変わったパスは使えません。",
   "PREVIEW_ACCESS_CONFLICT": "別の画面でプレビュー権限が変更されました。再読み込みしてから保存してください。",
   "PREVIEW_ACCESS_CONFIRM": "フルアクセスのリスクを確認してください。",
-  "PREVIEW_ACCESS_CHANGED": "プレビュー権限が変わりました。ファイルを開き直してください。"
+  "PREVIEW_ACCESS_CHANGED": "プレビュー権限が変わりました。ファイルを開き直してください。",
+  "MARKDOWN_SKILL_UNAVAILABLE": "現在の Codex インスタンスのスキルフォルダーを確認できません。接続とフォルダーの権限を確認してください。"
 }

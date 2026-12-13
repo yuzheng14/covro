@@ -286,7 +286,7 @@
   "previewAccessHint": "セッションでプレビューできるホスト上のフォルダーを選択",
   "previewImpact": "保存すると、このインスタンスの全セッションとリモートブラウザーを含む全端末にすぐに反映されます。他のセッションの専用ワークスペースは保護されます。",
   "previewMode_standard": "標準",
-  "previewHelp_standard": "既定では現在のワークスペースと Codex が生成した画像が対象です。プロジェクトのセッションでは所定の一時フォルダーも利用できます。",
+  "previewHelp_standard": "既定では現在のワークスペース、Codex が生成した画像、信頼できるスキルの Markdown が対象です。プロジェクトのセッションでは所定の一時フォルダーも利用できます。",
   "previewMode_custom": "カスタムフォルダー",
   "previewHelp_custom": "標準の範囲にサーバー上のフォルダーを追加します。リストが空なら標準と同じです。",
   "previewMode_full": "フルアクセス",

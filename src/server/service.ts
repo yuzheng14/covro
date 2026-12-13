@@ -1820,7 +1820,9 @@ export class GatewayService {
   }
 
   getThreadMarkdown(threadId: string, path: string | undefined) {
-    return this.readThreadFile(threadId, path, readLocalMarkdown);
+    return this.readThreadFile(threadId, path, (path, scope) =>
+      readLocalMarkdown(path, scope, this.codex),
+    );
   }
 
   getThreadText(threadId: string, path: string | undefined) {

@@ -4,10 +4,18 @@
 
 Open **Settings → Service & data → File preview access** on any device. Save to apply the change immediately to all sessions and browsers connected to this Covro instance. Paths refer to the computer running the service. The instance database stores this setting separately from service configuration imports and exports. Restoring a database backup also restores its preview permissions.
 
-- **Standard** is the default on installation and upgrade. A session can preview its own workspace and [Codex-generated images](generated-image-preview.md). Project sessions can also preview files in the server's temporary folders. An unassigned session does not inherit those folders.
+- **Standard** is the default on installation and upgrade. A session can preview its own workspace, [Skill documents](#skill-documents) and [Codex-generated images](generated-image-preview.md). Project sessions can also preview files in the server's temporary folders. An unassigned session does not inherit those folders.
 - **Custom folders** adds up to 64 absolute directories to Standard. Add one folder per row, remove a row with the trash button and save. An empty list gives standard access. Covro checks that directories exist, rejects filesystem roots (including aliases) and pins each alias to its real target. To change an alias target, remove the entry, save and add it again. Switching modes keeps the saved list inactive until you select Custom folders again.
 - **Full access** allows previews of supported files the service can read across the host. Review the warning and confirm each time you enable it. Cancel to keep the existing settings. Return to Standard and save to revoke extra access.
 
 Anyone who can reach the instance and pass its access checks can use these permissions, including remote users. Pages can load local images automatically. Covro handles previews directly without agent command approval. Preview access does not change the agent's permissions or move any files.
 
 All modes keep other sessions' dedicated workspaces private. Covro checks the session, resolved path, file type, applicable size limits and file identity. Relative links resolve from the current Markdown document. Each new request, including image revalidation and audio or video byte ranges, uses the current policy. Connected pages refresh local previews on changes. Revocation cannot recall bytes already delivered. If a preview fails, you can still [copy the path](file-references.md).
+
+## Skill documents
+
+Open a link to `SKILL.md` in the conversation to read it beside your session on desktop or full-screen on mobile. Switch between the rendered document and source, or follow a relative link such as `references/使用%20说明.md`. Each link resolves from the containing document and the server checks the destination again. Reading a document never runs the Skill or its scripts.
+
+Standard access covers UTF-8 `.md` and `.markdown` files up to 2 MiB in a verified Skill package with a regular `SKILL.md`. Covro uses the running Codex instance’s reported home. A new Skill under `~/.codex/skills/` or the active custom `CODEX_HOME/skills/` is available without a restart. Use the absolute path from the reply for a custom home. For `~/.agents/skills/`, the current instance must also list that exact enabled user Skill for the session’s working directory.
+
+This permission excludes other home files, scripts and configuration files. The server checks the local directory against the active Codex instance on every read. Changing instances removes the old instance’s extra access. If verification fails, check the connection and folder permissions, then retry or copy the path. Files independently authorized by the workspace, temporary folders or explicit preview settings keep their usual access.

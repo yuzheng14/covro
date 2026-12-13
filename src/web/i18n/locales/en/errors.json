@@ -218,5 +218,6 @@
   "PREVIEW_ACCESS_DIRECTORY": "Enter an existing absolute folder path on the server. Root folders and aliases with changed targets are not allowed.",
   "PREVIEW_ACCESS_CONFLICT": "Another page changed file preview access. Reload before saving.",
   "PREVIEW_ACCESS_CONFIRM": "Confirm the risks of full access first.",
-  "PREVIEW_ACCESS_CHANGED": "Preview access changed. Reopen the file."
+  "PREVIEW_ACCESS_CHANGED": "Preview access changed. Reopen the file.",
+  "MARKDOWN_SKILL_UNAVAILABLE": "Cannot verify the Skill folder for the current Codex instance. Check the connection and folder permissions."
 }

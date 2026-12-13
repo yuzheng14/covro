@@ -286,7 +286,7 @@
   "previewAccessHint": "选择会话可预览的主机目录",
   "previewImpact": "保存后立即对当前实例的所有会话和访问端生效，包括远程浏览器。其他会话的专属工作区始终隔离。",
   "previewMode_standard": "标准",
-  "previewHelp_standard": "默认允许当前工作区和 Codex 生成的图片。项目会话还可预览指定临时目录中的文件。",
+  "previewHelp_standard": "默认允许当前工作区、Codex 生成的图片和可信 Skill 的 Markdown 文档。项目会话还可预览指定临时目录中的文件。",
   "previewMode_custom": "自定义目录",
   "previewHelp_custom": "在标准范围外添加服务主机上的目录。留空时与标准相同。",
   "previewMode_full": "完全访问",

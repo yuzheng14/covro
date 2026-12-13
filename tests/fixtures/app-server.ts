@@ -794,6 +794,7 @@ function markdownReply(
     | 'code'
     | 'highlight'
     | 'files'
+    | 'skill-documents'
     | 'file-paths'
     | 'json'
     | 'mermaid'
@@ -869,6 +870,11 @@ function markdownReply(
                   '| 后续 | `a\\|b` | 支持转义管道 A\\|B，并保留 **重点** 与 [说明](https://example.com/docs)。 |\n\n' +
                   '下一轮我会先选 `/rename`、`/model`、`/copy`，范围清楚，收益直接。',
               ];
+  if (kind === 'skill-documents')
+    chunks = [
+      '已创建发布说明 Skill。打开 [SKILL.md](~/.codex/skills/release-notes/SKILL.md) 可以查看写作步骤和示例。\n\n' +
+        '另附一份独立保存的[内部草稿](~/.codex/notes/draft.md)。',
+    ];
   if (kind === 'file-paths')
     chunks = [
       '本次构建已完成，文件整理如下。\n\n' +
@@ -3069,6 +3075,8 @@ function receive(request: ClientRequest): void {
       else if (prompt.includes('请整理这段录音和片头配音')) markdownReply(thread, turn, 'audio');
       else if (prompt.includes('[text-files]')) markdownReply(thread, turn, 'text');
       else if (prompt.includes('[markdown-files]')) markdownReply(thread, turn, 'files');
+      else if (prompt.includes('帮我创建整理发布说明的 skill'))
+        markdownReply(thread, turn, 'skill-documents');
       else if (prompt.includes('请列出本次构建产物和相关文档'))
         markdownReply(thread, turn, 'file-paths');
       else if (

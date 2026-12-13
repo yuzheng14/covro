@@ -218,5 +218,6 @@
   "PREVIEW_ACCESS_DIRECTORY": "서버에 있는 폴더의 절대 경로를 입력하세요. 루트 폴더나 대상이 변경된 별칭은 사용할 수 없습니다.",
   "PREVIEW_ACCESS_CONFLICT": "다른 페이지에서 미리보기 권한을 변경했습니다. 새로고침한 후 저장하세요.",
   "PREVIEW_ACCESS_CONFIRM": "먼저 전체 접근의 위험을 확인하세요.",
-  "PREVIEW_ACCESS_CHANGED": "미리보기 권한이 변경되었습니다. 파일을 다시 여세요."
+  "PREVIEW_ACCESS_CHANGED": "미리보기 권한이 변경되었습니다. 파일을 다시 여세요.",
+  "MARKDOWN_SKILL_UNAVAILABLE": "현재 Codex 인스턴스의 스킬 폴더를 확인할 수 없습니다. 연결과 폴더 권한을 확인하세요."
 }
