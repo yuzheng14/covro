@@ -658,7 +658,21 @@ export function App() {
   const waitingApproval =
     thread?.status === 'waitingApproval' ||
     attention.some((request) => request.kind === 'approval');
-  const sessionStatus = thread && <Status status={thread.status} offline={offline} />;
+  const waitingInput =
+    waitingQuestion ??
+    ((attention.some((request) => request.kind === 'answer' && request.target.kind === 'action') ||
+      (thread?.status === 'waitingInput' && !waitingApproval)) && (
+      <Status status="waitingInput" offline={offline} />
+    ));
+  const waitingStatuses = (
+    <>
+      {waitingApproval && <Status status="waitingApproval" offline={offline} />}
+      {waitingInput}
+    </>
+  );
+  const sessionStatus = thread && !['waitingApproval', 'waitingInput'].includes(thread.status) && (
+    <Status status={thread.status} offline={offline} />
+  );
   const sidebar = (
     <Sidebar
       {...updateShortcut}
@@ -924,11 +938,8 @@ export function App() {
                 </Button>
               )}
             </HeaderActions>
-            {waitingQuestion}
-            {waitingApproval && thread?.status !== 'waitingApproval' && (
-              <Status status="waitingApproval" offline={offline} />
-            )}
-            {!(waitingQuestion && thread?.status === 'waitingInput') && sessionStatus}
+            {waitingStatuses}
+            {sessionStatus}
             {thread?.forkedFromId && (
               <ControlHint
                 className="topbar-source"
@@ -951,18 +962,8 @@ export function App() {
           </div>
           {compactHeader && (
             <div className="topbar-attention">
-              {waitingApproval && <Status status="waitingApproval" offline={offline} />}
-              {waitingQuestion ??
-                ((thread?.status === 'waitingInput' ||
-                  attention.some(
-                    (request) => request.kind === 'answer' && request.target.kind === 'action',
-                  )) && <Status status="waitingInput" offline={offline} />)}
-              {!waitingApproval &&
-              !waitingQuestion &&
-              thread &&
-              !['idle', 'waitingInput'].includes(thread.status)
-                ? sessionStatus
-                : null}
+              {waitingStatuses}
+              {!waitingApproval && !waitingInput && thread?.status !== 'idle' && sessionStatus}
             </div>
           )}
         </header>

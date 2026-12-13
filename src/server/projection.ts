@@ -1,3 +1,4 @@
+import { isApprovalAction } from '../shared/thread-attention.js';
 import { endCompactions, mergeCompaction, settleCompactions } from './compaction.js';
 import { mergeUserMessage } from '../shared/user-message.js';
 import type {
@@ -432,12 +433,10 @@ export class Projection {
     );
     const turn = [...thread.turns].reverse().find((entry) => isActive(entry.status));
     if (!turn) return;
-    const status = active.some(
-      (action) => action.kind === 'questions' || action.kind === 'elicitation',
-    )
-      ? 'waitingInput'
+    const status = active.some(isApprovalAction)
+      ? 'waitingApproval'
       : active.length > 0
-        ? 'waitingApproval'
+        ? 'waitingInput'
         : 'running';
     thread.status = status;
     turn.status = status;

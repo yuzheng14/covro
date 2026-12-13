@@ -8,12 +8,11 @@ import { Button } from './ui/button';
 import { Icon } from './Icon';
 import { ControlHint } from './ControlHint';
 import { ThreadId } from './ThreadId';
-import { isActive, runStatusLabels, Status } from './Status';
+import { isActive, runStatusLabels, Status, waitingIcons } from './Status';
 
 const statusIcons = {
   running: 'loader',
-  waitingApproval: 'shieldPending',
-  waitingInput: 'chat',
+  ...waitingIcons,
   failed: 'alert',
   interrupted: 'stop',
   unknown: 'question',

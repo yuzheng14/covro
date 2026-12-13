@@ -1,6 +1,14 @@
 import { asyncQuestionId } from './async-questions.js';
 import { indexQuestionReplies, questionAnswer } from './pending-questions.js';
-import type { AsyncQuestionReply, AttentionRequest, ThreadView } from './types.js';
+import type { AsyncQuestionReply, AttentionRequest, PendingAction, ThreadView } from './types.js';
+
+export function isApprovalAction(action: PendingAction): boolean {
+  return (
+    action.kind !== 'questions' &&
+    action.kind !== 'unsupported' &&
+    (action.kind !== 'elicitation' || Boolean(action.elicitation?.approval))
+  );
+}
 
 /** Uses request identities only; prompts, answers and approval details stay in the page. */
 export function pendingAttention(
@@ -12,13 +20,10 @@ export function pendingAttention(
   const metadata = { threadId: thread.id, projectId: thread.projectId, title: thread.title };
   const requests: AttentionRequest[] = thread.actions.flatMap((action) => {
     if (action.status !== 'pending' || action.kind === 'unsupported') return [];
-    const answer =
-      action.kind === 'questions' ||
-      (action.kind === 'elicitation' && !action.elicitation?.approval);
     return [
       {
         ...metadata,
-        kind: answer ? 'answer' : 'approval',
+        kind: isApprovalAction(action) ? 'approval' : 'answer',
         target: { kind: 'action', id: action.actionId },
       },
     ];

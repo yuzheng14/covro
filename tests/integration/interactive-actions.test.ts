@@ -131,6 +131,28 @@ describe('interactive approval claims', () => {
     });
   });
 
+  it('prioritizes MCP tool approvals over ordinary form input until resolved', async () => {
+    const ctx = await setup('elicitation');
+    const read = () => ctx.service.getThread(ctx.threadId);
+    expect((await read()).status).toBe('waitingInput');
+    ctx.codex.emit({
+      type: 'action',
+      action: {
+        ...ctx.action,
+        actionId: 'upload',
+        elicitation: {
+          serverName: 'upload',
+          mode: 'form',
+          fields: [],
+          approval: { allowSession: false },
+        },
+      },
+    });
+    expect((await read()).status).toBe('waitingApproval');
+    ctx.codex.emit({ type: 'actionResolved', actionId: 'upload' });
+    expect((await read()).status).toBe('waitingInput');
+  });
+
   it('claims only the session scope advertised by the MCP action', async () => {
     const ctx = await setup('elicitation');
     await expect(

@@ -1,6 +1,9 @@
 import { t } from '../i18n';
 import type { RunStatus } from '../../shared/types';
 import { cn } from '../lib/utils';
+import { Icon } from './Icon';
+
+export const waitingIcons = { waitingApproval: 'shieldPending', waitingInput: 'chat' } as const;
 
 export const runStatusLabels: Record<RunStatus, string> = {
   get idle() {
@@ -45,7 +48,11 @@ export function Status({
   const className = cn('status', `status-${status}`);
   const content = (
     <>
-      <span className="status-dot" />
+      {status === 'waitingApproval' || status === 'waitingInput' ? (
+        <Icon name={waitingIcons[status]} size={15} />
+      ) : (
+        <span className="status-dot" />
+      )}
       {offline && isActive(status) ? t('common:last_known') : ''}
       {label ?? runStatusLabels[status]}
     </>

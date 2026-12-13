@@ -1285,6 +1285,19 @@ svg {
 .status-unknown {
   color: light-dark(#ad7d26, var(--dark-warning));
 }
+.topbar .status-waitingInput {
+  color: light-dark(#505e70, var(--dark-text-secondary));
+}
+.topbar .status-waitingApproval {
+  color: light-dark(#805219, var(--dark-warning));
+  background: light-dark(#fff0cf, var(--dark-warning-surface));
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-weight: 650;
+}
+.topbar .status-waitingApproval svg {
+  stroke-width: 2.3;
+}
 .status-failed {
   color: light-dark(#ac534e, var(--dark-danger));
 }
@@ -3802,8 +3815,6 @@ dd {
   .topbar-attention :is(.status-waitingApproval, .status-waitingInput) {
     padding: 3px 7px;
     border-radius: 5px;
-    color: light-dark(#805219, var(--dark-warning));
-    background: light-dark(#f7efdc, var(--dark-warning-surface));
     font-size: 12px;
     white-space: normal;
   }
