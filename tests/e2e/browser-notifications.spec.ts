@@ -883,10 +883,13 @@ test('session mute syncs across tabs, keeps requests actionable and restores fut
   await page.screenshot({ path: info.outputPath('normal-with-questions.png') });
   await start(request, id);
   await waitStatus(request, id, 'completed');
-  await expect.poll(sent).toMatchObject([
-    { title: 'Agent 已完成', options: { body: '另一个项目 · 发布检查' } },
-    { title: 'Agent 已完成', options: { body: '测试项目 · 整理评审意见' } },
-  ]);
+  // Either tab can win each delivery. Concatenating their logs does not preserve time order.
+  await expect
+    .poll(async () => (await sent()).map(({ title, options }) => [title, options.body]).sort())
+    .toEqual([
+      ['Agent 已完成', '另一个项目 · 发布检查'],
+      ['Agent 已完成', '测试项目 · 整理评审意见'],
+    ]);
   expect(await page.evaluate(() => window.notificationTest.requested)).toBe(0);
 });
 
