@@ -12,11 +12,23 @@ points for their existing capabilities.
 | `list_projects`  | Empty object                                                              | `projects`: registered `project_id`, `name`, canonical `path`, `available`, and an error when unavailable |
 | `create_session` | Required `project_id` and non-blank `prompt`; optional UUID `request_key` | Operation status, retry key, stage, and known thread/turn IDs and Covro URL                               |
 
-Call `list_projects` first and match the intended directory before choosing its
-project ID. `create_session` rechecks the registration and directory; it does not
-accept an arbitrary `cwd` or create an unassigned workspace. The initial prompt is
-required, limited to 100,000 characters, and submitted without trimming its
-contents.
+Choose the scope explicitly. For a registered project, match the intended
+directory in `list_projects` and pass its ID. For a fresh unassigned workspace,
+pass JSON `null`. For example, in a managed Codex session:
+
+```json
+{ "project_id": null, "prompt": "Summarize the review notes." }
+```
+
+The receipt returns `project_id: null` and a link to the Unassigned group.
+Use `list_sessions({ "project_id": null })` to find the session. Omitting
+`project_id` in `list_sessions` still selects the caller's scope.
+
+In `create_session`, `{ "prompt": "Summarize the review notes." }` fails validation
+before any workspace is allocated. Empty, unknown, unavailable or mistyped IDs
+also fail. Covro rechecks the registration and directory and never falls back to
+another scope or accepts a custom `cwd`. The initial prompt is limited to 100,000
+characters and submitted without trimming its contents.
 
 The gateway creates the conversation through its existing managed app-server and
 then submits the prompt through the normal turn workflow. Project ownership,
@@ -58,7 +70,7 @@ clients must supply a UUID `request_key` explicitly. This key is returned on bot
 successful and failed operation receipts.
 
 To inspect or retry the same intended operation, call `create_session` with the
-same key, project ID, and prompt. The persisted receipt is returned without
+same key, project ID (including explicit `null`), and prompt. The persisted receipt is returned without
 recreating the session or resending its prompt. Reusing a key with different
 input returns `OPERATION_CONFLICT`. A fresh key means a new intended session.
 

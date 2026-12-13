@@ -21,7 +21,7 @@ import { changeSessionArchive, sessionArchiveInput, sessionArchiveTools } from '
 import { CovroTools, createSessionInput, listProjectsInput } from './tools.js';
 
 const instructions =
-  'Use list_projects to confirm the target project directory, then create_session to start a Covro conversation with its required first prompt. Use Covro for session creation instead of starting another app-server. A submitted prompt is not a completed task. Reuse request_key with identical input to inspect an existing operation; never create a new key to automatically retry an unknown outcome.';
+  'Use create_session with a required first prompt and an explicit project_id. Check the directory with list_projects for a registered project, or pass null for an unassigned workspace. Use Covro for session creation instead of starting another app-server. A submitted prompt is not a completed task. Reuse request_key with identical input to inspect an existing operation; never create a new key to automatically retry an unknown outcome.';
 
 function protocolServer(
   service: GatewayService,
@@ -36,7 +36,7 @@ function protocolServer(
     'list_projects',
     {
       description:
-        'List Covro-registered projects and their canonical directories and availability. Confirm the correct project_id before creating a session.',
+        'List Covro-registered projects and their canonical directories and availability. Confirm the correct project_id before creating a project session.',
       inputSchema: listProjectsInput,
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
@@ -46,7 +46,7 @@ function protocolServer(
     'create_session',
     {
       description:
-        "Create a conversation in the selected Covro project and immediately submit its required first prompt using Covro's managed app-server. Returns a submission receipt, not the task result. Reuse the returned request_key with identical arguments to inspect a previous operation without repeating its effects.",
+        "Create a conversation with a required project_id (registered ID or explicit null for a fresh unassigned workspace, never omitted) and immediately submit its required first prompt using Covro's managed app-server. Returns a submission receipt, not the task result. Reuse the returned request_key with identical arguments to inspect a previous operation without repeating its effects.",
       inputSchema: createSessionInput,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },

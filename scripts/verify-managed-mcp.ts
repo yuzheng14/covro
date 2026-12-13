@@ -103,7 +103,9 @@ const model = createServer(async (request, response) => {
                         : task.includes('covro-mcp-probe-loop-update')
                           ? 'loop-update'
                           : '';
-    const phase = archiveAction ?? taskPhase;
+    const phase = task.includes('covro-probe-unassigned')
+      ? 'unassigned'
+      : (archiveAction ?? taskPhase);
     let item: Record<string, unknown>;
     if (!title && phase && !fired.has(phase)) {
       fired.add(phase);
@@ -154,6 +156,20 @@ const model = createServer(async (request, response) => {
           if (JSON.stringify(first.structuredContent) !== JSON.stringify(replay.structuredContent)) throw new Error('Archive receipt changed on replay');
           text(replay);`
         : '';
+      const unassignedCode =
+        phase === 'unassigned'
+          ? `${find} const create = all.find(t => t.name.endsWith('__create_session'));
+          const list = all.find(t => t.name.endsWith('__list_sessions'));
+          const invalid = await tools[create.name]({prompt:'Missing project ID'});
+          if (!invalid.isError) throw new Error('Missing project_id was accepted');
+          text('omitted-rejected');
+          const result = await tools[create.name]({project_id:null,prompt:'Summarize the review notes.'});
+          const receipt = result.structuredContent;
+          if (receipt?.project_id !== null || receipt.stage !== 'submitted') throw new Error('Expected unassigned receipt');
+          const page = await tools[list.name]({project_id:null});
+          if (!page.structuredContent?.sessions.some(s => s.thread_id === receipt.thread_id)) throw new Error('Unassigned child missing');
+          text('unassigned-discovered:' + receipt.url);`
+          : '';
       const taskCode = messageCode
         ? `${find} ${messageCode}`
         : loopCode
@@ -167,7 +183,7 @@ const model = createServer(async (request, response) => {
         call_id: `call_${nextId++}`,
         name: 'exec',
         namespace: 'functions',
-        input: archiveCode || taskCode,
+        input: unassignedCode || archiveCode || taskCode,
       };
     } else {
       if (phase === 'message-send')
@@ -335,6 +351,29 @@ try {
   );
   await gatewayTurn(childId, 'covro-mcp-probe-followup');
   checks.push('Covro continues the MCP-created conversation without writer conflict');
+  await gatewayTurn(parentId, 'covro-probe-unassigned');
+  const unassigned = (await runtime.service.listThreads(null)).data;
+  assert.equal(unassigned.length, 1, JSON.stringify(outputs));
+  const unassignedId = unassigned[0]!.id;
+  assert(
+    outputs.some((output) => output.includes('omitted-rejected')),
+    JSON.stringify(outputs),
+  );
+  const unassignedUrl =
+    origin +
+    '/#notification=' +
+    encodeURIComponent(JSON.stringify({ threadId: unassignedId, projectId: '@unassigned' }));
+  assert(
+    outputs.some((output) => output.includes('unassigned-discovered:' + unassignedUrl)),
+    JSON.stringify(outputs),
+  );
+  await waitFor(
+    () => runtime!.service.projection.get(unassignedId)?.status === 'completed',
+    'unassigned child completion',
+  );
+  checks.push(
+    'Native Code Mode rejects omitted project_id, creates with explicit null and discovers the new unassigned session',
+  );
   allowCreation = false;
   const approvalsBeforeLoop = approvals;
   await gatewayTurn(parentId, 'covro-mcp-probe-loop-denied');
@@ -595,6 +634,7 @@ try {
     console.log(
       JSON.stringify({
         browserOrigin: origin,
+        unassignedUrl,
         projectId: 'target',
         threadId: demoId,
         loopThreadId: parentId,

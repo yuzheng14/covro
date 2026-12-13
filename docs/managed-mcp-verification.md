@@ -19,7 +19,9 @@ The result is recorded in [managed-mcp-results.json](managed-mcp-results.json).
 Verified:
 
 - `list_projects` and `create_session` are discovered by native Codex and called
-  through the injected MCP entry.
+  through the injected MCP entry. The probe checks that omitting `project_id`
+  fails and explicit `null` creates a discoverable unassigned session with its
+  own navigation link.
 - The native write approval remains active. The probe responds only to the known
   temporary Covro MCP approval: decline creates no session; a later accept permits
   creation. It does not approve command or filesystem permission requests.

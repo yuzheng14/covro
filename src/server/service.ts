@@ -1848,7 +1848,7 @@ export class GatewayService {
     }
   }
 
-  async createSession(projectId: string, input: CreateSessionInput): Promise<Operation> {
+  async createSession(projectId: string | null, input: CreateSessionInput): Promise<Operation> {
     const parsed = createSessionSchema.safeParse(input);
     if (!parsed.success)
       throw new AppError(
@@ -1857,8 +1857,8 @@ export class GatewayService {
         400,
       );
     input = parsed.data;
-    return this.perform('session.create', projectId, input, async () => {
-      this.projects.get(projectId);
+    return this.perform('session.create', projectId ?? UNASSIGNED_SCOPE, input, async () => {
+      if (projectId !== null) this.projects.get(projectId);
       this.ensureReady();
       this.ensureCompatibilityConfirmed();
       this.store.associateProject(input.clientOperationId, projectId);

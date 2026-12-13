@@ -16,7 +16,7 @@ import { request as httpRequest } from 'node:http';
 import { startGateway } from '../../src/server/main.js';
 import { parseConfig } from '../../src/server/config.js';
 import { join } from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 
 const cleanup: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -85,39 +85,122 @@ it('creates and submits through the gateway, forwarding Codex metadata for durab
   });
 });
 
-it('validates required prompts and project-only inputs before creating anything', async () => {
-  const { client, codex } = await setup();
+it('requires explicit scope and never falls back to a workspace on invalid input', async () => {
+  const { client, codex, project, directory } = await setup(undefined, true);
+  rmSync(project, { recursive: true });
   for (const args of [
     { project_id: 'project' },
-    { project_id: 'project', prompt: ' \n\t ' },
-    { project_id: 'project', prompt: 'Task', cwd: '/' },
+    { project_id: null, prompt: ' \n\t ' },
+    { project_id: null, prompt: 'Task', cwd: '/' },
+    { prompt: 'Task' },
+    ...['', ' ', '@unassigned', 'missing', 'project', false, 0, {}].map((project_id) => ({
+      project_id,
+      prompt: 'Task',
+    })),
   ])
-    expect(await client.callTool({ name: 'create_session', arguments: args })).toMatchObject({
+    expect(
+      await client.callTool({
+        name: 'create_session',
+        arguments: { ...args, request_key: operationId() },
+      }),
+    ).toMatchObject({
       isError: true,
     });
   expect(codex.creates).toBe(0);
+  expect(existsSync(join(directory, 'workspaces'))).toBe(false);
 });
 
-it('returns partial creation receipts on failures and rejects changed input for an existing retry key', async () => {
-  const { client, codex } = await setup();
-  vi.spyOn(codex, 'startTurn').mockRejectedValue(new AppError('REJECTED', 'Rejected prompt', 400));
-  const args = { project_id: 'project', prompt: 'Task', request_key: operationId() };
-  const reply = await client.callTool({ name: 'create_session', arguments: args });
-  expect(reply).toMatchObject({
-    isError: true,
-    structuredContent: {
-      status: 'failed',
-      thread_id: 'thread-1',
-      stage: 'created',
-      error: { code: 'REJECTED' },
-    },
+it('binds a single independent workspace for null, with a navigable receipt and managed messaging', async () => {
+  const { client, call, codex, service, directory, session } = await setupLoops({
+    withUnassigned: true,
   });
-  expect(await client.callTool({ name: 'create_session', arguments: args })).toEqual(reply);
+  const args = { project_id: null, prompt: 'Independent review', request_key: operationId() };
+  const create = (project_id: string | null) =>
+    client.callTool({
+      name: 'create_session',
+      arguments: { ...args, project_id },
+      _meta: { threadId: session.threadId, callId: operationId() },
+    });
+  const starts = codex.starts;
+  codex.startGate = deferred();
+  const first = create(null);
+  await vi.waitFor(() => expect(codex.starts).toBe(starts + 1));
+  const pending = await create(null);
+  expect(pending.structuredContent).toMatchObject({
+    status: 'dispatching',
+    project_id: null,
+    stage: 'created',
+  });
+  const { thread_id } = pending.structuredContent as { thread_id: string };
+  expect(await create('project')).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'OPERATION_CONFLICT' } },
+  });
+  expect(await create('@unassigned')).toMatchObject({ isError: true });
+  codex.startGate.resolve(codex.threads.get(thread_id)!.turns[0]!);
+  codex.startGate = undefined;
+  const reply = await first;
+  expect(await create(null)).toEqual(reply);
+  expect(reply.structuredContent).toMatchObject({
+    status: 'acknowledged',
+    stage: 'submitted',
+    project_id: null,
+    thread_id,
+    turn_id: expect.any(String),
+  });
+  const { url, turn_id } = reply.structuredContent as { url: string; turn_id: string };
+  expect(JSON.parse(decodeURIComponent(new URL(url).hash.slice('#notification='.length)))).toEqual({
+    threadId: thread_id,
+    projectId: '@unassigned',
+  });
+  const root = join(directory, 'workspaces');
+  const dirs = readdirSync(root);
+  expect(dirs).toHaveLength(1);
+  expect((await service.getThread(thread_id)).cwd).toBe(realpathSync(join(root, dirs[0]!)));
+  expect(codex.starts).toBe(starts + 1);
+  codex.complete(thread_id, turn_id);
+  expect((await call('list_sessions', { project_id: null })).structuredContent).toMatchObject({
+    project_id: null,
+    sessions: [{ thread_id }],
+  });
   expect(
-    await client.callTool({ name: 'create_session', arguments: { ...args, prompt: 'Other task' } }),
-  ).toMatchObject({ isError: true, structuredContent: { error: { code: 'OPERATION_CONFLICT' } } });
-  expect(codex.creates).toBe(1);
+    (await call('send_session_message', { target_thread_id: thread_id, message: 'Follow up' }))
+      .structuredContent,
+  ).toMatchObject({ status: 'delivered' });
 });
+
+it.each(['project', null])(
+  'keeps partial receipts and rejects changed inputs for %s',
+  async (project_id) => {
+    const { client, codex } = await setup(undefined, true);
+    vi.spyOn(codex, 'startTurn').mockRejectedValue(
+      new AppError('REJECTED', 'Rejected prompt', 400),
+    );
+    const args = { project_id, prompt: 'Task', request_key: operationId() };
+    const reply = await client.callTool({ name: 'create_session', arguments: args });
+    expect(reply).toMatchObject({
+      isError: true,
+      structuredContent: {
+        status: 'failed',
+        project_id,
+        thread_id: 'thread-1',
+        stage: 'created',
+        error: { code: 'REJECTED' },
+      },
+    });
+    expect(await client.callTool({ name: 'create_session', arguments: args })).toEqual(reply);
+    expect(
+      await client.callTool({
+        name: 'create_session',
+        arguments: { ...args, prompt: 'Other task' },
+      }),
+    ).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: 'OPERATION_CONFLICT' } },
+    });
+    expect(codex.creates).toBe(1);
+  },
+);
 
 it('retains local Host/Origin and body protections while allowing native clients without Origin', async () => {
   const { mcp, codex } = await setup();

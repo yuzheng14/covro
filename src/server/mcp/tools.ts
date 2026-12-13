@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AppError } from '../../shared/errors.js';
 import type { Operation } from '../../shared/types.js';
+import { scopeKey, UNASSIGNED_SCOPE } from '../../shared/workspace-scope.js';
 import { idSchema } from '../../shared/validation.js';
 import type { GatewayService } from '../service.js';
 import type { SessionCreationResult } from '../session-creation.js';
@@ -9,9 +10,12 @@ import type { SessionCreationResult } from '../session-creation.js';
 export const listProjectsInput = z.object({}).strict();
 export const createSessionInput = z
   .object({
-    project_id: idSchema.describe(
-      'Project ID returned by list_projects. Check its path before creating the session.',
-    ),
+    project_id: idSchema
+      .refine((id) => id !== UNASSIGNED_SCOPE && Boolean(id.trim()), 'Use a project ID or null')
+      .nullable()
+      .describe(
+        'Required. Pass a verified ID from list_projects or explicit null for a new unassigned workspace. Omission is invalid.',
+      ),
     prompt: z
       .string()
       .max(100_000)
@@ -69,7 +73,7 @@ function receipt(operation: Operation, origin: string): ToolResult {
     request_key: operation.clientOperationId,
     operation_id: operation.clientOperationId,
     status: operation.status,
-    project_id: operation.target,
+    project_id: operation.target === UNASSIGNED_SCOPE ? null : operation.target,
     ...(saved?.stage ? { stage: saved.stage } : {}),
     ...(saved?.threadId
       ? {
@@ -122,7 +126,7 @@ export class CovroTools {
           const operation = this.service.getOperation(key);
           if (
             operation.kind === 'session.create' &&
-            operation.target === parsed.project_id &&
+            operation.target === scopeKey(parsed.project_id) &&
             (operation.status === 'failed' || operation.status === 'unknown')
           )
             return receipt(operation, this.origin);
