@@ -3,7 +3,6 @@
   "current_covro": "当前 Covro",
   "release_channel": "版本渠道",
   "auto_update_when_idle": "空闲时自动升级",
-  "periodically_check_this_channel_and_install_verified_codex": "仅自动安装已验证的新版。",
   "subscribed_to_switches_to_after_a_successful_update": "当前订阅：{{v0}}。成功更新后切换到{{v1}}。",
   "i_agree_to_try_the_unverified_combination_of": "我确认尝试 Codex {{v0}} 与 Covro {{v1}} 的未验证组合；此确认仅用于本次升级。",
   "allow_downgrade_incompatible_databases_still_block_switching": "允许降级；数据库不兼容时仍会阻止切换",
@@ -96,7 +95,6 @@
   "preferences": "更新偏好",
   "ready": "可以升级",
   "plan": "当前计划",
-  "latestCheck": "本次检查",
   "lastRun": "上次操作",
   "checked": "上次检查 {{time}}",
   "frozen": "候选已就绪，等待切换",
@@ -111,6 +109,9 @@
   "cancelRequested": "正在取消本次升级…",
   "stopAuto": "关闭后会同时取消未锁定的计划。",
   "ineligible": "该候选不符合自动升级条件。",
-  "noRepeat": "上次已处理此版本，不会自动重复执行。",
-  "waitingCheck": "已开启，等待订阅渠道的检查结果。"
+  "noRepeat": "已尝试 {{version}}，不会自动重复执行。",
+  "waitingCheck": "已开启，等待订阅渠道的检查结果。",
+  "automaticTarget": "自动升级目标",
+  "channelLatest": "渠道最新",
+  "automaticCheckFailed": "无法确认自动升级目标，请重新检查。"
 }

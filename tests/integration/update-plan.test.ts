@@ -7,7 +7,7 @@ import {
 import { assessCodexCompatibility } from '../../src/shared/codex-compatibility.js';
 import { CODEX_COMPATIBILITY } from '../../src/codex/compatibility.js';
 import { runningRuntime } from '../../src/cli/runtime.js';
-import type { UpdateRun, UpdateStatus } from '../../src/shared/updates.js';
+import { automaticRepeat, type UpdateRun, type UpdateStatus } from '../../src/shared/updates.js';
 
 function fixture() {
   const state: UpdateStatus = {
@@ -20,11 +20,25 @@ function fixture() {
     runtime: { current: runningRuntime(), target: runningRuntime(), migration: false },
   };
   const candidate = (version: string, metadata: unknown = CODEX_COMPATIBILITY) => {
-    state.available = {
+    state.automaticTarget = {
       version,
       requestedChannel: 'dev',
       channel: 'dev',
-      commit: `commit-${version}`,
+      commit: version.at(-1)!.repeat(40),
+      codexTarget: {
+        configuration: 'config',
+        launch: 'launch',
+        identity: {
+          version: CODEX_COMPATIBILITY.recommended,
+          binary: 'codex',
+          resolved: '/codex',
+          executable: '/codex',
+          file: 'test',
+          environment: 'test',
+          node: process.execPath,
+          cwd: process.cwd(),
+        },
+      },
       downgrade: false,
       codex: assessCodexCompatibility(metadata, state.codex.version),
     };
@@ -73,7 +87,7 @@ it('coalesces successive releases, rechecks when idle and waits again if tasks b
   expect(frozen).toMatchObject({
     id: f.run.id,
     target: '0.8.1-dev.5',
-    commit: 'commit-0.8.1-dev.5',
+    commit: '5'.repeat(40),
   });
   expect(f.effects.freeze).toHaveBeenCalledTimes(2);
   expect(f.effects.status).toHaveBeenCalledWith(true);
@@ -93,7 +107,7 @@ it.each([
   const f = fixture();
   if (mode === 'network') {
     f.state.checkError = 'probe failed';
-    f.state.available = undefined;
+    f.state.automaticTarget = undefined;
   } else if (mode === 'runtime') f.state.runtime!.error = 'runtime failed';
   else {
     f.candidate(
@@ -110,9 +124,9 @@ it.each([
         : CODEX_COMPATIBILITY,
     );
     if (mode === 'unknown')
-      f.state.available!.codex = assessCodexCompatibility(undefined, f.state.codex.version);
-    if (mode === 'commit') delete f.state.available!.commit;
-    if (mode === 'downgrade') f.state.available!.downgrade = true;
+      f.state.automaticTarget!.codex = assessCodexCompatibility(undefined, f.state.codex.version);
+    if (mode === 'commit') delete f.state.automaticTarget!.commit;
+    if (mode === 'downgrade') f.state.automaticTarget!.downgrade = true;
   }
   await expect(waitForAutomaticPlan(f.run, f.effects)).rejects.toThrow();
   expect(f.effects.freeze).not.toHaveBeenCalled();
@@ -141,4 +155,26 @@ it('recovers the pinned identity after a lost freeze response, and refuses unkno
   await expect(
     confirmAutomaticFreeze(f.run.id, lost, async () => ({ ...frozen, id: 'another-plan' })),
   ).rejects.toThrow('response lost');
+});
+
+it('does not blame the original verified CLI for a pause caused by another CLI while waiting', async () => {
+  const f = fixture();
+  const original = f.state.automaticTarget!;
+  vi.mocked(f.effects.readiness).mockImplementationOnce(async () => {
+    f.state.available = {
+      ...original,
+      version: '0.8.1-dev.4',
+      codex: assessCodexCompatibility(CODEX_COMPATIBILITY, '99.0.0', 'restart'),
+    };
+    f.state.automaticTarget = undefined;
+    return { ready: true };
+  });
+  await expect(waitForAutomaticPlan(f.run, f.effects)).rejects.toThrow('尚未验证');
+  expect(f.effects.freeze).not.toHaveBeenCalled();
+  const failed = { ...f.history.at(-1)!, phase: 'failed' as const };
+  expect(failed.target).toBe(original.version);
+  expect(failed.codex?.version).toBe(original.codex.version);
+  expect(failed.automatic?.pausedCodexVersion).toBe('99.0.0');
+  expect(automaticRepeat(failed, original)).toBe(false);
+  expect(automaticRepeat({ ...failed, phase: 'cancelled' }, original)).toBe(true);
 });

@@ -4785,6 +4785,17 @@ dd {
 .update-warning p {
   color: inherit;
 }
+@media (min-width: 761px) {
+  .update-compatibility-warning {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .update-compatibility-warning .button {
+    flex-shrink: 0;
+  }
+}
 .update-actions {
   padding-top: 15px;
   border-top: 1px solid var(--border);

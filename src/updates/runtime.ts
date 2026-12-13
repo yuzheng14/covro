@@ -20,6 +20,7 @@ export interface RuntimeTarget extends RuntimeIdentity {
   version: string;
   covroCodex?: unknown;
   covroCommit?: string;
+  covroChannel?: unknown;
   npmConfig?: Record<string, string>;
 }
 export const runtimeChanged = (target: RuntimeIdentity, current: RuntimeIdentity) =>
@@ -203,6 +204,7 @@ export async function resolveRuntimeTarget(
       version: string;
       covroCodex?: unknown;
       covroCommit?: string;
+      covroChannel?: unknown;
       gitHead?: string;
     };
     if (metadata.name !== npmPackageName || !validVersion(metadata.version))
@@ -220,6 +222,7 @@ export async function resolveRuntimeTarget(
       version: metadata.version,
       covroCodex: metadata.covroCodex,
       covroCommit: metadata.covroCommit ?? metadata.gitHead,
+      covroChannel: metadata.covroChannel,
       npmConfig: found.npmConfig,
     };
   } catch (error) {

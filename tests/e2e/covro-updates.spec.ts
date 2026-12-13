@@ -1354,3 +1354,98 @@ test('changing an unlocked plan requires a separate subscription save', async ({
   expect(writes().map((r) => r.body)).toEqual([{ channel: 'dev', automatic: true }]);
   expect(f.requests.filter((r) => r.path.endsWith('/run'))).toHaveLength(0);
 });
+
+for (const width of [1440, 390]) {
+  test(`compatible automatic target and manual latest at ${width}px`, async ({ page }) => {
+    const f = await updatesFixture(page);
+    f.state.settings = { channel: 'dev', automatic: true };
+    const release = (n: number, cli: string) => ({
+      version: `${nextVersion}-dev.${n}`,
+      requestedChannel: 'dev' as const,
+      channel: 'dev' as const,
+      commit: String(n).repeat(40),
+      downgrade: false,
+      codex: assessCodexCompatibility(
+        { recommended: cli, verified: [cli], unsupported: [] },
+        '0.177.1',
+        'restart',
+      ),
+    });
+    const target = release(2, '0.177.1');
+    const latest = release(3, '0.177.3');
+    f.state.available = latest;
+    f.state.checkedAt = Date.now();
+    f.state.automaticTarget = target;
+    f.state.codex = target.codex;
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+    await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' });
+    await page.clock.install();
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const d = await openSidebarSettings(page, 'updates');
+    const capture = async (state: string) => {
+      expect(
+        await d.locator('.settings-content').evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      if (process.env.COVRO_SCREENSHOTS)
+        await d.screenshot({
+          path: join(process.env.COVRO_SCREENSHOTS, `490-${state}-${width}.png`),
+        });
+    };
+    const install = d.getByRole('button', { name: '升级并重启', exact: true });
+    await expect(install).toBeDisabled();
+    await expect(d.locator('.update-notes summary')).toContainText(latest.version);
+    const automatic = d.locator('#update-automatic-description');
+    const card = d.locator('.update-versions .update-codex').last();
+    await expect(card).toContainText('渠道最新');
+    await expect(card).toContainText(latest.version);
+    await expect(card).toHaveAttribute('data-state', 'unverified');
+    await expect(d.locator('.update-warning')).toContainText('0.177.3');
+    await expect(d.locator('.update-codex-consent')).toContainText(latest.version);
+    await expect(automatic).toContainText(target.version);
+    await expect(automatic).toContainText('Codex 0.177.1 已验证');
+    await expect(automatic).toBeInViewport({ ratio: 1 });
+    await capture('manual');
+    await d.getByRole('checkbox').check();
+    await expect(install).toBeEnabled();
+    f.state.run = {
+      id: crypto.randomUUID(),
+      from: currentVersion,
+      target: target.version,
+      channel: 'dev',
+      sourceChannel: 'dev',
+      automatic: { revision: 'fixture' },
+      candidate: target,
+      phase: 'waiting',
+      message: 'Waiting for a task',
+      startedAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    await page.clock.fastForward(5000);
+    await expect(d.locator('.update-notes summary')).toContainText(target.version);
+    await expect(d.locator('.update-release-notes')).toContainText(target.version);
+    await expect(card).toContainText('自动升级目标');
+    await expect(card).toHaveAttribute('data-state', 'verified');
+    await expect(d.locator('.update-available')).toContainText(
+      '渠道最新 · ' + latest.version + ' · 尚未验证',
+    );
+    await expect(d.locator('.update-release-notes')).not.toContainText(latest.version);
+    await expect(d.getByRole('checkbox')).toHaveCount(0);
+    await capture('waiting');
+    f.state.run = { ...f.state.run!, phase: 'failed', message: 'Update interrupted' };
+    await page.clock.fastForward(5000);
+    await expect(install).toBeDisabled();
+    await expect(automatic).toContainText('已尝试 ' + target.version);
+    await expect(d.locator('.update-notes summary')).toContainText(latest.version);
+    f.state.automaticTarget = undefined;
+    f.state.automaticError = 'Registry unavailable';
+    await page.clock.fastForward(5000);
+    await expect(automatic).toContainText('无法确认自动升级目标');
+    await expect(card).toContainText(latest.version);
+    await capture('failure');
+    f.state.automaticError = undefined;
+    await page.clock.fastForward(5000);
+    await expect(automatic).toContainText('不符合自动升级条件');
+    expect(f.requests.filter((r) => r.path.endsWith('/run'))).toHaveLength(0);
+  });
+}

@@ -70,9 +70,15 @@ covro update --allow-unverified-codex
 covro update repair
 ```
 
-稳定版只解析 npm 官方 registry 的 `latest` 标签；预览版比较 `beta` 和 `latest`，开发版比较 `dev` 和 `latest`（不接收 Beta），均按 SemVer 选择最新版本，正式版高于同基线的预发布版。安装稳定版后保留用户选择的订阅渠道；状态分别记录订阅渠道和候选版本的实际来源。缺失的标签不影响其他候选；任一来源查询失败则本次检查失败，不使用不完整结果。手动操作保留启动时选定的确切候选。自动升级在等待空闲期间合并刷新同一渠道的最新候选，始终只有一个计划；空闲后重新探测渠道、Node/npm 环境和 Codex 兼容性。重新变忙时继续等待。关闭自动升级、取消计划或切换订阅渠道会使旧等待计划失效，关闭后再开启也不会复活旧计划。检查失败、未知结果、新目标不兼容或缺少 commit 时明确失败，不回退安装旧候选。开始安装时持久固定确切版本、commit、兼容声明与运行环境，此后标签移动不会改变事务目标。安装后、停止旧服务前仍复核固定候选身份、Codex 与数据库兼容性并等待空闲，备份、验证和恢复沿用同一事务身份。每 30 分钟检查一次；自动安装默认关闭，可从网页开启。失败的同一目标不会后台无限重试，可人工重试或等待下一版本。
+手动检查按 SemVer 比较 npm 官方 registry 中订阅允许的标签。稳定版只看 `latest`，预览版比较 `beta` 和 `latest`，开发版比较 `dev` 和 `latest`。同基线的正式版优先于预发布版。安装稳定版后保留原订阅。某个标签不存在时仍可检查其他来源，来源查询失败时不使用不完整的结果。
 
-自动升级等待任务空闲时，可以手动查询当前订阅渠道，失败后可直接重试。查询只刷新可用版本，已有计划仍负责处理新候选和安装前的复核。即使手动查询失败或没有找到更新，计划也会等到空闲并重新检查。面板分别展示渠道可用版本与本次升级目标，发布说明和兼容声明对应升级目标。
+自动升级默认关闭，开启后在启动时和每 30 分钟检查一次。若渠道最新版不符合条件，Covro 会检查 npm 发布历史。每个来源只考虑不高于相应标签、严格高于当前安装的版本，按 SemVer 选择有明确来源提交、与重启后的 Codex CLI 已验证兼容的最高版本。缺失或无效的兼容声明不能作为升级依据。查询失败、标签与历史不一致或无法确认重启身份时停止自动选版，不沿用缓存候选，也不会用较旧的版本覆盖目标 Node 中的预装版本。
+
+例如，开发版用户安装了 `0.20.1-dev.1`，重启后使用 Codex `0.177.1`。若 `dev.2` 已验证该 CLI，而 `dev.3` 只验证了 `0.177.3`，自动升级会安装 `dev.2`。手动检查仍显示 `dev.3`，尝试未验证组合需单独确认。切换到 Codex `0.177.3` 后，下次自动检查可以选择 `dev.3`。同一自动升级目标与 CLI 版本组合失败后不会反复尝试，仍可手动重试。
+
+自动升级等待空闲时只保留一个计划。手动查询可以刷新订阅渠道，查询失败或没有更新时计划仍等到空闲再复核。空闲后会重新检查发布记录、Node/npm 环境和重启后的 Codex 身份。若又有任务则继续等待。关闭自动升级、取消计划或更改订阅会使旧计划失效，重新开启不会复活旧计划。安装前锁定版本、来源提交、兼容声明和运行环境，此后标签移动不改变目标。手动确认和发布说明对应页面主卡片所示版本，计划执行期间发布说明随计划目标更新。
+
+Automatic updates select the highest newer release in your subscription verified for the Codex CLI that will run after restart. If the latest release is unverified, Covro checks earlier releases up to each allowed npm tag. Manual checks still show the latest release. Before installation, Covro checks again when idle and pins the release, source commit and restart identity. A failed combination is not retried automatically with the same CLI version.
 
 平时选择其他渠道只预览版本。同版本且不迁移 Node 时，可仅切换订阅。等待空闲的自动计划可单独取消，也可保存新订阅后重新检查。开始安装后，即使再次等待空闲也不能取消或更改目标。离开更新页会清除降级和未验证组合的确认。
 

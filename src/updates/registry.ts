@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { assessCodexCompatibility } from '../shared/codex-compatibility.js';
 import { npmPackageName } from '../shared/package.js';
 import { validVersion, compareVersions } from '../shared/versions.js';
 export { validVersion, compareVersions } from '../shared/versions.js';
@@ -15,11 +17,22 @@ export const npmTags: Record<ReleaseChannel, string> = {
 };
 export const releaseSchema = z.object({
   name: z.literal(npmPackageName),
-  version: z.string().refine(validVersion),
+  version: z.string().max(128).refine(validVersion),
   gitHead: z.string().optional(),
   covroCommit: z.string().optional(),
   covroCodex: z.unknown().optional(),
+  covroChannel: z.unknown().optional(),
 });
+export type Release = z.infer<typeof releaseSchema> & { channel: ReleaseChannel };
+
+export function releaseChannel(version: string): ReleaseChannel | undefined {
+  if (version.length > 128 || !validVersion(version)) return;
+  const core = version.split('+')[0]!;
+  if (!core.includes('-')) return 'stable';
+  if (/^\d+\.\d+\.\d+-dev\.\d+$/.test(core)) return 'dev';
+  if (/^\d+\.\d+\.\d+-beta\.\d+$/.test(core)) return 'beta';
+}
+
 export function packageMetadataUrl(selector?: string) {
   const url = `${registry}/${encodeURIComponent(npmPackageName)}`;
   return selector === undefined ? url : `${url}/${encodeURIComponent(selector)}`;
@@ -50,8 +63,106 @@ export async function lookupRelease(channel: ReleaseChannel, signal?: AbortSigna
     throw new Error(
       `npm 尚未发布 Covro 的可用版本（${sources.map((source) => npmTags[source]).join('、')}）`,
     );
-  return selected;
+  return { ...selected, sources: releases.filter((entry) => entry !== undefined) };
 }
+const historySchema = z.object({
+  name: z.literal(npmPackageName),
+  versions: z.record(z.string(), z.unknown()),
+  'dist-tags': z.record(z.string(), z.unknown()),
+});
+
+type TaggedRelease = Awaited<ReturnType<typeof lookupRelease>>;
+type RestartVersions = {
+  installed: string;
+  codex: string;
+  local?: {
+    version: string;
+    covroCommit?: string;
+    covroCodex?: unknown;
+    covroChannel?: unknown;
+    codex?: string;
+  };
+};
+
+function verified(release: Release, { installed, codex, local }: RestartVersions) {
+  const commit = release.covroCommit ?? release.gitHead;
+  if (
+    releaseChannel(release.version) !== release.channel ||
+    (release.covroChannel !== undefined && release.covroChannel !== release.channel) ||
+    !commit ||
+    !/^[0-9a-f]{40}$/.test(commit) ||
+    (release.gitHead !== undefined && release.gitHead !== commit) ||
+    compareVersions(release.version, installed) <= 0
+  )
+    return false;
+  // An existing installation at the restart destination has its own probe and is
+  // reused only when it matches the publication. Never replace it with an older build.
+  if (local && compareVersions(release.version, local.version) <= 0) {
+    if (
+      local.version !== release.version ||
+      !local.codex ||
+      local.covroCommit !== commit ||
+      (local.covroChannel !== undefined && local.covroChannel !== release.channel) ||
+      !isDeepStrictEqual(local.covroCodex, release.covroCodex)
+    )
+      return false;
+    codex = local.codex;
+  }
+  return assessCodexCompatibility(release.covroCodex, codex, 'restart').status === 'verified';
+}
+
+/** A moved or missing tag must never expose releases beyond its own channel's ceiling. */
+export async function lookupAutomaticRelease(
+  latest: TaggedRelease,
+  restart: RestartVersions,
+  signal?: AbortSignal,
+): Promise<Release | undefined> {
+  if (
+    compareVersions(latest.version, restart.installed) <= 0 ||
+    (restart.local && compareVersions(latest.version, restart.local.version) < 0)
+  )
+    return;
+  if (verified(latest, restart)) return latest;
+  const response = await fetch(packageMetadataUrl(), {
+    signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(15_000)]),
+    headers: { accept: 'application/json', 'cache-control': 'no-cache' },
+  });
+  if (!response.ok) throw new Error(`npm 发布历史查询失败（${response.status}）`);
+  const body = await response.text();
+  if (body.length > 16 * 1024 * 1024) throw new Error('npm 发布历史过大');
+  const history = historySchema.parse(JSON.parse(body));
+  const ceilings = new Map<ReleaseChannel, string>();
+  for (const { channel, ...tag } of latest.sources) {
+    const entry = releaseSchema.safeParse(history.versions[tag.version]);
+    if (
+      history['dist-tags'][npmTags[channel]] !== tag.version ||
+      !entry.success ||
+      !isDeepStrictEqual(tag, entry.data) ||
+      releaseChannel(tag.version) !== channel ||
+      (tag.covroChannel !== undefined && tag.covroChannel !== channel)
+    )
+      throw new Error('npm 标签或来源在检查期间变化，请重新检查更新');
+    ceilings.set(channel, tag.version);
+  }
+  let best: Release | undefined;
+  for (const [version, metadata] of Object.entries(history.versions)) {
+    const channel = releaseChannel(version);
+    const ceiling = channel && ceilings.get(channel);
+    if (
+      !channel ||
+      !ceiling ||
+      compareVersions(version, ceiling) > 0 ||
+      compareVersions(version, best?.version ?? restart.installed) <= 0
+    )
+      continue;
+    const entry = releaseSchema.safeParse(metadata);
+    if (!entry.success || entry.data.version !== version) continue;
+    const release = { ...entry.data, channel };
+    if (verified(release, restart)) best = release;
+  }
+  return best;
+}
+
 export async function inspectInstallation(root: string): Promise<string | undefined> {
   try {
     const globalRoot = dirname(dirname(resolve(root)));

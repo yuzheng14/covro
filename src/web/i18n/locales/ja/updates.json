@@ -3,7 +3,6 @@
   "current_covro": "現在の Covro",
   "release_channel": "リリースチャンネル",
   "auto_update_when_idle": "アイドル時に自動更新",
-  "periodically_check_this_channel_and_install_verified_codex": "検証済みの新しいバージョンのみ自動更新します。",
   "subscribed_to_switches_to_after_a_successful_update": "現在は {{v0}} を購読中です。更新成功後に {{v1}} に切り替わります。",
   "i_agree_to_try_the_unverified_combination_of": "今回の更新に限り、未検証の Codex {{v0}} と Covro {{v1}} の組み合わせを試すことに同意します。",
   "allow_downgrade_incompatible_databases_still_block_switching": "ダウングレードを許可（データベース非互換時は切り替え不可）",
@@ -96,7 +95,6 @@
   "preferences": "更新設定",
   "ready": "更新できます",
   "plan": "現在の予定",
-  "latestCheck": "今回の確認",
   "lastRun": "前回の操作",
   "checked": "前回の確認 {{time}}",
   "frozen": "準備完了、切り替え待ち",
@@ -111,6 +109,9 @@
   "cancelRequested": "更新をキャンセル中…",
   "stopAuto": "オフにすると確定前の予定も取り消されます。",
   "ineligible": "この候補は自動更新の条件を満たしません。",
-  "noRepeat": "このバージョンは試行済みのため、自動で再試行しません。",
-  "waitingCheck": "有効です。購読チャンネルの確認待ちです。"
+  "noRepeat": "{{version}} は試行済みです。自動で再試行しません。",
+  "waitingCheck": "有効です。購読チャンネルの確認待ちです。",
+  "automaticTarget": "自動更新の対象",
+  "channelLatest": "チャンネルの最新版",
+  "automaticCheckFailed": "自動更新の対象を確認できません。再度確認してください。"
 }

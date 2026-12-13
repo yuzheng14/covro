@@ -37,6 +37,17 @@ beforeAll(async () => {
   await exec(process.execPath, ['--import', 'tsx', 'scripts/build-server.ts']);
 }, 30_000);
 
+async function useFixtureNpm(prefix: string) {
+  const npm = join(prefix, 'npm/bin/npm-cli.js');
+  await mkdir(dirname(npm), { recursive: true });
+  await cp('tests/fixtures/runtime-npm.mjs', npm);
+  await chmod(npm, 0o755);
+  await writeFile(join(prefix, 'npm/package.json'), JSON.stringify({ name: 'npm' }));
+  await rm(join(prefix, 'bin/npm'));
+  await symlink(npm, join(prefix, 'bin/npm'));
+  return npm;
+}
+
 async function fixture(
   codex?: {
     explicit?: boolean;
@@ -138,7 +149,7 @@ async function fixture(
   for (const name of ['.zshrc', '.bash_profile', '.bashrc', '.profile'])
     await writeFile(join(shellHome, name), startup);
   const probe = createServer();
-  probe.listen(0, '127.0.0.1');
+  probe.listen(Number(process.env.COVRO_TEST_RUNTIME_PORT ?? 0), '127.0.0.1');
   await once(probe, 'listening');
   const address = probe.address();
   if (!address || typeof address === 'string') throw new Error('Missing port');
@@ -402,13 +413,7 @@ it('uses the selected preinstalled Covro parser and blocks a staged parser that 
     status: 'unverified',
   });
   const prefix = join(f.directory, '1');
-  const npm = join(prefix, 'npm/bin/npm-cli.js');
-  await mkdir(dirname(npm), { recursive: true });
-  await cp('tests/fixtures/runtime-npm.mjs', npm);
-  await chmod(npm, 0o755);
-  await writeFile(join(prefix, 'npm/package.json'), JSON.stringify({ name: 'npm' }));
-  await rm(join(prefix, 'bin/npm'));
-  await symlink(npm, join(prefix, 'bin/npm'));
+  await useFixtureNpm(prefix);
   // A remote higher release is checked before its code is available locally.
   await writeFile(
     f.releaseMetadata,
@@ -488,13 +493,7 @@ it('migrates an equal Covro version to the default Node and keeps it on a later 
 it('stages a newer release with the target Node/npm and activates its global installation', async () => {
   const f = await fixture();
   const prefix = join(f.directory, '1');
-  const npm = join(prefix, 'npm/bin/npm-cli.js');
-  await mkdir(dirname(npm), { recursive: true });
-  await cp('tests/fixtures/runtime-npm.mjs', npm);
-  await chmod(npm, 0o755);
-  await writeFile(join(prefix, 'npm/package.json'), JSON.stringify({ name: 'npm' }));
-  await rm(join(prefix, 'bin/npm'));
-  await symlink(npm, join(prefix, 'bin/npm'));
+  const npm = await useFixtureNpm(prefix);
   // A greater major makes the fixture independent of this repository's release version.
   const targetVersion = `${Number(packageInfo.version.split('.')[0]) + 1}.0.0`;
   await writeFile(f.releaseMetadata, JSON.stringify({ ...packageInfo, version: targetVersion }));
@@ -559,13 +558,7 @@ it.each(['success', 'rollback'] as const)(
   async (mode) => {
     const f = await fixture({ keepCovroVersion: true }, Boolean(process.env.COVRO_SCREENSHOTS));
     const prefix = join(f.directory, '1');
-    const npm = join(prefix, 'npm/bin/npm-cli.js');
-    await mkdir(dirname(npm), { recursive: true });
-    await cp('tests/fixtures/runtime-npm.mjs', npm);
-    await chmod(npm, 0o755);
-    await writeFile(join(prefix, 'npm/package.json'), JSON.stringify({ name: 'npm' }));
-    await rm(join(prefix, 'bin/npm'));
-    await symlink(npm, join(prefix, 'bin/npm'));
+    await useFixtureNpm(prefix);
     if (process.env.COVRO_SCREENSHOTS) {
       // Fixture packages change version without rebuilding Vite. Keep the candidate UI identity
       // aligned as a real release would, so its normal upgrade reload settles after activation.
@@ -777,3 +770,103 @@ it.each(['success', 'rollback'] as const)(
   },
   90_000,
 );
+
+it('automatically stages dev.2 from npm history, then dev.3 only after changing the restart CLI', async () => {
+  const f = await fixture({});
+  const version = (n: number) => `0.20.1-dev.${n}`;
+  const publication = (n: number, cli: string) => ({
+    ...packageInfo,
+    version: version(n),
+    covroChannel: 'dev',
+    covroCommit: String(n).repeat(40),
+    covroCodex: { recommended: cli, verified: [cli], unsupported: [] },
+  });
+  const stop = () =>
+    exec(f.nodes[0]!, [join(f.roots[0]!, 'bin/covro.mjs'), 'stop', '--config', f.config], {
+      env: f.env,
+    });
+  const changeCli = (index: number, cli: string) =>
+    writeFile(
+      join(f.directory, String(index), 'bin/codex-version.json'),
+      JSON.stringify({ reported: cli, actual: cli }),
+    );
+  const waitForUpgrade = async (n: number, cli: string) => {
+    await f.cli('start');
+    await expect
+      .poll(
+        async () => {
+          // The CLI may start a stopped service. Poll without disturbing the worker's restart.
+          const result = await fetch(f.origin + '/api/updates')
+            .then(async (response) =>
+              response.ok ? ((await response.json()) as UpdateStatus) : undefined,
+            )
+            .catch(() => undefined);
+          return result?.run?.committed && result.version;
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(version(n));
+    const result = await f.cli('update', 'status');
+    expect(result.run).toMatchObject({
+      phase: 'succeeded',
+      from: version(n - 1),
+      target: version(n),
+      commit: String(n).repeat(40),
+      automatic: { revision: expect.any(String) },
+      codex: { version: cli, confirmedUnverified: false },
+    });
+    expect(await f.cli('status')).toMatchObject({
+      version: version(n),
+      codexReady: true,
+      codexVersion: cli,
+    });
+    return result;
+  };
+
+  // Start with two disposable npm prefixes. Both the registry and npm transport are local fixtures.
+  await f.post('/api/updates/settings', { channel: 'dev', automatic: true });
+  await stop();
+  await useFixtureNpm(join(f.directory, '1'));
+  for (const [index, root] of f.roots.entries()) {
+    await writeFile(join(root, 'package.json'), JSON.stringify(publication(1, '0.177.1')));
+    await changeCli(index, '0.177.1');
+  }
+  await writeFile(
+    f.releaseMetadata,
+    JSON.stringify({
+      name: packageInfo.name,
+      'dist-tags': { dev: version(3) },
+      versions: {
+        [version(1)]: publication(1, '0.177.1'),
+        [version(2)]: publication(2, '0.177.1'),
+        [version(3)]: publication(3, '0.177.3'),
+      },
+    }),
+  );
+  const intermediate = await waitForUpgrade(2, '0.177.1');
+  expect(intermediate.available).toMatchObject({
+    version: version(3),
+    codex: { status: 'unverified', version: '0.177.1' },
+  });
+  expect(intermediate.automaticTarget).toBeUndefined();
+  await changeCli(1, '0.177.3');
+  const next = await f.cli('update', 'status');
+  expect(next.codex.version).toBe('0.177.1');
+  expect(next.automaticTarget).toMatchObject({
+    version: version(3),
+    codex: { status: 'verified', version: '0.177.3' },
+  });
+  await stop();
+  await waitForUpgrade(3, '0.177.3');
+  expect((await readFile(f.releaseMetadata + '.installs', 'utf8')).trim().split('\n')).toEqual(
+    [2, 3].map((n) => `${packageInfo.name}@${version(n)}`),
+  );
+  const db = new Database(join(f.directory, 'data/app.sqlite'), { readonly: true });
+  try {
+    expect(db.prepare('SELECT value FROM preferences WHERE key=?').get('runtime-test')).toEqual({
+      value: '"preserved"',
+    });
+  } finally {
+    db.close();
+  }
+}, 90_000);

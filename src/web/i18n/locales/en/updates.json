@@ -3,7 +3,6 @@
   "current_covro": "Current Covro",
   "release_channel": "Release channel",
   "auto_update_when_idle": "Auto-update when idle",
-  "periodically_check_this_channel_and_install_verified_codex": "Only newer, verified combinations install automatically.",
   "subscribed_to_switches_to_after_a_successful_update": "Subscribed to {{v0}}. Switches to {{v1}} after a successful update.",
   "i_agree_to_try_the_unverified_combination_of": "I agree to try the unverified combination of Codex {{v0}} and Covro {{v1}} for this update only.",
   "allow_downgrade_incompatible_databases_still_block_switching": "Allow downgrade; incompatible databases still block switching",
@@ -96,7 +95,6 @@
   "preferences": "Update preferences",
   "ready": "Ready to update",
   "plan": "Current plan",
-  "latestCheck": "Latest check",
   "lastRun": "Last attempt",
   "checked": "Last checked {{time}}",
   "frozen": "Candidate ready, waiting to switch",
@@ -111,6 +109,9 @@
   "cancelRequested": "Cancelling this update…",
   "stopAuto": "Turning this off also cancels the unlocked plan.",
   "ineligible": "This candidate doesn’t qualify for automatic updates.",
-  "noRepeat": "This version was already attempted and won’t be retried automatically.",
-  "waitingCheck": "Enabled, awaiting a check of the subscribed channel."
+  "noRepeat": "Already tried {{version}}. No automatic retry.",
+  "waitingCheck": "Enabled, awaiting a check of the subscribed channel.",
+  "automaticTarget": "Automatic target",
+  "channelLatest": "Channel latest",
+  "automaticCheckFailed": "Could not verify the automatic update target. Check again."
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
@@ -12,6 +13,8 @@ import * as registry from '../../src/updates/registry.js';
 import * as runtime from '../../src/updates/runtime.js';
 import * as codexTarget from '../../src/updates/codex-target.js';
 import { nullLogger } from '../../src/logging/logger.js';
+import { captureLogger } from '../fixtures/logging.js';
+import { automaticCandidate, waitForAutomaticPlan } from '../../src/updates/plan.js';
 import { deferred } from './domain-helpers.js';
 const identity = {
   binary: 'codex',
@@ -36,6 +39,7 @@ vi.mock('node:fs/promises', async (original) => ({
   copyFile: vi.fn(),
 }));
 
+const commit = (version: string) => createHash('sha1').update(version).digest('hex');
 const cleanup: (() => unknown)[] = [];
 const originalVersion = packageInfo.version;
 afterEach(async () => {
@@ -45,12 +49,17 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function fixture(channel: ReleaseChannel, version = '0.2.0', automatic = false) {
+async function fixture(
+  channel: ReleaseChannel,
+  version = '0.2.0',
+  automatic = false,
+  publications?: ReturnType<typeof devHistory>,
+) {
   const directory = await mkdtemp(join(tmpdir(), 'covro-candidates-'));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
   vi.spyOn(registry, 'inspectInstallation').mockResolvedValue(undefined);
   vi.spyOn(codexTarget, 'probeRestartCodex').mockResolvedValue({
-    identity,
+    identity: publications ? { ...identity, version: '0.177.1' } : identity,
     configuration: 'test',
     launch: 'test',
   });
@@ -71,6 +80,11 @@ async function fixture(channel: ReleaseChannel, version = '0.2.0', automatic = f
   };
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
     const tag = String(url).split('/').at(-1)!;
+    if (publications) {
+      if (tag === 'dev') return Response.json(publications.versions[publications['dist-tags'].dev]);
+      if (tag === encodeURIComponent(publications.name)) return Response.json(publications);
+      return new Response('', { status: 404 });
+    }
     const version = tags[tag] ?? 404;
     return typeof version === 'number'
       ? new Response('', { status: version })
@@ -78,7 +92,7 @@ async function fixture(channel: ReleaseChannel, version = '0.2.0', automatic = f
           JSON.stringify({
             name: '@covro/covro',
             version,
-            covroCommit: `commit-${version}`,
+            covroCommit: commit(version),
             covroCodex: CODEX_COMPATIBILITY,
           }),
         );
@@ -93,11 +107,12 @@ async function fixture(channel: ReleaseChannel, version = '0.2.0', automatic = f
     home: directory,
     state: join(directory, 'state'),
   };
+  const { logger, records } = captureLogger();
   const manager = new UpdateManager(
     location,
     directory,
     () => CODEX_COMPATIBILITY.recommended,
-    nullLogger,
+    logger,
     () => identity,
   );
   cleanup.push(() => manager.close());
@@ -114,6 +129,7 @@ async function fixture(channel: ReleaseChannel, version = '0.2.0', automatic = f
     );
   return {
     manager,
+    records,
     fetch,
     location,
     directory,
@@ -135,7 +151,7 @@ it.each(['beta', 'dev'] as const)(
         version: '0.2.0',
         channel: 'stable',
         requestedChannel: channel,
-        commit: 'commit-0.2.0',
+        commit: commit('0.2.0'),
         downgrade: false,
       },
     });
@@ -145,7 +161,7 @@ it.each(['beta', 'dev'] as const)(
       target: '0.2.0',
       channel,
       sourceChannel: 'stable',
-      commit: 'commit-0.2.0',
+      commit: commit('0.2.0'),
     });
     expect(spawn).toHaveBeenCalledOnce();
     await saveJson(join(manager.context!.directory, 'run.json'), {
@@ -327,18 +343,9 @@ it('merges automatic targets into one plan and freezes exact metadata only after
   for (const version of ['0.3.0-dev.3', '0.3.0-dev.4']) {
     setTags({ latest: '0.2.0', dev: version });
     const checked = await manager.automaticPlan(original.id, true);
-    const candidate = checked.available!;
     await saveJson(join(manager.context!.directory, 'run.json'), {
       ...original,
-      target: candidate.version,
-      commit: candidate.commit,
-      candidate,
-      codex: {
-        version: candidate.codex.version!,
-        manifest: candidate.codex.manifest!,
-        confirmedUnverified: false,
-      },
-      runtime: { from: original.runtime!.from, target: checked.runtime!.target! },
+      ...automaticCandidate(checked, original),
     });
     expect(
       await manager.freezeAutomatic(original.id, checked.checkedAt!, () => ({ ready: false })),
@@ -352,7 +359,7 @@ it('merges automatic targets into one plan and freezes exact metadata only after
     id: original.id,
     target: '0.3.0-dev.4',
     codex: { target: { identity } },
-    commit: 'commit-0.3.0-dev.4',
+    commit: commit('0.3.0-dev.4'),
     phase: 'installing',
     transactionStartedAt: expect.any(Number),
   });
@@ -530,22 +537,190 @@ it('freezes the fresh candidate while a manual lookup is in flight and discards 
   await started.promise;
   setTags({ latest: '0.2.0', dev: '0.4.0-dev.1' });
   const fresh = await manager.automaticPlan(run.id, true);
-  const candidate = fresh.available!;
   await saveJson(join(manager.context!.directory, 'run.json'), {
     ...run,
-    target: candidate.version,
-    commit: candidate.commit,
-    candidate,
+    ...automaticCandidate(fresh, run),
   });
   const frozen = await manager.freezeAutomatic(run.id, fresh.checkedAt!, () => ({ ready: true }));
   expect(frozen.run).toMatchObject({
     phase: 'installing',
     target: '0.4.0-dev.1',
-    commit: 'commit-0.4.0-dev.1',
+    commit: commit('0.4.0-dev.1'),
   });
   await expect(manager.check()).rejects.toMatchObject({ code: 'UPDATE_PLAN_FIXED' });
   gate.resolve();
   expect((await manual).run).toEqual(frozen.run);
   expect((await manager.status()).available?.version).not.toBe('0.5.0-dev.2');
   expect(spawn).toHaveBeenCalledOnce();
+});
+
+const dev = (n: number) => `0.20.1-dev.${n}`;
+function devHistory(head = 3) {
+  return {
+    name: '@covro/covro',
+    'dist-tags': { dev: dev(head) },
+    versions: Object.fromEntries(
+      [2, 3].map((n) => {
+        const version = dev(n);
+        const cli = n === 2 ? '0.177.1' : '0.177.3';
+        return [
+          version,
+          {
+            name: '@covro/covro',
+            version,
+            covroChannel: 'dev',
+            covroCommit: commit(version),
+            covroCodex: { recommended: cli, verified: [cli], unsupported: [] },
+          },
+        ];
+      }),
+    ),
+  };
+}
+
+it.each([2, 3])(
+  'keeps the verified dev.2 plan at startup with dev.%i and after an unverified release appears while busy',
+  async (head) => {
+    packageInfo.version = dev(1);
+    const publications = devHistory(head);
+    const { manager, records } = await fixture('dev', dev(head), true, publications);
+    const run = (await manager.status()).run!;
+    expect(run).toMatchObject({
+      target: dev(2),
+      codex: { version: '0.177.1' },
+      commit: commit(dev(2)),
+    });
+    let busy = true;
+    const frozen = await waitForAutomaticPlan(run, {
+      status: (fresh) => manager.automaticPlan(run.id, fresh),
+      readiness: async () => ({ ready: !busy }),
+      save: (next) => saveJson(join(manager.context!.directory, 'run.json'), next),
+      freeze: (checkedAt) => manager.freezeAutomatic(run.id, checkedAt, () => ({ ready: true })),
+      pause: async () => {
+        busy = false;
+        publications['dist-tags'].dev = dev(3);
+        const checked = await manager.check('beta');
+        expect(checked).toMatchObject({
+          available: {
+            version: dev(3),
+            codex: { status: 'unverified', manifest: { recommended: '0.177.3' } },
+          },
+          automaticTarget: {
+            version: dev(2),
+            codex: { status: 'verified', manifest: { recommended: '0.177.1' } },
+          },
+        });
+        expect(checked.available?.codex.reason).not.toContain('自动升级已暂停');
+      },
+    });
+    expect(frozen).toMatchObject({
+      id: run.id,
+      target: dev(2),
+      commit: commit(dev(2)),
+      sourceChannel: 'dev',
+      phase: 'installing',
+      codex: { version: '0.177.1', confirmedUnverified: false },
+    });
+    expect(records).toContainEqual(
+      expect.objectContaining({ event: 'update.started', updateId: run.id, version: dev(2) }),
+    );
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        event: 'update.plan_frozen',
+        operationId: run.id,
+        version: dev(2),
+        codexVersion: '0.177.1',
+        outcome: 'succeeded',
+      }),
+    );
+    expect(spawn).toHaveBeenCalledOnce();
+  },
+);
+
+it('rejects a changed commit before updating the durable plan and a replaced Codex after the fresh check', async () => {
+  packageInfo.version = dev(1);
+  const publications = devHistory();
+  const { manager } = await fixture('dev', dev(3), true, publications);
+  const run = (await manager.status()).run!;
+  const initial = await manager.automaticPlan(run.id);
+  expect(
+    await manager.freezeAutomatic(run.id, initial.checkedAt!, () => ({ ready: true })),
+  ).toEqual({ ready: false });
+  publications.versions[dev(2)]!.covroCommit = 'b'.repeat(40);
+  const changed = await manager.automaticPlan(run.id, true);
+  expect(() => automaticCandidate(changed, run)).toThrow('来源');
+  publications.versions[dev(2)]!.covroCommit = commit(dev(2));
+  const fresh = await manager.automaticPlan(run.id, true);
+  vi.mocked(codexTarget.probeRestartCodex).mockResolvedValueOnce({
+    ...fresh.automaticTarget!.codexTarget!,
+    identity: { ...fresh.automaticTarget!.codexTarget!.identity, file: 'replaced' },
+  });
+  await expect(
+    manager.freezeAutomatic(run.id, fresh.checkedAt!, () => ({ ready: true })),
+  ).rejects.toThrow('Codex');
+  expect((await manager.status()).run?.transactionStartedAt).toBeUndefined();
+});
+
+it('suppresses unchanged failures, then rechecks a paused target against the new restart CLI', async () => {
+  packageInfo.version = dev(1);
+  const { manager } = await fixture('dev', dev(3), true, devHistory());
+  const run = (await manager.status()).run!;
+  const receipt = join(manager.context!.directory, 'run.json');
+  await saveJson(receipt, { ...run, phase: 'failed' });
+  await manager['automatic']();
+  expect(spawn).toHaveBeenCalledOnce();
+  // Older versions recorded the unverified channel head as a failed waiting plan.
+  const latest = (await manager.status()).available!;
+  await saveJson(receipt, {
+    ...run,
+    phase: 'failed',
+    target: dev(3),
+    candidate: latest,
+    commit: latest.commit,
+    codex: { ...run.codex, manifest: latest.codex.manifest },
+  });
+  vi.mocked(codexTarget.probeRestartCodex).mockResolvedValue({
+    ...latest.codexTarget!,
+    identity: { ...identity, version: '0.177.3' },
+  });
+  await manager['automatic']();
+  expect(spawn).toHaveBeenCalledTimes(2);
+  const next = (await manager.status()).run!;
+  expect(next).toMatchObject({ target: dev(3), codex: { version: '0.177.3' }, phase: 'waiting' });
+  await saveJson(receipt, { ...next, phase: 'rolledBack' });
+  await manager['automatic']();
+  expect(spawn).toHaveBeenCalledTimes(2);
+});
+
+it('keeps manual confirmation tied to the channel head when automatic history fails and logs no registry data', async () => {
+  packageInfo.version = dev(1);
+  const { manager, fetch, records } = await fixture('dev', dev(3), false, devHistory());
+  await manager.configure({ channel: 'dev', automatic: true });
+  const lookup = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (url, options) => {
+    if (String(url) === registry.packageMetadataUrl()) throw new Error('private-history-body');
+    return lookup(url, options);
+  });
+  await manager['automatic']();
+  const checked = await manager.status();
+  expect(checked.available?.version).toBe(dev(3));
+  expect(checked.automaticTarget).toBeUndefined();
+  expect(checked.automaticError).toBeDefined();
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      event: 'update.automatic_check_failed',
+      durationMs: expect.any(Number),
+    }),
+  );
+  expect(JSON.stringify([records, checked])).not.toContain('private-history-body');
+  expect(spawn).not.toHaveBeenCalled();
+  const start = (n: number) =>
+    manager.start({
+      clientOperationId: crypto.randomUUID(),
+      codexConfirmation: { target: dev(n), version: '0.177.1' },
+    });
+  await expect(start(2)).rejects.toMatchObject({ code: 'UPDATE_CODEX_CHANGED' });
+  const manual = await start(3);
+  expect(manual.run).toMatchObject({ target: dev(3), codex: { confirmedUnverified: true } });
+  expect(manual.run?.automatic).toBeUndefined();
 });

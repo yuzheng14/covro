@@ -17,7 +17,13 @@ else if (args[0] === 'install') {
     recursive: true,
     preserveSymlinks: true,
   });
-  await writeFile(join(staged, 'package.json'), await readFile(metadata));
+  const publication = JSON.parse(await readFile(metadata, 'utf8'));
+  const release = publication.versions
+    ? publication.versions[args.at(-1).split('@').at(-1)]
+    : publication;
+  if (!release || args.at(-1) !== `${release.name}@${release.version}`)
+    throw new Error('Unexpected isolated npm package selector');
+  await writeFile(join(staged, 'package.json'), JSON.stringify(release));
   await writeFile(metadata + '.npm.json', JSON.stringify({ node: process.execPath, args }));
   await appendFile(metadata + '.installs', args.at(-1) + '\n');
   const after = await readFile(metadata + '.after-install').catch(() => undefined);

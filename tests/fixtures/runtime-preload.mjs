@@ -8,10 +8,19 @@ import process from 'node:process';
 const metadata = process.env.COVRO_TEST_RELEASE_METADATA;
 if (!metadata) throw new Error('Expected isolated runtime fixture metadata');
 const originalFetch = globalThis.fetch;
-globalThis.fetch = (url, options) =>
-  String(url).startsWith('https://registry.npmjs.org/')
-    ? Promise.resolve(new globalThis.Response(readFileSync(metadata, 'utf8')))
-    : originalFetch(url, options);
+globalThis.fetch = async (url, options) => {
+  if (!String(url).startsWith('https://registry.npmjs.org/')) return originalFetch(url, options);
+  const publication = JSON.parse(readFileSync(metadata, 'utf8'));
+  const tag = String(url).split('/').at(-1);
+  const release = publication.versions
+    ? tag === encodeURIComponent(publication.name)
+      ? publication
+      : publication.versions[publication['dist-tags'][tag]]
+    : tag === (publication.version.includes('-dev.') ? 'dev' : 'latest')
+      ? publication
+      : undefined;
+  return release ? globalThis.Response.json(release) : new globalThis.Response('', { status: 404 });
+};
 
 if (process.platform === 'darwin') {
   const original = childProcess.execFile;

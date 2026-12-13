@@ -378,11 +378,18 @@ async function workerCore(directory: string, logger: Logger) {
       covroCodex?: unknown;
       covroCommit?: string;
       gitHead?: string;
+      covroChannel?: unknown;
     }>(join(candidateRoot, 'package.json'));
     if (candidate?.name !== npmPackageName || candidate.version !== record.target)
       throw new Error('候选包身份或版本不匹配');
     if (record.commit && (candidate.covroCommit ?? candidate.gitHead) !== record.commit)
       throw new Error('候选包源码提交与检查时不一致，拒绝切换');
+    if (
+      record.automatic &&
+      ((candidate.covroChannel !== undefined && candidate.covroChannel !== record.sourceChannel) ||
+        (candidate.gitHead !== undefined && candidate.gitHead !== record.commit))
+    )
+      throw new Error('候选包渠道或来源与检查时不一致，拒绝切换');
     if (!record.codex) throw new Error('缺少 Codex 升级校验记录，请重新检查更新');
     const manifest = codexCompatibilitySchema.parse(candidate.covroCodex);
     if (JSON.stringify(manifest) !== JSON.stringify(record.codex.manifest))

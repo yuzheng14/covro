@@ -43,7 +43,11 @@ export interface UpdateRun {
   updatedAt: number;
   committed?: boolean;
   /** Only channel-following automatic plans can change before installation. */
-  automatic?: { revision: string };
+  automatic?: {
+    revision: string;
+    /** A different restart CLI may have invalidated the plan before installation. */
+    pausedCodexVersion?: string;
+  };
   transactionStartedAt?: number;
   candidate?: UpdateStatus['available'];
   runtime?: { from: RuntimeIdentity; target: RuntimeIdentity; actual?: RuntimeIdentity };
@@ -66,11 +70,16 @@ export interface UpdateStatus {
     /** Actual npm source of the selected version. */
     channel: ReleaseChannel;
     commit?: string;
+    /** Manual runtime migration can preserve an installation newer than the registry. */
+    preinstalled?: boolean;
     downgrade: boolean;
     codex: CodexCompatibility;
     codexTarget?: CodexTarget;
     codexError?: string;
   };
+  /** Independently verified for the subscribed channel, never used for manual confirmation. */
+  automaticTarget?: UpdateStatus['available'];
+  automaticError?: string;
   checkedAt?: number;
   checkError?: string;
   supported: boolean;
@@ -102,4 +111,19 @@ export interface UpdateController {
   }): Promise<UpdateStatus>;
   cancel?(id: string): Promise<UpdateStatus>;
   close(): void;
+}
+
+/** A previous CLI's failure must not suppress a newly verified combination. */
+export function automaticRepeat(
+  run: UpdateRun | undefined,
+  target: NonNullable<UpdateStatus['available']>,
+) {
+  if (run?.target !== target.version) return false;
+  if (!run.automatic || (run.phase !== 'failed' && run.phase !== 'rolledBack')) return true;
+  if (run.commit && run.commit !== target.commit) return true;
+  if (run.sourceChannel && run.sourceChannel !== target.channel) return true;
+  const previous =
+    run.automatic.pausedCodexVersion ?? run.codex?.version ?? run.candidate?.codex.version;
+  // Without a recorded CLI there is no evidence the failed combination changed.
+  return !previous || previous === target.codex.version;
 }

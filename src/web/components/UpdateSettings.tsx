@@ -15,6 +15,7 @@ import {
   CodeXml,
 } from 'lucide-react';
 import {
+  automaticRepeat,
   automaticUpdateWaiting,
   releaseChannels,
   updateActive,
@@ -102,21 +103,30 @@ function Compatibility({ value, title }: { value: CodexCompatibility; title: str
 }
 
 function automaticStatus(status: UpdateStatus) {
-  const { settings, available, run } = status;
+  const { settings, available, run, automaticTarget, automaticError } = status;
   if (!settings.automatic) return t('updates:disabled');
+  if (automaticError && updateCanCheck(run)) return t('updates:automaticCheckFailed');
   if (automaticUpdateWaiting(run)) return t('updates:stopAuto');
   if (updateActive(run)) return t('updates:locked');
   if (!available || available.requestedChannel !== settings.channel || status.checkError)
     return t('updates:waitingCheck');
-  if (run?.target === available.version) return t('updates:noRepeat');
-  if (
-    available.codex?.status !== 'verified' ||
-    status.runtime?.error ||
-    available.downgrade ||
-    available.version === status.version
-  )
+  if (!automaticTarget) {
+    if (available.version === status.version && !status.runtime?.migration)
+      return t('updates:no_updates_available');
     return t('updates:ineligible');
-  return t('updates:periodically_check_this_channel_and_install_verified_codex');
+  }
+  if (automaticRepeat(run, automaticTarget))
+    return t('updates:noRepeat', { version: automaticTarget.version });
+  return [
+    t('updates:automaticTarget'),
+    automaticTarget.channel === settings.channel
+      ? automaticTarget.version
+      : labels[automaticTarget.channel] + ' ' + automaticTarget.version,
+    'Codex ' +
+      automaticTarget.codex.version +
+      ' ' +
+      compatibilityLabels[automaticTarget.codex.status],
+  ].join(' · ');
 }
 
 export function UpdateSettings({
@@ -204,6 +214,14 @@ export function UpdateSettings({
   const risk =
     restart && (!compatibility || compatibility.status !== 'verified' || selected?.codexError);
   const blocked = Boolean(status?.runtime?.error || selected?.codexError || codexBlocked);
+  const latestLabel = available?.preinstalled
+    ? t('updates:target_version')
+    : t('updates:channelLatest');
+  const targetLabel = active
+    ? run?.automatic
+      ? t('updates:automaticTarget')
+      : t('updates:plan')
+    : latestLabel;
   const differentCheck =
     pending &&
     available &&
@@ -333,7 +351,7 @@ export function UpdateSettings({
                     data-state={compatibility?.status}
                   >
                     <small>
-                      {active ? t('updates:plan') : t('updates:target_version')}
+                      {targetLabel}
                       {source && ' · ' + labels[source]}
                     </small>
                     <strong>{target}</strong>
@@ -362,21 +380,23 @@ export function UpdateSettings({
             </div>
           )}
           {risk && !active && (
-            <div className="update-warning">
-              {selected?.codexError
-                ? t('updates:restart_unavailable')
-                : t(
-                    `updates:${compatibility?.status === 'unverified' ? 'unverified_combination' : compatibility?.status === 'unsupported' ? 'unsupported_combination' : 'unknown_compatibility'}`,
-                    { version: targetCodex },
-                  )}
-              {compatibility?.manifest && (
-                <p>
-                  {t('updates:recommended_verified', {
-                    v0: compatibility.manifest.recommended,
-                    v1: formatList(compatibility.manifest.verified),
-                  })}
-                </p>
-              )}
+            <div className="update-warning update-compatibility-warning">
+              <div>
+                {selected?.codexError
+                  ? t('updates:restart_unavailable')
+                  : t(
+                      `updates:${compatibility?.status === 'unverified' ? 'unverified_combination' : compatibility?.status === 'unsupported' ? 'unsupported_combination' : 'unknown_compatibility'}`,
+                      { version: targetCodex },
+                    )}
+                {compatibility?.manifest && (
+                  <p>
+                    {t('updates:recommended_verified', {
+                      v0: compatibility.manifest.recommended,
+                      v1: formatList(compatibility.manifest.verified),
+                    })}
+                  </p>
+                )}
+              </div>
               {pathButton}
             </div>
           )}
@@ -431,7 +451,7 @@ export function UpdateSettings({
             </div>
             {differentCheck && (
               <p className="update-available">
-                {t('updates:latestCheck')} · {available.version} ·{' '}
+                {latestLabel} · {available.version} ·{' '}
                 {available.version === status?.version
                   ? t('updates:this_channel_is_already_at_the_current_version')
                   : compatibilityLabels[available.codex.status]}{' '}
@@ -710,9 +730,14 @@ function UpdatePreferences({
             aria-disabled={busy || undefined}
             checked={status.settings.automatic}
             disabled={!canCheck}
-            onCheckedChange={(automatic) =>
-              void updates.configure({ ...status.settings, automatic })
-            }
+            onCheckedChange={async (automatic) => {
+              if (
+                (await updates.configure({ ...status.settings, automatic })) &&
+                automatic &&
+                channel === subscription
+              )
+                void updates.check();
+            }}
           />
         </div>
       )}

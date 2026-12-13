@@ -60,11 +60,15 @@ async function managerFixture(metadata: unknown = manifest) {
     path: process.env.PATH!,
     version: packageInfo.version,
   });
-  vi.spyOn(registry, 'lookupRelease').mockResolvedValue({
-    name: '@covro/covro',
-    channel: 'stable',
-    version: '9.0.0',
-    covroCodex: metadata,
+  let declaration = metadata;
+  const lookup = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    if (!String(url).endsWith('/latest')) return new Response('', { status: 404 });
+    return Response.json({
+      name: '@covro/covro',
+      version: '9.0.0',
+      covroCommit: 'a'.repeat(40),
+      covroCodex: declaration,
+    });
   });
   let version: string | null = '0.163.0';
   vi.spyOn(codexTarget, 'probeRestartCodex').mockImplementation(async () => {
@@ -92,10 +96,13 @@ async function managerFixture(metadata: unknown = manifest) {
   cleanup.push(() => manager.close());
   await manager.initialize();
   // Drain the startup check before asserting later explicit checks/automatic ticks.
-  await vi.waitFor(() => expect(registry.lookupRelease).toHaveBeenCalled());
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalled());
   await manager.check();
   return {
     manager,
+    setManifest: (next: unknown) => {
+      declaration = next;
+    },
     setVersion: (next: string | null) => {
       version = next;
     },
@@ -127,7 +134,7 @@ it('keeps automatic installation paused for unverified, unsupported, unavailable
   vi.useFakeTimers();
   cleanup.push(() => vi.useRealTimers());
   vi.spyOn(updateFiles, 'readJson').mockResolvedValue(undefined);
-  const { manager, setVersion } = await managerFixture();
+  const { manager, setVersion, setManifest } = await managerFixture();
   const start = vi.spyOn(manager, 'start').mockImplementation(async () => manager.status());
   await vi.advanceTimersByTimeAsync(0);
   for (const channel of ['stable', 'beta', 'dev'] as const) {
@@ -137,20 +144,11 @@ it('keeps automatic installation paused for unverified, unsupported, unavailable
       await vi.advanceTimersByTimeAsync(30 * 60_000);
       expect(start).not.toHaveBeenCalled();
     }
-    vi.mocked(registry.lookupRelease).mockResolvedValue({
-      name: '@covro/covro',
-      channel: 'stable',
-      version: '9.0.0',
-    });
+    setManifest(undefined);
     setVersion('0.164.0');
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     expect(start).not.toHaveBeenCalled();
-    vi.mocked(registry.lookupRelease).mockResolvedValue({
-      name: '@covro/covro',
-      channel: 'stable',
-      version: '9.0.0',
-      covroCodex: manifest,
-    });
+    setManifest(manifest);
   }
   await vi.advanceTimersByTimeAsync(30 * 60_000);
   expect(start).toHaveBeenCalledOnce();

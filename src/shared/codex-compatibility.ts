@@ -64,7 +64,7 @@ export function assessCodexCompatibility(
     version: running,
     manifest,
     status: 'unverified',
-    reason: `${basis === 'restart' ? '重启后的' : '当前'} Codex ${running} 与目标 Covro 的组合尚未验证；自动升级已暂停。`,
+    reason: `${basis === 'restart' ? '重启后的' : '当前'} Codex ${running} 与目标 Covro 的组合尚未验证。`,
   };
 }
 export function requireCodexCompatibility(

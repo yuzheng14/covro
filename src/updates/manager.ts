@@ -1,3 +1,4 @@
+import { npmPackageName } from '../shared/package.js';
 import { nullLogger, type Logger } from '../logging/logger.js';
 import { errorFields } from '../logging/fields.js';
 import { logContext } from '../logging/context.js';
@@ -15,6 +16,7 @@ import lockfile from 'proper-lockfile';
 import { z } from 'zod';
 import { AppError } from '../shared/errors.js';
 import {
+  automaticRepeat,
   automaticUpdateWaiting,
   releaseChannels,
   updateActive,
@@ -27,7 +29,15 @@ import {
 } from '../shared/updates.js';
 import { packageInfo, packageRoot, type CovroPaths } from '../cli/paths.js';
 import { readJson, saveJson } from './files.js';
-import { compareVersions, inspectInstallation, lookupRelease } from './registry.js';
+import { assertSameRelease, automaticCandidate } from './plan.js';
+import {
+  compareVersions,
+  inspectInstallation,
+  lookupAutomaticRelease,
+  lookupRelease,
+  releaseChannel,
+  type Release,
+} from './registry.js';
 import {
   assertRuntime,
   resolveRuntimeTarget,
@@ -36,7 +46,12 @@ import {
 } from './runtime.js';
 import { runningRuntime } from '../cli/runtime.js';
 import { launchRuntime, type LaunchRuntime } from '../cli/runtime-launch.js';
-import { probeRestartCodex, codexConfiguration, type CodexTarget } from './codex-target.js';
+import {
+  assertCodexTarget,
+  probeRestartCodex,
+  codexConfiguration,
+  type CodexTarget,
+} from './codex-target.js';
 import { assertCodexIdentity, type CodexIdentity } from '../codex/identity.js';
 const runtimeChanged = (target: Parameters<typeof changedRuntime>[0]) =>
   changedRuntime(target, runningRuntime());
@@ -67,7 +82,10 @@ export interface UpdateContext {
   reuseTarget?: boolean;
   source?: LaunchRuntime;
 }
-type UpdateCheck = Pick<UpdateStatus, 'available' | 'checkError'> & {
+type UpdateCheck = Pick<
+  UpdateStatus,
+  'available' | 'automaticTarget' | 'automaticError' | 'checkError'
+> & {
   checkedAt: number;
   runtime: { target?: RuntimeTarget; error?: string };
 };
@@ -91,7 +109,7 @@ export class UpdateManager implements UpdateController {
     return result;
   }
   private latestCheck?: UpdateCheck;
-  private planCheck?: { id: string; result: UpdateCheck };
+  private planCheck?: { id: string; result: UpdateCheck; fresh?: boolean };
   private lastCheckAt = 0;
   private checkGeneration = 0;
   private readonly manualChecks = new Map<string, Promise<UpdateStatus>>();
@@ -201,6 +219,15 @@ export class UpdateManager implements UpdateController {
       supported: !this.reason,
       unsupportedReason: this.reason || undefined,
       available: check?.available,
+      automaticTarget:
+        this.settings.automatic &&
+        this.settings.channel === check?.automaticTarget?.requestedChannel
+          ? check.automaticTarget
+          : undefined,
+      automaticError:
+        this.settings.automatic && this.settings.channel === check?.available?.requestedChannel
+          ? check.automaticError
+          : undefined,
       checkedAt: check?.checkedAt,
       checkError: check?.checkError,
       run,
@@ -238,7 +265,7 @@ export class UpdateManager implements UpdateController {
               updateCanCheck(current)
             ) {
               this.publishCheck(check);
-              const candidate = check.available;
+              const candidate = check.automaticTarget;
               // A failed or empty manual check is retryable while the worker is waiting.
               // The worker still makes a fresh, authoritative check before installation.
               if (
@@ -272,6 +299,8 @@ export class UpdateManager implements UpdateController {
     let codexTarget: CodexTarget | undefined;
     let codexError: string | undefined;
     let available: UpdateStatus['available'];
+    let automaticTarget: UpdateStatus['automaticTarget'];
+    let automaticError: string | undefined;
     let checkError: string | undefined;
     if (this.context && !this.reason) {
       try {
@@ -298,66 +327,87 @@ export class UpdateManager implements UpdateController {
     }
     try {
       const local = target && runtimeChanged(target) ? target : undefined;
-      let release;
+      let latest: Awaited<ReturnType<typeof lookupRelease>> | undefined;
       try {
-        release = await lookupRelease(channel, this.network.signal);
+        latest = await lookupRelease(channel, this.network.signal);
       } catch (error) {
         if (!local) throw error;
         checkError = error instanceof Error ? error.message : '无法检查更新';
       }
-      // A preinstalled newer target must never be overwritten by an older channel tag.
-      if (local && (!release || compareVersions(local.version, release.version) >= 0))
-        release = {
-          version: local.version,
-          channel: (local.version.includes('-dev.')
-            ? 'dev'
-            : local.version.includes('-beta.')
-              ? 'beta'
-              : 'stable') as ReleaseChannel,
-          covroCommit: local.covroCommit,
-          gitHead: undefined,
-          covroCodex: local.covroCodex,
-        };
-      if (!release) throw new Error('未找到可用版本');
-      // A preinstalled selected Covro can already supply its own configuration semantics.
+      const useLocal = local && (!latest || compareVersions(local.version, latest.version) >= 0);
+      const automatic = this.settings.automatic && channel === this.settings.channel;
+      let localCodex: CodexTarget | undefined;
+      let localError: string | undefined;
       if (
         this.context &&
-        target &&
+        local &&
         !runtimeError &&
-        target.version === release.version &&
-        runtimeChanged(target)
+        (useLocal || (automatic && compareVersions(local.version, packageInfo.version) > 0))
       ) {
         try {
-          codexTarget = await probeRestartCodex(
+          localCodex = await probeRestartCodex(
             this.context.location,
             this.context.root,
-            target,
+            local,
             undefined,
-            target.root,
+            local.root,
           );
-          codexError = undefined;
         } catch (error) {
-          codexTarget = undefined;
-          codexError = (error as Error).message;
+          localError = (error as Error).message;
         }
       }
-      available = {
-        version: release.version,
-        requestedChannel: channel,
-        channel: release.channel,
-        commit: release.covroCommit ?? release.gitHead,
-        downgrade: compareVersions(release.version, packageInfo.version) < 0,
-        codex: {
-          ...assessCodexCompatibility(
-            release.covroCodex,
-            codexTarget?.identity.version ?? null,
-            'restart',
-          ),
-          ...(codexError ? { reason: codexError } : {}),
-        },
-        codexTarget,
-        codexError,
+      const candidate = (release: Release, reuse: boolean) => {
+        const restart = reuse ? localCodex : codexTarget;
+        const error = reuse ? localError : codexError;
+        return {
+          version: release.version,
+          requestedChannel: channel,
+          channel: release.channel,
+          commit: release.covroCommit ?? release.gitHead,
+          preinstalled: (reuse && release.version !== latest?.version) || undefined,
+          downgrade: compareVersions(release.version, packageInfo.version) < 0,
+          codex: {
+            ...assessCodexCompatibility(
+              release.covroCodex,
+              restart?.identity.version ?? null,
+              'restart',
+            ),
+            ...(error ? { reason: error } : {}),
+          },
+          codexTarget: restart,
+          codexError: error,
+        };
       };
+      if (useLocal)
+        available = candidate(
+          { ...local, name: npmPackageName, channel: releaseChannel(local.version) ?? 'stable' },
+          true,
+        );
+      else if (latest) available = candidate(latest, false);
+      if (!available) throw new Error('未找到可用版本');
+      if (automatic && latest && target && !runtimeError && !checkError && codexTarget) {
+        try {
+          if (target.root === runningRuntime().root && target.version !== packageInfo.version)
+            throw new Error('当前安装版本已变化，请重新检查更新');
+          const selected = await lookupAutomaticRelease(
+            latest,
+            {
+              installed: packageInfo.version,
+              codex: codexTarget.identity.version,
+              local: local && { ...local, codex: localCodex?.identity.version },
+            },
+            this.network.signal,
+          );
+          if (selected) automaticTarget = candidate(selected, local?.version === selected.version);
+        } catch (error) {
+          // Keep the manual result and its confirmation identity independent of history errors.
+          automaticError = '无法确认自动升级版本，请重新检查更新';
+          this.logger.warn('update.automatic_check_failed', {
+            ...errorFields(error),
+            durationMs: Math.round(performance.now() - started),
+          });
+        }
+      }
     } catch (error) {
       available = undefined;
       checkError = error instanceof Error ? error.message : '无法检查更新';
@@ -367,10 +417,17 @@ export class UpdateManager implements UpdateController {
       });
     }
     this.logger.debug('update.check_finished', {
-      outcome: checkError ? 'failed' : 'succeeded',
+      outcome: checkError || automaticError ? 'failed' : 'succeeded',
       durationMs: Math.round(performance.now() - started),
     });
-    return { checkedAt, available, checkError, runtime: { target, error: runtimeError } };
+    return {
+      checkedAt,
+      available,
+      automaticTarget,
+      automaticError,
+      checkError,
+      runtime: { target, error: runtimeError },
+    };
   }
   async configure(input: UpdateSettings) {
     if (!this.context || this.reason) throw new AppError('UPDATE_UNSUPPORTED', this.reason, 409);
@@ -435,7 +492,7 @@ export class UpdateManager implements UpdateController {
       await this.assertAutomaticPlan(current);
       const latest = this.planCheck?.id === id ? this.planCheck.result : undefined;
       if (latest && latest.checkedAt > check.checkedAt) return this.snapshot(latest, current);
-      this.planCheck = { id, result: check };
+      this.planCheck = { id, result: check, fresh };
       if (!this.manualChecks.size) this.publishCheck(check);
       return this.snapshot(check, current);
     });
@@ -446,56 +503,62 @@ export class UpdateManager implements UpdateController {
       if (!run || run.id !== id) throw new Error('升级计划已变化');
       await this.assertAutomaticPlan(run);
       const status = this.snapshot(this.planCheck?.id === id ? this.planCheck.result : undefined);
-      const candidate = status.available;
+      const candidate = status.automaticTarget;
       const target = status.runtime?.target as RuntimeTarget | undefined;
       if (
+        !this.planCheck?.fresh ||
         checkedAt !== status.checkedAt ||
         !candidate ||
         JSON.stringify(candidate) !== JSON.stringify(run.candidate) ||
         JSON.stringify(target) !== JSON.stringify(run.runtime?.target)
       )
         return { ready: false };
+      const pinned = automaticCandidate(status, run);
       if (
-        status.checkError ||
-        status.runtime?.error ||
-        candidate.codex.status !== 'verified' ||
-        candidate.downgrade ||
-        compareVersions(candidate.version, packageInfo.version) <= 0 ||
-        candidate.requestedChannel !== run.channel ||
-        !candidate.commit
+        run.target !== pinned.target ||
+        run.commit !== pinned.commit ||
+        run.sourceChannel !== pinned.sourceChannel ||
+        JSON.stringify(run.codex) !== JSON.stringify(pinned.codex)
       )
-        throw new Error('自动升级目标或兼容性无法确认，请重新检查更新');
+        throw new Error('升级计划版本或来源与检查结果不一致');
       const context = await readJson<UpdateContext>(join(this.context!.directory, 'context.json'));
-      if (!context || !target) throw new Error('缺少升级运行环境');
+      if (!context?.source || !target) throw new Error('缺少升级运行环境');
+      const reuseTarget =
+        runtimeChanged(target) &&
+        target.root !== context.root.replace(/\/$/, '') &&
+        target.version === candidate.version;
+      const restart = await probeRestartCodex(
+        context.location,
+        context.root,
+        target,
+        context.source,
+        reuseTarget ? target.root : context.root,
+      );
+      assertCodexTarget(restart, pinned.codex.target);
       if (!readiness().ready) return { ready: false };
       // Serialize the durable freeze with configure/cancel. No channel retargeting after this point.
       await saveJson(join(this.context!.directory, 'context.json'), {
         ...context,
         target,
-        reuseTarget:
-          runtimeChanged(target) &&
-          target.root !== context.root.replace(/\/$/, '') &&
-          target.version === candidate.version,
+        reuseTarget,
       });
       const frozen: UpdateRun = {
         ...run,
-        target: candidate.version,
-        commit: candidate.commit,
-        sourceChannel: candidate.channel,
-        candidate,
-        codex: {
-          version: candidate.codex.version!,
-          manifest: candidate.codex.manifest!,
-          confirmedUnverified: false,
-          target: candidate.codexTarget,
-        },
-        runtime: { from: run.runtime!.from, target },
+        ...pinned,
         phase: 'installing',
         message: '正在安装候选 npm 包',
         transactionStartedAt: Date.now(),
         updatedAt: Date.now(),
       };
       await saveJson(join(this.context!.directory, 'run.json'), frozen);
+      this.logger.info('update.plan_frozen', {
+        updateId: id,
+        operationId: id,
+        version: pinned.target,
+        codexVersion: pinned.codex.version,
+        outcome: 'succeeded',
+        durationMs: Date.now() - run.startedAt,
+      });
       return { ready: true, run: frozen };
     });
   }
@@ -551,7 +614,10 @@ export class UpdateManager implements UpdateController {
       runtime: run.runtime ? { ...run.runtime, actual: runningRuntime() } : undefined,
     });
   }
-  async start(input: z.infer<typeof updateRequestSchema>, automatic = false) {
+  async start(
+    input: z.infer<typeof updateRequestSchema>,
+    automatic?: UpdateStatus['automaticTarget'],
+  ) {
     const request = updateRequestSchema.parse(input);
     const automaticRevision = this.revision;
     if (!this.context || this.reason) throw new AppError('UPDATE_UNSUPPORTED', this.reason, 409);
@@ -593,32 +659,37 @@ export class UpdateManager implements UpdateController {
           automaticRevision !== this.revision)
       )
         return this.status();
-      if (automatic && checked.available?.codex.status !== 'verified') return this.status();
+      const candidate = automatic ? checked.automaticTarget : checked.available;
+      if (automatic) {
+        if (!candidate || automaticRepeat(before.run, candidate)) return this.status();
+        assertSameRelease(automatic, candidate);
+      }
       if (checked.runtime?.error || !target)
         throw new AppError(
           'UPDATE_RUNTIME',
           checked.runtime?.error ?? '无法确认目标 Node 环境，请重新检查。',
           409,
         );
-      if (!checked.available)
+      if (!candidate)
         throw new AppError('UPDATE_CHECK_FAILED', checked.checkError ?? '未找到可用版本', 502);
-      if (checked.available.downgrade && !request.allowDowngrade)
+      if (candidate.downgrade && !request.allowDowngrade)
         throw new AppError(
           'UPDATE_DOWNGRADE',
           '目标版本较旧，需要明确允许降级；仍将检查数据库兼容性。',
           409,
         );
       if (
-        compareVersions(checked.available.version, packageInfo.version) === 0 &&
+        compareVersions(candidate.version, packageInfo.version) === 0 &&
         !runtimeChanged(target)
       ) {
         return this.configure({ ...this.settings, channel });
       }
       const confirmation = request.codexConfirmation;
-      const codex = checked.available.codex;
+      const codex = candidate.codex;
       const confirmedUnverified = Boolean(
+        !automatic &&
         confirmation &&
-        confirmation.target === checked.available.version &&
+        confirmation.target === candidate.version &&
         confirmation.version === codex.version,
       );
       if (confirmation && !confirmedUnverified)
@@ -635,18 +706,18 @@ export class UpdateManager implements UpdateController {
       const run: UpdateRun = {
         id: request.clientOperationId,
         from: packageInfo.version,
-        target: checked.available.version,
+        target: candidate.version,
         channel,
-        sourceChannel: checked.available.channel,
-        commit: checked.available.commit,
+        sourceChannel: candidate.channel,
+        commit: candidate.commit,
         codex: {
           version: codex.version!,
           manifest: codex.manifest!,
           confirmedUnverified,
-          target: checked.available.codexTarget,
+          target: candidate.codexTarget,
         },
         automatic: automatic ? { revision: automaticRevision } : undefined,
-        candidate: checked.available,
+        candidate,
         transactionStartedAt: automatic ? undefined : Date.now(),
         phase: automatic ? 'waiting' : 'installing',
         message: automatic ? '等待所有任务结束后重新检查更新' : '正在安装候选 npm 包',
@@ -768,16 +839,12 @@ export class UpdateManager implements UpdateController {
         !updateActive(before) &&
         revision === this.revision &&
         this.settings.automatic &&
-        !result.checkError &&
-        result.available &&
-        result.available.requestedChannel === this.settings.channel &&
-        result.available.codex.status === 'verified' &&
-        !result.available.downgrade &&
-        compareVersions(result.available.version, packageInfo.version) > 0 &&
-        result.run?.target !== result.available.version &&
+        result.automaticTarget &&
+        result.automaticTarget.requestedChannel === this.settings.channel &&
+        !automaticRepeat(result.run, result.automaticTarget) &&
         !updateActive(result.run)
       )
-        return this.start({ clientOperationId: crypto.randomUUID() }, true);
+        return this.start({ clientOperationId: crypto.randomUUID() }, result.automaticTarget);
       return result;
     })();
     try {
