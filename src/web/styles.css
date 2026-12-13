@@ -4333,6 +4333,7 @@ dd {
 }
 
 .local-file-link {
+  overflow-wrap: anywhere;
   text-decoration-style: dotted;
   text-decoration-thickness: 1px;
 }
@@ -4502,12 +4503,13 @@ dd {
   padding: 20px 32px 48px;
   scroll-padding: 24px;
 }
-.video-preview-player {
+.media-preview-player {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 16px;
 }
-.video-preview-player > video {
+.media-preview-player > video {
   display: block;
   width: 100%;
   max-height: 100%;
@@ -4515,8 +4517,23 @@ dd {
   background: #000;
   border-radius: 8px;
 }
-.video-preview-player > video[hidden] {
-  display: none;
+.audio-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 32px;
+  width: min(100%, 480px);
+}
+.audio-preview > svg {
+  box-sizing: content-box;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 32px;
+  border-radius: 28px;
+}
+.audio-preview > audio {
+  width: 100%;
+  min-width: 0;
 }
 .file-preview-scroll > .markdown {
   max-width: 760px;

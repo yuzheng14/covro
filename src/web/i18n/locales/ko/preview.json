@@ -139,5 +139,10 @@
   "video_error_missing": "동영상 파일이 없거나 삭제되었습니다.",
   "video_error_access": "이 동영상에 접근할 수 없습니다.",
   "video_error_unsupported": "브라우저에서 이 동영상의 형식 또는 코덱을 지원하지 않습니다.",
-  "video_error_network": "동영상을 불러오지 못했습니다. 다시 시도해 주세요."
+  "video_error_network": "동영상을 불러오지 못했습니다. 다시 시도해 주세요.",
+  "audio_preview": "오디오 미리보기",
+  "audio_error_missing": "오디오 파일이 없거나 삭제되었습니다.",
+  "audio_error_access": "이 오디오 파일에 접근할 수 없습니다.",
+  "audio_error_unsupported": "오디오 파일이 손상되었거나 브라우저에서 이 형식 또는 코덱을 지원하지 않을 수 있습니다.",
+  "audio_error_network": "오디오를 불러오지 못했습니다. 다시 시도해 주세요."
 }

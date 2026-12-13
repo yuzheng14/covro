@@ -139,5 +139,10 @@
   "video_error_missing": "This video is missing or has been deleted.",
   "video_error_access": "You do not have access to this video.",
   "video_error_unsupported": "Your browser cannot play this video format or codec.",
-  "video_error_network": "The video could not be loaded. Try again."
+  "video_error_network": "The video could not be loaded. Try again.",
+  "audio_preview": "Audio preview",
+  "audio_error_missing": "This audio file is missing or has been deleted.",
+  "audio_error_access": "You do not have access to this audio file.",
+  "audio_error_unsupported": "The file may be damaged, or your browser may not support its format or codec.",
+  "audio_error_network": "The audio could not be loaded. Try again."
 }

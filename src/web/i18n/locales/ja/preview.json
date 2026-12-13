@@ -139,5 +139,10 @@
   "video_error_missing": "動画ファイルが見つからないか、削除されています。",
   "video_error_access": "この動画にアクセスできません。",
   "video_error_unsupported": "お使いのブラウザーはこの動画の形式またはコーデックに対応していません。",
-  "video_error_network": "動画を読み込めませんでした。もう一度お試しください。"
+  "video_error_network": "動画を読み込めませんでした。もう一度お試しください。",
+  "audio_preview": "音声プレビュー",
+  "audio_error_missing": "音声ファイルが見つからないか、削除されています。",
+  "audio_error_access": "この音声ファイルにアクセスできません。",
+  "audio_error_unsupported": "音声ファイルが破損しているか、ブラウザーがこの形式またはコーデックに対応していない可能性があります。",
+  "audio_error_network": "音声を読み込めませんでした。もう一度お試しください。"
 }

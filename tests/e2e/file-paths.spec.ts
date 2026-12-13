@@ -37,7 +37,10 @@ function trackReads(page: Page) {
   const requests: string[] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (request.isNavigationRequest() || /\/(markdown|json|text|images|video)$/.test(url.pathname))
+    if (
+      request.isNavigationRequest() ||
+      /\/(markdown|json|text|images|video|audio)$/.test(url.pathname)
+    )
       requests.push(url.searchParams.get('path') ?? url.pathname);
   });
   return requests;

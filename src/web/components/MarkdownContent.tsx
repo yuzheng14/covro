@@ -9,7 +9,7 @@ import {
   localPreviewUrl,
   relativeToFile,
 } from '../lib/local-files';
-import { FilePath } from './FilePath';
+import { FilePath, LocalAttachment } from './FilePath';
 import { useFilePreview } from './FilePreviewProvider';
 import { isImagePath, localImagePath, localImageUrl } from '../lib/local-images';
 import { LocalImage, RemoteImage, useImagePreview } from './ImagePreview';
@@ -134,8 +134,14 @@ const markdownComponents: Components = {
     if (path) {
       // Some replies embed non-image attachments with image syntax. Do not
       // send a ZIP or other known non-image file to the thumbnail reader.
-      if (!isImagePath(path) && /\.[^./]+$/.test(path))
-        return linked ? alt : <FilePath key={path} path={path} label={alt || undefined} />;
+      if (!isImagePath(path) && /\.[^./]+$/.test(path)) {
+        if (linked) return alt;
+        return typeof src === 'string' && localPreviewPath(src) ? (
+          <LocalAttachment key={path} path={path} label={alt || undefined} />
+        ) : (
+          <FilePath key={path} path={path} label={alt || undefined} />
+        );
+      }
       const image = (
         <LocalImage key={path} path={path} alt={alt} title={title} interactive={!linked} />
       );

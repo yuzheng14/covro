@@ -76,7 +76,7 @@ export function localPreviewPath(destination: string): string | undefined {
   const path = localLinkPath(destination);
   if (!path) return;
   const format = filePreviewFormat(path);
-  if (format && (format === 'video' || !drivePath.test(path))) return path;
+  if (format && (format === 'video' || format === 'audio' || !drivePath.test(path))) return path;
 }
 
 const absolute = (path: string) => /^(?:\/(?!\/)|[a-z]:[\\/])/i.test(path);

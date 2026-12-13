@@ -1,18 +1,26 @@
 import { Readable } from 'node:stream';
 import { AppError } from '../shared/errors.js';
-import { videoContentType } from '../shared/file-preview.js';
+import { audioContentType, videoContentType } from '../shared/file-preview.js';
 import { openLocalFile, type FileScope } from './local-files.js';
 
-export async function openLocalVideo(path: string | undefined, scope: FileScope) {
+export async function openLocalMedia(
+  path: string | undefined,
+  scope: FileScope,
+  kind: 'audio' | 'video',
+) {
+  const audio = kind === 'audio';
+  const contentType = audio ? audioContentType : videoContentType;
   const { file, before, candidate } = await openLocalFile(path, scope, {
-    code: 'VIDEO',
-    label: '视频',
+    code: audio ? 'AUDIO' : 'VIDEO',
+    label: audio ? '音频' : '视频',
     validatePath(candidate) {
-      if (!videoContentType(candidate))
-        throw new AppError('UNSUPPORTED_VIDEO_TYPE', '仅支持 MP4 和 WebM 视频文件', 415);
+      if (contentType(candidate)) return;
+      throw audio
+        ? new AppError('UNSUPPORTED_AUDIO_TYPE', '不支持此音频文件类型', 415)
+        : new AppError('UNSUPPORTED_VIDEO_TYPE', '仅支持 MP4 和 WebM 视频文件', 415);
     },
   });
-  return { file, size: before.size, contentType: videoContentType(candidate)! };
+  return { file, size: before.size, contentType: contentType(candidate)! };
 }
 
 function byteRange(header: string | null, size: number) {
@@ -30,8 +38,8 @@ function byteRange(header: string | null, size: number) {
   return start <= end ? { start, end } : null;
 }
 
-export async function streamVideo(
-  { file, size, contentType }: Awaited<ReturnType<typeof openLocalVideo>>,
+export async function streamMedia(
+  { file, size, contentType }: Awaited<ReturnType<typeof openLocalMedia>>,
   request: Request,
 ) {
   const headers = {

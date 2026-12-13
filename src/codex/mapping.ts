@@ -246,7 +246,12 @@ export function mapItem(item: ThreadItem): ItemView {
         text: replies
           ? replies.map((reply) => `${reply.question}\n${reply.answer}`).join('\n\n')
           : item.content
-              .filter((input) => input.type !== 'image' && input.type !== 'localImage')
+              .filter(
+                (input) =>
+                  input.type !== 'image' &&
+                  input.type !== 'localImage' &&
+                  input.type !== 'localAudio',
+              )
               .map((input) => (input.type === 'text' ? input.text : `[${input.type}]`))
               .join('\n'),
         ...(replies ? { questionReplies: replies } : {}),

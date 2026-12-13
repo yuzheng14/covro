@@ -15,6 +15,7 @@ import { emptyImageState, LocalImageCache, type ImageState } from '../lib/local-
 import { Button } from './ui/button';
 import { ControlHint } from './ControlHint';
 import { Icon } from './Icon';
+import { useFilePreview } from './FilePreviewProvider';
 
 type ImageSource = { path: string; url?: never } | { url: string; path?: never };
 type ImageTarget = ImageSource & {
@@ -40,6 +41,7 @@ function ScopedImagePreviewProvider({
   children: ReactNode;
 }) {
   const [target, setTarget] = useState<ImageTarget>();
+  const { closeMedia } = useFilePreview();
   const epoch = useContext(ImagePreviewEpoch);
   const cache = useMemo(
     () => (threadId ? new LocalImageCache(threadId) : undefined),
@@ -47,7 +49,18 @@ function ScopedImagePreviewProvider({
   );
   useEffect(() => setTarget(undefined), [epoch]);
   useEffect(() => () => cache?.clear(), [cache]);
-  const context = useMemo(() => ({ threadId, cache, open: setTarget }), [threadId, cache]);
+  const context = useMemo(
+    () => ({
+      threadId,
+      cache,
+      open: (image: ImageTarget) => {
+        // The image dialog is independent of the file panel. Stop media but keep a parent document open.
+        closeMedia();
+        setTarget(image);
+      },
+    }),
+    [threadId, cache, closeMedia],
+  );
   return (
     <ImageContext value={context}>
       {children}

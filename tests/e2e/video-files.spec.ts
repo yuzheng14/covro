@@ -242,6 +242,7 @@ if (largeFixture)
     await video.evaluate((el: HTMLVideoElement, target) => (el.currentTime = target), seekTo);
     await range;
     await expect(video).toHaveJSProperty('seeking', false);
-    await expect(video).toHaveJSProperty('currentTime', seekTo);
+    // Chromium rounds media timestamps to microseconds, including fractional durations.
+    expect(await video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeCloseTo(seekTo, 5);
     await close(page).click();
   });

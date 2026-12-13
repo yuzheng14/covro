@@ -9,15 +9,16 @@ import {
 } from 'react';
 import { filePreviewFormat } from '../../shared/file-preview';
 import { FilePreview } from './FilePreview';
-import { VideoPreview } from './VideoPreview';
+import { MediaPreview } from './MediaPreview';
 import { DiffPreview, type DiffPreviewTarget } from './DiffPreview';
 
 const PreviewContext = createContext<{
   threadId?: string;
   cwd?: string;
   open: (path: string) => void;
+  closeMedia: () => void;
   openDiff: (target: DiffPreviewTarget) => void;
-}>({ open: () => {}, openDiff: () => {} });
+}>({ open: () => {}, closeMedia: () => {}, openDiff: () => {} });
 export const useFilePreview = () => useContext(PreviewContext);
 export const useDiffPreview = () => useContext(PreviewContext).openDiff;
 
@@ -36,7 +37,7 @@ export function FilePreviewProvider({
 }) {
   const [target, setTarget] = useState<
     { threadId: string } & (
-      { kind: 'file'; path: string } | { kind: 'diff'; diff: DiffPreviewTarget }
+      { kind: 'file' | 'media'; path: string } | { kind: 'diff'; diff: DiffPreviewTarget }
     )
   >();
   useEffect(() => setTarget(undefined), [threadId]);
@@ -46,8 +47,12 @@ export function FilePreviewProvider({
       threadId,
       cwd,
       open: (path: string) => {
-        if (threadId) setTarget({ threadId, kind: 'file', path });
+        if (!threadId) return;
+        const format = filePreviewFormat(path);
+        const kind = format === 'audio' || format === 'video' ? 'media' : 'file';
+        setTarget({ threadId, kind, path });
       },
+      closeMedia: () => setTarget((current) => (current?.kind === 'media' ? undefined : current)),
       openDiff: (diff: DiffPreviewTarget) => {
         if (threadId)
           setTarget({
@@ -59,16 +64,13 @@ export function FilePreviewProvider({
     }),
     [threadId, cwd, getHistoryCursor],
   );
-  const Preview =
-    target?.kind === 'file' && filePreviewFormat(target.path) === 'video'
-      ? VideoPreview
-      : FilePreview;
+  const Preview = target?.kind === 'media' ? MediaPreview : FilePreview;
   return (
     <PreviewContext value={context}>
       {children}
       {target &&
         target.threadId === threadId &&
-        (target.kind === 'file' ? (
+        (target.kind !== 'diff' ? (
           <Preview
             key={`${previewEpoch}:${threadId}:${target.path}`}
             threadId={target.threadId}

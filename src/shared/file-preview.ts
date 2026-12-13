@@ -17,10 +17,21 @@ export function videoContentType(path: string): 'video/mp4' | 'video/webm' | und
   return undefined;
 }
 
+// Match containers only. The browser determines whether it can decode the actual track.
+export function audioContentType(path: string) {
+  if (/\.mp3$/i.test(path)) return 'audio/mpeg';
+  if (/\.wav$/i.test(path)) return 'audio/wav';
+  if (/\.m4a$/i.test(path)) return 'audio/mp4';
+  if (/\.(ogg|oga|opus)$/i.test(path)) return 'audio/ogg';
+  if (/\.flac$/i.test(path)) return 'audio/flac';
+  return undefined;
+}
+
 export function filePreviewFormat(
   path: string,
-): 'markdown' | 'json' | 'text' | 'video' | undefined {
+): 'markdown' | 'json' | 'text' | 'video' | 'audio' | undefined {
   if (videoContentType(path)) return 'video';
+  if (audioContentType(path)) return 'audio';
   if (/\.(md|markdown)$/i.test(path)) return 'markdown';
   if (/\.json$/i.test(path)) return 'json';
   const extension = /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase();

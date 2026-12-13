@@ -116,7 +116,7 @@ import { readLocalImage } from './images.js';
 import { temporaryFileRoots, type FileScope } from './local-files.js';
 import { readLocalMarkdown } from './markdown.js';
 import { readLocalText } from './text-files.js';
-import { openLocalVideo } from './video-files.js';
+import { openLocalMedia } from './media-files.js';
 import { readLocalJson } from './json-files.js';
 import { readLocalVisualization } from './visualization.js';
 import { sessionCreationResult } from './session-creation.js';
@@ -1836,7 +1836,21 @@ export class GatewayService {
   }
 
   openThreadVideo(threadId: string, path: string | undefined) {
-    return this.readThreadFile(threadId, path, openLocalVideo, ({ file }) => file.close());
+    return this.readThreadFile(
+      threadId,
+      path,
+      (path, scope) => openLocalMedia(path, scope, 'video'),
+      ({ file }) => file.close(),
+    );
+  }
+
+  openThreadAudio(threadId: string, path: string | undefined) {
+    return this.readThreadFile(
+      threadId,
+      path,
+      (path, scope) => openLocalMedia(path, scope, 'audio'),
+      ({ file }) => file.close(),
+    );
   }
 
   private async readThreadFile<T>(

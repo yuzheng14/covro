@@ -800,6 +800,7 @@ function markdownReply(
     | 'text'
     | 'browser-completion'
     | 'visualization'
+    | 'audio'
     | 'video',
 ): void {
   const item: Extract<ThreadItem, { type: 'agentMessage' }> = {
@@ -894,6 +895,13 @@ function markdownReply(
         ['csv', 'tsv', 'toml', 'yaml', 'yml', 'jsonl', 'log', 'ini']
           .map((extension) => `[${extension.toUpperCase()}](docs/sample.${extension})`)
           .join(' · '),
+    ];
+  if (kind === 'audio')
+    chunks = [
+      '配音已整理好，点击文件即可试听。\n\n' +
+        '[片头配音](<audio/片头 配音.MP3>) · ![录音原稿](audio/sample.wav) · [分轨说明](audio/index.md)\n\n' +
+        '[M4A](audio/sample.m4a) · [Ogg](audio/sample.ogg) · [Opus](audio/sample.opus) · [FLAC](audio/sample.flac)\n\n' +
+        '[完整录音](audio/long.wav) · [台词](audio/script.txt) · [封面](audio/cover.png) · [配乐视频](audio/demo.mp4) · [外部音频](https://example.com/sample.mp3)',
     ];
   if (kind === 'video')
     chunks = [
@@ -2800,6 +2808,8 @@ function receive(request: ClientRequest): void {
       };
       if (text.includes('[local-attachment]'))
         input.content.push({ type: 'localImage', path: '/Users/demo/Desktop/原图 #1%20.png' });
+      if (text.includes('请整理这段录音和片头配音'))
+        input.content.push({ type: 'localAudio', path: join(thread.cwd, 'audio/录音 #1%20.wav') });
       const turn: Turn = {
         id: randomUUID(),
         clientTurnId: null,
@@ -3056,6 +3066,7 @@ function receive(request: ClientRequest): void {
       } else if (prompt.includes('[json-files]')) markdownReply(thread, turn, 'json');
       else if (prompt.includes('[diff-preview')) diffPreviewScenario(thread, turn, prompt);
       else if (prompt.includes('[video-files]')) markdownReply(thread, turn, 'video');
+      else if (prompt.includes('请整理这段录音和片头配音')) markdownReply(thread, turn, 'audio');
       else if (prompt.includes('[text-files]')) markdownReply(thread, turn, 'text');
       else if (prompt.includes('[markdown-files]')) markdownReply(thread, turn, 'files');
       else if (prompt.includes('请列出本次构建产物和相关文档'))

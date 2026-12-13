@@ -10,7 +10,8 @@ import {
 import { Check, Copy, Folder } from 'lucide-react';
 import { useCopyText } from '../hooks/useCopyText';
 import { t } from '../i18n';
-import { displayFilePath } from '../lib/local-files';
+import { audioContentType } from '../../shared/file-preview';
+import { displayFilePath, localPreviewUrl } from '../lib/local-files';
 import { useFilePreview } from './FilePreviewProvider';
 import { Button } from './ui/button';
 
@@ -74,6 +75,27 @@ export function FilePath({
         <PathPopover key={text} id={id} text={text} unresolved={unresolved} onClose={close} />
       )}
     </span>
+  );
+}
+
+/** Codex attachments are literal paths. Preserve #, % and ? in their filenames. */
+export function LocalAttachment({ path, label }: { path: string; label?: string }) {
+  const { threadId, open } = useFilePreview();
+  return (
+    <FilePath path={path} label={label}>
+      {threadId && audioContentType(path) && (
+        <a
+          className="local-file-link"
+          href={localPreviewUrl(threadId, path)}
+          onClick={(event) => {
+            event.preventDefault();
+            open(path);
+          }}
+        >
+          {label || path.split(/[\\/]/).at(-1)}
+        </a>
+      )}
+    </FilePath>
   );
 }
 
