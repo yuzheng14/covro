@@ -154,6 +154,7 @@ try {
         '0.177.0',
         '0.177.1',
         '0.177.3',
+        '0.177.4',
       ].includes(expectedVersion)
     ) {
       failures.push({ code: 'bio_policy', expected: 'bioPolicy' });
@@ -171,6 +172,7 @@ try {
         '0.177.0',
         '0.177.1',
         '0.177.3',
+        '0.177.4',
       ].includes(expectedVersion)
     ) {
       failures.push(
@@ -179,9 +181,16 @@ try {
       );
     }
     if (
-      ['0.172.0', '0.173.0', '0.174.0', '0.175.0', '0.177.0', '0.177.1', '0.177.3'].includes(
-        expectedVersion,
-      )
+      [
+        '0.172.0',
+        '0.173.0',
+        '0.174.0',
+        '0.175.0',
+        '0.177.0',
+        '0.177.1',
+        '0.177.3',
+        '0.177.4',
+      ].includes(expectedVersion)
     ) {
       failures.push(
         { code: 'bio_policy', expected: 'bioPolicy', openStream: 'error' },
