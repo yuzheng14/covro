@@ -9,6 +9,7 @@
 * **conversation:** copy local file paths without opening previews ([#505](https://github.com/yuzheng14/covro/issues/505)) ([e474a14](https://github.com/yuzheng14/covro/commit/e474a144ddfe1a15098fd2c076de68fd3681f117)), closes [#495](https://github.com/yuzheng14/covro/issues/495)
 * **mcp:** create unassigned sessions with an explicit null project ID ([#503](https://github.com/yuzheng14/covro/issues/503)) ([b058568](https://github.com/yuzheng14/covro/commit/b058568c54336ee5f211136ec09426ddc819e13f)), closes [#493](https://github.com/yuzheng14/covro/issues/493)
 * **notifications:** mute automatic alerts per session ([#504](https://github.com/yuzheng14/covro/issues/504)) ([0bab9ad](https://github.com/yuzheng14/covro/commit/0bab9adc672279f39f2abd8e9a5445c35c9fb1b4)), closes [#492](https://github.com/yuzheng14/covro/issues/492)
+* **settings:** separate browser preferences from new session defaults and warn before discarding unsaved changes ([#497](https://github.com/yuzheng14/covro/pull/497)) ([9f9222b](https://github.com/yuzheng14/covro/commit/9f9222b941a35643c6ea8d550a88ffd76b8a9c32))
 * **settings:** review service changes by activation time ([#499](https://github.com/yuzheng14/covro/issues/499)) ([9c1292b](https://github.com/yuzheng14/covro/commit/9c1292bfc04bf7dab9bc1179e879793fe53aadd0))
 * **updates:** show the restart target and separate plans from preferences ([#496](https://github.com/yuzheng14/covro/issues/496)) ([bf8b7e2](https://github.com/yuzheng14/covro/commit/bf8b7e256bed5ee2786087d640e3bac8f66697a3))
 
