@@ -4,6 +4,8 @@ import { localPreviewUrl } from './local-files';
 import { scopeApi } from '../../shared/workspace-scope';
 import type {
   ApiError,
+  ApprovalSnapshot,
+  ApprovalView,
   AttentionRequest,
   TextFile,
   RuntimeSettings,
@@ -145,6 +147,12 @@ export const api = {
   threadSnapshot: (threadId: string, signal?: AbortSignal) =>
     request<{ data: ThreadView; cursor: import('../../shared/types').Cursor }>(
       `/api/threads/${encodeURIComponent(threadId)}/snapshot`,
+      undefined,
+      signal,
+    ),
+  approvals: (scope: string, view: ApprovalView, signal: AbortSignal) =>
+    request<ApprovalSnapshot>(
+      `/api/approvals?${new URLSearchParams({ scope, view })}`,
       undefined,
       signal,
     ),

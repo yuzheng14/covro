@@ -347,6 +347,8 @@ export type ThreadSummary = Pick<
   /** At least one schedule can still trigger, independent of turn execution. */
   hasActiveLoops?: boolean;
   pendingActionCount: number;
+  /** Changes when a pending approval is claimed, even while its action is still responding. */
+  pendingApprovalCount?: number;
   /** Unanswered async question groups; independent of execution status. */
   pendingQuestionCount?: number;
   /** Stable identity of the latest known turn; absent when history is not loaded. */
@@ -425,6 +427,18 @@ export interface PendingAction {
   questionAnswers?: Record<string, string[]>;
   permissionRequest?: PermissionRequest;
   elicitation?: ElicitationRequest;
+}
+export type ApprovalView = 'counts' | 'current' | 'all';
+export interface ApprovalEntry {
+  threadId: string;
+  projectId: string | null;
+  title: string;
+  action: PendingAction;
+}
+export interface ApprovalSnapshot {
+  total: number;
+  current: number;
+  entries: ApprovalEntry[];
 }
 export type ActionResolution =
   | { decision: string; content?: Record<string, ElicitationValue>; persist?: 'session' }

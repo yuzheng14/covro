@@ -1,4 +1,4 @@
-import { UNASSIGNED_SCOPE } from '../shared/workspace-scope';
+import { scopeKey, UNASSIGNED_SCOPE } from '../shared/workspace-scope';
 import { displayMessage, messageDetails } from './i18n/messages';
 import { t, useInterfaceLocale } from './i18n';
 import {
@@ -37,6 +37,7 @@ import { SessionNotifications } from './components/SessionNotifications';
 import { HeaderActions } from './components/HeaderActions';
 import { Composer } from './components/Composer';
 import { ActionCard } from './components/ActionCard';
+import { ApprovalsButton, ApprovalsDialog } from './components/ApprovalsDialog';
 import { Diagnostics, DiagnosticsEntry } from './components/Diagnostics';
 import { isActive, Status } from './components/Status';
 import { Icon } from './components/Icon';
@@ -161,7 +162,15 @@ export function App() {
     setSidebarOpen(false);
     setProjectDialog({ kind: 'add' });
   };
-  const { thread, system } = workspace;
+  const { thread, system, approvals } = workspace;
+  const approvalsOpen = approvals.view !== 'counts' && !workspace.authRequired;
+  const approvalButton = (
+    <ApprovalsButton
+      total={approvals.snapshot?.total}
+      disabled={workspace.authRequired}
+      onOpen={() => approvals.setView('current')}
+    />
+  );
   const [questionDialog, setQuestionDialog] = useState<string>();
   const questionReturn = useRef<HTMLButtonElement | null>(null);
   const [locatedQuestion, setLocatedQuestion] = useState<{
@@ -813,6 +822,7 @@ export function App() {
         settingsAction={<SettingsTrigger open={settingsOpen} onOpen={() => openSettings()} />}
         appActions={
           <>
+            {!sidebarOverlay && approvalButton}
             <BackgroundTasks
               tasks={backgroundTasks}
               runLoop={runLoop}
@@ -904,6 +914,7 @@ export function App() {
             </div>
           </div>
           <div className="topbar-status">
+            {sidebarOverlay && approvalButton}
             <HeaderActions
               compact={compactHeader}
               trigger={moreActions}
@@ -986,6 +997,30 @@ export function App() {
           )}
         </header>
         {!workspace.authRequired && <AgentNotifications notifications={workspace.notifications} />}
+        {approvalsOpen && (
+          <ApprovalsDialog
+            approvals={approvals}
+            projects={workspace.projects}
+            scope={workspace.projectId}
+            connected={canControl}
+            canOperate={canControl && !compatibilityConfirmationRequired(system)}
+            busy={workspace.busy}
+            operations={workspace.operations}
+            onRefresh={() => {
+              approvals.refresh();
+              void workspace.refreshOperations(true);
+            }}
+            onRecover={(entry) => {
+              approvals.setView('counts');
+              openRecovery(entry);
+            }}
+            onOpenThread={(entry) => {
+              approvals.setView('counts');
+              void workspace.selectThread(entry.threadId, scopeKey(entry.projectId));
+            }}
+            onResolve={workspace.resolveAction}
+          />
+        )}
         {questionsOpen && thread && questions && (
           <PendingQuestionsDialog
             key={thread.id}
@@ -1188,6 +1223,7 @@ export function App() {
             !diagnosticsOpen &&
             !settingsOpen &&
             !questionsOpen &&
+            !approvalsOpen &&
             !workspace.authRequired &&
             !compatibilityDialogOpen
           }
@@ -1219,12 +1255,7 @@ export function App() {
                       unsettledFor(action.actionId)
                     }
                     onResolve={(resolution) => {
-                      void workspace.run(
-                        'resolve',
-                        action.actionId,
-                        `/api/actions/${encode(action.actionId)}/resolve`,
-                        { resolution },
-                      );
+                      void workspace.resolveAction(action.actionId, resolution);
                     }}
                   />
                   {workspace.operations

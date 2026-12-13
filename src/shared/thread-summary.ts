@@ -11,6 +11,8 @@ export function completedTurnId(thread: ThreadSummary): string | undefined {
 /** Overview messages deliberately omit conversation content and control payloads. */
 export function toThreadSummary(thread: ThreadView): ThreadSummary {
   const lastTurn = thread.turns.at(-1);
+  const attention = pendingAttention(thread);
+  const approvals = attention.filter((request) => request.kind === 'approval').length;
   return {
     id: thread.id,
     ...(thread.notificationsMuted && { notificationsMuted: true }),
@@ -27,9 +29,8 @@ export function toThreadSummary(thread: ThreadView): ThreadSummary {
     pendingActionCount: thread.actions.filter(
       (action) => action.status === 'pending' || action.status === 'responding',
     ).length,
-    pendingQuestionCount: pendingAttention(thread).filter(
-      (request) => request.target.kind === 'question',
-    ).length,
+    ...(approvals ? { pendingApprovalCount: approvals } : {}),
+    pendingQuestionCount: attention.filter((request) => request.target.kind === 'question').length,
     ...(lastTurn === undefined ? {} : { lastTurnId: lastTurn.id, lastTurnStatus: lastTurn.status }),
   };
 }

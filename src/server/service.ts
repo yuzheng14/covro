@@ -32,7 +32,7 @@ import { CapacityRetries, type CapacityAttempt } from './capacity-retry.js';
 import { isModelCapacityError } from '../shared/turn-errors.js';
 import { randomUUID } from 'node:crypto';
 import type { GoalMutation } from '../shared/thread-goal.js';
-import { attentionKey, pendingAttention } from '../shared/thread-attention.js';
+import { attentionKey, isApprovalAction, pendingAttention } from '../shared/thread-attention.js';
 import { ShellService } from './shell.js';
 import { assertProjectInstructionsMissing, PROJECT_INIT_PROMPT } from './project-init.js';
 import { recapInput } from './thread-recap.js';
@@ -43,7 +43,7 @@ import type { StartShellInput } from '../shared/shell.js';
 import { realpathSync } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import { WorkspaceRegistry } from './workspaces.js';
-import { UNASSIGNED_SCOPE } from '../shared/workspace-scope.js';
+import { scopeKey, UNASSIGNED_SCOPE } from '../shared/workspace-scope.js';
 import { AppError } from '../shared/errors.js';
 import { sessionMessageInput, type SessionMessage } from '../shared/session-message.js';
 import { SessionMessageStore } from './db/session-messages.js';
@@ -55,6 +55,8 @@ import {
 } from '../shared/elicitation.js';
 import { completedTurnId, toThreadSummary } from '../shared/thread-summary.js';
 import type {
+  ApprovalSnapshot,
+  ApprovalView,
   DismissQuestionsInput,
   ArchiveThreadInput,
   ConfirmCompatibilityInput,
@@ -1460,6 +1462,45 @@ export class GatewayService {
     await this.refreshGoal(thread);
     this.workspaces.assertOwnership(thread.projectId, thread.cwd, thread.id);
     return thread;
+  }
+
+  /** Live RPCs are independent of sidebar pagination, subscriptions and notification policy. */
+  pendingApprovals(scope: string, view: ApprovalView): ApprovalSnapshot {
+    const result: ApprovalSnapshot = { total: 0, current: 0, entries: [] };
+    const authorized = new Map<string, boolean>();
+    for (const action of this.projection.actions.values()) {
+      if (
+        !action.threadId ||
+        action.status !== 'pending' ||
+        action.codexEpoch !== this.codex.epoch ||
+        !isApprovalAction(action)
+      )
+        continue;
+      const thread = this.projection.get(action.threadId);
+      if (!thread || thread.archived) continue;
+      if (!authorized.has(thread.id)) {
+        try {
+          this.workspaces.assertOwnership(thread.projectId, thread.cwd, thread.id);
+          authorized.set(thread.id, true);
+        } catch {
+          // As with overview summaries, inaccessible sessions must not leak even a count.
+          authorized.set(thread.id, false);
+        }
+      }
+      if (!authorized.get(thread.id)) continue;
+      const current = scopeKey(thread.projectId) === scope;
+      result.total++;
+      if (current) result.current++;
+      if (view === 'all' || (view === 'current' && current)) {
+        result.entries.push({
+          threadId: thread.id,
+          projectId: thread.projectId,
+          title: thread.title,
+          action: structuredClone(action),
+        });
+      }
+    }
+    return result;
   }
 
   getThreadAttention(threadId: string) {

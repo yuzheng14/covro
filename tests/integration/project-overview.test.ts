@@ -36,7 +36,7 @@ function setup(logger?: ReturnType<typeof captureLogger>['logger']) {
     { projects: registered, dataDir: join(database.directory, 'data') },
     join(database.directory, 'config.json'),
   );
-  const app = createApp({ config, service, staticDir: join(database.directory, 'web') });
+  const app = createApp({ config, service, logger, staticDir: join(database.directory, 'web') });
   return { ...database, first, second, outside, projects, codex, service, app };
 }
 afterEach(() => {
@@ -464,6 +464,107 @@ describe('project conversation overview', () => {
         overview.filter((event) => event.type === 'event' && event.kind === 'threadSummary'),
       ),
     ).not.toContain('Private');
+  });
+
+  it('lists each authorized approval independently of sidebar pages and notification delivery', async () => {
+    const { logger, records } = captureLogger();
+    const { service, app, codex, outside } = setup(logger);
+    const first = await create(service, 'first');
+    const second = await create(service, 'second');
+    const hidden = await create(service, 'first');
+    const a = approval(first, 'turn');
+    const b = approval(second, 'turn');
+    const mcp: PendingAction = {
+      ...a,
+      actionId: 'mcp',
+      kind: 'elicitation',
+      elicitation: {
+        serverName: 'upload',
+        mode: 'form',
+        fields: [],
+        approval: { allowSession: false },
+      },
+    };
+    for (const action of [
+      a,
+      mcp,
+      b,
+      approval(hidden, 'turn'),
+      approval('unowned', 'turn'),
+      { ...mcp, actionId: 'form', elicitation: { serverName: 'ask', mode: 'form', fields: [] } },
+      { ...a, actionId: 'prompt', kind: 'questions' },
+      { ...a, actionId: 'future', kind: 'unsupported' },
+      { ...a, actionId: 'stale', status: 'expired' },
+      { ...a, actionId: 'claimed', status: 'responding' },
+    ] satisfies PendingAction[])
+      codex.emit({ type: 'action', action });
+    service.projection.get(hidden)!.cwd = outside;
+    const endpoint = 'http://127.0.0.1:8787/api/approvals?scope=first';
+    const counts = await app.request(endpoint);
+    expect(counts.headers.get('cache-control')).toBe('no-store');
+    expect(await counts.json()).toEqual({ total: 3, current: 2, entries: [] });
+    const current = await app.request(endpoint + '&view=current');
+    expect(await current.json()).toMatchObject({
+      total: 3,
+      current: 2,
+      entries: [
+        { threadId: first, action: a },
+        { threadId: first, action: mcp },
+      ],
+    });
+    expect(await (await app.request(endpoint + '&view=all')).json()).toMatchObject({
+      entries: [{ action: a }, { action: mcp }, { threadId: second, action: b }],
+    });
+    expect((await app.request(endpoint + '&view=invalid')).status).toBe(400);
+    expect(
+      (await app.request(endpoint + '&view=all', { headers: { Origin: 'https://example.com' } }))
+        .status,
+    ).toBe(403);
+    expect(records).toContainEqual(
+      expect.objectContaining({ event: 'http.completed', route: '/api/approvals', status: 200 }),
+    );
+    expect(JSON.stringify(records)).not.toMatch(
+      /sensitive control payload|private-key|Sensitive approval/,
+    );
+    expect(codex.replies).toBe(0);
+    expect(codex.resumes).toBe(0);
+    expect(codex.starts).toBe(0);
+  });
+
+  it('removes claims immediately, restores definite failures and never reoffers uncertain replies', async () => {
+    const { logger, records } = captureLogger();
+    const { service, codex } = setup(logger);
+    const id = await create(service, 'first');
+    const action = approval(id, 'turn');
+    codex.emit({ type: 'action', action });
+    const counts = () => service.pendingApprovals('first', 'counts').total;
+    const resolve = () =>
+      service.resolveAction(action.actionId, {
+        clientOperationId: operationId(),
+        resolution: { decision: 'accept' },
+      });
+    expect(counts()).toBe(1);
+    const gate = deferred<void>();
+    codex.replyGate = gate;
+    const first = resolve();
+    await vi.waitFor(() => expect(codex.replies).toBe(1));
+    expect(counts()).toBe(0);
+    await expect(resolve()).rejects.toMatchObject({ code: 'ACTION_CONFLICT' });
+    gate.reject(Object.assign(new Error('sensitive control payload'), { uncertain: false }));
+    await expect(first).rejects.toThrow();
+    expect(counts()).toBe(1);
+    codex.replyGate = undefined;
+    vi.spyOn(codex, 'respond').mockRejectedValueOnce(new Error('sensitive control payload'));
+    await expect(resolve()).rejects.toMatchObject({ code: 'RESULT_UNKNOWN' });
+    expect(counts()).toBe(0);
+    await expect(resolve()).rejects.toMatchObject({ code: 'ACTION_CONFLICT' });
+    expect(records).toContainEqual(
+      expect.objectContaining({ event: 'operation.failed', uncertain: true }),
+    );
+    expect(JSON.stringify(records)).not.toContain('sensitive control payload');
+    codex.reset();
+    expect(counts()).toBe(0);
+    await expect(resolve()).rejects.toMatchObject({ code: 'ACTION_EXPIRED' });
   });
 
   it('counts unresolved controls without leaking their body and leaves detailed GET unchanged', async () => {

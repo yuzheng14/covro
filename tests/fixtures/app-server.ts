@@ -1731,7 +1731,7 @@ function approval(
         'elicitation-session',
         'elicitation-session-array',
       ].includes(kind)
-        ? '允许截图发布服务调用上传附件工具，将本次截图贴到 GitHub PR 评论？'
+        ? '允许调用 cua_repl 上传对照截图到 github.com/yuzheng14/covro/pull/496 的评论？'
         : '请确认截图发布设置，只有提交后任务才会继续。',
     };
     const schema = Object.hasOwn(options, 'elicitationSchema')

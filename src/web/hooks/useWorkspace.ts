@@ -4,6 +4,7 @@ import { errorMessage } from '../lib/error-message';
 import { message } from '../i18n/messages';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
+  ActionResolution,
   Cursor,
   AttentionTarget,
   Operation,
@@ -41,6 +42,7 @@ import { SystemSnapshotGuard } from '../lib/system';
 import { ProjectThreadsStore } from '../lib/project-threads';
 import { readThreadPage } from '../lib/thread-pagination';
 import { ThreadListCache } from '../lib/thread-list-cache';
+import { useApprovals } from './useApprovals';
 import { useDeviceCacheScope } from './useDeviceCacheScope';
 import { useBrowserNotifications } from './useBrowserNotifications';
 import {
@@ -225,6 +227,18 @@ export function useWorkspace() {
     setErrorDetails(problem instanceof HttpError ? problem.problem.details : undefined);
     if (problem instanceof HttpError && problem.authenticationRequired) setAuthRequired(true);
   }, []);
+  const approvals = useApprovals(
+    projectId,
+    projectsLoaded &&
+      connection === 'connected' &&
+      !authRequired &&
+      system?.ready &&
+      system.authenticated !== false
+      ? system.codexEpoch
+      : undefined,
+    report,
+  );
+  const refreshApprovals = approvals.refresh;
   const refreshSystem = useCallback(async () => {
     const read = systemSnapshotGuard.current.beginRead();
     try {
@@ -1051,6 +1065,7 @@ export function useWorkspace() {
       },
       summary: (summary, cursor) => {
         if (summary.notificationsMuted) cancelAutomatic(summary.id);
+        refreshApprovals(summary);
         updateSummary(summary, cursor);
       },
       loopActivity: (activity, cursor) => {
@@ -1063,6 +1078,7 @@ export function useWorkspace() {
         void notifyAgent(notification);
       },
       refresh: () => {
+        refreshApprovals();
         refreshOverview();
         void refreshThread().then(() => refreshOperations(true));
       },
@@ -1071,6 +1087,7 @@ export function useWorkspace() {
         setSystem(next);
       },
       projects: (next) => {
+        refreshApprovals();
         projectRevision.current++;
         applyProjects(next);
       },
@@ -1095,6 +1112,7 @@ export function useWorkspace() {
     };
   }, [
     applyOperation,
+    refreshApprovals,
     refreshSystem,
     updateThread,
     updateSummary,
@@ -1148,7 +1166,11 @@ export function useWorkspace() {
       path: string,
       body: object = {},
       draft?: DraftSubmission,
-      options?: { throwOnError?: boolean; questionSkip?: QuestionSkip },
+      options?: {
+        throwOnError?: boolean;
+        questionSkip?: QuestionSkip;
+        actionContext?: SavedOperation['context'];
+      },
     ) => {
       if (operationNeedsCompatibilityConfirmation(kind, system)) {
         setError(
@@ -1166,6 +1188,8 @@ export function useWorkspace() {
         return undefined;
       }
       if (busyRef.current.has(key)) return;
+      if (kind === 'resolve' && operationsRef.current.some((entry) => blocksTarget(entry, target)))
+        return;
       if (
         (kind === 'archive' || kind === 'rename') &&
         operationsRef.current.some(
@@ -1235,9 +1259,11 @@ export function useWorkspace() {
               .find((row) => row.id === parentThreadId)
         : undefined;
       const owner = actionOwner ?? source ?? parentOwner;
-      const context = owner
-        ? { threadId: owner.id, projectId: owner.projectId, title: owner.title }
-        : parent?.context;
+      const context =
+        options?.actionContext ??
+        (owner
+          ? { threadId: owner.id, projectId: owner.projectId, title: owner.title }
+          : parent?.context);
       const errorOwner = context?.threadId ?? (parent && operationThreadId(parent));
       const mutation: ThreadMutation | undefined =
         kind === 'archive' &&
@@ -1405,6 +1431,20 @@ export function useWorkspace() {
     [thread, projectThreads, operations, localSubmissions],
   );
   return {
+    approvals,
+    resolveAction: (
+      actionId: string,
+      resolution: ActionResolution,
+      actionContext?: SavedOperation['context'],
+    ) =>
+      run(
+        'resolve',
+        actionId,
+        `/api/actions/${encodeURIComponent(actionId)}/resolve`,
+        { resolution },
+        undefined,
+        { actionContext, throwOnError: Boolean(actionContext) },
+      ),
     notificationTarget,
     clearNotificationTarget,
     projects,

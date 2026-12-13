@@ -769,6 +769,14 @@ export function createApp({
     );
     return c.json(op, status(op));
   });
+  app.get('/api/approvals', (c) =>
+    c.json(
+      service.pendingApprovals(
+        schemas.idSchema.parse(c.req.query('scope')),
+        z.enum(['counts', 'current', 'all']).default('counts').parse(c.req.query('view')),
+      ),
+    ),
+  );
   app.post('/api/actions/:actionId/resolve', async (c) => {
     const op = await service.resolveAction(
       id(c.req.param('actionId')),

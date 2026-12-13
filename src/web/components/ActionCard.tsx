@@ -11,16 +11,21 @@ import { actionStatusLabel } from '../lib/action-status';
 export function ActionCard({
   action,
   disabled,
+  sourceSession,
   onResolve,
 }: {
   action: PendingAction;
   disabled: boolean;
+  sourceSession?: string;
   onResolve: (resolution: ActionResolution) => void;
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [other, setOther] = useState<Record<string, string>>({});
   const [skipped, setSkipped] = useState<string[]>([]);
   const pending = action.status === 'pending';
+  // Only the narrowest grant is primary when deciding for another session.
+  const primary = (id: string) =>
+    sourceSession ? id === 'accept' : !/decline|cancel|reject|deny/i.test(id);
   const questions = action.questions ?? [];
   const answerFor = (id: string) =>
     answers[id] === '__other__' ? (other[id]?.trim() ?? '') : (answers[id]?.trim() ?? '');
@@ -38,23 +43,28 @@ export function ActionCard({
     <section
       className={`action-card${action.kind === 'unsupported' ? ' action-card-unsupported' : ''}`}
       aria-label={actionTitle(action)}
-      data-attention-kind="action"
-      data-attention-id={action.actionId}
+      data-attention-kind={sourceSession ? undefined : 'action'}
+      data-attention-id={sourceSession ? undefined : action.actionId}
       data-action-turn-id={action.turnId}
       tabIndex={-1}
     >
       <div className="action-heading">
         <span className="action-icon">
-          <Icon name={action.kind === 'questions' ? 'chat' : 'alert'} size={17} />
+          <Icon
+            name={sourceSession ? 'shieldPending' : action.kind === 'questions' ? 'chat' : 'alert'}
+            size={17}
+          />
         </span>
         <h3>{actionTitle(action)}</h3>
-        <span className="action-state">
-          {action.kind === 'unsupported' && action.status === 'expired'
-            ? t('approvals:request_could_not_be_handled')
-            : actionStatusLabel(action.status)}
-        </span>
+        {!sourceSession && (
+          <span className="action-state">
+            {action.kind === 'unsupported' && action.status === 'expired'
+              ? t('approvals:request_could_not_be_handled')
+              : actionStatusLabel(action.status)}
+          </span>
+        )}
       </div>
-      {action.reason && <p>{action.reason}</p>}
+      {action.reason && <p className="action-reason">{action.reason}</p>}
       {action.cwd && (
         <p className="mono subtle action-cwd">
           <span>{t('approvals:working_directory')}</span>
@@ -86,9 +96,11 @@ export function ActionCard({
           <pre>{JSON.stringify(action.details, null, 2)}</pre>
         </details>
       )}
+      {sourceSession && <p className="approval-risk">{t(`approvals:risk_${action.kind}`)}</p>}
       {action.kind === 'elicitation' && action.elicitation ? (
         <ElicitationForm
           request={action.elicitation}
+          sourceSession={sourceSession}
           actionId={action.actionId}
           status={action.status}
           disabled={disabled || !pending}
@@ -239,11 +251,11 @@ export function ActionCard({
           {action.options.map((option) => (
             <Button
               key={option.id}
-              variant={/decline|cancel|reject|deny/i.test(option.id) ? 'secondary' : 'default'}
+              variant={primary(option.id) ? 'default' : 'secondary'}
               disabled={disabled || !pending}
               onClick={() => onResolve({ decision: option.id })}
             >
-              {actionOptionLabel(action, option)}
+              {actionOptionLabel(action, option, sourceSession)}
             </Button>
           ))}
         </div>

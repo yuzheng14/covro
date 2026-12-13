@@ -29,7 +29,7 @@
 
 ## ✨ 你可以做什么
 
-- 📱 **随时随地跟进任务。** 用电脑或手机发送截图、查看改动、[账户额度](docs/account-usage.md)与[会话上下文用量](docs/runtime-settings.md#会话上下文与-token266)、处理审批，并[按需查找并跳过待回答问题](docs/async-questions.md)。关闭页面后任务仍会继续。可在桌面侧栏查看剩余额度，应用工具位于桌面左侧窄栏或手机抽屉，可在**设置 → AI 配置**中管理[新会话默认值](docs/global-defaults.zh-CN.md)。
+- 📱 **随时随地跟进任务。** 用电脑或手机发送截图、查看改动、[账户额度](docs/account-usage.md)与[会话上下文用量](docs/runtime-settings.md#会话上下文与-token266)，在当前项目或全部项目中跨会话逐条审批，并[按需查找并跳过待回答问题](docs/async-questions.md)。关闭页面后任务仍会继续。可在桌面侧栏查看剩余额度，应用工具位于桌面左侧窄栏或手机抽屉，可在**设置 → AI 配置**中管理[新会话默认值](docs/global-defaults.zh-CN.md)。
 - 🗂️ **集中管理项目与会话。** 收起项目侧栏可腾出对话空间，也可无需项目直接开始任务，[收起项目会话列表](docs/workspaces.md#折叠项目会话列表)以专注当前工作，接续或 Fork Codex CLI 会话，并用 [@](docs/file-references.md) 引用服务器工作区文件、用 [$](docs/skills.md) 引用技能。托管会话中的代理可[创建关联或未关联项目的会话](docs/managed-mcp.md#tools)，也可[查找并联系其他会话](docs/managed-mcp.md#direct-agent-messages)，包括先[取消归档](docs/managed-mcp.md#session-archive)再发信。仓库可在后台克隆并从侧栏[在 GitHub 中打开](docs/workspaces.md#快捷打开-github-仓库)，设置中可[编辑全局 AGENTS.md 指令](docs/global-instructions.md)。
 - 📖 **一边看产出，一边讨论。** 在电脑上并排查看文档、[生成的图片](docs/usage.zh-CN.md#图片输入与预览)、[会话视频](docs/usage.zh-CN.md#会话视频预览)、[语法高亮的代码](docs/markdown-code-blocks.md)、风格统一的图表和代码变更，在手机上全屏预览，遇到 ZIP 或无权预览的文件也可直接[复制本地路径](docs/file-references.md)。上下文压缩期间仍可查看已提交消息，新回复实时到达时已加载的历史正文保持完整，macOS、Linux 和 Windows x64 主机还可启用[开发预览代理](docs/dev-preview.zh-CN.md)，在隔离标签页中打开会话的开发服务。
 - 🔔 **及时收到待办提醒。** 在支持通知的桌面或 Android 浏览器中，接收工作结束、需要回答或审批的提醒，也可[按会话仅接收 Agent 主动通知](docs/managed-mcp.md#session-notifications)。需保持页面在线；页面冻结或关闭期间不推送通知。

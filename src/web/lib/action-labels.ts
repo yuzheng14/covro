@@ -30,21 +30,26 @@ export function actionTitle(action: PendingAction) {
   }
 }
 
-export function actionOptionLabel(action: PendingAction, option: ActionOption) {
+export function actionOptionLabel(
+  action: PendingAction,
+  option: ActionOption,
+  sourceSession?: string,
+) {
   switch (option.id) {
     case 'accept':
+      if (sourceSession && action.kind === 'permissions') return t('approvals:allow_source_task');
       return t(action.kind === 'permissions' ? 'approvals:allowTask' : 'approvals:allow_once');
     case 'acceptForSession':
     case 'acceptSession':
-      return t('approvals:allow_for_this_session');
+      return sourceSession
+        ? t('approvals:allow_source_session', { title: sourceSession })
+        : t('approvals:allow_for_this_session');
     case 'decline':
       return t('approvals:denyDecision');
     case 'cancel':
-      return t(
-        action.kind === 'command' || action.kind === 'network' || action.kind === 'file'
-          ? 'approvals:cancelTask'
-          : 'common:cancel',
-      );
+      if (action.kind === 'command' || action.kind === 'network' || action.kind === 'file')
+        return t(sourceSession ? 'approvals:cancel_source_task' : 'approvals:cancelTask');
+      return t('common:cancel');
     case 'acceptWithRule':
       return t('approvals:commandRule', {
         rule: option.label.slice(option.label.indexOf('：') + 1),

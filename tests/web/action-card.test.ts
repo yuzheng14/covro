@@ -23,11 +23,12 @@ const action: PendingAction = {
     },
   ],
 };
-function render(overrides: Partial<PendingAction>) {
+function render(overrides: Partial<PendingAction>, sourceSession?: string) {
   return renderToStaticMarkup(
     createElement(ActionCard, {
       action: { ...action, ...overrides },
       disabled: false,
+      sourceSession,
       onResolve: () => {},
     }),
   );
@@ -63,6 +64,36 @@ describe('interactive request labels', () => {
       expect(html).not.toContain('提交回答</button>');
       expect(html).not.toContain('确认继续</button>');
     }
+  });
+
+  it('keeps session and rule choices secondary and distinguishes source task scope', () => {
+    const options = [
+      { id: 'accept', label: '允许' },
+      { id: 'acceptForSession', label: '本会话允许' },
+      { id: 'decline', label: '拒绝' },
+    ];
+    const permissions = render({ kind: 'permissions', options }, '构建');
+    expect(permissions).toContain('仅允许来源任务');
+    expect(permissions).toContain('允许来源会话「构建」');
+    expect(permissions.match(/button-primary/g)).toHaveLength(1);
+    const command = render(
+      {
+        kind: 'command',
+        options: [
+          ...options,
+          { id: 'cancel', label: '取消' },
+          { id: 'acceptWithRule', label: '规则：printf' },
+        ],
+      },
+      '构建',
+    );
+    expect(command).toContain('取消来源任务');
+    expect(command).toContain('允许并记住命令规则：printf');
+    expect(command.match(/button-primary/g)).toHaveLength(1);
+    expect(command).not.toContain('data-attention-id');
+    expect(render({ kind: 'command', options: options.slice(0, 1) }, '构建')).not.toContain(
+      '允许来源会话',
+    );
   });
 
   it('marks processed approvals as handled without claiming that they were allowed', () => {

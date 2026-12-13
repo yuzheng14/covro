@@ -82,12 +82,14 @@ function safeExternalUrl(value: string | undefined): string | undefined {
 export function ElicitationForm({
   request,
   actionId,
+  sourceSession,
   status,
   disabled,
   onResolve,
 }: {
   request: ElicitationRequest;
   actionId: string;
+  sourceSession?: string;
   status: PendingAction['status'];
   disabled: boolean;
   onResolve: (resolution: ActionResolution) => void;
@@ -132,13 +134,17 @@ export function ElicitationForm({
         );
       }}
     >
-      <p className="elicitation-source">
-        {t('approvals:source')}
-        <strong>{request.serverName}</strong>
-      </p>
+      {!sourceSession && (
+        <p className="elicitation-source">
+          {t('approvals:source')}
+          <strong>{request.serverName}</strong>
+        </p>
+      )}
       {request.approval?.allowSession && (
         <p className="elicitation-scope subtle">
-          {t('approvals:session_approval_applies_only_to_this_request_s')}
+          {sourceSession
+            ? t('approvals:source_session_scope')
+            : t('approvals:session_approval_applies_only_to_this_request_s')}
         </p>
       )}
       {unavailable && (
@@ -343,7 +349,9 @@ export function ElicitationForm({
             disabled={disabled}
             onClick={() => onResolve({ decision: 'accept', persist: 'session' })}
           >
-            {t('approvals:allow_for_this_session')}
+            {sourceSession
+              ? t('approvals:allow_source_session', { title: sourceSession })
+              : t('approvals:allow_for_this_session')}
           </Button>
         )}
         <Button
