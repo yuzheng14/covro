@@ -6322,8 +6322,8 @@ dd {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin: auto calc(-1 * var(--settings-pad)) 0;
-  padding: 14px var(--settings-pad) max(14px, env(safe-area-inset-bottom));
+  margin: auto 0 0;
+  padding: 14px 0 max(14px, env(safe-area-inset-bottom));
 }
 .settings-form .settings-save > span {
   margin-right: auto;

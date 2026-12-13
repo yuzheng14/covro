@@ -323,7 +323,7 @@ export function GlobalDefaultsDialog({
         )}
         <div className="project-dialog-actions settings-save">
           {snapshot && !error && !status && (
-            <span>{t(dirty ? 'sidebar:instructions_unsaved' : 'settings:saved')}</span>
+            <span>{t(dirty ? 'sidebar:instructions_unsaved' : 'settings:savedStatus')}</span>
           )}
           {dirty && !reloadRequired ? (
             <Button
