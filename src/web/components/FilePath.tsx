@@ -180,28 +180,29 @@ function PathPopover({
         if (event.newState === 'closed') onClose();
       }}
     >
+      <Button
+        size="icon"
+        variant="ghost"
+        aria-label={t('preview:copy_path')}
+        aria-describedby={id + '-value'}
+        onClick={() => void copy(text)}
+      >
+        {feedback === 'copied' ? (
+          <Check size={16} aria-hidden="true" color="var(--accent)" />
+        ) : (
+          <Copy size={16} aria-hidden="true" />
+        )}
+      </Button>
       <span id={id + '-value'} ref={value} className="file-path-value" dir="ltr" tabIndex={-1}>
         {text}
       </span>
-      <span className="file-path-actions">
-        <span role="status">
-          {feedback === 'failed'
-            ? t('preview:path_copy_failed')
-            : unresolved
-              ? t('preview:unresolved_path')
-              : null}
-        </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-describedby={id + '-value'}
-          onClick={() => void copy(text)}
-        >
-          {feedback === 'copied' ? <Check size={15} /> : <Copy size={15} />}
-          <span aria-live="polite">
-            {feedback === 'copied' ? t('common:copied') : t('preview:copy_path')}
-          </span>
-        </Button>
+      <span role="status" className="file-path-note">
+        {feedback === 'copied' && <span className="sr-only">{t('common:copied')}</span>}
+        {feedback === 'failed'
+          ? t('preview:path_copy_failed')
+          : unresolved
+            ? t('preview:unresolved_path')
+            : null}
       </span>
     </span>
   );

@@ -4376,15 +4376,18 @@ dd {
   position: fixed;
   z-index: 20;
   inset: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: 4px;
   margin: 0;
-  padding: 12px 14px 8px;
+  padding: 4px 12px 4px 4px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: light-dark(white, var(--dark-surface-raised));
   color: light-dark(#354139, var(--dark-text));
   box-shadow: 0 6px 24px #0002;
   width: max-content;
-  min-width: min(224px, 90vw);
   font:
     13px/1.5 system-ui,
     sans-serif;
@@ -4392,8 +4395,8 @@ dd {
   white-space: normal;
 }
 .file-path-value {
-  display: block;
-  max-width: min(440px, calc(100vw - 56px));
+  margin-block: 6px;
+  max-width: 440px;
   max-height: 32dvh;
   overflow: auto;
   overscroll-behavior: contain;
@@ -4403,18 +4406,10 @@ dd {
   user-select: all;
   -webkit-user-select: all;
 }
-.file-path-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin: 6px -6px 0 0;
+.file-path-note {
+  grid-column: 2;
   color: var(--muted);
   font-size: 12px;
-}
-.file-path-actions .button {
-  flex: none;
-  color: var(--accent);
 }
 .file-preview {
   padding: 0;

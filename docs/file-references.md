@@ -10,9 +10,9 @@ Selected files retain `@` and a blue highlight in the existing editor. `$` skill
 
 ## Copy a file path / 复制文件路径
 
-Hover over a local file link or focus it with Tab, then choose **Copy path**. On touchscreens, tap the folder beside a preview link. For a ZIP or another file without a viewer, tap the filename itself. If clipboard access fails, select and copy the path manually. On a Mac running Covro, paste it into Finder’s **Go to Folder** (⌘⇧G).
+Hover over a local file link or focus it with Tab. Click the copy icon to the left of the path. A checkmark confirms the copy. On touchscreens, tap the folder beside a preview link. For a ZIP or another file without a viewer, tap the filename itself. If clipboard access fails, select and copy the path manually. On a Mac running Covro, paste it into Finder’s **Go to Folder** (⌘⇧G).
 
-悬停在本地文件链接上，或用 Tab 聚焦文件名，然后选择**复制路径**。触屏上点预览链接旁的文件夹图标。ZIP 等没有预览的文件可以直接点文件名。剪贴板不可用时可手动选中复制。在运行 Covro 的 Mac 上，可按 ⌘⇧G 将路径粘贴到 Finder 的「前往文件夹」。
+悬停在本地文件链接上，或用 Tab 聚焦文件名。点击路径左侧的复制图标，复制成功后图标会变成对号。触屏上点预览链接旁的文件夹图标。ZIP 等没有预览的文件可以直接点文件名。剪贴板不可用时可手动选中复制。在运行 Covro 的 Mac 上，可按 ⌘⇧G 将路径粘贴到 Finder 的「前往文件夹」。
 
 The path belongs to the Covro host. Covro uses the path as written in the message or attachment, without looking up the file or following symlinks. It resolves relative links against the session working directory or the containing Markdown file. When the base is unknown, it labels and preserves the original path. Browser uploads without a filesystem path have no path action. Preview permissions stay the same.
 
