@@ -37,6 +37,7 @@ let approvals = 0;
 let loopId: string | undefined;
 let agentSource: string | undefined;
 let agentTarget: string | undefined;
+const alertPrompt = 'Notify me when the summary is ready.';
 const routed = 'Can you confirm the release checklist is clear?';
 const returned = 'The release checklist is clear. Thanks for checking.';
 const occupiedKey = randomUUID();
@@ -103,9 +104,11 @@ const model = createServer(async (request, response) => {
                         : task.includes('covro-mcp-probe-loop-update')
                           ? 'loop-update'
                           : '';
-    const phase = task.includes('covro-probe-unassigned')
-      ? 'unassigned'
-      : (archiveAction ?? taskPhase);
+    const phase = task.includes(alertPrompt)
+      ? 'explicit-alert'
+      : task.includes('covro-probe-unassigned')
+        ? 'unassigned'
+        : (archiveAction ?? taskPhase);
     let item: Record<string, unknown>;
     if (!title && phase && !fired.has(phase)) {
       fired.add(phase);
@@ -163,12 +166,21 @@ const model = createServer(async (request, response) => {
           const invalid = await tools[create.name]({prompt:'Missing project ID'});
           if (!invalid.isError) throw new Error('Missing project_id was accepted');
           text('omitted-rejected');
-          const result = await tools[create.name]({project_id:null,prompt:'Summarize the review notes.'});
+          const result = await tools[create.name]({project_id:null,prompt:'Summarize the review notes.', notifications:false});
           const receipt = result.structuredContent;
           if (receipt?.project_id !== null || receipt.stage !== 'submitted') throw new Error('Expected unassigned receipt');
           const page = await tools[list.name]({project_id:null});
           if (!page.structuredContent?.sessions.some(s => s.thread_id === receipt.thread_id)) throw new Error('Unassigned child missing');
           text('unassigned-discovered:' + receipt.url);`
+          : '';
+      const alertCode =
+        phase === 'explicit-alert'
+          ? `${find} const notify = all.find(t => t.name.endsWith('__notify_user'));
+          const args = {title:'Review ready',message:'Please check the summary.',request_key:${JSON.stringify(randomUUID())}};
+          const first = await tools[notify.name](args);
+          const replay = await tools[notify.name](args);
+          if (first.structuredContent?.status !== 'received' || replay.structuredContent?.notification_id !== first.structuredContent.notification_id) throw new Error('Expected a stable alert receipt');
+          text('alert-replayed');`
           : '';
       const taskCode = messageCode
         ? `${find} ${messageCode}`
@@ -183,7 +195,7 @@ const model = createServer(async (request, response) => {
         call_id: `call_${nextId++}`,
         name: 'exec',
         namespace: 'functions',
-        input: unassignedCode || archiveCode || taskCode,
+        input: alertCode || unassignedCode || archiveCode || taskCode,
       };
     } else {
       if (phase === 'message-send')
@@ -351,6 +363,18 @@ try {
   );
   await gatewayTurn(childId, 'covro-mcp-probe-followup');
   checks.push('Covro continues the MCP-created conversation without writer conflict');
+  const completions: string[] = [];
+  const notices: string[] = [];
+  const stopObserving = runtime.service.subscribeOverview((event) => {
+    if (event.type !== 'event' || !event.threadId) return;
+    if (
+      event.kind === 'turnCompletion' &&
+      'notificationsMuted' in event.payload &&
+      event.payload.notificationsMuted
+    )
+      completions.push(event.threadId);
+    if (event.kind === 'agentNotification') notices.push(event.threadId);
+  });
   await gatewayTurn(parentId, 'covro-probe-unassigned');
   const unassigned = (await runtime.service.listThreads(null)).data;
   assert.equal(unassigned.length, 1, JSON.stringify(outputs));
@@ -373,6 +397,15 @@ try {
   );
   checks.push(
     'Native Code Mode rejects omitted project_id, creates with explicit null and discovers the new unassigned session',
+  );
+  assert.deepEqual(completions, [unassignedId]);
+  await gatewayTurn(unassignedId, alertPrompt);
+  stopObserving();
+  assert.deepEqual(completions, [unassignedId, unassignedId]);
+  assert.deepEqual(notices, [unassignedId]);
+  assert(outputs.some((output) => output.includes('alert-replayed')));
+  checks.push(
+    'The unassigned session is muted from its first completion and repeated native notify_user calls deliver one live notice',
   );
   allowCreation = false;
   const approvalsBeforeLoop = approvals;
@@ -401,6 +434,7 @@ try {
     name: 'Agent A',
   });
   await runtime.service.renameThread(childId, { clientOperationId: randomUUID(), name: 'Agent B' });
+  runtime.service.setThreadNotifications(childId, false);
   const priorTargetTurns = (await runtime.service.getThread(childId)).turns.length;
   const archived = await runtime.service.createThread('target', {
     clientOperationId: randomUUID(),
@@ -509,6 +543,12 @@ try {
   acceptProbeApprovals(runtime);
   assert.deepEqual(await sides(), seen);
   checks.push('Both directions and the original bodies survive a full Covro and Codex restart');
+  assert.equal((await runtime.service.getThread(unassignedId)).notificationsMuted, true);
+  assert.equal((await runtime.service.getThread(childId)).notificationsMuted, true);
+  assert(!(await runtime.service.getThread(parentId)).notificationsMuted);
+  checks.push(
+    'MCP presets and manual mutes survive archive restoration, replies to the parent and gateway restart without muting the parent',
+  );
   await runtime.service.resumeThread(parentId, { clientOperationId: randomUUID() });
   external = new CodexAdapter({ binary, home });
   await external.start();

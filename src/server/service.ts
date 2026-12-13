@@ -101,6 +101,7 @@ import {
 } from './db/operations.js';
 import { EventHub } from './events.js';
 import { TurnUsageStore } from './db/turn-usage.js';
+import { ThreadNotifications } from './db/thread-notifications.js';
 import { TurnCompletionReads } from './db/turn-completion-reads.js';
 import { Projection, isActive, isTerminal } from './projection.js';
 import { ProjectRegistry } from './projects.js';
@@ -205,6 +206,7 @@ export class GatewayService {
   readonly projection: Projection;
   private readonly store: OperationStore;
   private readonly turnUsage: TurnUsageStore;
+  private readonly threadNotifications: ThreadNotifications;
   private readonly turnCompletionReads: TurnCompletionReads;
   private readonly questionTracking: QuestionTrackingStore;
   private readonly questionHistories = new Map<string, QuestionHistory>();
@@ -250,6 +252,7 @@ export class GatewayService {
     this.store = options.store;
     this.sessionMessages = new SessionMessageStore(this.store.database);
     this.turnUsage = new TurnUsageStore(this.store.database);
+    this.threadNotifications = new ThreadNotifications(this.store.database);
     this.turnCompletionReads = new TurnCompletionReads(this.store.database);
     this.questionTracking = new QuestionTrackingStore(
       this.store.database,
@@ -1178,6 +1181,23 @@ export class GatewayService {
     };
   }
 
+  setThreadNotifications(threadId: string, enabled: boolean) {
+    if (!this.accepting) throw new AppError('GATEWAY_STOPPING', 'Gateway is stopping', 503);
+    if (this.isInMaintenance()) throw this.maintenanceError();
+    this.sessionWorkspace(threadId);
+    try {
+      if (!this.threadNotifications.setMuted(threadId, !enabled)) return;
+    } catch (error) {
+      this.logger.error('thread.notifications_failed', { threadId, ...errorFields(error) });
+      throw new AppError('NOTIFICATIONS_WRITE_FAILED', 'Could not save session notifications', 500);
+    }
+    this.logger.info('thread.notifications_changed', {
+      threadId,
+      state: enabled ? 'normal' : 'agent_only',
+    });
+    this.publishThread(threadId);
+  }
+
   async readTurnCompletion(threadId: string, turnId: string): Promise<ThreadMutationResult> {
     await this.loadThread(threadId);
     const thread = this.projection.get(threadId)!;
@@ -1876,6 +1896,8 @@ export class GatewayService {
         const result = sessionCreationResult(this.store, steps);
         if (created.status !== 'acknowledged' || !result.threadId)
           throw new Error('Session creation has no confirmed thread receipt');
+        // A fast turn can complete synchronously inside startTurn. Never submit if saving fails.
+        if (input.notifications === false) this.setThreadNotifications(result.threadId, false);
         await this.startTurn(result.threadId, {
           clientOperationId: steps.promptOperationId,
           text: input.prompt,
@@ -4193,6 +4215,8 @@ export class GatewayService {
         }
     const withMessages = { ...thread, turns: messageTurns };
     const result = copy ? structuredClone(withMessages) : withMessages;
+    if (this.threadNotifications.isMuted(thread.id)) result.notificationsMuted = true;
+    else delete result.notificationsMuted;
     const pendingMessages = this.store.pendingMessages(thread.id);
     if (pendingMessages.length) result.pendingMessages = pendingMessages;
     else delete result.pendingMessages;
@@ -4501,6 +4525,7 @@ export class GatewayService {
           try {
             this.workspaces.assertOwnership(thread.projectId, thread.cwd, thread.id);
             this.events.publishCompletion({
+              ...(this.threadNotifications.isMuted(thread.id) && { notificationsMuted: true }),
               threadId: thread.id,
               turnId: event.turn.id,
               projectId: thread.projectId,
@@ -4533,7 +4558,11 @@ export class GatewayService {
   private publishNewAttention(threadId: string, previous: Set<string>): void {
     try {
       for (const request of this.getThreadAttention(threadId))
-        if (!previous.has(attentionKey(request))) this.events.publishAttention(request);
+        if (!previous.has(attentionKey(request)))
+          this.events.publishAttention({
+            ...request,
+            ...(this.threadNotifications.isMuted(threadId) && { notificationsMuted: true }),
+          });
     } catch {
       // Removed or unavailable projects must not disclose request metadata.
     }

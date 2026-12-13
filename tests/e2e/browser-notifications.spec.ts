@@ -733,6 +733,11 @@ test('shows live Agent notices across sessions, deduplicates tabs and honors not
     await waitStatus(request, id, 'completed');
   }
 
+  const muted = await request.post(`/api/threads/${source}/notifications`, {
+    headers: { Origin: testOrigin },
+    data: { enabled: false },
+  });
+  expect(muted.ok()).toBe(true);
   const other = await context.newPage();
   const tabs = [page, other];
   const sockets = new Map<Page, WebSocketRoute>();
@@ -817,4 +822,157 @@ test('shows live Agent notices across sessions, deduplicates tabs and honors not
   expect(submissions.filter(({ title }) => title === first.title)).toEqual([]);
   expect(submissions.filter(({ title }) => title === third.title)).toHaveLength(1);
   expect(submissions.filter(({ title }) => title === second.title).length).toBeLessThanOrEqual(1);
+});
+
+const sessionChoice = (page: Page, muted: boolean) =>
+  page.getByRole('radio', { name: muted ? '仅 Agent 主动通知' : '正常通知', exact: true });
+
+test('session mute syncs across tabs, keeps requests actionable and restores future alerts only', async ({
+  page,
+  context,
+  request,
+}, info) => {
+  await mockNotifications(page, 'granted');
+  await open(page);
+  await expect(page.locator('.session-notifications')).toHaveCount(0);
+  const id = await create(request, 'fixture', '整理评审意见');
+  await start(request, id);
+  await waitStatus(request, id, 'completed');
+  await enable(page);
+  await page.locator('.settings-heading button').click();
+  const other = await context.newPage();
+  await mockNotifications(other, 'granted');
+  await other.goto('/');
+  await expect(other.locator('.connection-badge')).toHaveText('实时连接正常');
+  const sent = async () => [...(await captured(page)), ...(await captured(other))];
+  for (const tab of [page, other]) {
+    await tab.locator(`[data-thread-id="${id}"]`).click();
+    await tab.locator('.topbar-more').click();
+    await expect(sessionChoice(tab, false)).toBeChecked();
+  }
+  await sessionChoice(page, true).click();
+  await expect(sessionChoice(other, true)).toBeChecked();
+  await page.keyboard.press('Escape');
+  await other.setViewportSize({ width: 390, height: 844 });
+  await other.reload();
+  await other.locator('.topbar-more').click();
+  await expect(sessionChoice(other, true)).toBeChecked();
+  await start(request, id, '[approval]');
+  await expect(page.locator('.action-card')).toBeVisible();
+  await expect(
+    page.locator('.thread-row:has(.thread-selected) .thread-status-waitingApproval'),
+  ).toBeVisible();
+  await page.locator('.action-card').getByRole('button').first().click();
+  await waitStatus(request, id, 'completed');
+  await start(request, id, '[async-questions]');
+  await waitStatus(request, id, 'completed');
+  await expect(page.locator('.async-question-card')).toBeVisible();
+  await expect(
+    page.locator('.thread-row:has(.thread-selected) .thread-status-waitingInput'),
+  ).toBeVisible();
+  const normal = await create(request, 'fixture-other', '发布检查');
+  await start(request, normal);
+  await expect
+    .poll(sent)
+    .toMatchObject([{ title: 'Agent 已完成', options: { body: '另一个项目 · 发布检查' } }]);
+  await page.locator('.topbar-more').click();
+  await expect(sessionChoice(page, true)).toBeChecked();
+  await page.screenshot({ path: info.outputPath('muted-with-questions.png') });
+  await sessionChoice(other, false).click();
+  await expect(sessionChoice(page, false)).toBeChecked();
+  await page.screenshot({ path: info.outputPath('normal-with-questions.png') });
+  await start(request, id);
+  await waitStatus(request, id, 'completed');
+  await expect.poll(sent).toMatchObject([
+    { title: 'Agent 已完成', options: { body: '另一个项目 · 发布检查' } },
+    { title: 'Agent 已完成', options: { body: '测试项目 · 整理评审意见' } },
+  ]);
+  expect(await page.evaluate(() => window.notificationTest.requested)).toBe(0);
+});
+
+test('session mute cancels pending delivery even when restored before attention revalidation', async ({
+  page,
+  request,
+}) => {
+  await mockNotifications(page, 'granted');
+  await open(page);
+  const id = await create(request);
+  await start(request, id);
+  await waitStatus(request, id, 'completed');
+  await page.locator(`[data-thread-id="${id}"]`).click();
+  await enable(page);
+  await page.locator('.settings-heading button').click();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/threads/*/attention', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const checking = page.waitForRequest('**/api/threads/*/attention');
+  await start(request, id, '[approval]');
+  await checking;
+  await page.locator('.topbar-more').click();
+  for (const muted of [true, false]) {
+    await sessionChoice(page, muted).click();
+    await expect(sessionChoice(page, muted)).toBeChecked();
+    await expect(page.locator('.session-notifications')).toHaveAttribute('aria-busy', 'false');
+  }
+  const response = page.waitForResponse('**/api/threads/*/attention');
+  release();
+  expect(await (await response).json()).toHaveLength(1);
+  await page.keyboard.press('Escape');
+  await page.locator('.action-card').getByRole('button').first().click();
+  await expect.poll(() => captured(page)).toMatchObject([{ title: 'Agent 已完成' }]);
+});
+
+test('session save failure keeps the last confirmed choice and restoring cannot grant browser access', async ({
+  page,
+  request,
+}, info) => {
+  await mockNotifications(page, 'denied');
+  await open(page);
+  const id = await create(request, 'fixture', '核对发布清单');
+  await start(request, id);
+  await waitStatus(request, id, 'completed');
+  await page.locator(`[data-thread-id="${id}"]`).click();
+  await page.locator('.topbar-more').click();
+  const path = `/api/threads/${id}/notifications`;
+  expect(
+    (
+      await request.post(path, { headers: { Origin: testOrigin }, data: { enabled: 'false' } })
+    ).status(),
+  ).toBe(400);
+  await page.route(
+    path,
+    (route) => route.fulfill({ status: 503, json: { error: { code: 'UPDATE_MAINTENANCE' } } }),
+    { times: 1 },
+  );
+  await sessionChoice(page, true).click();
+  await expect(page.locator('.session-notifications [role=alert]')).toBeVisible();
+  await expect(sessionChoice(page, false)).toBeChecked();
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: info.outputPath('notification-save-failed.png') });
+  for (const muted of [true, false]) {
+    await sessionChoice(page, muted).click();
+    await expect(sessionChoice(page, muted)).toBeChecked();
+    await expect(page.locator('.session-notifications [role=alert]')).toHaveCount(0);
+  }
+  expect(
+    await page.evaluate(() => localStorage.getItem('codex-web.notifications-enabled')),
+  ).toBeNull();
+  expect(await page.evaluate(() => window.notificationTest.requested)).toBe(0);
+  // Even with the global switch on, a denied browser still cannot deliver.
+  await page.evaluate(() => localStorage.setItem('codex-web.notifications-enabled', '1'));
+  await start(request, id);
+  await waitStatus(request, id, 'completed');
+  expect(await captured(page)).toEqual([]);
+  await page.evaluate(() => {
+    localStorage.setItem('codex-web.notifications-enabled', '0');
+    window.notificationTest.permission = 'granted';
+  });
+  await start(request, id);
+  await waitStatus(request, id, 'completed');
+  expect(await captured(page)).toEqual([]);
 });

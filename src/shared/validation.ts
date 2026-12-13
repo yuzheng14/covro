@@ -98,6 +98,7 @@ export const confirmCompatibilitySchema = operationSchema.extend({
 });
 export const createThreadSchema = operationSchema.extend({ settings: settingsSchema.optional() });
 export const createSessionSchema = operationSchema.extend({
+  notifications: z.boolean().optional(),
   prompt: z
     .string()
     .max(100_000)

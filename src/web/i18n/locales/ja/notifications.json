@@ -1,4 +1,8 @@
 {
+  "session_notifications": "セッションの通知",
+  "normal_notifications": "通常の通知",
+  "agent_only": "エージェントからの通知のみ",
+  "session_save_failed": "保存できませんでした。もう一度お試しください。",
   "browser_notifications": "ブラウザー通知",
   "send_test_notification": "テスト通知を送信",
   "background_notifications_and_sleeping_tabs": "バックグラウンド通知とタブの休止",

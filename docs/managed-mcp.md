@@ -7,10 +7,10 @@ points for their existing capabilities.
 
 ## Tools
 
-| Tool             | Input                                                                     | Result                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `list_projects`  | Empty object                                                              | `projects`: registered `project_id`, `name`, canonical `path`, `available`, and an error when unavailable |
-| `create_session` | Required `project_id` and non-blank `prompt`; optional UUID `request_key` | Operation status, retry key, stage, and known thread/turn IDs and Covro URL                               |
+| Tool             | Input                                                                                                 | Result                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `list_projects`  | Empty object                                                                                          | `projects`: registered `project_id`, `name`, canonical `path`, `available`, and an error when unavailable |
+| `create_session` | Required `project_id` and non-blank `prompt`; optional boolean `notifications` and UUID `request_key` | Operation status, retry key, stage, and known thread/turn IDs and Covro URL                               |
 
 Choose the scope explicitly. For a registered project, match the intended
 directory in `list_projects` and pass its ID. For a fresh unassigned workspace,
@@ -70,8 +70,8 @@ clients must supply a UUID `request_key` explicitly. This key is returned on bot
 successful and failed operation receipts.
 
 To inspect or retry the same intended operation, call `create_session` with the
-same key, project ID (including explicit `null`), and prompt. The persisted receipt is returned without
-recreating the session or resending its prompt. Reusing a key with different
+same key, project ID (including explicit `null`), prompt and `notifications`
+input. The persisted receipt is returned without recreating the session or resending its prompt. Reusing a key with different
 input returns `OPERATION_CONFLICT`. A fresh key means a new intended session.
 
 `status: acknowledged` and `stage: submitted` mean that the initial prompt was
@@ -174,6 +174,32 @@ identifiers, including after refresh, reconnect, and restart.
 A key belongs to its source session. Reusing a key with changed arguments
 returns `OPERATION_CONFLICT`. Covro supports explicit point-to-point messages;
 there is no automatic reply, broadcast, or shared channel.
+
+## Session notifications
+
+Open **More actions (…) → Session notifications** in an existing conversation on
+desktop or mobile. **Agent alerts only** silences automatic browser notifications
+for task outcomes, questions and approvals. The session still shows pending
+requests, sidebar indicators and unread results. Normal Agent messages stay in
+their destination conversation. An explicit [`notify_user`](#agent-notifications)
+can still alert you under the existing browser settings and permissions.
+
+**Normal notifications** restores future alerts without replaying past events.
+The setting follows the session across tabs, refreshes, restarts and archive
+restores. It does not change the browser's global notification setting.
+
+Only MCP creation accepts a preset. This example silences a new session
+from the first turn.
+
+```json
+{ "project_id": null, "prompt": "Review the release notes.", "notifications": false }
+```
+
+Omit `notifications` or set it to `true` for the normal behavior used by manual
+creation. Covro saves the preset before submitting the first prompt. If the
+write fails, the receipt identifies the created session and no prompt is sent.
+Retrying an existing request returns its receipt and preserves any later manual
+changes.
 
 ## Agent notifications
 

@@ -21,7 +21,9 @@ Verified:
 - `list_projects` and `create_session` are discovered by native Codex and called
   through the injected MCP entry. The probe checks that omitting `project_id`
   fails and explicit `null` creates a discoverable unassigned session with its
-  own navigation link.
+  own navigation link. It also checks a muted first turn, one explicit alert
+  for two identical `notify_user` calls and both manual and MCP notification
+  settings after restart.
 - The native write approval remains active. The probe responds only to the known
   temporary Covro MCP approval: decline creates no session; a later accept permits
   creation. It does not approve command or filesystem permission requests.

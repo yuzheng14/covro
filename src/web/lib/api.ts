@@ -132,6 +132,10 @@ export const api = {
       undefined,
       signal,
     ),
+  setThreadNotifications: (threadId: string, enabled: boolean) =>
+    request<{ enabled: boolean }>(`/api/threads/${encodeURIComponent(threadId)}/notifications`, {
+      enabled,
+    }),
   readTurnCompletion: (threadId: string, turnId: string) =>
     request<ThreadMutationResult>(`/api/threads/${encodeURIComponent(threadId)}/completion-read`, {
       turnId,

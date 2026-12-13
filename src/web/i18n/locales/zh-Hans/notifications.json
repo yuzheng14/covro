@@ -1,4 +1,8 @@
 {
+  "session_notifications": "会话通知",
+  "normal_notifications": "正常通知",
+  "agent_only": "仅 Agent 主动通知",
+  "session_save_failed": "保存失败，请重试。",
   "browser_notifications": "浏览器通知",
   "send_test_notification": "发送测试通知",
   "background_notifications_and_sleeping_tabs": "后台通知与页面休眠",

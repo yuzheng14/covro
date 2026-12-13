@@ -495,6 +495,14 @@ export function createApp({
       ),
     );
   });
+  app.post('/api/threads/:threadId/notifications', async (c) => {
+    const { enabled } = z
+      .object({ enabled: z.boolean() })
+      .strict()
+      .parse(await c.req.json());
+    service.setThreadNotifications(id(c.req.param('threadId')), enabled);
+    return c.json({ enabled });
+  });
   app.post('/api/threads/:threadId/completion-read', async (c) => {
     const { turnId } = z
       .object({ turnId: schemas.idSchema })

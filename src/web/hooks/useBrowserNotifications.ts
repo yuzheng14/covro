@@ -26,6 +26,8 @@ import {
   NOTIFICATIONS_ENABLED_KEY,
 } from '../lib/browser-notifications';
 
+type AutomaticAlert = TurnCompletion | AttentionRequest;
+
 interface Options {
   navigationReady: boolean;
   projectName: (projectId: string) => string | undefined;
@@ -174,12 +176,20 @@ export function useBrowserNotifications(options: Options) {
     }
   };
 
+  // A mute during worker startup, cross-tab arbitration or attention revalidation
+  // cancels this delivery even if notifications are turned back on before it finishes.
+  const pending = useRef(new Set<AutomaticAlert>());
+  const cancelAutomatic = useCallback((threadId: string) => {
+    for (const alert of pending.current)
+      if (alert.threadId === threadId) pending.current.delete(alert);
+  }, []);
+
   const show = useCallback(
     (
       title: string,
       options: NotificationOptions,
       destination?: NotificationDestination,
-      allowBeforeNavigationReady = false,
+      source?: AutomaticAlert | 'agent',
     ) =>
       showBrowserNotification(
         title,
@@ -198,40 +208,56 @@ export function useBrowserNotifications(options: Options) {
           mounted.current &&
           notificationsEnabled() &&
           notificationAccess() === 'granted' &&
+          (!source || source === 'agent' || pending.current.has(source)) &&
           (!destination ||
-            (allowBeforeNavigationReady && !latest.current.navigationReady) ||
+            (source === 'agent' && !latest.current.navigationReady) ||
             Boolean(latest.current.projectName(destination.projectId))),
       ),
     [deliveryError],
   );
 
-  const notify = useCallback(
-    async (completion: TurnCompletion) => {
-      if (!notificationsEnabled() || notificationAccess() !== 'granted') return;
-      const projectName = latest.current.projectName(scopeKey(completion.projectId));
-      if (!projectName) return;
+  const notifyAutomatic = useCallback(
+    async (alert: AutomaticAlert) => {
+      // The event carries the preference at publication, even for an unseen or very fast thread.
+      if (alert.notificationsMuted || !notificationsEnabled() || notificationAccess() !== 'granted')
+        return;
+      const projectId = scopeKey(alert.projectId);
+      if (!latest.current.projectName(projectId)) return;
+      pending.current.add(alert);
       try {
         await prepareNotificationDelivery();
-        if (!(await claimCompletion(completion.threadId, completion.turnId))) return;
-        // The user may disable notifications or remove the project while the claim is pending.
-        if (
-          !mounted.current ||
-          !notificationsEnabled() ||
-          notificationAccess() !== 'granted' ||
-          !latest.current.projectName(scopeKey(completion.projectId))
-        )
-          return;
-        const message = completionNotification(completion, projectName);
-        await show(message.title, message.options, {
-          threadId: completion.threadId,
-          projectId: scopeKey(completion.projectId),
-        });
+        if (!pending.current.has(alert)) return;
+        if ('target' in alert) {
+          const key = attentionKey(alert);
+          if (!(await claimNotification(key))) return;
+          const requests = await api.threadAttention(alert.threadId);
+          if (!requests.some((entry) => attentionKey(entry) === key)) return;
+        } else if (!(await claimCompletion(alert.threadId, alert.turnId))) return;
+        const name = latest.current.projectName(projectId);
+        if (!name || !mounted.current || !pending.current.has(alert)) return;
+        const notification =
+          'target' in alert
+            ? attentionNotification(alert, name)
+            : completionNotification(alert, name);
+        await show(
+          notification.title,
+          notification.options,
+          {
+            threadId: alert.threadId,
+            projectId,
+            ...('target' in alert && { target: alert.target }),
+          },
+          alert,
+        );
       } catch (problem) {
+        if (!pending.current.has(alert)) return;
         if (problem instanceof NotificationDeliveryError) deliveryError(problem);
         else if (mounted.current)
           setError(
             message('notifications:cannot_show_notifications_or_save_deduplication_records_check'),
           );
+      } finally {
+        pending.current.delete(alert);
       }
     },
     [show, deliveryError],
@@ -254,43 +280,6 @@ export function useBrowserNotifications(options: Options) {
     }
   };
 
-  const notifyAttention = useCallback(
-    async (request: AttentionRequest) => {
-      if (!notificationsEnabled() || notificationAccess() !== 'granted') return;
-      const project = scopeKey(request.projectId);
-      if (!latest.current.projectName(project)) return;
-      try {
-        // Installation can be slow. Arbitrate and revalidate requests only once delivery is ready.
-        await prepareNotificationDelivery();
-        if (!(await claimNotification(attentionKey(request)))) return;
-        // Revalidate after asynchronous arbitration: another tab may already have responded.
-        const pending = await api.threadAttention(request.threadId);
-        if (!pending.some((entry) => attentionKey(entry) === attentionKey(request))) return;
-        const name = latest.current.projectName(project);
-        if (
-          !mounted.current ||
-          !name ||
-          !notificationsEnabled() ||
-          notificationAccess() !== 'granted'
-        )
-          return;
-        const notification = attentionNotification(request, name);
-        await show(notification.title, notification.options, {
-          threadId: request.threadId,
-          projectId: project,
-          target: request.target,
-        });
-      } catch (problem) {
-        if (problem instanceof NotificationDeliveryError) deliveryError(problem);
-        else if (mounted.current)
-          setError(
-            message('notifications:cannot_show_notifications_or_save_deduplication_records_check'),
-          );
-      }
-    },
-    [show, deliveryError],
-  );
-
   const notifyAgent = useCallback(
     async (notification: AgentNotification) => {
       try {
@@ -307,7 +296,7 @@ export function useBrowserNotifications(options: Options) {
           notification.title,
           { body: `${source}\n${notification.message}`, tag },
           { threadId: notification.threadId, projectId: scopeKey(notification.projectId) },
-          true,
+          'agent',
         );
       } catch (problem) {
         if (problem instanceof NotificationDeliveryError) deliveryError(problem);
@@ -342,8 +331,8 @@ export function useBrowserNotifications(options: Options) {
     testResult,
     toggle,
     test,
-    notify,
-    notifyAttention,
+    notifyAutomatic,
+    cancelAutomatic,
     notifyAgent,
     agentNotifications,
     dismissAgentNotification,

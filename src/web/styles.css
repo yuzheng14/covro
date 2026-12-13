@@ -6081,6 +6081,55 @@ dd {
   outline-offset: -2px;
 }
 
+.session-notifications {
+  margin: 0;
+  padding: 4px 0 0;
+  border: 0;
+  min-width: 0;
+  text-align: start;
+}
+.button + .session-notifications {
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+.session-notifications legend {
+  float: left;
+  width: 100%;
+  padding: 6px 12px 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.session-notifications label {
+  display: flex;
+  clear: both;
+  align-items: center;
+  min-height: 44px;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+.session-notifications input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.session-notifications label:has(:checked) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.session-notifications label:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.session-notifications [role='alert'] {
+  margin: 4px 12px 8px;
+  color: var(--destructive);
+  font-size: 12px;
+}
+
 /* Explicit references use the same visual hierarchy in suggestions and selected tokens. */
 .skill-reference-menu {
   padding: 6px;

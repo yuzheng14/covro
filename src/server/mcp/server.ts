@@ -46,7 +46,7 @@ function protocolServer(
     'create_session',
     {
       description:
-        "Create a conversation with a required project_id (registered ID or explicit null for a fresh unassigned workspace, never omitted) and immediately submit its required first prompt using Covro's managed app-server. Returns a submission receipt, not the task result. Reuse the returned request_key with identical arguments to inspect a previous operation without repeating its effects.",
+        "Create a conversation with a required project_id (registered ID or explicit null for a fresh unassigned workspace, never omitted) and immediately submit its required first prompt using Covro's managed app-server. Set notifications to false for explicit notify_user alerts only. Returns a submission receipt, not the task result. Reuse the returned request_key with identical arguments to inspect a previous operation without repeating its effects.",
       inputSchema: createSessionInput,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },

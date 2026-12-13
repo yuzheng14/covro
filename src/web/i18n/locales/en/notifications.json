@@ -1,4 +1,8 @@
 {
+  "session_notifications": "Session notifications",
+  "normal_notifications": "Normal notifications",
+  "agent_only": "Agent alerts only",
+  "session_save_failed": "Couldn’t save. Try again.",
   "browser_notifications": "Browser notifications",
   "send_test_notification": "Send test notification",
   "background_notifications_and_sleeping_tabs": "Background notifications and sleeping tabs",

@@ -1,4 +1,8 @@
 {
+  "session_notifications": "세션 알림",
+  "normal_notifications": "일반 알림",
+  "agent_only": "에이전트가 보낸 알림만",
+  "session_save_failed": "저장하지 못했습니다. 다시 시도하세요.",
   "browser_notifications": "브라우저 알림",
   "send_test_notification": "테스트 알림 보내기",
   "background_notifications_and_sleeping_tabs": "백그라운드 알림 및 탭 절전",

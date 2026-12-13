@@ -234,3 +234,76 @@ it('does not expose requests from unavailable projects or interrupted async ques
     false,
   );
 });
+
+it('keeps every pending request live when muted, then resumes only future alerts', async () => {
+  const ctx = harness();
+  resources.push(ctx);
+  const { service, codex } = ctx;
+  const events: ServerMessage[] = [];
+  service.subscribeOverview((event) => events.push(event));
+  const created = await service.createSession('project', {
+    clientOperationId: operationId(),
+    prompt: 'Inspect',
+  });
+  const { threadId, turnId } = created.result as { threadId: string; turnId: string };
+  expect((await service.getThread(threadId)).notificationsMuted).toBeFalsy();
+  service.setThreadNotifications(threadId, false);
+  const afterMute = service.events.cursor();
+  service.setThreadNotifications(threadId, false);
+  expect(service.events.cursor()).toEqual(afterMute);
+  codex.emit({
+    type: 'action',
+    action: {
+      actionId: 'request',
+      codexEpoch: codex.epoch,
+      rpcId: 1,
+      kind: 'command',
+      threadId,
+      turnId,
+      status: 'pending',
+      title: 'private action',
+      options: [],
+    },
+  });
+  codex.emit({
+    type: 'item',
+    threadId,
+    turnId,
+    item: {
+      id: 'question',
+      type: 'agentMessage',
+      delivery: 'async',
+      questions: [{ title: 'private question?', options: null }],
+    },
+  });
+  const requests = events.filter(
+    (event) => event.type === 'event' && event.kind === 'attentionRequest',
+  );
+  expect(requests).toMatchObject([
+    { payload: { kind: 'approval', notificationsMuted: true } },
+    { payload: { kind: 'answer', notificationsMuted: true } },
+  ]);
+  expect(JSON.stringify(requests)).not.toContain('private');
+  expect(service.getThreadAttention(threadId)).toHaveLength(2);
+  expect((await service.listThreadSummaries('project')).data).toMatchObject([
+    { id: threadId, pendingActionCount: 1, pendingQuestionCount: 1, notificationsMuted: true },
+  ]);
+  codex.emit({ type: 'actionResolved', actionId: 'request' });
+  codex.complete(threadId, turnId);
+  service.setThreadNotifications(threadId, true);
+  const completions = () =>
+    events.filter((event) => event.type === 'event' && event.kind === 'turnCompletion');
+  expect(completions()).toMatchObject([
+    { payload: { threadId, turnId, notificationsMuted: true } },
+  ]);
+  const next = await service.startTurn(threadId, {
+    clientOperationId: operationId(),
+    text: 'Continue',
+  });
+  codex.complete(threadId, (next.result as { turnId: string }).turnId);
+  expect(completions()).toHaveLength(2);
+  expect(completions()[1]).not.toHaveProperty('payload.notificationsMuted');
+  rmSync(ctx.project, { recursive: true });
+  expect(() => service.setThreadNotifications(threadId, false)).toThrow();
+  expect(() => service.setThreadNotifications('missing', false)).toThrow();
+});

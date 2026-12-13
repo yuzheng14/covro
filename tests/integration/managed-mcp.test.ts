@@ -110,6 +110,89 @@ it('requires explicit scope and never falls back to a workspace on invalid input
   expect(existsSync(join(directory, 'workspaces'))).toBe(false);
 });
 
+it.each(['project', null])(
+  'persists the MCP notification preset for %s before even a synchronous first completion',
+  async (project_id) => {
+    const { logger, records } = captureLogger();
+    const { client, service, codex } = await setup(logger, true);
+    const events: ServerMessage[] = [];
+    service.subscribeOverview((event) => events.push(event));
+    codex.onStart = (id, turn) => codex.complete(id, turn.id);
+    const args = { project_id, prompt: 'Private prompt', request_key: operationId() };
+    const create = (notifications?: unknown) =>
+      client.callTool({
+        name: 'create_session',
+        arguments: { ...args, notifications },
+      });
+    for (const invalid of ['false', 0, null])
+      expect(await create(invalid)).toMatchObject({ isError: true });
+    expect(codex.creates).toBe(0);
+    const first = await create(false);
+    expect(first.structuredContent).toMatchObject({
+      status: 'acknowledged',
+      project_id,
+      thread_id: 'thread-1',
+      stage: 'submitted',
+    });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        kind: 'turnCompletion',
+        payload: expect.objectContaining({ threadId: 'thread-1', notificationsMuted: true }),
+      }),
+    );
+    expect((await service.getThread('thread-1')).notificationsMuted).toBe(true);
+    expect(await create(false)).toEqual(first);
+    for (const notifications of [true, undefined])
+      expect(await create(notifications)).toMatchObject({
+        isError: true,
+        structuredContent: { error: { code: 'OPERATION_CONFLICT' } },
+      });
+    service.setThreadNotifications('thread-1', true);
+    expect(await create(false)).toEqual(first);
+    expect((await service.getThread('thread-1')).notificationsMuted).toBeFalsy();
+    expect(codex.creates).toBe(1);
+    expect(codex.starts).toBe(1);
+    expect(records.filter((row) => row.event === 'thread.notifications_changed')).toMatchObject([
+      { threadId: 'thread-1', operationId: args.request_key, state: 'agent_only' },
+      { threadId: 'thread-1', state: 'normal' },
+    ]);
+    expect(JSON.stringify(records)).not.toContain(args.prompt);
+  },
+);
+
+it('does not send the first prompt when the requested mute cannot be saved', async () => {
+  const { logger, records } = captureLogger();
+  const { client, db, codex, service } = await setup(logger);
+  db.database.$client.exec(`CREATE TRIGGER fail_mute BEFORE INSERT ON preferences
+    BEGIN SELECT RAISE(ABORT, 'private database details'); END;`);
+  const call = {
+    name: 'create_session',
+    arguments: {
+      project_id: 'project',
+      prompt: 'Private task',
+      notifications: false,
+      request_key: operationId(),
+    },
+  };
+  const first = await client.callTool(call);
+  expect(first).toMatchObject({
+    isError: true,
+    structuredContent: {
+      stage: 'created',
+      thread_id: 'thread-1',
+      status: 'failed',
+      error: { code: 'NOTIFICATIONS_WRITE_FAILED' },
+    },
+  });
+  expect(await client.callTool(call)).toEqual(first);
+  expect(codex.starts).toBe(0);
+  expect((await service.getThread('thread-1')).notificationsMuted).toBeFalsy();
+  expect(records.filter((row) => row.event === 'thread.notifications_failed')).toMatchObject([
+    { threadId: 'thread-1', operationId: call.arguments.request_key },
+  ]);
+  expect(JSON.stringify([records, first])).not.toMatch(/private database|Private task/);
+});
+
 it('binds a single independent workspace for null, with a navigable receipt and managed messaging', async () => {
   const { client, call, codex, service, directory, session } = await setupLoops({
     withUnassigned: true,
@@ -1242,6 +1325,7 @@ it('publishes one live agent notification per request key and keeps the managed 
   expect(afterReconnect).toEqual([]);
 
   const unassigned = await startSession(null);
+  service.setThreadNotifications(unassigned.threadId, false);
   expect(await call('notify_user', args, unassigned)).toMatchObject({
     structuredContent: { source_project_id: null, source_thread_id: unassigned.threadId },
   });

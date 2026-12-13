@@ -13,6 +13,7 @@ export function toThreadSummary(thread: ThreadView): ThreadSummary {
   const lastTurn = thread.turns.at(-1);
   return {
     id: thread.id,
+    ...(thread.notificationsMuted && { notificationsMuted: true }),
     ...(thread.archived === undefined ? {} : { archived: thread.archived }),
     ...(thread.forkedFromId === undefined ? {} : { forkedFromId: thread.forkedFromId }),
     projectId: thread.projectId,

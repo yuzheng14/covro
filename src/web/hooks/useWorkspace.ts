@@ -1016,9 +1016,7 @@ export function useWorkspace() {
       if (target) setNotificationTarget({ threadId: id, target });
     },
   });
-  const notifyCompletion = notifications.notify;
-  const notifyAttention = notifications.notifyAttention;
-  const notifyAgent = notifications.notifyAgent;
+  const { notifyAutomatic, cancelAutomatic, notifyAgent } = notifications;
 
   useEffect(() => {
     let overviewRead: Promise<unknown> | undefined;
@@ -1051,17 +1049,16 @@ export function useWorkspace() {
         if (problem instanceof HttpError) setThreadReadFailure({ id, status: problem.status });
         report(problem, id);
       },
-      summary: updateSummary,
+      summary: (summary, cursor) => {
+        if (summary.notificationsMuted) cancelAutomatic(summary.id);
+        updateSummary(summary, cursor);
+      },
       loopActivity: (activity, cursor) => {
         if (projectStore.current.applyLoopActivity(activity, cursor))
           setProjectThreads(projectStore.current.snapshot);
       },
-      completion: (completion) => {
-        void notifyCompletion(completion);
-      },
-      attention: (request) => {
-        void notifyAttention(request);
-      },
+      completion: notifyAutomatic,
+      attention: notifyAutomatic,
       agentNotification: (notification) => {
         void notifyAgent(notification);
       },
@@ -1103,8 +1100,8 @@ export function useWorkspace() {
     updateSummary,
     refreshProjects,
     applyProjects,
-    notifyCompletion,
-    notifyAttention,
+    notifyAutomatic,
+    cancelAutomatic,
     notifyAgent,
     refreshThread,
     refreshOperations,
@@ -1551,6 +1548,14 @@ export function useWorkspace() {
     },
     projectThreads,
     readTurnCompletion,
+    setThreadNotifications: async (threadId: string, enabled: boolean) => {
+      try {
+        await api.setThreadNotifications(threadId, enabled);
+      } catch (problem) {
+        if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
+        throw problem;
+      }
+    },
     cacheScope,
     preferenceScope,
     threads: projectThreads[projectId]?.data ?? [],

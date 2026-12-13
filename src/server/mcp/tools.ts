@@ -21,6 +21,12 @@ export const createSessionInput = z
       .max(100_000)
       .refine((value) => Boolean(value.trim()), 'Prompt is required')
       .describe('Required initial user prompt. It is submitted immediately to the new session.'),
+    notifications: z
+      .boolean()
+      .optional()
+      .describe(
+        'Defaults to true. Set false before the first turn to silence automatic completion, question and approval alerts. Explicit notify_user notices and in-page requests remain available.',
+      ),
     request_key: z
       .string()
       .uuid()
@@ -118,6 +124,7 @@ export class CovroTools {
       const operation = await this.service.createSession(parsed.project_id, {
         clientOperationId: key,
         prompt: parsed.prompt,
+        notifications: parsed.notifications,
       });
       return receipt(operation, this.origin);
     } catch (error) {

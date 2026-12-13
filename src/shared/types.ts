@@ -319,6 +319,8 @@ export interface ThreadView {
   historyMode?: 'legacy' | 'paginated';
   /** Present on a paged history window; turns are in chronological order. */
   history?: { olderCursor: string | null };
+  /** Suppress automatic browser alerts only. Explicit Agent notices remain enabled. */
+  notificationsMuted?: boolean;
   /** Native preview/history evidence, also available when a response omits turns. */
   hasMessages?: boolean;
   /** False for an unsent draft; pending executions remain visible until resolved. */
@@ -338,6 +340,7 @@ export type ThreadSummary = Pick<
   | 'updatedAt'
   | 'archived'
   | 'historyVisible'
+  | 'notificationsMuted'
 > & {
   /** At least one schedule can still trigger, independent of turn execution. */
   hasActiveLoops?: boolean;
@@ -458,6 +461,7 @@ export interface CreateThreadInput extends OperationInput {
 /** Create a managed conversation and submit its required first user message. */
 export interface CreateSessionInput extends OperationInput {
   prompt: string;
+  notifications?: boolean;
 }
 export type ForkThreadInput = CreateThreadInput;
 export interface RenameThreadInput extends OperationInput {
@@ -588,6 +592,7 @@ export interface SubscribeMessage {
 }
 /** Live-only completion metadata; never replayed from conversation history. */
 export interface TurnCompletion {
+  notificationsMuted?: boolean;
   threadId: string;
   turnId: string;
   projectId: string | null;
@@ -610,6 +615,7 @@ export interface AttentionTarget {
 }
 /** Live-only signal for a newly actionable request. Never replayed from history. */
 export interface AttentionRequest {
+  notificationsMuted?: boolean;
   threadId: string;
   projectId: string | null;
   title: string;

@@ -33,6 +33,7 @@ import { PendingQuestionsDialog } from './components/PendingQuestionsDialog';
 import type { PendingQuestion, QuestionLocation } from '../shared/pending-questions';
 import { api } from './lib/api';
 import { ThreadTitle } from './components/ThreadTitle';
+import { SessionNotifications } from './components/SessionNotifications';
 import { HeaderActions } from './components/HeaderActions';
 import { Composer } from './components/Composer';
 import { ActionCard } from './components/ActionCard';
@@ -658,6 +659,19 @@ export function App() {
   const waitingApproval =
     thread?.status === 'waitingApproval' ||
     attention.some((request) => request.kind === 'approval');
+  const questionAction =
+    canOpenQuestions &&
+    (thread?.history?.olderCursor || skippingQuestions || unconfirmedQuestionSkips) ? (
+      <Button
+        data-compact-action=""
+        variant="ghost"
+        size="sm"
+        onClick={() => openQuestions(moreActions.current)}
+      >
+        <Icon name="question" size={16} />
+        {t('workspace:check_pending_questions')}
+      </Button>
+    ) : undefined;
   const waitingInput =
     waitingQuestion ??
     ((attention.some((request) => request.kind === 'answer' && request.target.kind === 'action') ||
@@ -891,18 +905,19 @@ export function App() {
               compact={compactHeader}
               trigger={moreActions}
               overflow={
-                canOpenQuestions &&
-                (thread?.history?.olderCursor || skippingQuestions || unconfirmedQuestionSkips) ? (
-                  <Button
-                    data-compact-action=""
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openQuestions(moreActions.current)}
-                  >
-                    <Icon name="question" size={16} />
-                    {t('workspace:check_pending_questions')}
-                  </Button>
-                ) : undefined
+                thread?.historyVisible && !historyForbidden ? (
+                  <>
+                    {questionAction}
+                    <SessionNotifications
+                      key={thread.id}
+                      muted={Boolean(thread.notificationsMuted)}
+                      disabled={offline}
+                      onChange={(enabled) => workspace.setThreadNotifications(thread.id, enabled)}
+                    />
+                  </>
+                ) : (
+                  questionAction
+                )
               }
             >
               {workspace.selectedId && <DevPreview threadId={workspace.selectedId} />}
