@@ -28,17 +28,19 @@ async function videoFailure(url: string, code: number | undefined, signal: Abort
 
 export function VideoPreview({
   threadId,
+  previewEpoch,
   path,
   onClose,
 }: {
   threadId: string;
+  previewEpoch?: string;
   path: string;
   onClose: () => void;
 }) {
   const player = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<VideoError>();
   const [attempt, setAttempt] = useState(0);
-  const url = localPreviewUrl(threadId, path);
+  const url = localPreviewUrl(threadId, path, previewEpoch);
   const name = path.split('/').at(-1) ?? path;
 
   useEffect(() => {

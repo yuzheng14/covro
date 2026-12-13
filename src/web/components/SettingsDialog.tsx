@@ -14,6 +14,7 @@ import {
   Settings,
   SlidersHorizontal,
   FileText,
+  FolderLock,
 } from 'lucide-react';
 import { changeLocale, currentLocale, t } from '../i18n';
 import { localeNames, supportedLocales, type Locale } from '../i18n/locales';
@@ -27,6 +28,7 @@ import { GlobalInstructionsEditor } from './GlobalInstructionsEditor';
 import { AccountUsage } from './AccountUsage';
 import { NotificationSettings } from './NotificationSettings';
 import { GatewaySettings } from './GatewaySettings';
+import { PreviewAccessEditor } from './PreviewAccessEditor';
 import { BackupSettings } from './BackupSettings';
 import { SettingsNavigationContext, SettingsSurface } from './SettingsSurface';
 import { UpdateSettings } from './UpdateSettings';
@@ -35,7 +37,8 @@ import { Icon } from './Icon';
 import { ControlHint } from './ControlHint';
 
 export type SettingsCategory = 'general' | 'ai' | 'account' | 'service' | 'updates';
-type Detail = 'instructions' | 'network' | 'paths' | 'advanced' | 'restart' | 'backups';
+type Detail =
+  'instructions' | 'network' | 'paths' | 'advanced' | 'restart' | 'backups' | 'previewAccess';
 export interface SettingsPage {
   category?: SettingsCategory;
   detail?: Detail;
@@ -92,15 +95,17 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
   const content = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   const title =
-    detail === 'instructions'
-      ? t('sidebar:instructions_edit')
-      : detail === 'backups'
-        ? t('backups:title')
-        : detail === 'restart'
-          ? t('settings:restart_title')
-          : detail
-            ? t('common:service_settings')
-            : t(`sidebar:settings_category_${category}`);
+    detail === 'previewAccess'
+      ? t('settings:previewAccess')
+      : detail === 'instructions'
+        ? t('sidebar:instructions_edit')
+        : detail === 'backups'
+          ? t('backups:title')
+          : detail === 'restart'
+            ? t('settings:restart_title')
+            : detail
+              ? t('common:service_settings')
+              : t(`sidebar:settings_category_${category}`);
   const backLabel = detail
     ? t(`sidebar:settings_category_${page?.returnTo ?? category}`)
     : t('sidebar:settings_categories');
@@ -273,6 +278,8 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                 initialSection={detail}
                 focusBinary={page?.returnTo === 'updates'}
               />
+            ) : detail === 'previewAccess' ? (
+              <PreviewAccessEditor onClose={finishNavigation} />
             ) : detail === 'backups' ? (
               <BackupSettings onClose={finishNavigation} />
             ) : category === 'general' ? (
@@ -356,6 +363,12 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                     Network,
                   )}
                   {entry(t('settings:pathsTask'), t('settings:pathsHint'), 'paths', Folder)}
+                  {entry(
+                    t('settings:previewAccess'),
+                    t('settings:previewAccessHint'),
+                    'previewAccess',
+                    FolderLock,
+                  )}
                   {entry(
                     t('settings:advanced_settings'),
                     t('settings:limitsHint'),

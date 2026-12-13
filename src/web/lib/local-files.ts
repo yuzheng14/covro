@@ -96,7 +96,11 @@ export function displayFilePath(path: string, cwd?: string) {
   return { text: root + separator + parts.join(separator), unresolved: false };
 }
 
-export function localPreviewUrl(threadId: string, path: string): string {
+export function localPreviewUrl(threadId: string, path: string, previewEpoch?: string): string {
   const format = filePreviewFormat(path) ?? 'text';
-  return `/api/threads/${encodeURIComponent(threadId)}/${format}?${new URLSearchParams({ path })}`;
+  const query = new URLSearchParams({ path });
+  // Chromium can reuse buffered media across player remounts, even with no-store.
+  // A new URL forces a fresh access check after the instance policy changes.
+  if (previewEpoch) query.set('rev', previewEpoch);
+  return `/api/threads/${encodeURIComponent(threadId)}/${format}?${query}`;
 }

@@ -2,7 +2,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { copyFile, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ThreadView } from '../../src/shared/types';
-import { confirmCompatibility, controlRuntime, createEmptyThread, projectGroup } from './helpers';
+import {
+  confirmCompatibility,
+  controlRuntime,
+  createEmptyThread,
+  projectGroup,
+  testOrigin,
+} from './helpers';
 
 const preview = (page: Page) => page.getByRole('dialog', { name: '视频预览', exact: true });
 const clip = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
@@ -66,6 +72,41 @@ test.beforeEach(async ({ page, request }) => {
     .fill('[video-files] 请提供这次演示的录屏。');
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+});
+
+test('an access change releases buffered video and forces a fresh request', async ({
+  page,
+  request,
+}) => {
+  const api = '/api/settings/preview-access';
+  const original = await (await request.get(api)).json();
+  const headers = { Origin: testOrigin };
+  try {
+    await clip(page, 'WebM 录屏').click();
+    const video = preview(page).locator('video');
+    await loaded(video);
+    const first = await video.elementHandle();
+    const src = await video.evaluate((el: HTMLVideoElement) => el.currentSrc);
+    expect(new URL(src).searchParams.get('rev')).toContain(original.revision);
+    await video.evaluate((el: HTMLVideoElement) => el.play());
+    const fresh = page.waitForResponse(
+      (r) => r.url().includes('/video?') && r.url() !== src && r.status() === 206,
+    );
+    const saved = await request.post(api, {
+      headers,
+      data: { ...original, mode: 'custom', directories: [] },
+    });
+    expect(saved.ok()).toBe(true);
+    await fresh;
+    await expectReleased(first);
+    await loaded(video);
+    await expect(video).toHaveJSProperty('paused', true);
+  } finally {
+    const latest = await (await request.get(api)).json();
+    if (latest.revision !== original.revision) {
+      await request.post(api, { headers, data: { ...original, revision: latest.revision } });
+    }
+  }
 });
 
 for (const [width, height] of [

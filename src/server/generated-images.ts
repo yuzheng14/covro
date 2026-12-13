@@ -72,7 +72,7 @@ export async function generatedImageLocation(
 
   return {
     path: candidate,
-    scope: { ...scope, roots: [{ canonicalRoot, aliases: [declaredRoot] }] },
+    scope: { ...scope, fullAccess: false, roots: [{ canonicalRoot, aliases: [declaredRoot] }] },
     generated: true,
   };
 }

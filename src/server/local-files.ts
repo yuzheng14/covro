@@ -13,6 +13,7 @@ export interface FileRoot {
 export interface FileScope {
   cwd: string;
   roots: readonly FileRoot[];
+  fullAccess?: boolean;
   excludedRoots?: readonly string[];
 }
 
@@ -39,10 +40,13 @@ export function temporaryFileRoots(): FileRoot[] {
 
 /** Check the literal spelling before following any filesystem aliases. */
 export function inFileRoots(scope: FileScope, candidate: string): boolean {
-  return scope.roots.some(
-    (root) =>
-      containsPath(root.canonicalRoot, candidate) ||
-      root.aliases.some((alias) => containsPath(alias, candidate)),
+  return (
+    scope.fullAccess ||
+    scope.roots.some(
+      (root) =>
+        containsPath(root.canonicalRoot, candidate) ||
+        root.aliases.some((alias) => containsPath(alias, candidate)),
+    )
   );
 }
 
@@ -58,7 +62,7 @@ type BufferedFilePolicy = FilePolicy & { maxBytes: number; sizeError: string };
 function outsideProject(policy: FilePolicy): AppError {
   return new AppError(
     `${policy.code}_OUTSIDE_PROJECT`,
-    `只能预览当前会话工作区或允许的服务器临时目录内的${policy.label}`,
+    `${policy.label}路径超出允许的预览目录`,
     403,
   );
 }
@@ -76,7 +80,7 @@ function fileError(error: unknown, policy: FilePolicy): AppError {
   return new AppError(`${policy.code}_UNREADABLE`, `${policy.label}文件不可读取`, 403);
 }
 
-/** Open a verified workspace or server-temp file. The caller owns the returned handle. */
+/** Open a verified local preview file. The caller owns the returned handle. */
 export async function openLocalFile(
   path: string | undefined,
   scope: FileScope,
@@ -103,11 +107,13 @@ export async function openLocalFile(
     if (!inFileRoots(location.scope, candidate)) throw outsideProject(policy);
     const isAllowed = (path: string) =>
       !location.scope.excludedRoots?.some((root) => containsPath(root, path)) &&
-      location.scope.roots.some((root) => containsPath(root.canonicalRoot, path));
+      (location.scope.fullAccess ||
+        location.scope.roots.some((root) => containsPath(root.canonicalRoot, path)));
     policy.validatePath(candidate);
 
     const canonical = await realpath(candidate);
     if (!isAllowed(canonical)) throw outsideProject(policy);
+    if (canonical !== candidate) policy.validatePath(canonical);
     // NOFOLLOW rejects a last-component symlink swapped in after realpath. NONBLOCK
     // ensures opening a substituted FIFO cannot leave the request waiting forever.
     const file = await open(

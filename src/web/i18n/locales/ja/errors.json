@@ -146,7 +146,7 @@
   "INVALID_TEXT_CONTENT": "有効な UTF-8 テキストではないか、バイナリデータが含まれています。",
   "UNSUPPORTED_TEXT_TYPE": "このファイル形式はテキストプレビューに対応していません。",
   "INVALID_TEXT_PATH": "テキストファイルのパスが無効です。",
-  "TEXT_OUTSIDE_PROJECT": "このセッションのプロジェクトまたはサーバーの一時ディレクトリ内のファイルのみプレビューできます。",
+  "TEXT_OUTSIDE_PROJECT": "このファイルはこのセッションでプレビューできるフォルダーの外にあります。",
   "TEXT_CHANGED": "テキストファイルが変更されました。プレビューを開き直してください。",
   "TEXT_NOT_FILE": "テキストファイルのパスは通常のファイルではありません。",
   "AGENTS_EXISTS": "AGENTS.md は既に存在します。既存の内容を保持しました。",
@@ -214,5 +214,9 @@
   "INSTRUCTIONS_CONFLICT": "AGENTS.md は外部で変更されました。変更をコピーしてから再読み込みしてください。",
   "INSTRUCTIONS_UNSUPPORTED": "AGENTS.md はリンクのない通常の UTF-8 テキストファイルである必要があります。",
   "INSTRUCTIONS_TOO_LARGE": "AGENTS.md は 256 KiB の制限を超えています。",
-  "INSTRUCTIONS_OVERRIDDEN": "AGENTS.override.md が優先されるため、この AGENTS.md の保存は無効です。"
+  "INSTRUCTIONS_OVERRIDDEN": "AGENTS.override.md が優先されるため、この AGENTS.md の保存は無効です。",
+  "PREVIEW_ACCESS_DIRECTORY": "サーバー上に存在するフォルダーの絶対パスを入力してください。ルートやリンク先が変わったパスは使えません。",
+  "PREVIEW_ACCESS_CONFLICT": "別の画面でプレビュー権限が変更されました。再読み込みしてから保存してください。",
+  "PREVIEW_ACCESS_CONFIRM": "フルアクセスのリスクを確認してください。",
+  "PREVIEW_ACCESS_CHANGED": "プレビュー権限が変わりました。ファイルを開き直してください。"
 }

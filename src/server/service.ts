@@ -111,6 +111,7 @@ import { BackgroundTasks } from './background-tasks.js';
 import { ProjectClones } from './project-clones.js';
 import { renderThreadExport } from './thread-export.js';
 import { HISTORY_PAGE_SIZE, historyCursor } from '../codex/history-cursor.js';
+import { PreviewAccess } from './preview-access.js';
 import { readLocalImage } from './images.js';
 import { temporaryFileRoots, type FileScope } from './local-files.js';
 import { readLocalMarkdown } from './markdown.js';
@@ -202,6 +203,7 @@ export class GatewayService {
   private loopTick?: Promise<void>;
   private loopsOffline = false;
   private readonly manualStarts = new Map<string, number>();
+  readonly previewAccess: PreviewAccess;
   readonly projectClones: ProjectClones;
   readonly shell: ShellService;
   readonly events: EventHub;
@@ -252,6 +254,10 @@ export class GatewayService {
     this.instructionsHome = globalInstructionsHome(options.codexHome);
     this.logger = (options.logger ?? nullLogger).child({ component: 'operations' });
     this.store = options.store;
+    this.previewAccess = new PreviewAccess(
+      this.store.database,
+      this.logger.child({ component: 'preview_access' }),
+    );
     this.sessionMessages = new SessionMessageStore(this.store.database);
     this.turnUsage = new TurnUsageStore(this.store.database);
     this.threadNotifications = new ThreadNotifications(this.store.database);
@@ -774,10 +780,18 @@ export class GatewayService {
     this.events.publishProjects(this.listProjects());
     return { removed: true };
   }
+  async savePreviewAccess(input: unknown) {
+    const previous = this.previewAccess.version;
+    const saved = await this.previewAccess.save(input);
+    if (saved.revision !== previous) this.events.publish('runtime', this.getSystem());
+    return saved;
+  }
+
   getSystem(): SystemInfo {
     const diagnostics = this.codex.diagnostics();
     return {
       ...diagnostics,
+      previewAccessRevision: this.previewAccess.version,
       compatibilityConfirmation: this.compatibilityConfirmation(diagnostics),
       authMode: this.options.authMode ?? 'local',
       demo: this.options.demo ?? false,
@@ -1840,7 +1854,8 @@ export class GatewayService {
     }
     const ownership = this.workspaces.assertOwnership(link.projectId, link.cwd, threadId);
     const { cwd } = ownership;
-    const file = await read(path, {
+    const version = this.previewAccess.version;
+    const scope: FileScope = {
       cwd,
       excludedRoots: this.workspaces
         .allocations()
@@ -1850,10 +1865,13 @@ export class GatewayService {
         { canonicalRoot: ownership.canonicalRoot, aliases: [ownership.rootPath] },
         ...(link.projectId === null ? [] : this.fileTemporaryRoots),
       ],
-    });
+    };
+    const file = await read(path, this.previewAccess.apply(scope));
     // The project may have been removed or its directory replaced during the read.
     try {
       this.workspaces.assertOwnership(link.projectId, link.cwd, threadId);
+      if (this.previewAccess.version !== version)
+        throw new AppError('PREVIEW_ACCESS_CHANGED', '文件预览权限已改变，请重新打开。', 409);
       return file;
     } catch (error) {
       await release?.(file);

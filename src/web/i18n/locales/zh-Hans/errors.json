@@ -146,7 +146,7 @@
   "INVALID_TEXT_CONTENT": "文件不是有效的 UTF-8 纯文本，或包含二进制数据。",
   "UNSUPPORTED_TEXT_TYPE": "此文件类型不支持纯文本预览。",
   "INVALID_TEXT_PATH": "文本文件路径无效。",
-  "TEXT_OUTSIDE_PROJECT": "只能预览当前会话所属项目或服务器临时目录内的文本文件。",
+  "TEXT_OUTSIDE_PROJECT": "当前会话只能预览授权目录中的文件。",
   "TEXT_CHANGED": "文本文件已变化，请重新打开预览。",
   "TEXT_NOT_FILE": "文本路径不是普通文件。",
   "AGENTS_EXISTS": "AGENTS.md 已存在，已保留原有内容。",
@@ -214,5 +214,9 @@
   "INSTRUCTIONS_CONFLICT": "AGENTS.md 已被其他操作修改。请先复制保留当前修改，再重新读取文件。",
   "INSTRUCTIONS_UNSUPPORTED": "AGENTS.md 必须是无链接的普通 UTF-8 文本文件。",
   "INSTRUCTIONS_TOO_LARGE": "AGENTS.md 超过 256 KiB 限制。",
-  "INSTRUCTIONS_OVERRIDDEN": "检测到优先生效的 AGENTS.override.md，当前 AGENTS.md 不生效，暂不可保存。"
+  "INSTRUCTIONS_OVERRIDDEN": "检测到优先生效的 AGENTS.override.md，当前 AGENTS.md 不生效，暂不可保存。",
+  "PREVIEW_ACCESS_DIRECTORY": "请填写服务主机上已有目录的绝对路径，不能使用根目录或目标已更改的别名。",
+  "PREVIEW_ACCESS_CONFLICT": "其他页面已修改文件预览权限，请重新加载后再保存。",
+  "PREVIEW_ACCESS_CONFIRM": "请先确认完全访问的风险。",
+  "PREVIEW_ACCESS_CHANGED": "文件预览权限已变更，请重新打开文件。"
 }

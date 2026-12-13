@@ -580,6 +580,7 @@ export interface ModelInfo {
   serviceTiers?: string[];
 }
 export interface SystemInfo {
+  previewAccessRevision?: string;
   accountUsage?: import('./account-usage.js').AccountUsage;
   ready: boolean;
   connection: 'starting' | 'ready' | 'unavailable';

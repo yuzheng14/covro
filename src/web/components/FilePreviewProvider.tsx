@@ -24,11 +24,13 @@ export const useDiffPreview = () => useContext(PreviewContext).openDiff;
 export function FilePreviewProvider({
   threadId,
   cwd,
+  previewEpoch,
   getHistoryCursor,
   children,
 }: {
   threadId?: string;
   cwd?: string;
+  previewEpoch?: string;
   getHistoryCursor?: (targetId: string) => string | undefined;
   children: ReactNode;
 }) {
@@ -68,9 +70,10 @@ export function FilePreviewProvider({
         target.threadId === threadId &&
         (target.kind === 'file' ? (
           <Preview
-            key={`${threadId}:${target.path}`}
+            key={`${previewEpoch}:${threadId}:${target.path}`}
             threadId={target.threadId}
             path={target.path}
+            previewEpoch={previewEpoch}
             onClose={close}
           />
         ) : (

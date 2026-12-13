@@ -146,7 +146,7 @@
   "INVALID_TEXT_CONTENT": "The file is not valid UTF-8 text or contains binary data.",
   "UNSUPPORTED_TEXT_TYPE": "This file type is not supported by the text preview.",
   "INVALID_TEXT_PATH": "The text file path is invalid.",
-  "TEXT_OUTSIDE_PROJECT": "Only files in this session’s project or server temporary directories can be previewed.",
+  "TEXT_OUTSIDE_PROJECT": "This file is outside the folders this session can preview.",
   "TEXT_CHANGED": "The text file changed. Reopen the preview.",
   "TEXT_NOT_FILE": "The text file path is not a regular file.",
   "AGENTS_EXISTS": "AGENTS.md already exists. The existing entry was preserved.",
@@ -214,5 +214,9 @@
   "INSTRUCTIONS_CONFLICT": "AGENTS.md changed outside this editor. Copy your changes before reloading the file.",
   "INSTRUCTIONS_UNSUPPORTED": "AGENTS.md must be a regular UTF-8 text file without links.",
   "INSTRUCTIONS_TOO_LARGE": "AGENTS.md exceeds the 256 KiB limit.",
-  "INSTRUCTIONS_OVERRIDDEN": "AGENTS.override.md takes precedence. This AGENTS.md is not currently effective; saving is disabled."
+  "INSTRUCTIONS_OVERRIDDEN": "AGENTS.override.md takes precedence. This AGENTS.md is not currently effective; saving is disabled.",
+  "PREVIEW_ACCESS_DIRECTORY": "Enter an existing absolute folder path on the server. Root folders and aliases with changed targets are not allowed.",
+  "PREVIEW_ACCESS_CONFLICT": "Another page changed file preview access. Reload before saving.",
+  "PREVIEW_ACCESS_CONFIRM": "Confirm the risks of full access first.",
+  "PREVIEW_ACCESS_CHANGED": "Preview access changed. Reopen the file."
 }

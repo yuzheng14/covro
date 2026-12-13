@@ -82,13 +82,13 @@ const encode = encodeURIComponent;
 function WorkspaceLayout({
   threadId,
   cwd,
-  codexEpoch,
+  previewEpoch,
   getHistoryCursor,
   children,
 }: {
   threadId?: string;
   cwd?: string;
-  codexEpoch?: string;
+  previewEpoch?: string;
   getHistoryCursor: (targetId: string) => string | undefined;
   children: ReactNode;
 }) {
@@ -96,8 +96,13 @@ function WorkspaceLayout({
   useMobileInputViewport(shellRef, usesMobileInput(navigator));
   return (
     <div className="app-shell" ref={shellRef}>
-      <ImagePreviewEpoch value={codexEpoch}>
-        <FilePreviewProvider threadId={threadId} cwd={cwd} getHistoryCursor={getHistoryCursor}>
+      <ImagePreviewEpoch value={previewEpoch}>
+        <FilePreviewProvider
+          previewEpoch={previewEpoch}
+          threadId={threadId}
+          cwd={cwd}
+          getHistoryCursor={getHistoryCursor}
+        >
           {children}
         </FilePreviewProvider>
       </ImagePreviewEpoch>
@@ -809,7 +814,7 @@ export function App() {
     <WorkspaceLayout
       threadId={thread?.id}
       cwd={thread?.cwd}
-      codexEpoch={system?.codexEpoch}
+      previewEpoch={system && `${system.codexEpoch}:${system.previewAccessRevision}`}
       getHistoryCursor={getHistoryCursor}
     >
       <WorkspaceNavigation

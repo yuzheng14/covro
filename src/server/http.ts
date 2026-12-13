@@ -259,6 +259,10 @@ export function createApp({
   });
   const status = (op: Operation) =>
     op.status === 'dispatching' || op.status === 'accepted' ? (202 as const) : (200 as const);
+  app.get('/api/settings/preview-access', (c) => c.json(service.previewAccess.snapshot()));
+  app.post('/api/settings/preview-access', async (c) =>
+    c.json(await service.savePreviewAccess(await c.req.json())),
+  );
   const configuration = new ConfigStore(config);
   app.get('/api/project-path', (c) => {
     const input = z
