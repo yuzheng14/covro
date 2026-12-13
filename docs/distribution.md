@@ -74,11 +74,15 @@ covro update repair
 
 自动升级等待任务空闲时，可以手动查询当前订阅渠道，失败后可直接重试。查询只刷新可用版本，已有计划仍负责处理新候选和安装前的复核。即使手动查询失败或没有找到更新，计划也会等到空闲并重新检查。面板分别展示渠道可用版本与本次升级目标，发布说明和兼容声明对应升级目标。
 
+平时选择其他渠道只预览版本。同版本且不迁移 Node 时，可仅切换订阅。等待空闲的自动计划可单独取消，也可保存新订阅后重新检查。开始安装后，即使再次等待空闲也不能取消或更改目标。离开更新页会清除降级和未验证组合的确认。
+
+Selecting another channel previews its candidate. For the same version without a Node migration, you can change the subscription without restarting. While an automatic plan waits for idle, cancel just this attempt or save a new subscription and recheck. Once installation starts, the target stays locked even during a second wait. Leaving Updates clears both downgrade and compatibility confirmations.
+
 ### 发布说明与 GitHub 查询方式 / Release notes and GitHub query method
 
-在 **设置 → 更新 → GitHub 查询方式** 中选择 **直接查询**（默认）或 **GitHub CLI**。选择保存在 Covro 服务的数据目录，立即生效。发布说明始终读取本次升级目标的确切 `v<版本>` 标签，部分预览版和开发版没有 GitHub Release。发布说明查询失败或尚未发布时，可以照常检查和安装更新。
+在 **设置 → 更新 → 发布说明 → GitHub 查询方式** 中选择 **直接查询**（默认）或 **GitHub CLI**。选择保存在 Covro 服务的数据目录，立即生效。发布说明始终读取本次升级目标的确切 `v<版本>` 标签，部分预览版和开发版没有 GitHub Release。发布说明查询失败或尚未发布时，可以照常检查和安装更新。
 
-In **Settings → Updates → GitHub query method**, choose **Direct** (the default) or **GitHub CLI**. Covro saves the choice in its service data directory and applies it immediately. Release notes use the exact `v<version>` tag of the update target. Some Beta and Dev versions have no GitHub Release. You can check for and install updates when release notes are unavailable.
+In **Settings → Updates → Release notes → GitHub query method**, choose **Direct** (the default) or **GitHub CLI**. Covro saves the choice in its service data directory and applies it immediately. Release notes use the exact `v<version>` tag of the update target. Some Beta and Dev versions have no GitHub Release. You can check for and install updates when release notes are unavailable.
 
 CLI 查询由 Covro 服务用户执行，复用该用户可访问的 GitHub CLI 登录态。若终端能运行 `gh` 而页面提示不可用，请检查启动服务时的 `PATH`，包括版本管理器的 shim。若页面提示未登录或认证失败，请在宿主机上用相同的服务账号和环境运行 `gh auth status --hostname github.com` 检查，或切回直接查询。Covro 只读查询 GitHub 上的 Covro 仓库，使用已有登录态，认证信息留在宿主机。两种查询方式都有各自的限流期限。
 

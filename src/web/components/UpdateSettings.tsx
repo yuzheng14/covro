@@ -1,14 +1,26 @@
 import { displayMessage } from '../i18n/messages';
-import { t, formatList } from '../i18n';
+import { t, formatList, formatDate } from '../i18n';
 import type { CodexCompatibility } from '../../shared/codex-compatibility';
 import { useEffect, useState } from 'react';
-import { ChevronRight, ExternalLink } from 'lucide-react';
+import {
+  ArrowRight,
+  CircleAlert,
+  CircleCheck,
+  Clock3,
+  Download,
+  ExternalLink,
+  FileText,
+  History,
+  RefreshCw,
+  CodeXml,
+} from 'lucide-react';
 import {
   automaticUpdateWaiting,
   releaseChannels,
   updateActive,
   updateCanCheck,
   type ReleaseChannel,
+  type UpdateStatus,
 } from '../../shared/updates';
 import { compareVersions, validVersion } from '../../shared/versions';
 import type { Updates } from '../hooks/useUpdates';
@@ -18,7 +30,6 @@ import { Switch } from './ui/switch';
 import { UpdateGithubQuery } from './UpdateGithubQuery';
 import { UpdateRunDetails } from './UpdateRunDetails';
 import { releasesUrl } from '../../shared/release-notes';
-import type { CodexTarget } from '../../shared/codex-identity';
 
 const labels: Record<ReleaseChannel, string> = {
   get stable() {
@@ -71,58 +82,43 @@ const compatibilityLabels = {
     return t('updates:cannot_confirm');
   },
 };
-function CodexCompatibilityDetails({
-  title,
-  value,
-  restart,
-  source,
-  probeFailed,
-}: {
-  title: string;
-  value: CodexCompatibility;
-  restart?: boolean;
-  source?: CodexTarget;
-  probeFailed?: boolean;
-}) {
+
+function Compatibility({ value, title }: { value: CodexCompatibility; title: string }) {
   return (
-    <section className="update-codex" aria-label={title} data-state={value.status}>
-      <h3>{title}</h3>
-      <div>
-        <span>{restart ? t('updates:after_restart') : 'Codex CLI'}</span>
-        <strong>{value.version ?? t('updates:unrecognized')}</strong>
-        <span className="update-codex-status">{compatibilityLabels[value.status]}</span>
-      </div>
+    <div>
+      <strong>
+        {title} · {value.version ?? t('updates:unrecognized')} · {compatibilityLabels[value.status]}
+      </strong>
       {value.manifest && (
-        <p className="subtle">
+        <p>
           {t('updates:recommended_verified', {
             v0: value.manifest.recommended,
             v1: formatList(value.manifest.verified),
           })}
         </p>
       )}
-      {value.reason && (
-        <p>
-          {probeFailed
-            ? t('updates:restart_unavailable')
-            : t(
-                `updates:${value.status === 'unverified' ? 'unverified_combination' : value.status === 'unsupported' ? 'unsupported_combination' : 'unknown_compatibility'}`,
-                { version: value.version },
-              )}
-        </p>
-      )}
-      {source && (
-        <details>
-          <summary>{t('updates:installation_source')}</summary>
-          <pre>
-            {source.identity.resolved}
-            {source.identity.resolved !== source.identity.executable &&
-              `\n→ ${source.identity.executable}`}
-          </pre>
-        </details>
-      )}
-    </section>
+    </div>
   );
 }
+
+function automaticStatus(status: UpdateStatus) {
+  const { settings, available, run } = status;
+  if (!settings.automatic) return t('updates:disabled');
+  if (automaticUpdateWaiting(run)) return t('updates:stopAuto');
+  if (updateActive(run)) return t('updates:locked');
+  if (!available || available.requestedChannel !== settings.channel || status.checkError)
+    return t('updates:waitingCheck');
+  if (run?.target === available.version) return t('updates:noRepeat');
+  if (
+    available.codex?.status !== 'verified' ||
+    status.runtime?.error ||
+    available.downgrade ||
+    available.version === status.version
+  )
+    return t('updates:ineligible');
+  return t('updates:periodically_check_this_channel_and_install_verified_codex');
+}
+
 export function UpdateSettings({
   updates,
   visible,
@@ -132,8 +128,7 @@ export function UpdateSettings({
   visible: boolean;
   onOpenPaths: () => void;
 }) {
-  const { status, busy, savingSettings, settingsError, checking, checkError, error, reloadError } =
-    updates;
+  const { status, busy, checking, checkError, error, reloadError } = updates;
   const [preview, setPreview] = useState<{
     channel: ReleaseChannel;
     subscription: ReleaseChannel;
@@ -148,7 +143,8 @@ export function UpdateSettings({
       : !pending && preview?.subscription === subscription
         ? preview.channel
         : subscription;
-  const [allowDowngrade, setAllowDowngrade] = useState(false);
+  const [downgradeConsent, setDowngradeConsent] = useState<string>();
+
   const available =
     (status?.available?.requestedChannel ?? status?.available?.channel) === channel
       ? status?.available
@@ -161,13 +157,7 @@ export function UpdateSettings({
         ? available
         : undefined))
     : available;
-  const listed = pending ? available : selected;
-  const listedCurrent =
-    listed &&
-    status &&
-    validVersion(status.version) &&
-    compareVersions(listed.version, status.version) === 0;
-  const checkFailure = !checking && (checkError || status?.checkError);
+  const checkFailure = updateCanCheck(run) && !checking && (checkError || status?.checkError);
   const canCheck = updateCanCheck(status?.run);
   const migration = Boolean(status?.runtime?.migration);
   const current =
@@ -179,9 +169,13 @@ export function UpdateSettings({
   const identity = JSON.stringify([
     channel,
     selected?.version,
+    selected?.commit,
+    selected?.channel,
     selected?.codex,
+    selected?.codexError,
     selected?.codexTarget,
-    status?.runtime?.target,
+    status?.runtime,
+    active,
   ]);
   const confirmedCodex = codexConsent === identity;
   const compatibility = selected?.codex;
@@ -195,64 +189,167 @@ export function UpdateSettings({
       (needsCodexConsent && !confirmedCodex));
   useEffect(() => {
     setCodexConsent(undefined);
-    setAllowDowngrade(false);
-  }, [identity]);
+    setDowngradeConsent(undefined);
+  }, [identity, visible]);
 
   useEffect(() => {
     setPreview(undefined);
   }, [subscription]);
 
+  const allowDowngrade = downgradeConsent === identity;
+  const target = active ? run?.target : selected?.version;
+  const source = active ? (run?.sourceChannel ?? selected?.channel) : selected?.channel;
+  const onlySubscription = current && !migration;
+  const restart = target && (!onlySubscription || active);
+  const risk =
+    restart && (!compatibility || compatibility.status !== 'verified' || selected?.codexError);
+  const blocked = Boolean(status?.runtime?.error || selected?.codexError || codexBlocked);
+  const differentCheck =
+    pending &&
+    available &&
+    (available.version !== target ||
+      available.commit !== selected?.commit ||
+      available.codex.status !== compatibility?.status ||
+      available.codex.version !== compatibility?.version);
+  const previous = run && !active ? run : undefined;
+  const phase =
+    run &&
+    (run.phase === 'waiting' && run.transactionStartedAt
+      ? t('updates:frozen')
+      : phaseLabels[run.phase]);
+  function decisionTitle() {
+    if (active) return phase;
+    if (!status) return t('common:loading_2');
+    if (checking) return t('updates:checking_for_updates');
+    if (!target) return t('updates:current_covro');
+    if (onlySubscription) return t('updates:this_channel_is_already_at_the_current_version');
+    if (risk) return compatibilityLabels[compatibility?.status ?? 'unknown'];
+    if (
+      selected?.downgrade ||
+      migration ||
+      !status.supported ||
+      status.runtime?.error ||
+      checkError
+    )
+      return t('updates:target_version');
+    return t('updates:ready');
+  }
+  const Mark = active
+    ? Clock3
+    : risk || checkFailure || status?.runtime?.error
+      ? CircleAlert
+      : target
+        ? CircleCheck
+        : RefreshCw;
+  const pathButton = (
+    <Button variant="ghost" size="sm" onClick={onOpenPaths}>
+      {t('settings:path_settings')}
+    </Button>
+  );
+  const targetCodex = compatibility?.version ?? (active ? run?.codex?.version : undefined);
+  const runtime =
+    active && run?.runtime
+      ? { current: run.runtime.from, target: run.runtime.target }
+      : status?.runtime;
+  const check = () => {
+    setCodexConsent(undefined);
+    setDowngradeConsent(undefined);
+    void updates.check(pending ? undefined : channel);
+  };
+  const install = () => {
+    setCodexConsent(undefined);
+    setDowngradeConsent(undefined);
+    if (!selected || !status) return;
+    if (onlySubscription) {
+      void updates.configure({ ...status.settings, channel });
+      return;
+    }
+    void updates.start(
+      channel,
+      allowDowngrade,
+      needsCodexConsent && confirmedCodex && compatibility?.version
+        ? { version: compatibility.version, target: selected.version }
+        : undefined,
+    );
+  };
   return (
     <section className="update-settings" aria-labelledby="update-title" hidden={!visible}>
       <div className="settings-pane-heading update-settings-heading">
         <h3 id="update-title">{t('sidebar:settings_category_updates')}</h3>
-        <Button variant="ghost" size="sm" onClick={onOpenPaths}>
-          {t('settings:path_settings')}
-          <ChevronRight size={15} aria-hidden="true" />
-        </Button>
+        {status?.checkedAt && (
+          <small>
+            {t('updates:checked', {
+              time: formatDate(new Date(status.checkedAt), {
+                dateStyle: 'short',
+                timeStyle: 'short',
+              }),
+            })}
+          </small>
+        )}
       </div>
-      {status?.run && (
-        <section className="update-progress" data-phase={status.run.phase} role="status">
-          <strong>{phaseLabels[status.run.phase]}</strong>
-          <span>
-            {status.run.from} → {status.run.target}
-            {status.run.sourceChannel && ` · ${labels[status.run.sourceChannel]}`}
-          </span>
-          <p>{t(`updates:${status.run.phase}Description`)}</p>
-          <UpdateRunDetails run={status.run} />
-          {active && <progress aria-label={t('updates:update_progress')} />}
-        </section>
-      )}
-      {pending && run && (
-        <Button variant="secondary" disabled={busy} onClick={() => void updates.cancel(run.id)}>
-          {t('updates:cancel_pending_update')}
-        </Button>
-      )}
-      {status?.runtime && (
-        <section className="update-runtime" aria-label={t('updates:runtime')}>
-          <div className="update-version">
-            <span>Node.js</span>
-            <strong>{status.runtime.current.nodeVersion}</strong>
-            {migration && status.runtime.target && (
-              <strong>→ {status.runtime.target.nodeVersion}</strong>
-            )}
-          </div>
-          <details>
-            <summary>{t('updates:installation_source')}</summary>
-            <pre>
-              {status.runtime.current.node}
-              {'\n'}
-              {status.runtime.current.entry}
-            </pre>
-            {migration && status.runtime.target && (
-              <pre>
-                → {status.runtime.target.node}
-                {'\n'}
-                {status.runtime.target.entry}
-              </pre>
-            )}
-          </details>
-          {status.runtime.error && (
+      <section
+        className={active ? 'update-decision update-progress' : 'update-decision'}
+        data-phase={active ? run?.phase : undefined}
+        data-warning={Boolean(risk || checkFailure || status?.runtime?.error)}
+      >
+        <div className="update-line">
+          <strong role="status">
+            <Mark size={16} aria-hidden />
+            {decisionTitle()}
+          </strong>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy || checking || !canCheck}
+            onClick={check}
+          >
+            <RefreshCw size={16} aria-hidden />
+            {checking && canCheck
+              ? t('updates:checking_for_updates')
+              : t('updates:check_for_updates')}
+          </Button>
+        </div>
+        <section aria-label={restart ? t('updates:target_version_compatibility') : undefined}>
+          {status && (
+            <div className="update-versions">
+              <section
+                className="update-codex"
+                aria-label={t('updates:current_codex')}
+                data-state={status.codex.status}
+              >
+                <small>{t('updates:current_covro')}</small>
+                <strong>{status.version}</strong>
+                <span>Codex {status.codex.version ?? t('updates:unrecognized')}</span>
+                <small>{compatibilityLabels[status.codex.status]}</small>
+              </section>
+              {restart && (
+                <>
+                  <ArrowRight size={20} aria-hidden />
+                  <section
+                    className={differentCheck ? 'update-codex' : 'update-codex update-available'}
+                    data-state={compatibility?.status}
+                  >
+                    <small>
+                      {active ? t('updates:plan') : t('updates:target_version')}
+                      {source && ' · ' + labels[source]}
+                    </small>
+                    <strong>{target}</strong>
+                    <span>
+                      {t('updates:after_restart')} {targetCodex ?? t('updates:unrecognized')}
+                    </span>
+                    <small>{compatibilityLabels[compatibility?.status ?? 'unknown']}</small>
+                  </section>
+                </>
+              )}
+            </div>
+          )}
+          {runtime && (migration || status?.runtime?.error) && (
+            <p>
+              Node.js {runtime.current.nodeVersion}{' '}
+              {runtime.target && ' → ' + runtime.target.nodeVersion}
+            </p>
+          )}
+          {status?.runtime?.error && !active && (
             <div className="inline-error" role="alert">
               <p>{t('updates:runtime_unavailable')}</p>
               <details>
@@ -261,31 +358,310 @@ export function UpdateSettings({
               </details>
             </div>
           )}
+          {risk && !active && (
+            <div className="update-warning">
+              {selected?.codexError
+                ? t('updates:restart_unavailable')
+                : t(
+                    `updates:${compatibility?.status === 'unverified' ? 'unverified_combination' : compatibility?.status === 'unsupported' ? 'unsupported_combination' : 'unknown_compatibility'}`,
+                    { version: targetCodex },
+                  )}
+              {compatibility?.manifest && (
+                <p>
+                  {t('updates:recommended_verified', {
+                    v0: compatibility.manifest.recommended,
+                    v1: formatList(compatibility.manifest.verified),
+                  })}
+                </p>
+              )}
+              {pathButton}
+            </div>
+          )}
+        </section>
+        {status && !status.supported && (
+          <div className="update-warning">
+            <p>{t('updates:manualUpdate')}</p>
+            {status.unsupportedReason && (
+              <details>
+                <summary>{t('common:technical_details')}</summary>
+                <pre>{status.unsupportedReason}</pre>
+              </details>
+            )}
+          </div>
+        )}
+        {(error || checkFailure || reloadError) && (
+          <div className="inline-error" role="alert">
+            <p>{displayMessage(reloadError ?? error) ?? t('updates:checkFailed')}</p>
+            {checkFailure && (
+              <details>
+                <summary>{t('common:technical_details')}</summary>
+                <pre>{checkFailure}</pre>
+              </details>
+            )}
+          </div>
+        )}
+        {previous &&
+          previous.target === target &&
+          ['failed', 'rolledBack', 'cancelled'].includes(previous.phase) && (
+            <p className="update-warning">
+              {t('updates:lastRun')} · {previous.target} · {phase}
+            </p>
+          )}
+        {run && active ? (
+          <>
+            <p>{t(`updates:${run.phase}Description`)}</p>
+            <div className="update-actions">
+              <span>{t(pending ? 'updates:recheck' : 'updates:locked')}</span>
+              {pending && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => void updates.cancel(run.id)}
+                >
+                  {t(
+                    updates.cancelling
+                      ? 'updates:cancelRequested'
+                      : 'updates:cancel_pending_update',
+                  )}
+                </Button>
+              )}
+            </div>
+            {differentCheck && (
+              <p className="update-available">
+                {t('updates:latestCheck')} · {available.version} ·{' '}
+                {available.version === status?.version
+                  ? t('updates:this_channel_is_already_at_the_current_version')
+                  : compatibilityLabels[available.codex.status]}{' '}
+                · Codex {available.codex.version ?? t('updates:unrecognized')}
+              </p>
+            )}
+            <UpdateRunDetails run={run} />
+          </>
+        ) : (
+          status?.supported &&
+          selected &&
+          (!onlySubscription || channel !== subscription) && (
+            <>
+              {needsCodexConsent && !selected.codexError && (
+                <label className="update-downgrade update-codex-consent">
+                  <input
+                    type="checkbox"
+                    aria-label={t('updates:allow_trying_an_unverified_codex_combination')}
+                    checked={confirmedCodex}
+                    disabled={busy || checking}
+                    onChange={(event) =>
+                      setCodexConsent(event.target.checked ? identity : undefined)
+                    }
+                  />
+                  {t('updates:i_agree_to_try_the_unverified_combination_of', {
+                    v0: compatibility.version,
+                    v1: target,
+                  })}
+                </label>
+              )}
+              {selected.downgrade && (
+                <label className="update-downgrade">
+                  <input
+                    type="checkbox"
+                    checked={allowDowngrade}
+                    disabled={busy || checking}
+                    onChange={(event) =>
+                      setDowngradeConsent(event.target.checked ? identity : undefined)
+                    }
+                  />
+                  {t('updates:allow_downgrade_incompatible_databases_still_block_switching')}
+                </label>
+              )}
+              <div className="update-actions">
+                <span>
+                  {onlySubscription ? t('updates:noRestart') : t('updates:noCli')}{' '}
+                  {source !== channel && t('updates:retained', { channel: labels[channel] })}
+                </span>
+                <Button
+                  disabled={
+                    busy ||
+                    checking ||
+                    blocked ||
+                    !!reloadError ||
+                    !!checkError ||
+                    !!(selected.downgrade && !allowDowngrade)
+                  }
+                  onClick={install}
+                >
+                  {!onlySubscription && <Download size={16} aria-hidden />}
+                  {onlySubscription
+                    ? t('updates:use_this_channel')
+                    : current && migration
+                      ? t('updates:migrate_and_restart')
+                      : selected.downgrade
+                        ? t('updates:switch_and_restart', { version: target })
+                        : t('updates:update_and_restart')}
+                </Button>
+              </div>
+            </>
+          )
+        )}
+      </section>
+      {status && (
+        <UpdatePreferences
+          key={JSON.stringify([subscription, run?.id, pending, visible])}
+          updates={updates}
+          status={status}
+          channel={channel}
+          preview={(next) => setPreview({ channel: next, subscription })}
+        />
+      )}
+      <details className="update-fold update-notes">
+        <summary>
+          <FileText size={16} aria-hidden />
+          {target ? t('updates:releaseNotesFor', { version: target }) : t('updates:releaseNotes')}
+        </summary>
+        <UpdateGithubQuery version={target} visible={visible} />
+      </details>
+      {previous && (
+        <section className="update-progress update-last" data-phase={previous.phase}>
+          <strong>
+            <History size={16} aria-hidden />
+            {t('updates:lastRun')} · {previous.from} → {previous.target} · {phase}
+          </strong>
+          <small>
+            {formatDate(new Date(previous.updatedAt), { dateStyle: 'short', timeStyle: 'short' })}
+            {previous.sourceChannel && ' · ' + labels[previous.sourceChannel]}
+          </small>
+          <p>{t(`updates:${previous.phase}Description`)}</p>
+          <UpdateRunDetails run={previous} />
         </section>
       )}
-      <div className="update-version">
-        <span>{t('updates:current_covro')}</span>
-        <strong>{status?.version ?? t('common:loading_2')}</strong>
-        {status?.commit && <code>{status.commit.slice(0, 8)}</code>}
-      </div>
-      {status?.codex && (
-        <CodexCompatibilityDetails title={t('updates:current_codex')} value={status.codex} />
+      {status && (
+        <details className="update-fold update-runtime">
+          <summary>
+            <CodeXml size={16} aria-hidden />
+            {t('updates:installation_source')}
+          </summary>
+          <p>
+            {t(
+              channel === 'stable'
+                ? 'updates:verified_releases_for_everyday_use'
+                : channel === 'beta'
+                  ? 'updates:try_features_being_prepared_for_release'
+                  : 'updates:follows_checked_main_commits_for_developers_testing_new',
+            )}
+          </p>
+          <div className="update-source">
+            {t('updates:version_source_official_npm_registry', {
+              v0: source
+                ? source === 'stable'
+                  ? 'latest'
+                  : source
+                : channel === 'stable'
+                  ? 'latest'
+                  : `latest / ${channel}`,
+            })}
+          </div>
+          {status && (
+            <>
+              <p>
+                Covro {status.version} <code>{status.commit}</code>
+              </p>
+              <Compatibility title={t('updates:current_codex')} value={status.codex} />
+            </>
+          )}
+          {selected && (
+            <>
+              <p>
+                Covro {selected.version} <code>{selected.commit}</code>
+              </p>
+              {compatibility && (
+                <Compatibility title={t('updates:after_restart')} value={compatibility} />
+              )}
+              {selected.codexTarget && (
+                <pre>
+                  {selected.codexTarget.identity.resolved}
+                  {'\n'}
+                  {selected.codexTarget.identity.executable}
+                </pre>
+              )}
+            </>
+          )}
+          {runtime && (
+            <>
+              <pre>
+                Node.js {runtime.current.nodeVersion}
+                {'\n'}
+                {runtime.current.node}
+                {'\n'}
+                {runtime.current.entry}
+              </pre>
+              {runtime.target && (
+                <pre>
+                  → {runtime.target.nodeVersion}
+                  {'\n'}
+                  {runtime.target.node}
+                  {'\n'}
+                  {runtime.target.entry}
+                </pre>
+              )}
+            </>
+          )}
+          <p>
+            {t('updates:updates_preserve_configuration_projects_and_session_history_processing')}
+          </p>
+        </details>
       )}
-      <label className="update-channel">
-        {t('updates:release_channel')}
+      <div className="update-line">
+        {(!risk || active) && pathButton}
+        <a href={releasesUrl} target="_blank" rel="noreferrer">
+          {t('updates:update_history')} <ExternalLink size={12} aria-hidden />
+        </a>
+      </div>
+    </section>
+  );
+}
+
+function UpdatePreferences({
+  updates,
+  status,
+  channel,
+  preview,
+}: {
+  updates: Updates;
+  status: UpdateStatus;
+  channel: ReleaseChannel;
+  preview: (value: ReleaseChannel) => void;
+}) {
+  const { busy, checking, savingSettings, settingsError } = updates;
+  const subscription = status.settings.channel;
+  const active = updateActive(status.run);
+  const pending = automaticUpdateWaiting(status.run);
+  const canCheck = updateCanCheck(status.run);
+  const [planChannel, setPlanChannel] = useState<ReleaseChannel>();
+  return (
+    <section className="update-preferences">
+      <h4>{t('updates:preferences')}</h4>
+      <div className="update-channel">
+        <div>
+          <strong>{t('updates:release_channel')}</strong>
+          <p>
+            {!active && channel !== subscription
+              ? t('updates:subscribed_to_switches_to_after_a_successful_update', {
+                  v0: labels[subscription],
+                  v1: labels[channel],
+                })
+              : active
+                ? labels[subscription]
+                : t('updates:subscribed', { channel: labels[subscription] })}
+          </p>
+        </div>
         <Select
-          value={channel}
-          disabled={!status || busy || checking || (active && !pending)}
-          onValueChange={async (value) => {
+          value={pending ? (planChannel ?? subscription) : channel}
+          disabled={busy || checking || !canCheck}
+          onValueChange={(value) => {
             const next = value as ReleaseChannel;
-            setAllowDowngrade(false);
-            setCodexConsent(undefined);
-            if (pending && status) {
-              setPreview(undefined);
-              if (!(await updates.configure({ ...status.settings, channel: next }))) return;
-            } else {
-              setPreview({ channel: next, subscription });
+            if (pending) {
+              setPlanChannel(next);
+              return;
             }
+            preview(next);
             void updates.check(next);
           }}
         >
@@ -300,194 +676,49 @@ export function UpdateSettings({
             ))}
           </SelectContent>
         </Select>
-      </label>
-      <p className="subtle">
-        {channel === 'stable'
-          ? t('updates:verified_releases_for_everyday_use')
-          : channel === 'beta'
-            ? t('updates:try_features_being_prepared_for_release')
-            : t('updates:follows_checked_main_commits_for_developers_testing_new')}
-      </p>
-      <div className="update-control">
-        <div>
-          <strong id="update-automatic-label">{t('updates:auto_update_when_idle')}</strong>
-          <p className="subtle" id="update-automatic-description">
-            {t('updates:periodically_check_this_channel_and_install_verified_codex')}
-          </p>
-          <div className="subtle" role="status">
-            {savingSettings && t('common:saving')}
-          </div>
-          {settingsError && (
-            <p className="inline-error" role="alert">
-              {displayMessage(settingsError)}
-            </p>
-          )}
-        </div>
-        <Switch
-          aria-labelledby="update-automatic-label"
-          aria-describedby="update-automatic-description"
-          aria-busy={savingSettings || undefined}
-          aria-disabled={busy || undefined}
-          checked={status?.settings.automatic ?? false}
-          disabled={(active && !pending) || !status?.supported}
-          onCheckedChange={(automatic) =>
-            status && void updates.configure({ ...status.settings, automatic })
-          }
-        />
       </div>
-      {status && channel !== status.settings.channel && (
-        <p className="subtle">
-          {t('updates:subscribed_to_switches_to_after_a_successful_update', {
-            v0: labels[status.settings.channel],
-            v1: labels[channel],
-          })}
+      {pending && planChannel && planChannel !== subscription && (
+        <div className="update-warning">
+          <p>{t('updates:changePlan')}</p>
+          <Button variant="ghost" disabled={busy} onClick={() => setPlanChannel(undefined)}>
+            {t('common:cancel')}
+          </Button>
+          <Button
+            disabled={busy || checking}
+            onClick={async () => {
+              if (await updates.configure({ ...status.settings, channel: planChannel }))
+                void updates.check();
+            }}
+          >
+            {t('updates:savePlan')}
+          </Button>
+        </div>
+      )}
+      {status.supported && (
+        <div className="update-control">
+          <div>
+            <strong id="update-automatic-label">{t('updates:auto_update_when_idle')}</strong>
+            <p id="update-automatic-description">{automaticStatus(status)}</p>
+          </div>
+          <Switch
+            aria-labelledby="update-automatic-label"
+            aria-describedby="update-automatic-description"
+            aria-busy={savingSettings || undefined}
+            aria-disabled={busy || undefined}
+            checked={status.settings.automatic}
+            disabled={!canCheck}
+            onCheckedChange={(automatic) =>
+              void updates.configure({ ...status.settings, automatic })
+            }
+          />
+        </div>
+      )}
+      {savingSettings && <p role="status">{t('common:saving')}</p>}
+      {settingsError && (
+        <p className="inline-error" role="alert">
+          {displayMessage(settingsError)}
         </p>
       )}
-      {listed && (
-        <div className="update-available" role="status">
-          <span>
-            {active && !pending
-              ? t('updates:target_version')
-              : listedCurrent
-                ? t('updates:this_channel_is_already_at_the_current_version')
-                : listed.downgrade
-                  ? t(pending ? 'updates:no_updates_available' : 'updates:target_version')
-                  : t('updates:available_version')}
-          </span>
-          {(!pending || !listed.downgrade) && (
-            <>
-              <strong>{listed.version}</strong>
-              <span>{labels[listed.channel]}</span>
-              {listed.commit && <code>{listed.commit.slice(0, 8)}</code>}
-            </>
-          )}
-        </div>
-      )}
-      <UpdateGithubQuery version={selected?.version} visible={visible} />
-      {selected?.codex && (
-        <CodexCompatibilityDetails
-          title={t('updates:target_version_compatibility')}
-          value={selected.codex}
-          restart
-          source={selected.codexTarget}
-          probeFailed={Boolean(selected.codexError)}
-        />
-      )}
-      {needsCodexConsent && (
-        <label className="update-downgrade update-codex-consent">
-          <input
-            type="checkbox"
-            aria-label={t('updates:allow_trying_an_unverified_codex_combination')}
-            checked={confirmedCodex}
-            disabled={busy || active}
-            onChange={(event) => setCodexConsent(event.target.checked ? identity : undefined)}
-          />
-          {t('updates:i_agree_to_try_the_unverified_combination_of', {
-            v0: compatibility?.version,
-            v1: selected?.version,
-          })}
-        </label>
-      )}
-      {selected &&
-        !current &&
-        channel === status?.settings.channel &&
-        status.settings.automatic &&
-        compatibility?.status !== 'verified' && (
-          <p className="update-notice" role="status">
-            {compatibility?.status === 'unverified'
-              ? t('updates:auto_update_is_paused_adjust_the_codex_version')
-              : t('updates:auto_update_is_paused_restore_the_codex_connection')}
-          </p>
-        )}
-      <div className="update-buttons">
-        <Button
-          variant="secondary"
-          disabled={busy || checking || !canCheck}
-          onClick={() => void updates.check(pending ? undefined : channel)}
-        >
-          {checking && canCheck
-            ? t('updates:checking_for_updates')
-            : t('updates:check_for_updates')}
-        </Button>
-        <Button
-          disabled={
-            busy ||
-            checking ||
-            active ||
-            !selected ||
-            !status?.supported ||
-            Boolean(status?.runtime?.error) ||
-            Boolean(codexBlocked) ||
-            (selected.downgrade && !allowDowngrade) ||
-            (current && !migration && channel === status.settings.channel)
-          }
-          onClick={() =>
-            void updates.start(
-              channel,
-              allowDowngrade,
-              needsCodexConsent && confirmedCodex && selected?.codex.version
-                ? { version: selected.codex.version, target: selected.version }
-                : undefined,
-            )
-          }
-        >
-          {current && migration
-            ? t('updates:migrate_and_restart')
-            : current
-              ? t('updates:use_this_channel')
-              : selected?.downgrade
-                ? t('updates:switch_and_restart')
-                : t('updates:update_and_restart')}
-        </Button>
-      </div>
-      {(error || checkFailure || reloadError) && (
-        <div className="inline-error" role="alert">
-          <p>{displayMessage(reloadError ?? error) ?? t('updates:checkFailed')}</p>
-          {checkFailure && (
-            <details>
-              <summary>{t('common:technical_details')}</summary>
-              <pre>{checkFailure}</pre>
-            </details>
-          )}
-        </div>
-      )}
-      {selected?.downgrade && (
-        <label className="update-downgrade">
-          <input
-            type="checkbox"
-            checked={allowDowngrade}
-            onChange={(event) => setAllowDowngrade(event.target.checked)}
-          />
-          {t('updates:allow_downgrade_incompatible_databases_still_block_switching')}
-        </label>
-      )}
-      {!status?.supported && status?.unsupportedReason && (
-        <div className="update-notice">
-          <p>{t('updates:manualUpdate')}</p>
-          <details>
-            <summary>{t('common:technical_details')}</summary>
-            <pre>{status.unsupportedReason}</pre>
-          </details>
-        </div>
-      )}
-      <p className="update-source">
-        {t('updates:version_source_official_npm_registry', {
-          v0: selected
-            ? selected.channel === 'stable'
-              ? 'latest'
-              : selected.channel
-            : channel === 'stable'
-              ? 'latest'
-              : `latest / ${channel}`,
-        })}
-        <a href={releasesUrl} target="_blank" rel="noreferrer">
-          {t('updates:update_history')}
-          <ExternalLink size={12} aria-hidden="true" />
-        </a>
-      </p>
-      <p className="subtle">
-        {t('updates:updates_preserve_configuration_projects_and_session_history_processing')}
-      </p>
     </section>
   );
 }

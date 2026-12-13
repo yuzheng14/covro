@@ -307,7 +307,7 @@ for (const channel of ['beta', 'dev'] as const) {
       // Stable candidates retain the same Codex gates as channel-specific candidates.
       fixture.setCandidate({ recommended: '99.0.0', verified: ['99.0.0'], unsupported: [] });
       await dialog.getByRole('button', { name: '检查更新', exact: true }).click();
-      await expect(dialog).toContainText('自动升级已暂停');
+      await expect(dialog).toContainText('该候选不符合自动升级条件');
       const upgrade = dialog.getByRole('button', { name: '升级并重启', exact: true });
       await expect(upgrade).toBeDisabled();
       await dialog.getByRole('checkbox', { name: '允许尝试未验证的 Codex 组合' }).check();
@@ -407,6 +407,7 @@ for (const viewport of [
     await shortcut.click();
     await expect(section.getByRole('button', { name: '正在检查更新…' })).toBeDisabled();
     completeCheck();
+    await section.locator('.update-notes summary').click();
     await expect(section.getByRole('region', { name: '发布说明', exact: true })).toContainText(
       '此版本暂无发布说明',
     );
@@ -683,6 +684,7 @@ async function openReleaseNotes(page: Page, mobile = false) {
   await page.getByRole('button', { name: 'Covro 更新', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '设置', exact: true });
   await dialog.getByRole('button', { name: '检查更新', exact: true }).click();
+  await dialog.locator('.update-notes summary').click();
   return dialog;
 }
 
@@ -763,7 +765,7 @@ for (const viewport of [
   { name: 'desktop', width: 1440, height: 1100 },
   { name: 'mobile', width: 390, height: 844 },
 ]) {
-  test(`${viewport.name}: release notes render Markdown safely with a scrollable long description`, async ({
+  test(`${viewport.name}: long release notes render Markdown safely in the settings scroll area`, async ({
     page,
   }) => {
     await updatesFixture(page);
@@ -805,9 +807,15 @@ for (const viewport of [
       '',
     );
     await expect(content.getByRole('table')).toBeAttached();
-    expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
-      true,
-    );
+    expect(
+      await content.evaluate((element) => {
+        const scroller = element.closest('.settings-content')!;
+        return (
+          scroller.scrollHeight > scroller.clientHeight &&
+          element.scrollHeight <= element.clientHeight + 1
+        );
+      }),
+    ).toBe(true);
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     );
@@ -995,7 +1003,8 @@ for (const locale of ['zh-Hans', 'en', 'ja', 'ko']) {
       });
       await expect(
         dialog.getByRole('button', { name: strings.use_this_channel, exact: true }),
-      ).toBeDisabled();
+      ).toHaveCount(0);
+      await expect(dialog.locator('.update-actions')).toHaveCount(0);
       await dialog.locator('.update-runtime').scrollIntoViewIfNeeded();
       await screenshot(page, `node-${locale}-${viewport.name}-diagnostic.png`);
       expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
@@ -1267,3 +1276,81 @@ for (const locale of ['zh-Hans', 'en', 'ja', 'ko']) {
     }
   }
 }
+
+test('leaving Updates clears both consents while preserving the candidate', async ({ page }) => {
+  const fixture = await updatesFixture(page);
+  fixture.state.available = {
+    version: '0.1.0',
+    requestedChannel: 'stable',
+    channel: 'stable',
+    downgrade: true,
+    codex: assessCodexCompatibility(CODEX_COMPATIBILITY, '0.100.0'),
+  };
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const dialog = await openSidebarSettings(page, 'updates');
+  const boxes = dialog.getByRole('checkbox');
+  await expect(boxes).toHaveCount(2);
+  for (const box of await boxes.all()) await box.check();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Covro 更新', exact: true }).click();
+  await expect(boxes).toHaveCount(2);
+  for (const box of await boxes.all()) await expect(box).not.toBeChecked();
+  expect(fixture.requests.filter((r) => r.path.endsWith('/run'))).toHaveLength(0);
+});
+
+for (const width of [320, 390, 640, 641, 1440]) {
+  test(`update decision stays in view at ${width}px`, async ({ page }) => {
+    const f = await updatesFixture(page);
+    f.state.settings = { channel: 'dev', automatic: true };
+    f.setRestart('0.177.4');
+    f.setCandidate({ recommended: '0.177.4', verified: ['0.177.4'], unsupported: [] });
+    f.setCodex('0.177.1');
+    await page.setViewportSize({ width, height: width === 320 ? 568 : width === 1440 ? 900 : 844 });
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const d = await openSidebarSettings(page, 'updates');
+    const check = d.getByRole('button', { name: '检查更新', exact: true });
+    await expect(check).toBeInViewport({ ratio: 1 });
+    await check.click();
+    const action = d.getByRole('button', { name: '升级并重启', exact: true });
+    await expect(action).toBeEnabled();
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await expect(d.locator('.update-available')).toContainText('0.177.4');
+    await expect(d.locator('.update-notes')).not.toHaveAttribute('open');
+    if (process.env.COVRO_SCREENSHOTS)
+      await d.screenshot({ path: join(process.env.COVRO_SCREENSHOTS, `updates-${width}.png`) });
+    f.setRestart('0.177.1');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await check.click();
+    await expect(d.locator('.update-warning')).toBeInViewport();
+    await expect(action).toBeDisabled();
+    await expect(d.getByRole('switch')).toBeChecked();
+    expect(
+      await d.locator('.settings-content').evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    if (process.env.COVRO_SCREENSHOTS)
+      await d.screenshot({ path: join(process.env.COVRO_SCREENSHOTS, `risk-${width}.png`) });
+  });
+}
+
+test('changing an unlocked plan requires a separate subscription save', async ({ page }) => {
+  const f = await updatesFixture(page);
+  f.state.settings.automatic = true;
+  f.state.run = {
+    ...failedRun,
+    phase: 'waiting',
+    automatic: { revision: '1' },
+    message: 'waiting',
+  };
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const d = await openSidebarSettings(page, 'updates');
+  await chooseSelectOption(page, d.getByRole('combobox', { name: '版本渠道' }), '开发版');
+  const writes = () => f.requests.filter((r) => r.path.endsWith('/settings'));
+  expect(writes()).toHaveLength(0);
+  await d.getByRole('button', { name: '保存订阅并重新检查' }).click();
+  await expect.poll(() => f.requests.filter((r) => r.path.endsWith('/check'))).toHaveLength(1);
+  expect(writes().map((r) => r.body)).toEqual([{ channel: 'dev', automatic: true }]);
+  expect(f.requests.filter((r) => r.path.endsWith('/run'))).toHaveLength(0);
+});

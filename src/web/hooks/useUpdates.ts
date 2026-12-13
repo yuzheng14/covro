@@ -8,7 +8,7 @@ import {
   type UpdateSettings,
   type UpdateStatus,
 } from '../../shared/updates';
-import { request } from '../lib/api';
+import { HttpError, request } from '../lib/api';
 import { reloadForUpgrade } from '../lib/upgrade-reload';
 
 const settingsPath = '/api/updates/settings';
@@ -17,6 +17,7 @@ export function useUpdates() {
   const [status, setStatus] = useState<UpdateStatus>();
   const [error, setError] = useState<{ message: string; path?: string }>();
   const [pendingMutation, setPendingMutation] = useState<string>();
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string>();
   const [reloadError, setReloadError] = useState<string>();
@@ -29,6 +30,7 @@ export function useUpdates() {
   const accept = useCallback(async (next: UpdateStatus) => {
     if (!mounted.current) return;
     latest.current = next;
+    setUnconfirmed(false);
     setStatus(next);
     setError(undefined);
     const builtVersion = import.meta.env.VITE_COVRO_VERSION as string | undefined;
@@ -99,6 +101,7 @@ export function useUpdates() {
         await accept(await request<UpdateStatus>(path, body));
         return true;
       } catch (error) {
+        setUnconfirmed(!(error instanceof HttpError && error.status < 500));
         setError({
           path,
           message:
@@ -167,7 +170,8 @@ export function useUpdates() {
     status,
     error: error?.path === settingsPath ? undefined : error?.message,
     settingsError: error?.path === settingsPath ? error.message : undefined,
-    busy: pendingMutation !== undefined,
+    busy: pendingMutation !== undefined || unconfirmed,
+    cancelling: pendingMutation === '/api/updates/cancel',
     savingSettings: pendingMutation === settingsPath,
     checking,
     checkError,

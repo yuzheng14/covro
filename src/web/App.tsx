@@ -647,7 +647,10 @@ export function App() {
     onUpdates: () => openSettings('updates'),
     appVersion: updates.status?.version,
     updateAvailable: Boolean(
-      updates.status?.available && updates.status.available.version !== updates.status.version,
+      updates.status?.available &&
+      !updates.status.available.downgrade &&
+      updates.status.available.requestedChannel === updates.status.settings.channel &&
+      updates.status.available.version !== updates.status.version,
     ),
     updating: updateActive(updates.status?.run),
   };
