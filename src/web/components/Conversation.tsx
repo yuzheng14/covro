@@ -37,6 +37,7 @@ import { ImagePreviewProvider } from './ImagePreview';
 import { UserMessage } from './UserMessage';
 import { AgentSessionMessage } from './AgentSessionMessage';
 import { StickyPrompt } from './StickyPrompt';
+import { FilePath } from './FilePath';
 import { useDiffPreview } from './FilePreviewProvider';
 import { useAgentMessageTitles } from '../hooks/useAgentMessageTitles';
 
@@ -222,24 +223,25 @@ function ActivityBody({ item, streaming }: { item: ItemView; streaming: boolean 
         </p>
       )}
       {item.changes?.map((change, index) => (
-        <Button
-          className="file-change-link"
-          variant="ghost"
-          key={`${change.path}:${index}`}
-          onClick={() =>
-            openDiff({
-              id: item.id,
-              scope: message('conversation:file_changes_from_this_tool'),
-              source: 'item',
-              selectedPath: change.path,
-            })
-          }
-        >
-          <Icon name="code" size={15} />
-          <code>{change.path}</code>
-          <span>{t('conversation:view_changes')}</span>
-          <Icon name="chevron" size={14} />
-        </Button>
+        <FilePath path={change.path} key={`${change.path}:${index}`}>
+          <Button
+            className="file-change-link"
+            variant="ghost"
+            onClick={() =>
+              openDiff({
+                id: item.id,
+                scope: message('conversation:file_changes_from_this_tool'),
+                source: 'item',
+                selectedPath: change.path,
+              })
+            }
+          >
+            <Icon name="code" size={15} />
+            <code>{change.path}</code>
+            <span>{t('conversation:view_changes')}</span>
+            <Icon name="chevron" size={14} />
+          </Button>
+        </FilePath>
       ))}
       {item.error && <p className="inline-error">{displayMessage(item.error)}</p>}
       {item.details !== undefined && (

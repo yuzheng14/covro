@@ -14,6 +14,7 @@ import { DiffPreview, type DiffPreviewTarget } from './DiffPreview';
 
 const PreviewContext = createContext<{
   threadId?: string;
+  cwd?: string;
   open: (path: string) => void;
   openDiff: (target: DiffPreviewTarget) => void;
 }>({ open: () => {}, openDiff: () => {} });
@@ -22,10 +23,12 @@ export const useDiffPreview = () => useContext(PreviewContext).openDiff;
 
 export function FilePreviewProvider({
   threadId,
+  cwd,
   getHistoryCursor,
   children,
 }: {
   threadId?: string;
+  cwd?: string;
   getHistoryCursor?: (targetId: string) => string | undefined;
   children: ReactNode;
 }) {
@@ -39,6 +42,7 @@ export function FilePreviewProvider({
   const context = useMemo(
     () => ({
       threadId,
+      cwd,
       open: (path: string) => {
         if (threadId) setTarget({ threadId, kind: 'file', path });
       },
@@ -51,7 +55,7 @@ export function FilePreviewProvider({
           });
       },
     }),
-    [threadId, getHistoryCursor],
+    [threadId, cwd, getHistoryCursor],
   );
   const Preview =
     target?.kind === 'file' && filePreviewFormat(target.path) === 'video'

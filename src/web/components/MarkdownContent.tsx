@@ -3,9 +3,15 @@ import { Children, createContext, isValidElement, useContext } from 'react';
 import { Globe } from 'lucide-react';
 import Markdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { localPreviewPath, localPreviewUrl, relativeToFile } from '../lib/local-files';
+import {
+  localLinkPath,
+  localPreviewPath,
+  localPreviewUrl,
+  relativeToFile,
+} from '../lib/local-files';
+import { FilePath } from './FilePath';
 import { useFilePreview } from './FilePreviewProvider';
-import { localImagePath, localImageUrl } from '../lib/local-images';
+import { isImagePath, localImagePath, localImageUrl } from '../lib/local-images';
 import { LocalImage, RemoteImage, useImagePreview } from './ImagePreview';
 import { ControlHint } from './ControlHint';
 import { MarkdownCodeBlock } from './MarkdownCodeBlock';
@@ -18,7 +24,7 @@ import { VisualizationBlock } from './VisualizationBlock';
 
 // Preserve the default protocol allowlist for ordinary links and remote images.
 const transformUrl: UrlTransform = (url, key) =>
-  localImagePath(url, key === 'src') || (key === 'href' && localPreviewPath(url))
+  (key === 'src' && localImagePath(url, true)) || (key === 'href' && localLinkPath(url))
     ? url
     : defaultUrlTransform(url);
 
@@ -75,55 +81,45 @@ const markdownComponents: Components = {
     const { threadId, open } = useImagePreview();
     const baseFile = useContext(BaseFileContext);
     const preview = useFilePreview();
-    const filePath = href ? localPreviewPath(href) : undefined;
-    if (filePath && preview.threadId) {
+    const filePath = href && localLinkPath(href);
+    const imageThread = filePath && isImagePath(filePath) && threadId;
+    if (filePath && (preview.threadId || imageThread)) {
       const path = relativeToFile(filePath, baseFile);
+      const target = imageThread
+        ? localImageUrl(imageThread, path)
+        : preview.threadId && localPreviewPath(href)
+          ? localPreviewUrl(preview.threadId, path)
+          : undefined;
       return (
         <ImageLinkContext value={true}>
-          <a
-            href={localPreviewUrl(preview.threadId, path)}
-            className="local-file-link"
-            title={title || t('preview:preview_file', { v0: path })}
-            onClick={(event) => {
-              event.preventDefault();
-              preview.open(path);
-            }}
-          >
-            {children}
-          </a>
-        </ImageLinkContext>
-      );
-    }
-    const imagePath = href ? localImagePath(href) : undefined;
-    const path = imagePath ? relativeToFile(imagePath, baseFile) : undefined;
-    if (path && threadId) {
-      return (
-        <ImageLinkContext value={true}>
-          <ControlHint asChild content={title || t('common:preview_image', { v0: path })}>
-            <a
-              href={localImageUrl(threadId, path)}
-              className="local-image-link"
-              onClick={(event) => {
-                event.preventDefault();
-                open({
-                  path,
-                  label:
-                    typeof children === 'string'
-                      ? children
-                      : path.split('/').at(-1) || t('common:image'),
-                });
-              }}
-            >
-              {children}
-            </a>
-          </ControlHint>
+          <FilePath key={path} path={path} label={children}>
+            {target && (
+              <a
+                href={target}
+                className={imageThread ? 'local-image-link' : 'local-file-link'}
+                title={title}
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (imageThread) {
+                    const label =
+                      typeof children === 'string'
+                        ? children
+                        : path.split('/').at(-1) || t('common:image');
+                    open({ path, label });
+                  } else preview.open(path);
+                }}
+              >
+                {children}
+              </a>
+            )}
+          </FilePath>
         </ImageLinkContext>
       );
     }
     return (
       <ImageLinkContext value={true}>
         <ControlHint asChild content={title}>
-          <a href={href} target="_blank" rel="noopener noreferrer">
+          <a href={href && defaultUrlTransform(href)} target="_blank" rel="noopener noreferrer">
             {children}
           </a>
         </ControlHint>
@@ -135,9 +131,23 @@ const markdownComponents: Components = {
     const baseFile = useContext(BaseFileContext);
     const imagePath = typeof src === 'string' ? localImagePath(src, true) : undefined;
     const path = imagePath ? relativeToFile(imagePath, baseFile) : undefined;
-    return path ? (
-      <LocalImage key={path} path={path} alt={alt} title={title} interactive={!linked} />
-    ) : (
+    if (path) {
+      // Some replies embed non-image attachments with image syntax. Do not
+      // send a ZIP or other known non-image file to the thumbnail reader.
+      if (!isImagePath(path) && /\.[^./]+$/.test(path))
+        return linked ? alt : <FilePath key={path} path={path} label={alt || undefined} />;
+      const image = (
+        <LocalImage key={path} path={path} alt={alt} title={title} interactive={!linked} />
+      );
+      return linked ? (
+        image
+      ) : (
+        <FilePath key={path} path={path}>
+          {image}
+        </FilePath>
+      );
+    }
+    return (
       <RemoteImage
         key={String(src)}
         src={typeof src === 'string' ? src : ''}

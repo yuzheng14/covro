@@ -177,7 +177,10 @@ function ReplyImage({
         />
       ) : image.src ? (
         interactive ? (
-          <ControlHint asChild content={title || t('preview:click_to_enlarge_image')}>
+          <ControlHint
+            asChild
+            content={path ? undefined : title || t('preview:click_to_enlarge_image')}
+          >
             <button
               type="button"
               className="local-image-open"

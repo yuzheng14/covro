@@ -228,6 +228,11 @@ export function mapItem(item: ThreadItem): ItemView {
       const imageInputs = item.content.filter(
         (input) => input.type === 'image' || input.type === 'localImage',
       );
+      const localAttachmentPaths = item.content.flatMap((input) =>
+        (input.type === 'localImage' || input.type === 'localAudio') && input.path
+          ? [input.path]
+          : [],
+      );
       const images = imageInputs.flatMap((input) => {
         if (input.type !== 'image' || !('url' in input)) return [];
         const size = imageDataBytes(input.url);
@@ -245,6 +250,7 @@ export function mapItem(item: ThreadItem): ItemView {
               .map((input) => (input.type === 'text' ? input.text : `[${input.type}]`))
               .join('\n'),
         ...(replies ? { questionReplies: replies } : {}),
+        ...(localAttachmentPaths.length ? { localAttachmentPaths } : {}),
         ...(imageInputs.length ? { images, imageCount: imageInputs.length } : {}),
       };
     }

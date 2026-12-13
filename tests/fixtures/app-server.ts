@@ -794,6 +794,7 @@ function markdownReply(
     | 'code'
     | 'highlight'
     | 'files'
+    | 'file-paths'
     | 'json'
     | 'mermaid'
     | 'text'
@@ -867,6 +868,18 @@ function markdownReply(
                   '| 后续 | `a\\|b` | 支持转义管道 A\\|B，并保留 **重点** 与 [说明](https://example.com/docs)。 |\n\n' +
                   '下一轮我会先选 `/rename`、`/model`、`/copy`，范围清楚，收益直接。',
               ];
+  if (kind === 'file-paths')
+    chunks = [
+      '本次构建已完成，文件整理如下。\n\n' +
+        '- 构建产物：[构建产物 1.zip](/Users/demo/Downloads/%E6%9E%84%E5%BB%BA%E4%BA%A7%E7%89%A9%201.zip?raw=1#L9)\n' +
+        '- 周报助手：[SKILL.md](file:///Users/demo/.agents/skills/周报%20助手/SKILL.md:18:3)\n' +
+        '- 项目文档：[使用说明](file-paths.md) · [配置清单](docs/配置.unknown:20)\n' +
+        '- 历史版本：[构建产物 1.zip](</Users/demo/Archive/构建产物 1.zip>) · ' +
+        '[归档索引](/Users/demo/Archive/' +
+        '产品设计与研发/交付记录/季度归档/客户验收/附件与数据/版本快照/'.repeat(4) +
+        'index.bundle)\n\n' +
+        '[下载公开版本](https://example.com/releases/latest.zip) · [服务状态](/api/health)',
+    ];
   if (kind === 'text')
     chunks = [
       '文本产出已准备好，可以直接阅读并继续讨论。\n\n' +
@@ -2785,6 +2798,8 @@ function receive(request: ClientRequest): void {
         clientId: request.params.clientUserMessageId ?? null,
         content: request.params.input,
       };
+      if (text.includes('[local-attachment]'))
+        input.content.push({ type: 'localImage', path: '/Users/demo/Desktop/原图 #1%20.png' });
       const turn: Turn = {
         id: randomUUID(),
         clientTurnId: null,
@@ -3043,6 +3058,8 @@ function receive(request: ClientRequest): void {
       else if (prompt.includes('[video-files]')) markdownReply(thread, turn, 'video');
       else if (prompt.includes('[text-files]')) markdownReply(thread, turn, 'text');
       else if (prompt.includes('[markdown-files]')) markdownReply(thread, turn, 'files');
+      else if (prompt.includes('请列出本次构建产物和相关文档'))
+        markdownReply(thread, turn, 'file-paths');
       else if (
         prompt.includes('[command-output-copy]') ||
         prompt.includes('[command-output-truncated]')

@@ -2,6 +2,7 @@ import { message, displayMessage, messageDetails } from '../i18n/messages';
 import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, FileText, Check } from 'lucide-react';
+import { FilePathFooter } from './FilePath';
 import { FilePreviewPanel } from './FilePreviewPanel';
 import type { TextFile } from '../../shared/types';
 import { filePreviewFormat } from '../../shared/file-preview';
@@ -172,7 +173,7 @@ export function FilePreview({
               <JsonContent content={file.content} />
             ) : (
               <ImagePreviewProvider threadId={threadId}>
-                <MarkdownContent text={file.content} baseFile={file.path} />
+                <MarkdownContent text={file.content} baseFile={path} />
               </ImagePreviewProvider>
             )
           ) : (
@@ -191,9 +192,7 @@ export function FilePreview({
           </p>
         )}
       </div>
-      <footer className="file-preview-path" title={file?.path ?? path}>
-        {file?.path ?? path}
-      </footer>
+      <FilePathFooter path={path} />
     </FilePreviewPanel>
   );
 }

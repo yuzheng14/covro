@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Film } from 'lucide-react';
 import { t } from '../i18n';
 import { localPreviewUrl } from '../lib/local-files';
+import { FilePathFooter } from './FilePath';
 import { FilePreviewPanel } from './FilePreviewPanel';
 import { Button } from './ui/button';
 
@@ -98,9 +99,7 @@ export function VideoPreview({
           </div>
         )}
       </div>
-      <footer className="file-preview-path" title={path}>
-        {path}
-      </footer>
+      <FilePathFooter path={path} />
     </FilePreviewPanel>
   );
 }

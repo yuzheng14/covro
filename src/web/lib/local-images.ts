@@ -1,13 +1,17 @@
 import { message } from '../i18n/messages';
-import { localFilePath } from './local-files';
+import { localFilePath, localLinkPath } from './local-files';
 import { HttpError } from './api';
 
 // Include recognizable but unsupported image formats so their links receive an
 // explanatory preview error instead of navigating to a nonexistent web route.
 const imageExtension = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|ico|tiff?|heic|heif)$/i;
+export function isImagePath(path: string) {
+  return imageExtension.test(path);
+}
+
 export function localImagePath(destination: string, imageSource = false): string | undefined {
-  const path = localFilePath(destination, true);
-  return path && (imageSource || imageExtension.test(path)) ? path : undefined;
+  const path = imageSource ? localFilePath(destination, true) : localLinkPath(destination);
+  return path && (imageSource || isImagePath(path)) ? path : undefined;
 }
 
 export function localImageUrl(threadId: string, path: string): string {

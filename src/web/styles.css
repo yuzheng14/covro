@@ -2296,8 +2296,13 @@ svg {
   align-items: center;
   gap: 6px;
 }
+.file-path:has(> .file-change-link) {
+  display: flex;
+  align-items: center;
+}
 .file-change-link {
   display: flex;
+  min-width: 0;
   width: 100%;
   gap: 8px;
   margin: 6px 0;
@@ -4334,6 +4339,83 @@ dd {
 .local-file-link:hover {
   text-decoration-style: solid;
 }
+.file-path-name,
+.file-path-toggle {
+  background: none;
+  color: var(--accent);
+  padding: 0;
+  border: 0;
+}
+.file-path-name {
+  display: inline;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: inherit;
+  text-decoration-line: underline;
+  text-underline-offset: 3px;
+}
+.file-path-toggle {
+  display: none;
+  flex: none;
+}
+@media (any-pointer: coarse), (max-width: 700px) {
+  .file-path-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-block: -4px;
+    vertical-align: middle;
+    border-radius: 6px;
+  }
+  .file-path-toggle[aria-expanded='true'] {
+    background: var(--accent-soft);
+  }
+}
+.file-path-popover {
+  position: fixed;
+  z-index: 20;
+  inset: auto;
+  margin: 0;
+  padding: 12px 14px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: light-dark(white, var(--dark-surface-raised));
+  color: light-dark(#354139, var(--dark-text));
+  box-shadow: 0 6px 24px #0002;
+  width: max-content;
+  min-width: min(224px, 90vw);
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
+  text-align: left;
+  white-space: normal;
+}
+.file-path-value {
+  display: block;
+  max-width: min(440px, calc(100vw - 56px));
+  max-height: 32dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.file-path-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 6px -6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.file-path-actions .button {
+  flex: none;
+  color: var(--accent);
+}
 .file-preview {
   padding: 0;
   margin: 0;
@@ -4530,6 +4612,17 @@ dd {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.file-preview-path .file-path-name {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-preview-path .file-path-name:hover {
+  color: var(--accent);
 }
 @media (max-width: 1279px) {
   .file-preview {

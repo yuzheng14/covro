@@ -187,6 +187,8 @@ export interface ItemView {
   text?: string;
   images?: string[];
   imageCount?: number;
+  /** Literal local attachments supplied by Codex, never browser upload names or URLs. */
+  localAttachmentPaths?: string[];
   command?: string;
   cwd?: string;
   output?: string;

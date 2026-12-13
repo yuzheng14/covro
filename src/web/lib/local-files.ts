@@ -51,13 +51,49 @@ export function relativeToFile(path: string, baseFile?: string): string {
     : path;
 }
 
+// Root-relative links can also address the gateway, static UI or a proxied site.
+const sitePath =
+  /^\/(?:(?:api|assets|preview|mcp|ws|cdn-cgi)(?:\/|$)|(?:index\.html|covro\.svg|favicon\.ico)$)/i;
+
+/** Identify a file before deciding whether there is a viewer for its format. */
+export function localLinkPath(destination: string): string | undefined {
+  // Strip Codex's line/column before the scheme check (e.g. README.md:12:3).
+  const target = destination.split(/[?#]/, 1)[0]!.replace(/:\d+(?::\d+)?$/, '');
+  const path = localFilePath(target, true);
+  if (!path || path.endsWith('/')) return;
+  if (/^file:/i.test(target) || drivePath.test(path) || /^(?:~|\.{1,2})\//.test(path)) return path;
+  if (sitePath.test(path)) return;
+  // Leave ordinary navigation (e.g. /settings, docs/start) alone. Explicit
+  // filesystem locations also support extensionless files.
+  if (
+    /^\/(?:Users|home|tmp|private|var|opt|usr|etc|Volumes|work|workspace)\//.test(path) ||
+    /(?:^|\/)(?:[^/]*\.[^./]+|README|LICENSE|Dockerfile|Makefile)$/.test(path)
+  )
+    return path;
+}
+
 export function localPreviewPath(destination: string): string | undefined {
-  // Codex file references can include a source line suffix.
-  const target = destination.replace(/:(\d+)(?::\d+)?$/, '');
-  const video = localFilePath(target, true);
-  if (video && filePreviewFormat(video) === 'video') return video;
-  const path = localFilePath(target);
-  return path && filePreviewFormat(path) ? path : undefined;
+  const path = localLinkPath(destination);
+  if (!path) return;
+  const format = filePreviewFormat(path);
+  if (format && (format === 'video' || !drivePath.test(path))) return path;
+}
+
+const absolute = (path: string) => /^(?:\/(?!\/)|[a-z]:[\\/])/i.test(path);
+
+/** For display and clipboard only. Never resolve aliases or guess a home directory. */
+export function displayFilePath(path: string, cwd?: string) {
+  if (absolute(path)) return { text: path, unresolved: false };
+  if (!cwd || !absolute(cwd) || /^~[^/]*\//.test(path)) return { text: path, unresolved: true };
+  const windows = /^[a-z]:/i.test(cwd);
+  const separator = windows && cwd.includes('\\') ? '\\' : '/';
+  const parts = (windows ? cwd.slice(2).split(/[\\/]/) : cwd.split('/')).filter(Boolean);
+  for (const part of path.split(windows ? /[\\/]/ : '/')) {
+    if (part === '..') parts.pop();
+    else if (part && part !== '.') parts.push(part);
+  }
+  const root = windows ? cwd.slice(0, 2) : '';
+  return { text: root + separator + parts.join(separator), unresolved: false };
 }
 
 export function localPreviewUrl(threadId: string, path: string): string {

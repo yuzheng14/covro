@@ -844,7 +844,11 @@ describe('verified protocol adapter with a real subprocess', () => {
         { type: 'localImage', path: '/private/image.png' },
       ],
     });
-    expect(hidden).toMatchObject({ images: [], imageCount: 2 });
+    expect(hidden).toMatchObject({
+      images: [],
+      imageCount: 2,
+      localAttachmentPaths: ['/private/image.png'],
+    });
     await adapter.interruptTurn(thread.id, turn.id);
   });
   it('preserves custom permission identities and their separately reported network access', () => {

@@ -8,6 +8,16 @@ Selected files retain `@` and a blue highlight in the existing editor. `$` skill
 
 所选文件在原输入框内保留 `@` 和蓝色高亮；`$` 技能保留独立名称、路径及绿色高亮。两类引用均支持整体选择/删除，在其他编辑、原生撤销、切换会话及计划更新恢复中保持各自身份。替换引用文字会解除绑定。草稿沿用现有内存生命周期，普通刷新不会保存输入内容；失败或回执未知时保留草稿且不自动重发。已选引用不能携带到 slash 命令；`//` 仍用于发送开头的字面量斜杠。
 
+## Copy a file path / 复制文件路径
+
+Hover over a local file link or focus it with Tab, then choose **Copy path**. On touchscreens, tap the folder beside a preview link. For a ZIP or another file without a viewer, tap the filename itself. If clipboard access fails, select and copy the path manually. On a Mac running Covro, paste it into Finder’s **Go to Folder** (⌘⇧G).
+
+悬停在本地文件链接上，或用 Tab 聚焦文件名，然后选择**复制路径**。触屏上点预览链接旁的文件夹图标。ZIP 等没有预览的文件可以直接点文件名。剪贴板不可用时可手动选中复制。在运行 Covro 的 Mac 上，可按 ⌘⇧G 将路径粘贴到 Finder 的「前往文件夹」。
+
+The path belongs to the Covro host. Covro uses the path as written in the message or attachment, without looking up the file or following symlinks. It resolves relative links against the session working directory or the containing Markdown file. When the base is unknown, it labels and preserves the original path. Browser uploads without a filesystem path have no path action. Preview permissions stay the same.
+
+路径指向运行 Covro 的主机。查看或复制路径只使用消息或附件中的路径，不查询文件、不追踪符号链接。相对链接按会话工作目录或所在 Markdown 文件的目录解析。基准未知时保留并标注原始路径。浏览器上传的图片没有提供文件系统路径时，不显示路径操作。预览权限保持不变。
+
 ## Server scope and limits / 服务器范围与限额
 
 The gateway determines the real cwd from the conversation's server-owned workspace, or the selected registered project for a new draft. An unassigned draft reserves a dedicated directory reused by first-message creation. Clients cannot supply search roots or override cwd. Only regular files beneath that cwd are offered. Parent traversal, absolute paths, all symbolic links (including internal aliases), nested registered project roots, and other managed workspaces are excluded. Removed nested registrations retain their boundary. Selected files are checked again for scope, existence and readability immediately before dispatch.

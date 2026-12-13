@@ -1,4 +1,9 @@
 {
+  "file_path": "ファイルパス",
+  "show_file_path": "{{v0}} のパスを表示",
+  "copy_path": "パスをコピー",
+  "unresolved_path": "元のパス（基準が不明）",
+  "path_copy_failed": "コピーできませんでした。パスを選択して手動でコピーしてください。",
   "interactive_visualization": "インタラクティブな可視化",
   "visualization_unavailable": "可視化を表示できません。",
   "a_change_snapshot_from_codex_containing_patches_in": "Codex によるこの範囲の変更スナップショットです。ワークスペース全体の未コミット変更ではありません。",

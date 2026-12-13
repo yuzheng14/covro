@@ -1,0 +1,250 @@
+import { expect, test, type Page } from '@playwright/test';
+import { basename, join } from 'node:path';
+import { mkdtemp, symlink, writeFile } from 'node:fs/promises';
+import { confirmCompatibility, controlRuntime, createEmptyThread } from './helpers';
+
+const zip = '/Users/demo/Downloads/构建产物 1.zip';
+const skill = '/Users/demo/.agents/skills/周报 助手/SKILL.md';
+const panel = (page: Page) => page.getByRole('group', { name: '文件路径', exact: true });
+const copy = (page: Page) => panel(page).getByRole('button', { name: '复制路径' });
+const archive = (page: Page) => page.getByRole('button', { name: '构建产物 1.zip', exact: true });
+const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
+
+async function send(page: Page, prompt = '请列出本次构建产物和相关文档。') {
+  await page.getByRole('textbox', { name: '任务内容', exact: true }).fill(prompt);
+  await page.getByRole('button', { name: '发送任务', exact: true }).click();
+  await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+}
+
+async function screenshot(page: Page, name: string) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const dir = process.env.COVRO_PATH_SCREENSHOTS;
+  if (dir) await page.screenshot({ path: join(dir, name + '.png'), animations: 'disabled' });
+}
+
+function trackReads(page: Page) {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (request.isNavigationRequest() || /\/(markdown|json|text|images|video)$/.test(url.pathname))
+      requests.push(url.searchParams.get('path') ?? url.pathname);
+  });
+  return requests;
+}
+
+test.beforeEach(async ({ page, context, request }) => {
+  await controlRuntime(request, { reset: true });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await createEmptyThread(page);
+  const id = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+  const { cwd } = await (await request.get('/api/threads/' + id)).json();
+  await writeFile(join(cwd, 'file-paths.md'), '# 使用说明');
+});
+
+test('hover, keyboard, distinct ZIPs, external links and permission errors', async ({
+  page,
+  context,
+}) => {
+  const reads = trackReads(page);
+  await send(page);
+  await archive(page).first().hover();
+  await expect(panel(page)).toContainText(zip);
+  await copy(page).hover();
+  await screenshot(page, '02-desktop-zip');
+  await copy(page).click();
+  await expect(panel(page)).toContainText('已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(zip);
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+  await archive(page).last().click();
+  await expect(panel(page)).toContainText('/Users/demo/Archive/构建产物 1.zip');
+  await page.keyboard.press('Escape');
+  await link(page, 'SKILL.md').focus();
+  await expect(panel(page)).toContainText(skill);
+  await page.keyboard.press('Tab');
+  await expect(copy(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toContainText('已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(skill);
+  await screenshot(page, '03-desktop-skill-copied');
+  await page.keyboard.press('Escape');
+  await expect(link(page, 'SKILL.md')).toBeFocused();
+  await expect(panel(page)).toHaveCount(0);
+  expect(context.pages()).toHaveLength(1);
+  expect(reads).toEqual([]);
+
+  await page.keyboard.press('Enter');
+  const reader = page.getByRole('dialog', { name: 'Markdown 文件预览' });
+  await expect(reader.getByRole('alert')).toContainText('只能预览');
+  await expect(reader.locator('.file-preview-path')).toHaveText(skill);
+  expect(reads).toEqual([skill]);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await reader.getByText('技术详情').click();
+  await reader.locator('.file-preview-path button').hover();
+  await expect(panel(page)).toContainText(skill);
+  await screenshot(page, '04-desktop-denied-dark');
+  await copy(page).click();
+  await expect(panel(page)).toContainText('已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(skill);
+  await page.keyboard.press('Escape');
+  await expect(reader).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await expect(link(page, '服务状态')).toHaveAttribute('href', '/api/health');
+  const site = context.waitForEvent('page');
+  await link(page, '服务状态').click();
+  const status = await site;
+  await expect(status).toHaveURL(new URL('/api/health', page.url()).href);
+  await status.close();
+  const external = link(page, '下载公开版本');
+  await external.hover();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(external).toHaveAttribute('target', '_blank');
+  await expect(external).toHaveAttribute('rel', 'noopener noreferrer');
+  const url = 'https://example.com/releases/latest.zip';
+  await expect(external).toHaveAttribute('href', url);
+  // Intercept the new tab's actual navigation without contacting an external service.
+  await context.route(url, (route) => route.fulfill({ contentType: 'text/plain', body: 'OK' }));
+  const popup = context.waitForEvent('page');
+  await external.click();
+  await expect(await popup).toHaveURL(url);
+});
+
+test('copy uses the visible cwd and alias spelling, including links inside a readable preview', async ({
+  page,
+  request,
+}) => {
+  const id = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+  const { cwd } = await (await request.get('/api/threads/' + id)).json();
+  const alias = await mkdtemp(join(cwd, 'alias-'));
+  await writeFile(
+    join(cwd, 'docs/secret.md'),
+    '# 可读文档\n\n[附件](附件.zip) ![嵌入的压缩包](archive.zip) [原图](chart.png:3) [视频](clip.mp4) [配置](config.json) [文本](data.txt) [用户目录](~/file.zip)',
+  );
+  await symlink(join(cwd, 'docs/secret.md'), join(alias, 'guide.md'));
+  await writeFile(join(cwd, 'file-paths.md'), '[指南](' + basename(alias) + '/guide.md)');
+  const reads = trackReads(page);
+  await send(page);
+  await page.getByRole('button', { name: '配置清单' }).hover();
+  await copy(page).click();
+  await expect(panel(page)).toContainText('已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    join(cwd, 'docs/配置.unknown'),
+  );
+  expect(reads).toEqual([]);
+  await link(page, '使用说明').click();
+  await link(page, '指南').click();
+  await expect(page.getByRole('heading', { name: '可读文档' })).toBeVisible();
+  await expect(page.locator('.file-preview-path')).not.toContainText('secret.md');
+  expect(reads).toHaveLength(2);
+  await page.getByRole('button', { name: '嵌入的压缩包' }).hover();
+  await expect(panel(page)).toContainText(join(alias, 'archive.zip'));
+  await page.keyboard.press('Escape');
+  for (const [label, file] of [
+    ['原图', 'chart.png'],
+    ['视频', 'clip.mp4'],
+    ['配置', 'config.json'],
+    ['文本', 'data.txt'],
+  ] as const) {
+    await link(page, label).hover();
+    await expect(panel(page)).toContainText(join(alias, file));
+    await page.keyboard.press('Escape');
+  }
+  await page.getByRole('button', { name: '用户目录', exact: true }).hover();
+  await expect(panel(page)).toContainText('基准未知');
+  await copy(page).click();
+  await expect(panel(page)).toContainText('已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('~/file.zip');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '附件', exact: true }).hover();
+  await expect(panel(page)).toContainText(join(alias, '附件.zip'));
+  expect(reads).toHaveLength(2);
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '可读文档' })).toBeVisible();
+});
+
+test('a local attachment is already a filesystem path, not a URL', async ({ page }) => {
+  const reads = trackReads(page);
+  await send(page, '[local-attachment] 查看附件');
+  await page.getByText('原图 #1%20.png', { exact: true }).hover();
+  await copy(page).click();
+  await expect(panel(page)).toContainText('已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    '/Users/demo/Desktop/原图 #1%20.png',
+  );
+  expect(reads).toEqual([]);
+});
+
+test.describe('touch', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test('paths before preview, long filenames and manual selection after clipboard denial', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const reads = trackReads(page);
+    await send(page);
+    await page.getByRole('button', { name: '查看路径：SKILL.md' }).tap();
+    await expect(panel(page)).toContainText(skill);
+    await copy(page).tap();
+    await expect(panel(page)).toContainText('已复制');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(skill);
+    await screenshot(page, '05-mobile-skill');
+    await page.locator('.turn-heading').tap();
+    await expect(panel(page)).toHaveCount(0);
+    await archive(page).first().tap();
+    await expect(panel(page)).toContainText(zip);
+    await page.locator('.turn-heading').tap();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await page.getByRole('button', { name: '归档索引' }).tap();
+    await expect(panel(page)).toBeInViewport({ ratio: 1 });
+    await copy(page).tap();
+    await expect(panel(page)).toContainText('复制失败');
+    const value = panel(page).locator('.file-path-value');
+    const path = await value.textContent();
+    expect(path).toMatch(/^\/Users\/demo\/Archive\/.+index.bundle$/);
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(path);
+    expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await screenshot(page, '06-mobile-manual-dark');
+    expect(reads).toEqual([]);
+  });
+});
+
+test('older webviews without Popover support can still copy, select, dismiss and preview', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.evaluate(() => {
+    for (const key of ['showPopover', 'hidePopover'])
+      Object.defineProperty(HTMLElement.prototype, key, { value: undefined });
+  });
+  await send(page);
+  await archive(page).first().hover();
+  await expect(panel(page)).toBeInViewport();
+  await copy(page).click();
+  await expect(panel(page)).toContainText('已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(zip);
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.reject(new Error('denied')) },
+    }),
+  );
+  await link(page, 'SKILL.md').hover();
+  await copy(page).click();
+  await expect(panel(page)).toContainText('复制失败');
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(skill);
+  await page.locator('.turn-heading').click();
+  await expect(panel(page)).toHaveCount(0);
+  await link(page, '使用说明').click();
+  await expect(page.getByRole('dialog', { name: 'Markdown 文件预览' })).toContainText('使用说明');
+  await expect(panel(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

@@ -4,6 +4,7 @@ import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import type { ItemView, PendingUserMessage } from '../../shared/types';
 import { MarkdownContent } from './MarkdownContent';
+import { FilePath } from './FilePath';
 import { Button } from './ui/button';
 import { Icon } from './Icon';
 
@@ -112,6 +113,11 @@ export function UserMessage({
         ) : (
           <UserMessageText text={item.text} />
         )}
+        {item.localAttachmentPaths?.map((path, index) => (
+          <div key={index}>
+            <FilePath path={path} />
+          </div>
+        ))}
         {item.images && (
           <div className="message-images">
             {item.images.map((image, index) => (
