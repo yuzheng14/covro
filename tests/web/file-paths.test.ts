@@ -35,7 +35,28 @@ it.each([
 });
 
 it.each([
+  [
+    '/Users/demo/Movies/示例%2026.220/双平台发布材料/',
+    '/Users/demo/Movies/示例 26.220/双平台发布材料/',
+  ],
+  ['file:///Volumes/Studio%20A/exports/', '/Volumes/Studio A/exports/'],
+  ['~/Downloads/package.md/', '~/Downloads/package.md/'],
+  ['C:/Users/demo/clip.mp4%2F', 'C:/Users/demo/clip.mp4/'],
+])('preserves local directories for copying without opening a viewer: %s', (href, expected) => {
+  expect(localLinkPath(href)).toBe(expected);
+  expect(localPreviewPath(href)).toBeUndefined();
+  expect(localImagePath(href)).toBeUndefined();
+});
+
+it.each([
   'https://example.com/a.zip?path=/work/a.md',
+  'https://example.com/Users/demo/',
+  '//example.com/Users/demo/',
+  'file://server/Users/demo/',
+  '/api/threads/',
+  '/settings/',
+  './docs/',
+  '../',
   'http://localhost:123/a.zip',
   '//server/share.zip',
   'file://host/path.zip',

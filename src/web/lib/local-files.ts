@@ -55,18 +55,21 @@ export function relativeToFile(path: string, baseFile?: string): string {
 const sitePath =
   /^\/(?:(?:api|assets|preview|mcp|ws|cdn-cgi)(?:\/|$)|(?:index\.html|covro\.svg|favicon\.ico)$)/i;
 
-/** Identify a file before deciding whether there is a viewer for its format. */
+/** Identify local paths independently of whether their contents can be previewed. */
 export function localLinkPath(destination: string): string | undefined {
   // Strip Codex's line/column before the scheme check (e.g. README.md:12:3).
   const target = destination.split(/[?#]/, 1)[0]!.replace(/:\d+(?::\d+)?$/, '');
   const path = localFilePath(target, true);
-  if (!path || path.endsWith('/')) return;
-  if (/^file:/i.test(target) || drivePath.test(path) || /^(?:~|\.{1,2})\//.test(path)) return path;
+  if (!path) return;
+  if (/^file:/i.test(target) || drivePath.test(path) || path.startsWith('~/')) return path;
   if (sitePath.test(path)) return;
-  // Leave ordinary navigation (e.g. /settings, docs/start) alone. Explicit
-  // filesystem locations also support extensionless files.
+  // Preserve the final slash for explicit local directories. Ambiguous relative
+  // links such as docs/ and ../ stay navigable in the browser.
+  if (/^\/(?:Users|home|tmp|private|var|opt|usr|etc|Volumes|work|workspace)\//.test(path))
+    return path;
+  if (path.endsWith('/')) return;
   if (
-    /^\/(?:Users|home|tmp|private|var|opt|usr|etc|Volumes|work|workspace)\//.test(path) ||
+    /^\.{1,2}\//.test(path) ||
     /(?:^|\/)(?:[^/]*\.[^./]+|README|LICENSE|Dockerfile|Makefile)$/.test(path)
   )
     return path;

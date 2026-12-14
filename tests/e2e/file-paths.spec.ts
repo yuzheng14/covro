@@ -4,6 +4,7 @@ import { mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { confirmCompatibility, controlRuntime, createEmptyThread } from './helpers';
 
 const zip = '/Users/demo/Downloads/构建产物 1.zip';
+const directory = '/Users/demo/Movies/示例 26.220/双平台发布材料/';
 const skill = '/Users/demo/.agents/skills/周报 助手/SKILL.md';
 const panel = (page: Page) => page.getByRole('group', { name: '文件路径', exact: true });
 const copy = (page: Page) => panel(page).getByRole('button', { name: '复制路径' });
@@ -56,6 +57,29 @@ test.beforeEach(async ({ page, context, request }) => {
   const id = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
   const { cwd } = await (await request.get('/api/threads/' + id)).json();
   await writeFile(join(cwd, 'file-paths.md'), '# 使用说明');
+});
+
+test('a directory link copies its trailing slash without loading or navigating', async ({
+  page,
+  context,
+}) => {
+  const reads = trackReads(page);
+  await send(page);
+  const folder = page.getByText('打开双平台发布材料', { exact: true });
+  await folder.hover();
+  await expect(panel(page).locator('.file-path-value')).toHaveText(directory);
+  await expectLeadingCopy(page);
+  await screenshot(page, '07-directory-hover');
+  await copy(page).click();
+  await expect(copy(page).locator('.lucide-check')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(directory);
+  await screenshot(page, '08-directory-copied');
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+  await folder.click();
+  await expect(panel(page)).toContainText(directory);
+  expect(context.pages()).toHaveLength(1);
+  expect(reads).toEqual([]);
 });
 
 test('hover, keyboard, distinct ZIPs, external links and permission errors', async ({
@@ -209,6 +233,13 @@ test.describe('touch', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     const reads = trackReads(page);
     await send(page);
+    await page.getByRole('button', { name: '打开双平台发布材料' }).tap();
+    await expect(panel(page)).toBeInViewport({ ratio: 1 });
+    await copy(page).tap();
+    await expect(copy(page).locator('.lucide-check')).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(directory);
+    await screenshot(page, '09-directory-mobile');
+    await page.locator('.turn-heading').tap();
     await page.getByRole('button', { name: '查看路径：SKILL.md' }).tap();
     await expect(panel(page)).toContainText(skill);
     await copy(page).tap();

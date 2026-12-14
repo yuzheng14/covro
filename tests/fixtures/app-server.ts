@@ -878,6 +878,7 @@ function markdownReply(
   if (kind === 'file-paths')
     chunks = [
       '本次构建已完成，文件整理如下。\n\n' +
+        '- 发布目录：[打开双平台发布材料](</Users/demo/Movies/示例 26.220/双平台发布材料/>)\n' +
         '- 构建产物：[构建产物 1.zip](/Users/demo/Downloads/%E6%9E%84%E5%BB%BA%E4%BA%A7%E7%89%A9%201.zip?raw=1#L9)\n' +
         '- 周报助手：[SKILL.md](file:///Users/demo/.agents/skills/周报%20助手/SKILL.md:18:3)\n' +
         '- 项目文档：[使用说明](file-paths.md) · [配置清单](docs/配置.unknown:20)\n' +
