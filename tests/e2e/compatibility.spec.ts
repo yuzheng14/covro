@@ -39,10 +39,10 @@ test.beforeEach(async ({ request }) => {
 test('an unverified version requires explicit confirmation while cancel preserves diagnostics', async ({
   page,
   request,
-}) => {
+}, info) => {
   await page.goto('/');
   await expect(compatibilityDialog(page)).toBeVisible();
-  await page.screenshot({ path: '/tmp/codex-web-compatibility-desktop.png', fullPage: true });
+  await page.screenshot({ path: info.outputPath('compatibility-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
     compatibilityDialog(page).getByRole('button', { name: '确认继续', exact: true }),
@@ -50,7 +50,7 @@ test('an unverified version requires explicit confirmation while cancel preserve
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
-  await page.screenshot({ path: '/tmp/codex-web-compatibility-mobile.png', fullPage: true });
+  await page.screenshot({ path: info.outputPath('compatibility-mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(createThreadButton(page)).toBeDisabled();
   expect((await system(request)).compatibilityConfirmation).toBe('required');
@@ -74,6 +74,13 @@ test('an unverified version requires explicit confirmation while cancel preserve
   await page.getByRole('button', { name: '查看兼容性提示', exact: true }).click();
   await confirmCompatibility(page);
   expect((await system(request)).compatibilityConfirmation).toBe('confirmed');
+  const details = page.locator('.compatibility-confirmed');
+  await expect(details).not.toHaveAttribute('open');
+  await details.locator('summary').press('Enter');
+  await expect(details.locator('p')).toContainText('fixture-unverified-1');
+  await expect(details.locator('p')).toContainText((await system(request)).verifiedVersion);
+  await details.locator('summary').press('Space');
+  await expect(details.locator('p')).toBeHidden();
   await createEmptyThread(page);
   await expectThreadReady(page);
   await page.getByRole('textbox', { name: '任务内容' }).fill('已明确确认兼容性后执行');
@@ -232,4 +239,44 @@ test('an unsent confirmation can be explicitly authorized again after refreshing
   expect((await system(request)).compatibilityConfirmation).toBe('confirmed');
   // Runtime resets retain gateway history from earlier tests; confirmation must not add to it.
   expect(await threadIds(request)).toEqual(existingThreads);
+});
+
+test('a login challenge during startup preserves the requested session without sending a turn', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const response = await request.post('/api/projects/fixture-other/threads', {
+    headers,
+    data: { clientOperationId: randomUUID() },
+  });
+  const {
+    result: { threadId },
+  } = await response.json();
+  const destination = encodeURIComponent(JSON.stringify({ projectId: 'fixture-other', threadId }));
+  const submissions: string[] = [];
+  page.on('request', (outgoing) => {
+    if (outgoing.method() === 'POST' && /\/(threads|turns)$/.test(outgoing.url()))
+      submissions.push(outgoing.url());
+  });
+  const projects = '**/api/projects';
+  await page.route(projects, (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: 'AUTH_REQUIRED', message: 'expired' } },
+    }),
+  );
+  await page.goto('/?source=notification#notification=' + destination);
+  const login = page.getByRole('button', { name: '重新打开登录入口' });
+  await expect(login).toBeVisible();
+  await expect(page.getByTestId('workspace-start')).toBeHidden();
+  await page.unroute(projects);
+  await login.press('Enter');
+  await expectThreadReady(page);
+  await expect(page.locator('.breadcrumb')).toContainText('另一个项目');
+  expect(await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture-other'))).toBe(
+    threadId,
+  );
+  expect(submissions).toHaveLength(0);
 });

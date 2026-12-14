@@ -321,6 +321,7 @@ export function useBrowserNotifications(options: Options) {
   };
 
   return {
+    pendingDestination: destination,
     enabled,
     access,
     requesting,

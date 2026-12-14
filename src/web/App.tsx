@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { ArrowLeft, Pencil, WifiOff } from 'lucide-react';
 import type { Settings, ThreadSummary, ReviewTarget } from '../shared/types';
 import { useCommandPrompt } from './hooks/useCommandPrompt';
 import { ReviewTargetDialog } from './components/ReviewTargetDialog';
@@ -32,6 +32,7 @@ import { Conversation } from './components/Conversation';
 import { PendingQuestionsDialog } from './components/PendingQuestionsDialog';
 import type { PendingQuestion, QuestionLocation } from '../shared/pending-questions';
 import { api } from './lib/api';
+import { notificationURL } from './lib/notification-navigation';
 import { ThreadTitle } from './components/ThreadTitle';
 import { SessionNotifications } from './components/SessionNotifications';
 import { HeaderActions } from './components/HeaderActions';
@@ -251,7 +252,7 @@ export function App() {
     workspace.operations.length > 0 ||
     workspace.connection === 'disconnected' ||
     workspace.connection === 'authenticationRequired' ||
-    (system && !system.ready) ||
+    (system && (!system.ready || system.authenticated === false)) ||
     thread?.status === 'unknown';
   const historyForbidden =
     workspace.authRequired ||
@@ -882,7 +883,9 @@ export function App() {
             <div>
               <div className="breadcrumb">
                 <span className="breadcrumb-project">
-                  {project?.name ?? t('common:unassigned')}
+                  {!workspace.projectsLoaded
+                    ? t('common:loading')
+                    : (project?.name ?? t('common:unassigned'))}
                 </span>
                 <Icon name="chevron" size={12} />
                 <span className="breadcrumb-scope">
@@ -1041,63 +1044,90 @@ export function App() {
             onDismiss={(id) => dismissQuestions([id])}
           />
         )}
-        {system?.demo && (
-          <div className="demo-banner">
-            {t('workspace:simulation_mode_results_come_from_the_explicitly_enabled')}
-          </div>
-        )}
-        {workspace.authRequired ? (
-          <div className="error-banner persistent-banner" role="alert">
-            <Icon name="alert" />
-            {t('workspace:your_login_has_expired_disconnecting_this_page_does')}
-            <a className="button button-secondary button-small" href="/">
-              {t('workspace:reopen_login')}
-            </a>
-          </div>
-        ) : (
-          offline && (
-            <div className="connection-banner" role="status">
-              <span>
-                {t('workspace:live_connection_showing_the_last_known_state', {
-                  v0:
-                    workspace.connection === 'connecting'
-                      ? t('workspace:connecting')
-                      : t('workspace:disconnected_reconnecting'),
-                })}
-              </span>
-              <Button variant="ghost" size="sm" onClick={workspace.retryConnection}>
-                {t('workspace:reconnect_now')}
+        <div className="workspace-notices">
+          {workspace.authRequired ? (
+            <div className="error-banner persistent-banner" role="alert">
+              <Icon name="alert" />
+              <span>{t('workspace:your_login_has_expired_disconnecting_this_page_does')}</span>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  // Notification URLs are consumed before the initial project read can fail.
+                  const destination = workspace.notifications.pendingDestination;
+                  if (destination) {
+                    window.history.replaceState(
+                      window.history.state,
+                      '',
+                      notificationURL(destination),
+                    );
+                  }
+                  window.location.reload();
+                }}
+              >
+                {t('workspace:reopen_login')}
               </Button>
             </div>
-          )
-        )}
-        {system && !system.ready && (
-          <div className="error-banner persistent-banner" role="alert">
-            {t('workspace:codex_is_unavailable', {
-              v0:
-                system.error ??
-                t('workspace:check_the_codex_installation_authentication_and_service_on'),
-            })}
-          </div>
-        )}
-        <CompatibilityNotice
-          system={system}
-          onOpenChange={setCompatibilityDialogOpen}
-          canConfirm={canConfirm}
-          submitting={compatibilitySubmitting}
-          uncertain={compatibilityUncertain}
-          error={displayMessage(workspace.error)}
-          onRefresh={() => {
-            void workspace.refreshSystem();
-            void workspace.refreshOperations();
-          }}
-          onConfirm={() => {
-            void confirmCurrentCompatibility();
-          }}
-          onReconfirm={() => {
-            void confirmCurrentCompatibility();
-          }}
-        />
+          ) : (
+            <>
+              {offline && (
+                <div className="connection-banner" role="status">
+                  <WifiOff size={16} aria-hidden="true" />
+                  <span>
+                    {t('workspace:live_connection_showing_the_last_known_state', {
+                      v0:
+                        workspace.connection === 'connecting'
+                          ? t('workspace:connecting')
+                          : t('workspace:disconnected_reconnecting'),
+                    })}
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={workspace.retryConnection}>
+                    {t('workspace:reconnect_now')}
+                  </Button>
+                </div>
+              )}
+              {system && (!system.ready || system.authenticated === false) && (
+                <div className="error-banner persistent-banner" role="alert">
+                  <Icon name="alert" />
+                  <span>
+                    {t('workspace:codex_is_unavailable', {
+                      v0:
+                        system.error ??
+                        (system.authenticated === false
+                          ? t('errors:log_in_to_codex_on_the_server_computer')
+                          : t(
+                              'workspace:check_the_codex_installation_authentication_and_service_on',
+                            )),
+                    })}
+                  </span>
+                </div>
+              )}
+              <CompatibilityNotice
+                system={system}
+                onOpenChange={setCompatibilityDialogOpen}
+                canConfirm={canConfirm}
+                submitting={compatibilitySubmitting}
+                uncertain={compatibilityUncertain}
+                error={displayMessage(workspace.error)}
+                onRefresh={() => {
+                  void workspace.refreshSystem();
+                  void workspace.refreshOperations();
+                }}
+                onConfirm={() => {
+                  void confirmCurrentCompatibility();
+                }}
+                onReconfirm={() => {
+                  void confirmCurrentCompatibility();
+                }}
+              />
+            </>
+          )}
+          {system?.demo && (
+            <div className="demo-banner">
+              {t('workspace:simulation_mode_results_come_from_the_explicitly_enabled')}
+            </div>
+          )}
+        </div>
         {workspace.error && (
           <div className="error-banner dismissible" role="alert">
             <div>
@@ -1183,70 +1213,95 @@ export function App() {
             </Button>
           </div>
         )}
-        <Conversation
-          thread={history.thread}
-          locatedQuestion={location}
-          retryControls={{
-            disabled: !canOperate || !thread?.managed || Boolean(thread?.archived),
-            busy: busyFor('retry') || busyFor('cancelRetry'),
-            onCancel: () => {
-              if (thread?.capacityRetry)
-                void workspace.run(
-                  'cancelRetry',
-                  thread.id,
-                  `/api/threads/${encode(thread.id)}/retry/cancel`,
-                  { expectedTurnId: thread.capacityRetry.rootTurnId },
-                );
-            },
-            onRetry: (turnId) => {
-              if (thread)
-                void workspace.run('retry', thread.id, `/api/threads/${encode(thread.id)}/retry`, {
-                  expectedTurnId: turnId,
-                  settings: workspace.settings,
-                });
-            },
-          }}
-          history={{
-            cached: history.cached,
-            cacheExhausted: history.cacheExhausted,
-            onLoadCachedOlder: history.loadCachedOlder,
-            syncError: !thread ? workspace.error : history.error,
-            loading: history.loading,
-            error: history.error,
-            onLoadOlder: history.loadOlder,
-            opening: Boolean(workspace.selectedId && !thread),
-            openingError: !thread ? workspace.error : undefined,
-            onRetryOpen: () => {
-              workspace.clearError();
-              if (history.error) void history.loadOlder();
-              void workspace.refreshThread();
-            },
-          }}
-          readingEnabled={
-            !sidebarOpen &&
-            !projectDialog &&
-            !diagnosticsOpen &&
-            !settingsOpen &&
-            !questionsOpen &&
-            !approvalsOpen &&
-            !workspace.authRequired &&
-            !compatibilityDialogOpen
-          }
-          onReadCompleted={markCompletedRead}
-          offline={offline}
-          projectName={project?.name}
-          needsProject={workspace.projectsLoaded && workspace.projects.length === 0}
-          canAddProject={!workspace.authRequired}
-          onAddProject={openAddProject}
-          questionControls={{
-            tracking: thread?.questionTracking,
-            skips: questionSkips,
-            onDismiss: dismissQuestions,
-            disabled: questionControlsDisabled,
-            onReply: async (replies) =>
-              sendMessage(encodeQuestionReplies(replies), Boolean(activeTurn)),
-          }}
-        />
+        {!workspace.projectsLoaded && !workspace.selectedId ? (
+          <div className="workspace-loading" role="status">
+            <img src="/covro.svg" alt="Covro" width="40" height="40" />
+            {workspace.authRequired ? null : workspace.error ? (
+              <Button variant="secondary" onClick={() => void workspace.refreshProjects(true)}>
+                {t('conversation:retry_loading')}
+              </Button>
+            ) : (
+              <>
+                {t('sidebar:loading_projects')}
+                <div className="history-skeleton" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              </>
+            )}
+          </div>
+        ) : (
+          <Conversation
+            thread={history.thread}
+            locatedQuestion={location}
+            retryControls={{
+              disabled: !canOperate || !thread?.managed || Boolean(thread?.archived),
+              busy: busyFor('retry') || busyFor('cancelRetry'),
+              onCancel: () => {
+                if (thread?.capacityRetry)
+                  void workspace.run(
+                    'cancelRetry',
+                    thread.id,
+                    `/api/threads/${encode(thread.id)}/retry/cancel`,
+                    { expectedTurnId: thread.capacityRetry.rootTurnId },
+                  );
+              },
+              onRetry: (turnId) => {
+                if (thread)
+                  void workspace.run(
+                    'retry',
+                    thread.id,
+                    `/api/threads/${encode(thread.id)}/retry`,
+                    {
+                      expectedTurnId: turnId,
+                      settings: workspace.settings,
+                    },
+                  );
+              },
+            }}
+            history={{
+              cached: history.cached,
+              cacheExhausted: history.cacheExhausted,
+              onLoadCachedOlder: history.loadCachedOlder,
+              syncError: !thread ? workspace.error : history.error,
+              loading: history.loading,
+              error: history.error,
+              onLoadOlder: history.loadOlder,
+              opening: Boolean(workspace.selectedId && !thread),
+              openingError: !thread ? workspace.error : undefined,
+              onRetryOpen: () => {
+                workspace.clearError();
+                if (history.error) void history.loadOlder();
+                void workspace.refreshThread();
+              },
+            }}
+            readingEnabled={
+              !sidebarOpen &&
+              !projectDialog &&
+              !diagnosticsOpen &&
+              !settingsOpen &&
+              !questionsOpen &&
+              !approvalsOpen &&
+              !workspace.authRequired &&
+              !compatibilityDialogOpen
+            }
+            onReadCompleted={markCompletedRead}
+            offline={offline}
+            projectName={project?.name}
+            needsProject={workspace.projectsLoaded && workspace.projects.length === 0}
+            canAddProject={!workspace.authRequired}
+            onAddProject={openAddProject}
+            questionControls={{
+              tracking: thread?.questionTracking,
+              skips: questionSkips,
+              onDismiss: dismissQuestions,
+              disabled: questionControlsDisabled,
+              onReply: async (replies) =>
+                sendMessage(encodeQuestionReplies(replies), Boolean(activeTurn)),
+            }}
+          />
+        )}
         <div className="bottom-region">
           {actions.length > 0 && (
             <div className="pending-actions" aria-label={t('workspace:pending_requests')}>

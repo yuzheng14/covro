@@ -47,24 +47,38 @@ export function CompatibilityNotice(props: Props) {
 
   return (
     <>
-      {system?.compatibility === 'unverified' && (
-        <div className="compatibility-banner compatibility-notice" role="status">
-          <span>
-            {t('workspace:codex_has_not_been_verified_some_features_may', {
-              v0: system.codexVersion,
-              v1:
-                system.compatibilityConfirmation === 'confirmed'
-                  ? t('workspace:permission_to_continue_confirmed_this_does_not_verify')
-                  : t('workspace:confirmation_required_before_use'),
-            })}
-          </span>
-          {system.compatibilityConfirmation === 'required' && (
-            <Button variant="ghost" size="sm" onClick={() => setReopenedFingerprint(fingerprint)}>
-              {t('workspace:view_compatibility_notice')}
-            </Button>
-          )}
-        </div>
-      )}
+      {system?.compatibility === 'unverified' &&
+        (system.compatibilityConfirmation === 'confirmed' ? (
+          <details className="compatibility-confirmed" key={fingerprint}>
+            <summary>
+              <Icon name="info" size={15} />
+              Codex {t('errors:version_unverified_continued_with_consent')}
+              <Icon name="down" size={14} />
+            </summary>
+            <p>
+              {t('workspace:codex_has_not_been_verified_some_features_may', {
+                v0: system.codexVersion ?? t('common:not_detected'),
+                v1: t('workspace:permission_to_continue_confirmed_this_does_not_verify'),
+              })}{' '}
+              {t('common:verified_version')} {system.verifiedVersion}
+            </p>
+          </details>
+        ) : (
+          <div className="compatibility-banner" role="status">
+            <Icon name="alert" />
+            <span>
+              {t('workspace:codex_has_not_been_verified_some_features_may', {
+                v0: system.codexVersion ?? t('common:not_detected'),
+                v1: t('workspace:confirmation_required_before_use'),
+              })}
+            </span>
+            {system.compatibilityConfirmation === 'required' && (
+              <Button variant="ghost" size="sm" onClick={() => setReopenedFingerprint(fingerprint)}>
+                {t('workspace:view_compatibility_notice')}
+              </Button>
+            )}
+          </div>
+        ))}
       <dialog
         ref={dialog}
         className="compatibility-dialog"

@@ -118,7 +118,7 @@ for (const viewport of [
       await expect(summary).toHaveCSS('color', 'rgb(123, 135, 128)');
       await expect(summary.locator('.activity-group-problem')).toHaveCSS(
         'color',
-        'rgb(174, 62, 57)',
+        'rgb(177, 59, 50)',
       );
     };
 

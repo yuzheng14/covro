@@ -1,37 +1,64 @@
-/* Dark palette: neutral surfaces, restrained accents, and consistent text hierarchy. */
+/* The native color scheme also follows an explicit appearance override. */
 :root {
-  --dark-sidebar: #1e2024;
-  --dark-surface: #24262a;
-  --dark-surface-raised: #292c31;
-  --dark-surface-hover: #30343a;
-  --dark-border: #3a3e45;
-  --dark-text: #cdd0d5;
-  --dark-text-secondary: #b0b5be;
-  --dark-text-muted: #979ea9;
-  --dark-accent: #8ab7a1;
-  --dark-accent-surface: #293b33;
-  --dark-danger: #d4a09c;
-  --dark-danger-surface: #3c2c2d;
-  --dark-warning: #c9b58c;
-  --dark-warning-surface: #393329;
   color-scheme: light;
-  font-family:
-    'DM Sans',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    'PingFang SC',
-    'Microsoft YaHei',
-    sans-serif;
-  color: light-dark(#252b32, var(--dark-text));
-  background: light-dark(#fff, var(--dark-surface));
-  font-synthesis: none;
-  --border: light-dark(#e6e8eb, var(--dark-border));
-  --muted: light-dark(#7b838c, var(--dark-text-muted));
+  --dark-sidebar: #151918;
+  --dark-surface: #1c201f;
+  --dark-surface-raised: #262c29;
+  --dark-surface-hover: #303934;
+  --dark-border: #333c38;
+  --dark-text: #edf2ef;
+  --dark-text-secondary: #c2ccc6;
+  --dark-text-muted: #a1aea7;
+  --dark-accent: #8fd7b5;
+  --dark-accent-surface: #243f32;
+  --dark-danger: #ffaea5;
+  --dark-danger-surface: #462b2a;
+  --dark-warning: #f4c183;
+  --dark-warning-surface: #402f1c;
+  --surface: light-dark(#fff, var(--dark-surface));
+  --surface-muted: light-dark(#f3f5f4, var(--dark-surface-raised));
+  --surface-hover: light-dark(#e9eeeb, var(--dark-surface-hover));
+  --sidebar: light-dark(#f5f7f6, var(--dark-sidebar));
+  --border: light-dark(#e4e9e6, var(--dark-border));
+  --control-border: light-dark(#d4dcd7, #46524a);
+  --text: light-dark(#202823, var(--dark-text));
+  --text-secondary: light-dark(#55635d, var(--dark-text-secondary));
+  --muted: light-dark(#66736e, var(--dark-text-muted));
   --accent: light-dark(#13765d, var(--dark-accent));
-  --accent-soft: light-dark(#eaf4ef, var(--dark-accent-surface));
-  --sidebar: light-dark(#f7f8fa, var(--dark-sidebar));
-  --destructive: light-dark(#ae3e39, var(--dark-danger));
+  --accent-soft: light-dark(#e2f1e9, var(--dark-accent-surface));
+  --primary: light-dark(#243d34, #a4dfbe);
+  --on-primary: light-dark(#fff, #112b20);
+  --warning: light-dark(#965013, var(--dark-warning));
+  --warning-soft: light-dark(#fff4df, var(--dark-warning-surface));
+  --destructive: light-dark(#b13b32, var(--dark-danger));
+  --destructive-soft: light-dark(#fff1ef, var(--dark-danger-surface));
+  --bubble: light-dark(#eff4f1, #293a32);
+  --workspace-bar-height: 64px;
+  --workspace-max-width: 792px;
+  --workspace-gutter: clamp(20px, 2.8vw, 54px);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: var(--text);
+  background: var(--surface);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  :root {
+    --workspace-gutter: 20px;
+  }
+}
+@media (max-width: 760px) {
+  :root {
+    --workspace-bar-height: 58px;
+    --workspace-gutter: 16px;
+  }
+}
+@media (max-width: 360px) {
+  :root {
+    --workspace-bar-height: 54px;
+    --workspace-gutter: 13px;
+  }
 }
 * {
   box-sizing: border-box;
@@ -69,7 +96,7 @@ a {
   outline-offset: 3px;
 }
 :focus-visible {
-  outline: 2px solid #18866b;
+  outline: 2px solid var(--accent);
 }
 a {
   color: var(--accent);
@@ -1343,68 +1370,153 @@ svg {
   gap: 4px;
   margin-left: auto;
 }
-.connection-banner,
-.compatibility-banner,
-.demo-banner {
-  padding: 8px 30px;
-  background: light-dark(#f8f4e9, var(--dark-warning-surface));
-  color: light-dark(#8a733b, var(--dark-warning));
-  font-size: 12px;
-  flex-shrink: 0;
+.workspace-loading {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 16px;
+  padding: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  overflow: auto;
 }
-.compatibility-notice {
+.workspace-loading .history-skeleton {
+  width: min(100%, 320px);
+}
+/* Keep warnings scrollable, including while the keyboard is open. */
+.workspace-notices {
+  flex: none;
+  max-height: 32%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.workspace-notices :is(.connection-banner, .compatibility-banner, .persistent-banner) {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 5px clamp(12px, 2vw, 24px);
+  background: var(--warning-soft);
+  color: var(--warning);
 }
-.compatibility-notice > span {
-  flex: 1;
-  min-width: 180px;
-  line-height: 1.65;
+.workspace-notices .persistent-banner {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.workspace-notices > div > .button {
+  margin-inline-start: auto;
+  max-width: 100%;
+  white-space: normal;
+}
+.workspace-notices .button-ghost {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.workspace-notices span {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.workspace-notices .compatibility-confirmed,
+.demo-banner {
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+}
+.demo-banner {
+  padding: 4px 12px;
+  text-align: center;
+  font-size: 11px;
+}
+.compatibility-confirmed {
+  padding-inline: clamp(12px, 2vw, 24px);
+  border-bottom: 1px solid var(--border);
+}
+.compatibility-confirmed summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding-block: 4px;
+  list-style: none;
+  outline-offset: -2px;
+}
+.compatibility-confirmed summary::-webkit-details-marker {
+  display: none;
+}
+.compatibility-confirmed summary svg:first-child {
+  color: var(--warning);
+}
+.compatibility-confirmed[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.compatibility-confirmed p {
+  margin: 0 auto;
+  max-width: var(--workspace-max-width);
+  padding: 4px 0 12px;
 }
 .compatibility-dialog {
-  width: min(520px, calc(100vw - 32px));
-  max-height: calc(100dvh - 40px);
+  width: min(488px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
-  border: 1px solid light-dark(#ddd8c8, var(--dark-border));
-  border-radius: 14px;
-  padding: 24px;
-  color: light-dark(#42463d, var(--dark-text));
-  background: light-dark(#fffefb, var(--dark-surface));
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: clamp(18px, 4vw, 26px);
+  color: var(--text);
+  background: var(--surface);
   box-shadow: 0 20px 80px #172a2233;
 }
 .compatibility-dialog::backdrop {
-  background: #172a2255;
+  background: #111e1966;
 }
 .compatibility-dialog-heading {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: light-dark(#8b7037, var(--dark-warning));
+}
+.compatibility-dialog-heading svg {
+  color: var(--warning);
 }
 .compatibility-dialog h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
+  letter-spacing: -0.2px;
 }
 .compatibility-dialog > p {
-  margin: 17px 0;
+  margin: 16px 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.compatibility-dialog > .subtle {
+  color: var(--text-secondary);
   font-size: 13px;
-  line-height: 1.8;
 }
 .compatibility-dialog dl {
-  background: light-dark(#f7f5ed, var(--dark-warning-surface));
-  padding: 14px;
-  border-radius: 7px;
-  font-size: 12px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .compatibility-dialog dt {
-  color: light-dark(#817d6b, var(--dark-text-secondary));
+  color: var(--text-secondary);
 }
 .compatibility-dialog dd {
-  color: light-dark(#514f43, var(--dark-text));
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 .compatibility-dialog-actions {
   display: flex;
@@ -1413,28 +1525,33 @@ svg {
   gap: 10px;
   margin-top: 22px;
 }
+.compatibility-dialog .button {
+  min-height: 40px;
+  white-space: normal;
+}
+.workspace-notices .compatibility-dialog[open] .button-primary {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: transparent;
+}
+.workspace-notices .compatibility-dialog[open] .button-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary), var(--accent) 36%);
+}
 .compatibility-uncertain {
   padding: 12px;
-  border: 1px solid light-dark(#e6ddc6, var(--dark-border));
-  border-radius: 7px;
-  background: light-dark(#fcf8ed, var(--dark-warning-surface));
-  font-size: 12px;
+  border-radius: 10px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 13px;
 }
 .compatibility-uncertain p {
   margin-bottom: 10px;
 }
-.connection-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.demo-banner {
-  background: light-dark(#eef1fa, var(--dark-surface-hover));
-  color: light-dark(#6476a6, var(--dark-text-secondary));
-  text-align: center;
-  font-size: 10px;
-  padding: 6px;
+@media (pointer: coarse) {
+  .compatibility-confirmed summary,
+  .workspace-notices .button {
+    min-height: 44px;
+  }
 }
 .error-banner {
   display: flex;
@@ -1453,13 +1570,6 @@ svg {
 .error-banner.dismissible {
   margin: 10px 30px 0;
   justify-content: space-between;
-}
-.persistent-banner {
-  margin: 10px 30px 0;
-  flex-shrink: 0;
-}
-.persistent-banner a {
-  margin-left: auto;
 }
 .conversation-area {
   position: relative;
@@ -3899,18 +4009,9 @@ dd {
     display: block;
     visibility: hidden;
   }
-  .error-banner.dismissible,
-  .persistent-banner {
+  .error-banner.dismissible {
     margin: 8px 15px 0;
     font-size: 10px;
-  }
-  .connection-banner,
-  .compatibility-banner {
-    padding: 6px 16px;
-    font-size: 10px;
-  }
-  .persistent-banner {
-    flex-wrap: wrap;
   }
   .pending-notice {
     font-size: 9px;
