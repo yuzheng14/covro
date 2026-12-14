@@ -199,6 +199,10 @@ export class UpdateManager implements UpdateController {
     }
   }
 
+  get subscribedChannel(): ReleaseChannel {
+    return this.settings.channel;
+  }
+
   async status(): Promise<UpdateStatus> {
     const run = await this.readRun();
     return this.snapshot(this.latestCheck, run);

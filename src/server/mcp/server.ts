@@ -16,6 +16,12 @@ import {
 } from './loop-tools.js';
 import { sendSessionMessage, sendSessionMessageInput } from './message-tools.js';
 import { notifyUser, notifyUserInput } from './notification-tool.js';
+import {
+  getInstanceInfo,
+  instanceInfoInput,
+  instanceInfoOutput,
+  type InstanceInfoSource,
+} from './instance-info.js';
 import { listSessions, listSessionsInput } from './session-tools.js';
 import { changeSessionArchive, sessionArchiveInput, sessionArchiveTools } from './archive-tools.js';
 import { CovroTools, createSessionInput, listProjectsInput } from './tools.js';
@@ -23,15 +29,22 @@ import { CovroTools, createSessionInput, listProjectsInput } from './tools.js';
 const instructions =
   'Use create_session with a required first prompt and an explicit project_id. Check the directory with list_projects for a registered project, or pass null for an unassigned workspace. Use Covro for session creation instead of starting another app-server. A submitted prompt is not a completed task. Reuse request_key with identical input to inspect an existing operation; never create a new key to automatically retry an unknown outcome.';
 
+interface ManagedMcpOptions {
+  service: () => GatewayService | undefined;
+  instance: InstanceInfoSource;
+  publicOrigin: string;
+  restart?: ManagedRestartController;
+  logger?: Logger;
+}
+
 function protocolServer(
   service: GatewayService,
-  origin: string,
+  { publicOrigin, instance, restart }: ManagedMcpOptions,
   managed: boolean,
   logger: Logger,
-  restart?: ManagedRestartController,
 ): McpServer {
   const server = new McpServer({ name: 'covro', version: '1.0.0' }, { instructions });
-  const tools = new CovroTools(service, origin);
+  const tools = new CovroTools(service, publicOrigin);
   server.registerTool(
     'list_projects',
     {
@@ -53,6 +66,18 @@ function protocolServer(
     async (input, extra) => ({ ...(await tools.createSession(input, extra._meta)) }),
   );
   if (managed) {
+    // Instance metadata needs the process credential even when there is no live Codex turn.
+    server.registerTool(
+      'get_instance_info',
+      {
+        description:
+          'Read the running Covro version, full commit SHA, package channel and update subscription for this instance, plus the connected Codex CLI version, readiness and compatibility. Takes no arguments. Missing values are null. No update check is performed.',
+        inputSchema: instanceInfoInput,
+        outputSchema: instanceInfoOutput,
+        annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      },
+      () => getInstanceInfo(instance, logger),
+    );
     server.registerTool(
       'list_sessions',
       {
@@ -145,12 +170,7 @@ function protocolServer(
 }
 
 /** A local-only listener, deliberately separate from browser/tunnel authentication and routes. */
-export async function startManagedMcp(options: {
-  service: () => GatewayService | undefined;
-  publicOrigin: string;
-  restart?: ManagedRestartController;
-  logger?: Logger;
-}) {
+export async function startManagedMcp(options: ManagedMcpOptions) {
   const active = new Set<McpServer>();
   const token = randomBytes(32).toString('hex');
   const expected = Buffer.from(`Bearer ${token}`);
@@ -190,7 +210,7 @@ export async function startManagedMcp(options: {
     const authorization = Buffer.from(request.headers.authorization ?? '');
     const managed =
       authorization.length === expected.length && timingSafeEqual(authorization, expected);
-    const server = protocolServer(service, options.publicOrigin, managed, logger, options.restart);
+    const server = protocolServer(service, options, managed, logger);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

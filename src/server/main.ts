@@ -87,6 +87,7 @@ export async function startGateway(
     const restart = overrides.restart;
     mcp = await startManagedMcp({
       service: () => gateway,
+      instance: { build: packageInfo, updates, diagnostics: () => codex?.diagnostics() },
       publicOrigin: config.publicOrigin[0]!,
       ...(restart?.status().supported && restart.scheduleManaged
         ? { restart: { scheduleManaged: restart.scheduleManaged.bind(restart) } }
