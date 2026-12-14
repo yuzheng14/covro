@@ -18,6 +18,7 @@ import type { TurnStartParams } from './generated/v2/TurnStartParams.js';
 import type { ReasoningEffort } from './generated/ReasoningEffort.js';
 import type { UserInput } from './generated/v2/UserInput.js';
 import { parseQuestionReplies } from '../shared/async-questions.js';
+import { videoReference, type MediaInput } from './media-input.js';
 import { imageDataBytes } from '../shared/images.js';
 import { CodexError, isRecord } from './transport.js';
 
@@ -38,10 +39,16 @@ export function taskInput(
   text: string,
   images: string[] = [],
   skills: import('../shared/skills.js').SkillReference[] = [],
+  media: MediaInput[] = [],
 ): UserInput[] {
   return [
     ...(text ? [{ type: 'text' as const, text, text_elements: [] }] : []),
     ...images.map((url) => ({ type: 'image' as const, url })),
+    ...media.map(({ kind, path }): UserInput =>
+      kind === 'audio'
+        ? { type: 'localAudio', path }
+        : { type: 'text', text: videoReference(path), text_elements: [] },
+    ),
     ...skills.map(({ name, path }) => ({ type: 'skill' as const, name, path })),
   ];
 }

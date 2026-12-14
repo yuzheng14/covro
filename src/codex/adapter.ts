@@ -6,6 +6,7 @@ import { nullLogger, type Logger } from '../logging/logger.js';
 import { errorFields } from '../logging/fields.js';
 import { logContext, withLogContext } from '../logging/context.js';
 import { CODEX_COMPATIBILITY } from './compatibility.js';
+import { videoToolAvailable, checkMediaModel, type MediaInput } from './media-input.js';
 import { readModels } from './models.js';
 import { AccountUsageReader } from './account-usage.js';
 import type { GetAccountRateLimitsResponse } from './generated/v2/GetAccountRateLimitsResponse.js';
@@ -204,6 +205,7 @@ type Responses = {
   'account/read': GetAccountResponse;
   'account/rateLimits/read': GetAccountRateLimitsResponse;
   'model/list': ModelListResponse;
+  'mcpServerStatus/list': import('./generated/v2/ListMcpServerStatusResponse.js').ListMcpServerStatusResponse;
   'skills/list': import('./generated/v2/SkillsListResponse.js').SkillsListResponse;
   fuzzyFileSearch: import('./generated/FuzzyFileSearchResponse.js').FuzzyFileSearchResponse;
   'config/read': ConfigReadResponse;
@@ -1825,6 +1827,57 @@ export class CodexAdapter implements CodexClient {
     if (this.ready) return this.managedMcpCalls.match(threadId, callId, tool, args);
   }
 
+  private async validateMedia(id: string, media: MediaInput[], selected?: string) {
+    const current = this.permissionState.get(id);
+    const provider = current?.modelProvider;
+    const model = selected ?? current?.model;
+    const video = media.some((entry) => entry.kind === 'video');
+    if (this.state.codexVersion !== VERIFIED_ADAPTER_CODEX_VERSION || !provider || !model)
+      throw new AppError(
+        'MEDIA_INPUT_UNVERIFIED',
+        'Cannot verify media support for this session.',
+        409,
+      );
+    const epoch = this.epoch;
+    let models;
+    try {
+      models = (await this.modelCatalog(provider)).models;
+    } catch {
+      throw new AppError(
+        'MEDIA_INPUT_UNVERIFIED',
+        'Cannot verify the provider model catalog. Retry later.',
+        409,
+      );
+    }
+    checkMediaModel(
+      models.find((entry) => entry.id === model),
+      video,
+    );
+    if (video) {
+      const available = await videoToolAvailable(id, (params) =>
+        this.call('mcpServerStatus/list', params, false, 5000),
+      ).catch(() => false);
+      if (!available)
+        throw new AppError(
+          'VIDEO_TOOL_UNAVAILABLE',
+          'Cannot verify Video Understanding in this session. Check the connector and retry.',
+          409,
+        );
+    }
+    const latest = this.permissionState.get(id);
+    if (
+      this.epoch !== epoch ||
+      latest?.modelProvider !== provider ||
+      (selected ?? latest.model) !== model
+    )
+      throw new AppError(
+        'MEDIA_INPUT_UNVERIFIED',
+        'Session settings changed. Retry with the current model.',
+        409,
+      );
+  }
+
+  readonly mediaInput = true;
   async startTurn(
     id: string,
     cwd: string,
@@ -1834,12 +1887,14 @@ export class CodexAdapter implements CodexClient {
     skills?: import('../shared/skills.js').SkillReference[],
     clientUserMessageId?: string,
     outputSchema?: import('./generated/serde_json/JsonValue.js').JsonValue,
+    media?: import('./media-input.js').MediaInput[],
   ): Promise<TurnView> {
     await this.validateSettings(
       settings,
       hasModelSettings(settings) ? await this.settingsContext(cwd, id) : undefined,
     );
     await this.validatePermissionSettings(cwd, settings, id);
+    if (media?.length) await this.validateMedia(id, media, settings?.model);
     this.titles?.trackUserInput(id);
     const turn = mapTurn(
       id,
@@ -1847,7 +1902,7 @@ export class CodexAdapter implements CodexClient {
         await this.call('turn/start', {
           threadId: id,
           cwd,
-          input: taskInput(text, images, skills),
+          input: taskInput(text, images, skills, media),
           ...(clientUserMessageId ? { clientUserMessageId } : {}),
           ...(outputSchema ? { outputSchema } : {}),
           ...turnSettings(cwd, settings),
@@ -1931,17 +1986,19 @@ export class CodexAdapter implements CodexClient {
       );
     return mapTurn(id, result.turn);
   }
-  steerTurn(
+  async steerTurn(
     id: string,
     turnId: string,
     text: string,
     images?: string[],
     clientUserMessageId?: string,
+    media?: import('./media-input.js').MediaInput[],
   ): Promise<TurnSteerResponse> {
+    if (media?.length) await this.validateMedia(id, media);
     return this.call('turn/steer', {
       threadId: id,
       expectedTurnId: turnId,
-      input: taskInput(text, images),
+      input: taskInput(text, images, undefined, media),
       ...(clientUserMessageId ? { clientUserMessageId } : {}),
     });
   }

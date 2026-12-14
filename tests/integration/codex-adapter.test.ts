@@ -80,6 +80,59 @@ async function waitFor<T>(get: () => T | undefined): Promise<T> {
 }
 
 describe('verified protocol adapter with a real subprocess', () => {
+  it('rechecks the session provider for media and never dispatches unsupported input', async () => {
+    const { adapter, requests, dir } = await fixture({
+      codexVersion: '0.177.4',
+      modelProvider: 'current',
+      threadModelProviders: ['old'],
+      providerModels: {
+        current: [{ id: 'simulated-model', efforts: ['medium'] }],
+        old: [
+          {
+            id: 'simulated-model',
+            efforts: ['medium'],
+            inputModalities: ['text', 'image', 'audio'],
+          },
+          { id: 'silent', efforts: ['medium'], inputModalities: ['text'] },
+        ],
+      },
+    });
+    const thread = await adapter.createThread(dir);
+    expect(thread.runtimeSettings?.modelCatalog?.models[0]?.inputModalities).toEqual([
+      'text',
+      'image',
+      'audio',
+    ]);
+    const audio = [{ kind: 'audio' as const, path: join(dir, 'upload.wav') }];
+    const send = (model?: string) =>
+      adapter.startTurn(
+        thread.id,
+        dir,
+        '',
+        model ? { model } : undefined,
+        undefined,
+        undefined,
+        'message',
+        undefined,
+        audio,
+      );
+    await expect(send('silent')).rejects.toMatchObject({ code: 'AUDIO_INPUT_UNAVAILABLE' });
+    await send();
+    const calls = await requests();
+    expect(
+      calls.filter((call) => call.method === 'turn/start').map((call) => call.params.input),
+    ).toEqual([[{ type: 'localAudio', path: audio[0]!.path }]]);
+    expect(calls.filter((call) => call.method === 'model/list').at(-1)?.params.modelProvider).toBe(
+      'old',
+    );
+    expect(calls.some((call) => call.method === 'mcpServerStatus/list')).toBe(false);
+    await expect(
+      adapter.steerTurn(thread.id, 'turn', '', undefined, 'second', [
+        { kind: 'video', path: join(dir, 'upload.mp4') },
+      ]),
+    ).rejects.toMatchObject({ code: 'VIDEO_TOOL_UNAVAILABLE' });
+    expect((await requests()).some((call) => call.method === 'turn/steer')).toBe(false);
+  });
   it.each([null, 'retired-model'])(
     'does not infer effort or Fast from another catalog model when the effective model is %s',
     async (configModel) => {

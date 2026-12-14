@@ -138,7 +138,10 @@ export interface SimulatorOptions {
   titleOutputs?: string[];
   accountType?: 'chatgpt' | 'apiKey';
   models?: string[];
-  providerModels?: Record<string, { id: string; efforts: ReasoningEffort[]; tiers?: string[] }[]>;
+  providerModels?: Record<
+    string,
+    { id: string; efforts: ReasoningEffort[]; tiers?: string[]; inputModalities?: string[] }[]
+  >;
   providerModelFailure?: string;
   modelPageSize?: number;
   modelProvider?: string;
@@ -2201,6 +2204,7 @@ function receive(request: ClientRequest): void {
             reasoningEffort,
             description: reasoningEffort,
           })),
+          inputModalities: entry.inputModalities,
           additionalSpeedTiers: entry.tiers ?? [],
           serviceTiers: (entry.tiers ?? []).map((tier) => ({
             id: tier === 'fast' ? 'priority' : tier,

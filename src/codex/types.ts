@@ -167,6 +167,7 @@ export interface CodexClient {
     settings?: Settings,
     options?: HistoryReadOptions,
   ): Promise<ThreadView>;
+  readonly mediaInput?: boolean;
   startTurn(
     id: string,
     cwd: string,
@@ -176,6 +177,7 @@ export interface CodexClient {
     skills?: import('../shared/skills.js').SkillReference[],
     clientUserMessageId?: string,
     outputSchema?: import('./generated/serde_json/JsonValue.js').JsonValue,
+    media?: import('./media-input.js').MediaInput[],
   ): Promise<TurnView>;
   captureToolTurnSettings?(id: string): ToolTurnSettings;
   startToolOutputTurn?(id: string, turn: ToolOutputTurn): Promise<TurnView>;
@@ -194,6 +196,7 @@ export interface CodexClient {
     text: string,
     images?: string[],
     clientUserMessageId?: string,
+    media?: import('./media-input.js').MediaInput[],
   ): Promise<{ turnId: string }>;
   interruptTurn(id: string, turnId: string): Promise<void>;
   listGuardianDenials?(id: string): import('../shared/guardian-denials.js').GuardianDenial[];

@@ -572,6 +572,8 @@ export interface ThreadLoopActivity {
   active: boolean;
 }
 export interface ModelInfo {
+  /** Absent means the provider did not advertise input capabilities. */
+  inputModalities?: ('text' | 'image' | 'audio')[];
   id: string;
   name: string;
   description: string;

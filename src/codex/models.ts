@@ -22,6 +22,13 @@ export async function readModels(
     models.push(
       ...page.data.map((model) => ({
         id: model.model,
+        ...(Array.isArray(model.inputModalities)
+          ? {
+              inputModalities: model.inputModalities.filter((value) =>
+                ['text', 'image', 'audio'].includes(value),
+              ),
+            }
+          : {}),
         name: model.displayName,
         description: model.description,
         reasoningEfforts: model.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
