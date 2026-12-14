@@ -25,16 +25,24 @@ for (const width of [1360, 390]) {
       await info.attach(state, { path, contentType: 'image/png' });
     };
     await expect(radio('标准')).toBeChecked();
+    await expect(settings.getByText('可信 Skill 的 Markdown 文档')).toBeVisible();
     await shot('standard');
-    await radio('自定义目录').check();
+    await radio('标准').press('ArrowRight');
+    await expect(radio('自定义目录')).toBeChecked();
+    const active = settings.locator('.preview-access [role="status"]');
+    await expect(active).toContainText('标准');
+    const choices = await radio('完全访问').boundingBox();
     const add = settings.getByRole('button', { name: '添加目录' });
     await add.click();
+    await expect(settings.getByLabel('目录 1', { exact: true })).toBeFocused();
     await settings.getByLabel('目录 1', { exact: true }).fill('relative');
     await save.click();
     await expect(settings.getByRole('alert')).toContainText('绝对路径');
     await settings.getByLabel('目录 1', { exact: true }).fill('/Users/demo/Documents');
     await add.click();
     await settings.getByLabel('目录 2', { exact: true }).fill('/Volumes/Studio/Exports');
+    expect(await radio('完全访问').boundingBox()).toEqual(choices);
+    await expect(active).toContainText('标准');
     await shot('custom');
     const leave = [
       () => settings.locator('.settings-back').click(),
@@ -54,11 +62,14 @@ for (const width of [1360, 390]) {
       );
     }
     for (const i of [2, 1]) await settings.getByRole('button', { name: `移除目录 ${i}` }).click();
+    await expect(add).toBeFocused();
     await save.click();
     await expect(settings.getByText('已保存并生效')).toBeVisible();
     const modal = page.getByRole('dialog', { name: '开启完全访问？' });
     for (const action of ['cancel', 'escape', 'confirm']) {
       await radio('完全访问').check();
+      await expect(active).toContainText('自定义目录');
+      await expect(settings.getByText('远程浏览器也能读取本机文件')).toBeVisible();
       await save.click();
       await expect(modal).toContainText('远程浏览器');
       if (action === 'confirm') {
@@ -94,3 +105,30 @@ for (const width of [1360, 390]) {
     await expect(settings).not.toBeVisible();
   });
 }
+
+test('long directory lists keep the first and last paths, errors and save reachable on a small screen', async ({
+  page,
+  request,
+}) => {
+  await controlRuntime(request, { reset: true });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const settings = await openSidebarSettings(page, 'service');
+  await settings.getByRole('button', { name: '文件预览权限' }).click();
+  await settings.getByRole('radio', { name: '自定义目录' }).check();
+  const add = settings.getByRole('button', { name: '添加目录' });
+  const save = settings.getByRole('button', { name: '保存权限' });
+  const paths = settings.locator('.preview-path input');
+  for (let i = 0; i < 8; i++) await add.click();
+  await expect(paths.last()).toBeFocused();
+  await paths.last().fill('relative');
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await paths.first().focus();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await save.click();
+  await expect(settings.getByRole('alert')).toBeInViewport();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await settings.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(settings.getByRole('radio', { name: '标准' })).toBeChecked();
+});
