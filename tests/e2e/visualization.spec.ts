@@ -47,6 +47,19 @@ test('renders a streamed HTML visualization in isolation and restores it from hi
   await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
   await reply.screenshot({ path: testInfo.outputPath('visualization.png') });
 
+  const toggle = reply.getByRole('button', { name: '训练进度', exact: true });
+  await toggle.press('Enter');
+  await expect(frame).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  await toggle.press('Space');
+  await expect(preview.getByText('已训练 0 轮')).toBeVisible();
+  const retry = reply.getByRole('button', { name: '重新加载' });
+  const reloaded = page.waitForResponse(
+    (r) => r.url().includes('/visualization?') && r.url().endsWith('missing.html'),
+  );
+  await retry.click();
+  await reloaded;
+  await expect(retry).toBeVisible();
   const outsideWorkspace = new URL(served.url());
   outsideWorkspace.searchParams.set('path', '/covro-outside-visualization.html');
   expect((await request.get(outsideWorkspace.toString())).status()).toBe(403);

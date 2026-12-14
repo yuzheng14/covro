@@ -3,6 +3,8 @@ import { t } from '../i18n';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { renderMermaid } from '../lib/mermaid';
 import { readMermaidTheme, type MermaidTheme } from '../lib/mermaid-theme';
+import { Copy, Check } from 'lucide-react';
+import { ControlHint } from './ControlHint';
 import { Button } from './ui/button';
 
 function useDiagramTheme() {
@@ -87,10 +89,25 @@ export function MermaidBlock({ source, pending }: { source: string; pending: boo
       }
     >
       <div className="mermaid-toolbar">
+        <ControlHint asChild content={t('preview:new_copy_source')}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('preview:new_copy_source')}
+            onClick={() => void copy()}
+          >
+            {feedback === message('preview:new_mermaid_source_copied') ? (
+              <Check size={16} />
+            ) : (
+              <Copy size={16} />
+            )}
+          </Button>
+        </ControlHint>
         <span className="mermaid-label">Mermaid</span>
         <Button
           variant="ghost"
           size="sm"
+          className="mermaid-view"
           disabled={!current?.url}
           aria-pressed={sourceView}
           onClick={() => setSourceView((value) => !value)}
@@ -105,9 +122,6 @@ export function MermaidBlock({ source, pending }: { source: string; pending: boo
           onClick={() => setActualSize((value) => !value)}
         >
           {actualSize ? t('preview:new_fit_width') : t('preview:new_actual_size')}
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => void copy()}>
-          {t('preview:new_copy_source')}
         </Button>
       </div>
       {feedback && (
@@ -124,7 +138,7 @@ export function MermaidBlock({ source, pending }: { source: string; pending: boo
           {t('preview:new_cannot_render_this_mermaid_diagram_check_the')}
         </p>
       ) : !current?.url ? (
-        <p className="mermaid-notice" role="status">
+        <p className="mermaid-notice mermaid-rendering" role="status">
           {t('preview:new_rendering_mermaid_diagram')}
         </p>
       ) : null}

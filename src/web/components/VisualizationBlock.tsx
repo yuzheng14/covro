@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { visualizationMessageType, type VisualizationReference } from '../../shared/visualization';
+import { ChartNoAxesColumn, ChevronDown, ChevronUp } from 'lucide-react';
+import { Button } from './ui/button';
 import { t } from '../i18n';
 
 export function VisualizationBlock({
@@ -8,6 +10,43 @@ export function VisualizationBlock({
 }: {
   threadId: string;
   reference: VisualizationReference;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const title = reference.title || t('preview:interactive_visualization');
+  const src = `/api/threads/${encodeURIComponent(threadId)}/visualization?${new URLSearchParams({ path: reference.path })}`;
+  return (
+    <div className="visualization-block" data-wide={reference.mode === 'wide' || undefined}>
+      <Button
+        className="visualization-toggle"
+        variant="ghost"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <ChartNoAxesColumn size={16} aria-hidden="true" />
+        <span>{title}</span>
+        {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+      </Button>
+      {expanded && (
+        <VisualizationFrame
+          key={attempt}
+          title={title}
+          src={src}
+          retry={() => setAttempt(attempt + 1)}
+        />
+      )}
+    </div>
+  );
+}
+
+function VisualizationFrame({
+  src,
+  title,
+  retry,
+}: {
+  src: string;
+  title: string;
+  retry: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>();
@@ -33,24 +72,30 @@ export function VisualizationBlock({
     };
   }, []);
 
-  const src = `/api/threads/${encodeURIComponent(threadId)}/visualization?${new URLSearchParams({ path: reference.path })}`;
+  if (height === null)
+    return (
+      <div className="visualization-error">
+        <span role="status">{t('preview:visualization_unavailable')}</span>
+        <Button variant="secondary" size="sm" onClick={retry}>
+          {t('common:reload')}
+        </Button>
+      </div>
+    );
   return (
-    <div className="visualization-block" data-wide={reference.mode === 'wide' || undefined}>
-      {height === null ? (
-        <p role="status">{t('preview:visualization_unavailable')}</p>
-      ) : (
-        <>
-          {height === undefined && <p role="status">{t('common:loading_2')}</p>}
-          <iframe
-            ref={frame}
-            src={src}
-            title={reference.title ?? t('preview:interactive_visualization')}
-            sandbox="allow-scripts"
-            referrerPolicy="no-referrer"
-            style={{ height: height ?? 1, visibility: height === undefined ? 'hidden' : 'visible' }}
-          />
-        </>
+    <>
+      {height === undefined && (
+        <p className="visualization-loading" role="status">
+          {t('common:loading_2')}
+        </p>
       )}
-    </div>
+      <iframe
+        ref={frame}
+        src={src}
+        title={title}
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+        style={{ height: height ?? 1, visibility: height === undefined ? 'hidden' : 'visible' }}
+      />
+    </>
   );
 }

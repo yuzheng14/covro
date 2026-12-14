@@ -1,8 +1,12 @@
 # Markdown code blocks / Markdown 代码块
 
-Covro reads the language tag on a fenced code block in a reply or a Markdown file preview. Tags are case-insensitive. The colors follow the workspace appearance setting, including **Follow system**. Use the copy button in the corner of the block to copy the complete code with its whitespace and line breaks.
+Covro reads the language tag on a fenced code block in a reply or a Markdown file preview. Tags are case-insensitive. The colors follow the workspace appearance setting, including **Follow system**. Use the copy button at the top left of the block to copy the complete code with its whitespace and line breaks.
 
-Covro 按回复和 Markdown 文件预览的围栏标记给代码着色，标记不区分大小写。配色跟随工作台外观设置，包括**跟随系统**。点击代码块右上角的复制按钮可复制完整代码，保留空格、Tab 缩进和换行。
+Covro 按回复和 Markdown 文件预览的围栏标记给代码着色，标记不区分大小写。配色跟随工作台外观设置，包括**跟随系统**。点击代码块左上角的复制按钮可复制完整代码，保留空格、Tab 缩进和换行。
+
+Wide tables and code blocks scroll independently. Swipe or focus the content and use the arrow keys. Table arrows point to additional columns. The code copy button stays in place while you scroll.
+
+宽表格和长代码可以独立横向滚动。左右滑动，或聚焦内容后按方向键。表格两侧的箭头指向还有内容的方向，代码复制按钮在滚动时保持原位。
 
 ## Supported fence labels / 支持的围栏标记
 

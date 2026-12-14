@@ -308,9 +308,9 @@ for (const locale of ['zh-Hans', 'en', 'ja', 'ko']) {
     const dialog = page.locator('dialog.file-preview');
     const documentBlock = dialog.locator('.mermaid-block').first();
     await expect(documentBlock.getByRole('img')).toBeVisible();
-    await documentBlock.getByRole('button').first().click();
+    await documentBlock.locator('.mermaid-view').click();
     await expect(documentBlock.locator('.mermaid-source')).toHaveText(flowchart);
-    await documentBlock.getByRole('button').first().click();
+    await documentBlock.locator('.mermaid-view').click();
     for (const button of await documentBlock.getByRole('button').all()) {
       await expect(button).toBeInViewport();
     }
@@ -348,7 +348,7 @@ test('diagram directives cannot enable scripts or inject page CSS; failed diagra
     await page.locator('body').evaluate((node) => getComputedStyle(node).backgroundColor),
   ).toBe(background);
   await expect(page.locator('body > div[aria-hidden="true"]')).toHaveCount(0);
-  await expect(documentBlocks.locator('svg, script')).toHaveCount(0);
+  await expect(documentBlocks.locator('svg:not(.mermaid-toolbar .lucide), script')).toHaveCount(0);
 });
 
 test('an interrupted partial fence leaves the waiting state and exposes the rendering error', async ({

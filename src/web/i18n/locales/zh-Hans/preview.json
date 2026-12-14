@@ -80,6 +80,8 @@
   "copy_code_block": "复制代码块",
   "code_block": "代码块",
   "preview_file": "预览文件：{{v0}}",
+  "scroll_table_left": "向左滚动表格",
+  "scroll_table_right": "向右滚动表格",
   "table": "表格",
   "modified": "修改",
   "renamed": "重命名",
