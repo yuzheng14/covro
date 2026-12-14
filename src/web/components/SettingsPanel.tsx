@@ -313,16 +313,6 @@ export function SettingsPanel({
       <div className="composer-actions">
         <div className="composer-context">
           {attachmentControl}
-          <SessionPermissionModeSelect
-            settings={changes}
-            current={permissions}
-            unknown={unknown}
-            disabled={disabled || Boolean(threadLoading)}
-            scope={`${projectId}:${thread?.id ?? ''}:${runtimeKey}`}
-            onChange={changePermission}
-          />
-        </div>
-        <div className="composer-send-controls">
           <ModelSettingsPopover
             scope={scope}
             disabled={Boolean(threadLoading) || (!model && !models.length)}
@@ -515,6 +505,16 @@ export function SettingsPanel({
               </button>
             </ControlHint>
           </ModelSettingsPopover>
+          <SessionPermissionModeSelect
+            settings={changes}
+            current={permissions}
+            unknown={unknown}
+            disabled={disabled || Boolean(threadLoading)}
+            scope={`${projectId}:${thread?.id ?? ''}:${runtimeKey}`}
+            onChange={changePermission}
+          />
+        </div>
+        <div className="composer-send-controls">
           {thread && <ContextUsage key={thread.id} usage={thread.tokenUsage} offline={offline} />}
           {children}
         </div>

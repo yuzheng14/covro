@@ -38,7 +38,7 @@ import type { SentDraft } from '../lib/conversation-drafts';
 import { useUpgradeReloadState } from '../lib/upgrade-reload';
 import { ComposerResizeHandle } from './ComposerResizeHandle';
 import { usesMobileInput } from '../lib/mobile-input';
-import { Paperclip } from 'lucide-react';
+import { ArrowUp, CircleStop, Paperclip } from 'lucide-react';
 import { useRuntimeDefaults } from '../hooks/useRuntimeDefaults';
 import type { AttachmentOwner, MediaAttachment } from '../../shared/attachments';
 import {
@@ -1078,9 +1078,9 @@ export function Composer(props: Props) {
           onKeyUp={(event) => {
             if (event.key === 'Enter') compositionEndedAtRef.current = -Infinity;
           }}
-          rows={3}
+          rows={1}
         />
-        {mobileInput && <p className="composer-input-hint">{inputHint}</p>}
+        {mobileInput && <p className="composer-input-hint sr-only">{inputHint}</p>}
         <SettingsPanel
           defaults={defaults}
           offline={props.offline}
@@ -1138,8 +1138,8 @@ export function Composer(props: Props) {
                 onClick={props.onInterrupt}
                 disabled={!props.canInterrupt || props.interrupting}
               >
-                <Icon name="stop" size={13} />
-                <span className="composer-action-label">
+                <CircleStop size={21} strokeWidth={1.75} aria-hidden="true" />
+                <span className="sr-only">
                   {props.interrupting ? t('composer:requesting') : t('composer:interrupt')}
                 </span>
               </Button>
@@ -1170,8 +1170,8 @@ export function Composer(props: Props) {
                 slash ? executingCommand || Boolean(selectedCommand?.unavailableReason) : !canSend
               }
             >
-              <Icon name="send" size={14} />
-              <span className="composer-action-label">
+              <ArrowUp size={21} strokeWidth={2.2} aria-hidden="true" />
+              <span className="sr-only">
                 {slash
                   ? executingCommand
                     ? t('composer:running_2')
@@ -1200,7 +1200,7 @@ export function Composer(props: Props) {
           }}
         />
       </div>
-      <p className="composer-note">
+      <p className="composer-note sr-only">
         <span hidden={!active}>
           {t('composer:closing_this_page_does_not_stop_tasks_interruptions')}
         </span>

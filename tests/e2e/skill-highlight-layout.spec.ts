@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test';
-import { confirmCompatibility, controlRuntime } from './helpers';
+import { confirmCompatibility, lineStartKey, controlRuntime } from './helpers';
 
 const input = (page: Page) => page.locator('.composer-editor textarea');
 
@@ -156,7 +156,7 @@ test.describe('touch', () => {
     await selectSkill(page);
     await input(page).pressSequentially('检查本次修改');
     await expectAligned(page);
-    await input(page).press('Home');
+    await input(page).press(lineStartKey);
     await input(page).press('ArrowRight');
     await input(page).press('Backspace');
     await expect(input(page)).toHaveValue(' 检查本次修改');

@@ -28,14 +28,14 @@ test.beforeEach(async ({ page, request }) => {
   await expect(page.locator('.composer-target')).toHaveCount(0);
 });
 
-test('top-right drag follows the pointer both ways, captures outside and preserves the draft', async ({
+test('top-center drag follows the pointer both ways, captures outside and preserves the draft', async ({
   page,
 }) => {
   await input(page).fill('拖动手柄不会发送或选中这条消息');
   const before = (await box(page).boundingBox())!;
   const textarea = (await input(page).boundingBox())!;
   const grip = (await handle(page).boundingBox())!;
-  expect(grip.x + grip.width).toBeCloseTo(before.x + before.width - 1, 0);
+  expect(grip.x + grip.width / 2).toBeCloseTo(before.x + before.width / 2, 0);
   expect(grip.y).toBeCloseTo(before.y + 1, 0);
   expect(grip.width).toBeGreaterThanOrEqual(32);
   await expect(input(page)).toHaveCSS('resize', 'none');
@@ -87,7 +87,7 @@ test('height clamps at both limits and long text scrolls inside the editor', asy
   await input(page).press('ControlOrMeta+End');
   expect(await input(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await drag(page, -600);
-  await expect(handle(page)).toHaveAttribute('aria-valuenow', '93');
+  await expect(handle(page)).toHaveAttribute('aria-valuenow', '58');
   await expectBottom(page, before.y + before.height);
   await expect(input(page)).toHaveValue(text);
 });
@@ -103,7 +103,7 @@ test('keyboard resize keeps focus and advertises the actual limits', async ({ pa
   await handle(page).press('ArrowUp');
   await expect(handle(page)).toHaveAttribute('aria-valuenow', '190');
   await handle(page).press('Home');
-  await expect(handle(page)).toHaveAttribute('aria-valuenow', '93');
+  await expect(handle(page)).toHaveAttribute('aria-valuenow', '58');
   await expect(handle(page)).toBeFocused();
   await expect(page.locator('.turn')).toHaveCount(0);
 });
@@ -114,7 +114,7 @@ test('narrow and short viewports clamp an expanded editor without hiding the con
   await handle(page).focus();
   await handle(page).press('End');
   await page.setViewportSize({ width: 320, height: 480 });
-  await expect(handle(page)).toHaveAttribute('aria-valuemin', '83');
+  await expect(handle(page)).toHaveAttribute('aria-valuemin', '54');
   await expect
     .poll(async () => Number(await handle(page).getAttribute('aria-valuemax')))
     .toBeLessThan(230);
@@ -132,7 +132,7 @@ test('narrow and short viewports clamp an expanded editor without hiding the con
   await expect(page.getByRole('button', { name: '发送任务', exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await drag(page, -300);
-  await expect(handle(page)).toHaveAttribute('aria-valuenow', '83');
+  await expect(handle(page)).toHaveAttribute('aria-valuenow', '54');
 });
 
 test('real touch drags resize in both directions and touch cancellation releases the cursor', async ({
@@ -192,6 +192,28 @@ test('the shell panel retains its compact editor limits', async ({ page }) => {
   await handle(page).press('Home');
   await expect(input(page)).toHaveCSS('height', '48px');
   await page.getByRole('button', { name: '关闭 Shell 面板', exact: true }).click();
-  await expect(handle(page)).toHaveAttribute('aria-valuemin', '93');
+  await expect(handle(page)).toHaveAttribute('aria-valuemin', '58');
   await expect(handle(page)).toHaveAttribute('aria-valuemax', '230');
+});
+
+test('the editor grows with text and can return to automatic height after manual sizing', async ({
+  page,
+}) => {
+  const editor = input(page);
+  await editor.fill('short');
+  const height = () => editor.evaluate((node) => node.clientHeight);
+  const initial = await height();
+  await editor.fill('one\ntwo\nthree\nfour');
+  await expect.poll(height).toBeGreaterThan(initial);
+  await handle(page).press('Home');
+  await expect.poll(height).toBe(initial);
+  await handle(page).press('Enter');
+  await expect(handle(page)).toBeFocused();
+  await expect.poll(height).toBeGreaterThan(initial);
+  await editor.fill('short');
+  await expect.poll(height).toBe(initial);
+  await handle(page).press('End');
+  await expect.poll(height).toBeGreaterThan(initial);
+  await handle(page).dblclick();
+  await expect.poll(height).toBe(initial);
 });

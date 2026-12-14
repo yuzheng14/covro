@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import type { SystemInfo } from '../../src/shared/types';
+// macOS Chromium uses Home to scroll, even when an editor has focus.
+export const lineStartKey = process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home';
 export const testOrigin = `http://127.0.0.1:${process.env.E2E_PORT ?? 8788}`;
 /** Watch operation requests while allowing the sidebar to sync completed reads. */
 export function trackOperationPosts(page: Page): string[] {

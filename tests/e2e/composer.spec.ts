@@ -363,12 +363,12 @@ for (const viewport of [
       const attach = page.getByRole('button', { name: '添加附件', exact: true });
       await expect(attach).toBeFocused();
       await attach.press('Tab');
-      const policy = page.getByRole('combobox', { name: '权限模式', exact: true });
-      await expect(policy).toBeFocused();
-      await policy.press('Tab');
       const modelSettings = page.getByRole('button', { name: '模型设置', exact: true });
       await expect(modelSettings).toBeFocused();
       await modelSettings.press('Tab');
+      const policy = page.getByRole('combobox', { name: '权限模式', exact: true });
+      await expect(policy).toBeFocused();
+      await policy.press('Tab');
       const usage = page.getByRole('button', { name: '上下文使用情况' });
       await expect(usage).toBeFocused();
       await usage.press('Tab');

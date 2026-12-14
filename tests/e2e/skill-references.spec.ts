@@ -1,6 +1,7 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import {
   confirmCompatibility,
+  lineStartKey,
   controlRuntime,
   projectGroup,
   selectInterfaceLocale,
@@ -351,13 +352,13 @@ for (const width of [1280, 390])
     await expect(selectedSkills(page)).toHaveCount(0);
     await choose(page, 1);
     await input(page).pressSequentially('检查本次修改');
-    await input(page).press('Home');
+    await input(page).press(lineStartKey);
     await input(page).press('ArrowRight');
     expect(
       await input(page).evaluate((element: HTMLTextAreaElement) => element.selectionStart),
     ).toBe(12);
     await page.screenshot({ path: testInfo.outputPath(`inline-skill-${width}.png`) });
-    await input(page).press('Home');
+    await input(page).press(lineStartKey);
     await input(page).press('Delete');
     await expect(input(page)).toHaveValue('检查本次修改');
     await expect(selectedSkills(page)).toHaveCount(0);

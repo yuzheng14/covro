@@ -18,7 +18,7 @@
   "task_content": "タスクの内容",
   "unarchive_to_continue_the_conversation": "アーカイブを解除すると会話を続けられます…",
   "add_requirements_or_adjust_direction": "要件の追加や方針の変更を入力…",
-  "describe_a_task_paste_an_image_or_type": "タスクを入力、画像を貼り付け、または / でコマンドを表示…",
+  "describe_a_task_paste_an_image_or_type": "タスクを入力、または / でコマンドを表示…",
   "interrupt": "中断",
   "requesting": "リクエスト中…",
   "enter_to_run_command_esc_to_close_menu": "Enter でコマンド実行 / Esc でメニューを閉じる",

@@ -18,7 +18,7 @@
   "task_content": "작업 내용",
   "unarchive_to_continue_the_conversation": "보관을 해제하면 대화를 계속할 수 있습니다…",
   "add_requirements_or_adjust_direction": "요구 사항 추가 또는 방향 조정…",
-  "describe_a_task_paste_an_image_or_type": "작업을 설명하거나 이미지를 붙여넣거나 /를 입력해 명령을 확인하세요…",
+  "describe_a_task_paste_an_image_or_type": "작업을 입력하거나 /로 명령 보기…",
   "interrupt": "중단",
   "requesting": "요청 중…",
   "enter_to_run_command_esc_to_close_menu": "Enter로 명령 실행 / Esc로 메뉴 닫기",

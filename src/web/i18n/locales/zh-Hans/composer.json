@@ -18,7 +18,7 @@
   "task_content": "任务内容",
   "unarchive_to_continue_the_conversation": "取消归档后可继续对话…",
   "add_requirements_or_adjust_direction": "补充要求或调整方向…",
-  "describe_a_task_paste_an_image_or_type": "描述任务、粘贴图片，或输入 / 查看命令…",
+  "describe_a_task_paste_an_image_or_type": "输入新任务，或用 / 查看命令…",
   "interrupt": "中断",
   "requesting": "请求中…",
   "enter_to_run_command_esc_to_close_menu": "Enter 执行命令 / Esc 关闭菜单",

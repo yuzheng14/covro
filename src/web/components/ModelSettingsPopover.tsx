@@ -37,7 +37,7 @@ export function ModelSettingsPopover({
       const width = Math.min(300, (viewport?.width ?? innerWidth) - 24);
       const height = viewport?.height ?? innerHeight;
       popup.style.width = `${width}px`;
-      popup.style.left = `${Math.max(left + 12, Math.min(anchor.right - width, left + (viewport?.width ?? innerWidth) - width - 12))}px`;
+      popup.style.left = `${Math.max(left + 12, Math.min(anchor.left, left + (viewport?.width ?? innerWidth) - width - 12))}px`;
       const above = anchor.top - top - 20;
       const below = top + height - anchor.bottom - 20;
       const useAbove = above >= Math.min(240, below);

@@ -10,7 +10,7 @@ export function ComposerResizeHandle({
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   inputId: string;
 }) {
-  const [size, setSize] = useState({ min: 93, max: 230, height: 93 });
+  const [size, setSize] = useState({ min: 58, max: 230, height: 58 });
   const [resizing, setResizing] = useState(false);
   const limits = useRef(size);
   const drag = useRef<{ pointerId: number; y: number; height: number } | null>(null);
@@ -19,6 +19,10 @@ export function ComposerResizeHandle({
     drag.current = null;
     setResizing(false);
     document.documentElement.classList.remove('composer-resizing');
+  }
+
+  function resetSize() {
+    textareaRef.current?.style.removeProperty('height');
   }
 
   function resize(height: number) {
@@ -155,7 +159,13 @@ export function ComposerResizeHandle({
         }}
         onPointerCancel={stopDragging}
         onLostPointerCapture={stopDragging}
+        onDoubleClick={resetSize}
         onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            resetSize();
+            return;
+          }
           const height = textareaRef.current?.getBoundingClientRect().height ?? size.height;
           const step = event.shiftKey ? 40 : 10;
           const next = {
@@ -168,12 +178,7 @@ export function ComposerResizeHandle({
           event.preventDefault();
           resize(next);
         }}
-      >
-        <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          {/* Match the center of the composer's 12px corner inside its 1px border. */}
-          <path d="M21 3.5a7.5 7.5 0 0 1 7.5 7.5" />
-        </svg>
-      </button>
+      />
     </ControlHint>
   );
 }

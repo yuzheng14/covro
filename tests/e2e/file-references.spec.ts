@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import {
   confirmCompatibility,
+  lineStartKey,
   controlRuntime,
   createEmptyThread,
   selectInterfaceLocale,
@@ -263,7 +264,7 @@ test('empty/error/offline search and failed sends retain the exact bound draft; 
   await expect(input).toHaveValue(saved);
   await expect(page.locator('mark[data-file-path]')).toHaveCount(1);
   await page.screenshot({ path: 'test-results/files-deleted-draft.png', animations: 'disabled' });
-  await input.press('Home');
+  await input.press(lineStartKey);
   await page.keyboard.insertText('/status ');
   await page.locator('.composer-submit button').click();
   await expect(page.locator('.slash-feedback')).toContainText('请先移除文件引用');
