@@ -130,5 +130,7 @@
   "stale": "该请求已处理或失效，正在更新列表。",
   "submit_failed": "未能提交决定，请重新核对请求。",
   "allow_source_task": "仅允许来源任务",
-  "cancel_source_task": "取消来源任务"
+  "cancel_source_task": "取消来源任务",
+  "confirm_source_cancel": "将停止「{{project}} / {{title}}」中正在执行的任务。已完成的操作不会撤销。",
+  "keep_running": "保留任务"
 }
