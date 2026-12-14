@@ -144,6 +144,7 @@ export interface SimulatorOptions {
   >;
   providerModelFailure?: string;
   modelPageSize?: number;
+  videoTool?: boolean;
   modelProvider?: string;
   threadModelProviders?: string[];
   activePermissionProfile?: string;
@@ -2188,6 +2189,36 @@ function receive(request: ClientRequest): void {
         nextCursor: null,
       });
       break;
+    case 'mcpServerStatus/list': {
+      // Test connector discovery only. No media leaves the fixture.
+      const tool = (name: string, field: string) => ({
+        name: 'video_understanding_' + name,
+        _meta: { connector_id: 'connector_openai_video_tool' },
+        inputSchema: {
+          type: 'object',
+          properties: { [field]: { type: 'string' } },
+          required: [field],
+        },
+      });
+      reply(request.id, {
+        data: options.videoTool
+          ? [
+              {
+                name: 'codex_apps',
+                httpOrigin: 'https://chatgpt.com',
+                runtimeStatus: 'connected',
+                authStatus: 'oAuth',
+                tools: {
+                  metadata: tool('get_metadata', 'path'),
+                  view: tool('video_view', 'source_ref'),
+                },
+              },
+            ]
+          : [],
+        nextCursor: null,
+      });
+      break;
+    }
     case 'model/list': {
       const params = request.params;
       const provider = params.modelProvider ?? options.modelProvider ?? 'openai';

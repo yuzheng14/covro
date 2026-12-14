@@ -1229,7 +1229,7 @@ export function useWorkspace() {
             threadId: target,
             kind: kind === 'steer' ? 'steer' : 'start',
             ...(message.expectedTurnId ? { turnId: message.expectedTurnId } : {}),
-            item: submittedUserMessage(clientOperationId, message),
+            item: submittedUserMessage(clientOperationId, message, draft.attachments),
             status: 'submitting',
             createdAt: Date.now(),
           },
@@ -1520,6 +1520,7 @@ export function useWorkspace() {
       taskKind?: 'init',
       skills?: import('../../shared/skills').SkillReference[],
       files?: import('../../shared/file-references').FileReference[],
+      attachments?: import('../../shared/attachments').MediaAttachment[],
     ) => {
       const project = projectRef.current;
       if (selectedRef.current || firstMessagesRef.current.has(project)) return false;
@@ -1547,8 +1548,16 @@ export function useWorkspace() {
           'send',
           id,
           `/api/threads/${encodeURIComponent(id)}/turns`,
-          { text, images, skills, files, settings, ...(taskKind ? { taskKind } : {}) },
-          { kind: 'send', key, text, images, skills, files },
+          {
+            text,
+            images,
+            skills,
+            files,
+            attachmentIds: attachments?.map((item) => item.id),
+            settings,
+            ...(taskKind ? { taskKind } : {}),
+          },
+          { kind: 'send', key, text, images, skills, files, attachments },
         );
         return sent?.status === 'acknowledged';
       } finally {

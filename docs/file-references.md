@@ -32,9 +32,9 @@ Search HTTP success and expected cancellation are debug-level diagnostics. The o
 
 搜索成功和正常取消以 debug 记录；原查询与原生取消 RPC 共用捕获的 request/thread/job/epoch 关联，`file_search.cancelled` 仅记录固定原因和耗时。失败沿用既有 HTTP/操作/RPC 的安全错误码日志，不记录查询文本、cwd、引用路径、提示词或错误正文。排障见[结构化日志说明](logging.md)。
 
-Node's portable file APIs cannot make parent-directory replacement race-free. Covro verifies canonical paths and opened inode identity, rejects symlinks, and rechecks workspace ownership; files can still change after validation while Codex reads them. References provide paths, not snapshots or automatically injected file bytes. Browser image attachments continue through `＋`/paste and the existing image limits. A workspace image selected with `@` is a path reference; the native TUI's automatic local-image attachment shortcut is not reproduced here.
+Node's portable file APIs cannot make parent-directory replacement race-free. Covro verifies canonical paths and opened inode identity, rejects symlinks, and rechecks workspace ownership; files can still change after validation while Codex reads them. References provide paths, not snapshots or automatically injected file bytes. Browser image attachments continue through the paperclip or paste and the existing image limits. A workspace image selected with `@` is a path reference; the native TUI's automatic local-image attachment shortcut is not reproduced here.
 
-Node 可移植文件 API 无法彻底消除父目录被并发替换的竞态。Covro 核对真实路径、已打开 inode 及工作区归属并拒绝符号链接；验证完成后、Codex 读取前文件仍可能变化。引用传递路径，不是文件快照，也不会自动注入文件字节。访问端图片继续通过 `＋`/粘贴及原有图片限额处理。通过 `@` 选择服务器图片时发送路径引用，本功能不复刻原生 TUI 自动将本地图片转成附件的快捷行为。
+Node 可移植文件 API 无法彻底消除父目录被并发替换的竞态。Covro 核对真实路径、已打开 inode 及工作区归属并拒绝符号链接；验证完成后、Codex 读取前文件仍可能变化。引用传递路径，不是文件快照，也不会自动注入文件字节。访问端图片继续通过回形针或粘贴及原有图片限额处理。通过 `@` 选择服务器图片时发送路径引用，本功能不复刻原生 TUI 自动将本地图片转成附件的快捷行为。
 
 ## Native protocol basis / 原生机制依据
 

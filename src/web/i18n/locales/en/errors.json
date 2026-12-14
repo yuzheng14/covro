@@ -219,5 +219,20 @@
   "PREVIEW_ACCESS_CONFLICT": "Another page changed file preview access. Reload before saving.",
   "PREVIEW_ACCESS_CONFIRM": "Confirm the risks of full access first.",
   "PREVIEW_ACCESS_CHANGED": "Preview access changed. Reopen the file.",
-  "MARKDOWN_SKILL_UNAVAILABLE": "Cannot verify the Skill folder for the current Codex instance. Check the connection and folder permissions."
+  "MARKDOWN_SKILL_UNAVAILABLE": "Cannot verify the Skill folder for the current Codex instance. Check the connection and folder permissions.",
+  "ATTACHMENT_TOO_LARGE": "Audio is limited to 16 MiB in total and videos to 128 MiB each.",
+  "ATTACHMENT_INTERRUPTED": "Upload interrupted. Retry checks the host for the file first.",
+  "ATTACHMENT_NOT_FOUND": "Attachment unavailable. Retry the upload.",
+  "ATTACHMENT_EXPIRED": "Upload expired. Retry the upload.",
+  "ATTACHMENT_IN_USE": "Attachment in use. Check the submission first.",
+  "ATTACHMENT_UNSUPPORTED": "Unsupported format or mismatched extension. Choose another file.",
+  "ATTACHMENT_INVALID": "Cannot verify the media format or track. Choose another file.",
+  "ATTACHMENT_METADATA": "Check the attachment name and type.",
+  "ATTACHMENT_SIZE_MISMATCH": "Incomplete transfer. Retry the upload.",
+  "ATTACHMENT_STORAGE": "Host storage is unavailable. Try again later.",
+  "ATTACHMENT_QUOTA": "Host upload limit reached. Remove unused uploads or try later.",
+  "AUDIO_INPUT_UNAVAILABLE": "Audio input is unconfirmed. Choose a model with audio input or remove the media.",
+  "VIDEO_INPUT_UNAVAILABLE": "Choose a model with both image and audio input or remove the video.",
+  "MEDIA_INPUT_UNVERIFIED": "Media support could not be verified. Message not sent. Check settings and retry.",
+  "VIDEO_TOOL_UNAVAILABLE": "Video Understanding was not verified for this session. Message not sent. Check the connection or remove the video."
 }

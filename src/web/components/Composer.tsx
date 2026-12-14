@@ -38,6 +38,18 @@ import type { SentDraft } from '../lib/conversation-drafts';
 import { useUpgradeReloadState } from '../lib/upgrade-reload';
 import { ComposerResizeHandle } from './ComposerResizeHandle';
 import { usesMobileInput } from '../lib/mobile-input';
+import { Paperclip } from 'lucide-react';
+import { useRuntimeDefaults } from '../hooks/useRuntimeDefaults';
+import type { AttachmentOwner, MediaAttachment } from '../../shared/attachments';
+import {
+  attachmentAccept,
+  mediaBlock,
+  mediaKind,
+  mediaLimit,
+  type DraftMedia,
+} from '../lib/media-attachments';
+import { useDraftMedia } from '../hooks/useDraftMedia';
+import { DraftMediaChip } from './MediaAttachments';
 import { IMAGE_TYPES } from '../../shared/images';
 
 interface Props {
@@ -66,6 +78,7 @@ interface Props {
     images?: string[],
     skills?: SkillReference[],
     files?: FileReference[],
+    attachments?: MediaAttachment[],
   ) => Promise<boolean>;
   onInterrupt: () => void;
   onResume: () => void;
@@ -91,8 +104,10 @@ export function Composer(props: Props) {
     () => {
       if (
         composingRef.current ||
-        Object.values(draftsRef.current).some((draft) =>
-          draft.images.some((image) => !image.dataUrl),
+        Object.values(draftsRef.current).some(
+          (draft) =>
+            draft.images.some((image) => !image.dataUrl) ||
+            draft.media?.some((item) => item.state === 'uploading' || item.state === 'checking'),
         )
       )
         throw new Error(t('composer:an_update_will_load_automatically_once_typing_or'));
@@ -105,10 +120,20 @@ export function Composer(props: Props) {
   );
   const compositionEndedAtRef = useRef(-Infinity);
   const sendingRef = useRef(new Set<string>());
-  const submittedDrafts = useRef(new Map<string, MessageDraft>());
+  type SubmissionSnapshot = Omit<MessageDraft, 'media'> & { media?: Pick<DraftMedia, 'id'>[] };
+  const submittedDrafts = useRef(new Map<string, SubmissionSnapshot>());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pickerDraftKey = useRef<string | undefined>(undefined);
+  const picker = useRef<((files: File[]) => void) | undefined>(undefined);
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    const input = fileInputRef.current;
+    const reset = () => {
+      picker.current = undefined;
+    };
+    input?.addEventListener('cancel', reset);
+    return () => input?.removeEventListener('cancel', reset);
+  }, []);
   const imageFiles = useRef(new Map<string, File>());
   useEffect(() => {
     if (props.focusRequest) textareaRef.current?.focus();
@@ -133,6 +158,19 @@ export function Composer(props: Props) {
     if (props.skillsRequest) setSkillsOpen(skillsScope);
   }, [props.skillsRequest]);
   const draft = drafts[key] ?? emptyDraft;
+  const defaults = useRuntimeDefaults(
+    props.thread?.managed || props.threadLoading ? undefined : props.projectId,
+    props.runtimeKey,
+  );
+  const owner: AttachmentOwner = props.thread
+    ? { threadId: props.thread.id }
+    : {
+        creationId: props.draftCreationId,
+        projectId: props.projectId === UNASSIGNED_SCOPE ? null : (props.projectId ?? null),
+      };
+  const locked = props.submitting || props.disabled || Boolean(props.threadLoading);
+  const uploads = useDraftMedia(draftsRef, updateDraft, key, owner, locked);
+  const media = draft.media ?? [];
   useLayoutEffect(() => {
     const pending = skillCaret.current;
     if (!pending || pending.key !== key || pending.text !== draft.text) return;
@@ -244,7 +282,10 @@ export function Composer(props: Props) {
     for (const sent of Object.values(props.sentDrafts)) {
       if (consumedReceipts.current.has(sent)) continue;
       consumedReceipts.current.add(sent);
+      const submitted = submittedDrafts.current.get(sent.key);
       if (
+        JSON.stringify(submitted?.media?.map((item) => item.id) ?? []) ===
+          JSON.stringify(sent.attachments?.map((item) => item.id) ?? []) &&
         submittedDrafts.current.get(sent.key)?.text.replace(/^(\s*)\/\//, '$1/') === sent.text &&
         JSON.stringify(selectedReferences(submittedDrafts.current.get(sent.key)?.skills)) ===
           JSON.stringify(sent.skills ?? []) &&
@@ -344,13 +385,16 @@ export function Composer(props: Props) {
     const input = command
       ? `/${command.name}${parsed.arguments ? ` ${parsed.arguments}` : ''}`
       : current.text;
-    const problem = current.files?.length
-      ? t('composer:files_slash')
-      : current.skills?.length
-        ? t('composer:skills_slash')
-        : current.images.length
-          ? t('composer:slash_commands_cannot_include_images_remove_the_images')
-          : validateSlashCommand(input, props.commands);
+    const problem =
+      current.media?.length || current.rejected?.length
+        ? t('composer:media_slash')
+        : current.files?.length
+          ? t('composer:files_slash')
+          : current.skills?.length
+            ? t('composer:skills_slash')
+            : current.images.length
+              ? t('composer:slash_commands_cannot_include_images_remove_the_images')
+              : validateSlashCommand(input, props.commands);
     if (problem) {
       setFeedback((previous) => ({ ...previous, [key]: { message: problem, error: true } }));
       return;
@@ -389,7 +433,6 @@ export function Composer(props: Props) {
       setCommandPending((previous) => previous.filter((entry) => entry !== key));
     }
   }
-  const readingImages = images.some((image) => !image.dataUrl);
   function updateDraft(draftKey: string, update: (draft: MessageDraft) => MessageDraft) {
     const next = {
       ...draftsRef.current,
@@ -422,6 +465,8 @@ export function Composer(props: Props) {
         previous.files === sent.files
           ? []
           : previous.files,
+      media: previous.media?.filter((item) => !sent.media?.some((entry) => entry.id === item.id)),
+      rejected: previous.rejected,
       images: previous.images.filter(
         (image) => !sent.images.some((entry) => entry.id === image.id),
       ),
@@ -434,22 +479,48 @@ export function Composer(props: Props) {
     if (!files.length) return;
     // Plain text continues through the browser's native paste and IME handling.
     event.preventDefault();
-    addImages(files, key, {
+    addFiles(files, {
       text: event.clipboardData.getData('text/plain'),
       start: event.currentTarget.selectionStart,
       end: event.currentTarget.selectionEnd,
     });
   }
-  function addImages(
-    files: File[],
-    draftKey: string,
-    pasted?: { text: string; start: number; end: number },
-  ) {
-    if (!files.length) return;
-    const error = imagePasteError(files);
-    if (error) {
-      updateDraft(draftKey, (previous) => ({ ...previous, error }));
-      return;
+  function addFiles(selected: File[], pasted?: { text: string; start: number; end: number }) {
+    if (!selected.length) return;
+    const draftKey = key;
+    const files: File[] = [];
+    const addedMedia: DraftMedia[] = [];
+    const rejected: string[] = [];
+    const existing = draftsRef.current[key]?.media ?? [];
+    for (const file of selected) {
+      const kind = mediaKind(file);
+      if (props.thread?.archived || props.threadLoading || !(props.thread || props.projectId)) {
+        rejected.push(message('composer:media_unavailable', { v0: file.name }));
+      } else if (IMAGE_TYPES.includes(file.type) && file.size > 0) {
+        files.push(file);
+      } else if (kind) {
+        const item: DraftMedia = {
+          id: crypto.randomUUID(),
+          owner,
+          file,
+          kind,
+          state: 'uploading',
+          progress: 0,
+        };
+        const problem = mediaLimit([...existing, ...addedMedia, item]);
+        if (problem)
+          rejected.push(message('composer:rejected_file', { v0: file.name, v1: problem }));
+        else addedMedia.push(item);
+      } else {
+        rejected.push(
+          message('composer:rejected_file', {
+            v0: file.name,
+            v1: IMAGE_TYPES.includes(file.type)
+              ? imagePasteError([file])
+              : message('composer:media_formats'),
+          }),
+        );
+      }
     }
     const added = files.map((file) => ({
       id: crypto.randomUUID(),
@@ -489,8 +560,11 @@ export function Composer(props: Props) {
             previous.text.slice(pasted.end)
           ).slice(0, 100000)
         : previous.text,
+      rejected,
+      media: [...existing, ...addedMedia],
       images: [...previous.images, ...added],
     }));
+    addedMedia.forEach(uploads.start);
     files.forEach((file, index) => {
       const id = added[index]!.id;
       imageFiles.current.set(id, file);
@@ -536,12 +610,25 @@ export function Composer(props: Props) {
   const external = props.thread && !props.thread.managed && !props.thread.archived;
   const resumeError = external ? props.thread?.resumeError : undefined;
   const occupied = resumeError?.code === 'THREAD_IN_USE';
+  const blocked = mediaBlock(
+    media,
+    props.thread ? props.thread.runtimeSettings : defaults.value,
+    active ? undefined : props.settings.model,
+  );
+  function canSubmit(entry: MessageDraft) {
+    return Boolean(
+      (entry.text.trim() || entry.images.length || entry.media?.length) &&
+      !entry.rejected?.length &&
+      !entry.images.some((image) => !image.dataUrl) &&
+      !entry.media?.some((item) => !uploads.ready(item)),
+    );
+  }
   const canSend = Boolean(
     (props.thread || props.projectId) &&
     !props.threadLoading &&
     !external &&
-    (text.trim() || images.length) &&
-    !readingImages &&
+    canSubmit(draft) &&
+    !blocked &&
     !skillSteeringBlocked &&
     !props.disabled &&
     !props.submitting,
@@ -555,10 +642,12 @@ export function Composer(props: Props) {
     }
     if (!canSend || sendingRef.current.has(key)) return;
     const current = draftsRef.current[key] ?? emptyDraft;
-    if (!current.text.trim() && !current.images.length) return;
-    if (current.images.some((image) => !image.dataUrl)) return;
+    if (!canSubmit(current)) return;
     sendingRef.current.add(key);
-    submittedDrafts.current.set(key, current);
+    submittedDrafts.current.set(key, {
+      ...current,
+      media: current.media?.map(({ id }) => ({ id })),
+    });
     const sent = current.text;
     const sentImages = current.images;
     const outgoing = literalMessage(sent, current.files);
@@ -570,6 +659,7 @@ export function Composer(props: Props) {
           sentImages.length ? sentImages.map((image) => image.dataUrl!) : undefined,
           current.skills?.length ? selectedReferences(current.skills) : undefined,
           outgoing.files?.length ? outgoing.files : undefined,
+          current.media?.length ? current.media.map((item) => item.receipt!) : undefined,
         )
       )
         clearSubmittedDraft(key);
@@ -635,7 +725,25 @@ export function Composer(props: Props) {
           </Button>
         </div>
       )}
-      <div className="composer-box">
+      <div
+        className="composer-box"
+        data-dragging={dragging || undefined}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'copy';
+          setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(event) => {
+          setDragging(false);
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          addFiles(Array.from(event.dataTransfer.files));
+        }}
+      >
         <ComposerResizeHandle textareaRef={textareaRef} inputId={inputId} />
         {feedback[key] && (
           <p className="slash-feedback" role={feedback[key].error ? 'alert' : 'status'}>
@@ -686,6 +794,49 @@ export function Composer(props: Props) {
             {t('composer:skills_steer_unsupported')}
           </p>
         )}
+        {media.length > 0 && (
+          <ul className="draft-media-list" aria-label={t('composer:media_draft')}>
+            {media.map((item) => (
+              <DraftMediaChip
+                key={item.id}
+                item={item}
+                locked={
+                  locked &&
+                  !!submittedDrafts.current.get(key)?.media?.some((entry) => entry.id === item.id)
+                }
+                onRetry={() => uploads.retry(item)}
+                onRemove={() => {
+                  uploads.remove(item);
+                  textareaRef.current?.focus();
+                }}
+              />
+            ))}
+          </ul>
+        )}
+        {media.length > 0 && !blocked && (
+          <p className="media-notice">{t('composer:media_notice')}</p>
+        )}
+        {blocked && (
+          <p className="media-block" role="status">
+            {t(blocked)}
+          </p>
+        )}
+        {draft.rejected?.length ? (
+          <div role="alert" className="composer-image-error composer-rejected">
+            {draft.rejected.map((reason, index) => (
+              <div key={index}>{displayMessage(reason)}</div>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                updateDraft(key, (draft) => ({ ...draft, rejected: undefined }));
+                textareaRef.current?.focus();
+              }}
+            >
+              {t('composer:remove_rejected')}
+            </button>
+          </div>
+        ) : null}
         {images.length > 0 && (
           <ul className="composer-images" aria-label={t('composer:images_to_send')}>
             {images.map((image, index) => (
@@ -931,15 +1082,16 @@ export function Composer(props: Props) {
         />
         {mobileInput && <p className="composer-input-hint">{inputHint}</p>}
         <SettingsPanel
+          defaults={defaults}
           offline={props.offline}
           attachmentControl={
-            <ControlHint content={t('composer:add_images')}>
+            <ControlHint content={t('composer:add_attachments')}>
               <Button
                 type="button"
                 className="composer-attach"
                 variant="ghost"
                 size="sm"
-                aria-label={t('composer:add_images')}
+                aria-label={t('composer:add_attachments')}
                 disabled={
                   props.disabled ||
                   Boolean(props.thread?.archived) ||
@@ -950,11 +1102,11 @@ export function Composer(props: Props) {
                   !(props.thread || props.projectId)
                 }
                 onClick={() => {
-                  pickerDraftKey.current = key;
+                  picker.current = addFiles;
                   fileInputRef.current?.click();
                 }}
               >
-                <Icon name="plus" size={20} />
+                <Paperclip size={19} strokeWidth={1.75} aria-hidden="true" />
               </Button>
             </ControlHint>
           }
@@ -1038,13 +1190,13 @@ export function Composer(props: Props) {
           type="file"
           hidden
           multiple
-          accept={IMAGE_TYPES.join(',')}
-          aria-label={t('composer:add_images')}
+          accept={attachmentAccept}
+          aria-label={t('composer:add_attachments')}
           onChange={(event) => {
             const files = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = '';
-            addImages(files, pickerDraftKey.current ?? key);
-            pickerDraftKey.current = undefined;
+            (picker.current ?? addFiles)(files);
+            picker.current = undefined;
           }}
         />
       </div>

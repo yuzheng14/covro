@@ -1,0 +1,276 @@
+import { expect, test, type Page } from '@playwright/test';
+import { confirmCompatibility, controlRuntime, projectGroup } from './helpers';
+
+// One second of mono PCM. No filesystem or external codecs needed.
+function audio(name = '录音.wav') {
+  const buffer = Buffer.alloc(16044);
+  buffer.write('RIFF');
+  buffer.writeUInt32LE(buffer.length - 8, 4);
+  buffer.write('WAVEfmt ', 8);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(8000, 24);
+  buffer.writeUInt32LE(16000, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(buffer.length - 44, 40);
+  return { name, mimeType: 'audio/wav', buffer };
+}
+const input = (page: Page) => page.locator('.composer-box textarea');
+const send = (page: Page) => page.locator('.composer-submit button');
+const file = (page: Page) => page.locator('.composer-box input[type=file]');
+const ready = (page: Page) => page.locator('.draft-media[data-state=ready]');
+const options = (inputModalities = ['audio', 'text', 'image']) => ({
+  modelProvider: 'fixture',
+  configModel: 'simulated-model',
+  providerModels: {
+    fixture: [{ id: 'simulated-model', efforts: ['medium' as const], inputModalities }],
+  },
+});
+async function open(page: Page, modalities?: string[]) {
+  await controlRuntime(page.request, { reset: true, fixtureOptions: options(modalities) });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await expect(page.locator('.connection-badge')).toHaveText('实时连接正常');
+}
+test('audio-only first message uses its creation owner and replays from authenticated history', async ({
+  page,
+}) => {
+  await open(page);
+  const put = page.waitForRequest((r) => r.method() === 'PUT');
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.composer-attach').click();
+  await (await chooser).setFiles(audio());
+  const upload = await put;
+  const metadata = JSON.parse(decodeURIComponent(upload.headers()['x-covro-attachment']!));
+  await expect(ready(page)).toContainText('录音.wav');
+  await expect(page.locator('.turn')).toHaveCount(0);
+  const create = page.waitForRequest('**/api/projects/fixture/threads');
+  const outgoing = page.waitForRequest('**/api/threads/*/turns');
+  await send(page).click();
+  expect(metadata.owner).toEqual({
+    projectId: 'fixture',
+    creationId: (await create).postDataJSON().clientOperationId,
+  });
+  expect((await outgoing).postDataJSON()).toMatchObject({
+    text: '',
+    attachmentIds: [upload.url().split('/').at(-1)],
+  });
+  await expect(ready(page)).toHaveCount(0);
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  await page.reload();
+  const media = page.locator('.message-media');
+  await expect(media).toHaveText('录音.wav');
+  const playback = page.waitForResponse(
+    (r) => r.url().includes('/attachments/') && r.status() === 206,
+  );
+  await media.click();
+  await playback;
+  const player = page.locator('.media-preview-player audio');
+  await player.evaluate(async (el) => (el as HTMLAudioElement).play());
+  await expect
+    .poll(() => player.evaluate((el) => (el as HTMLAudioElement).currentTime))
+    .toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(media).toBeFocused();
+});
+test('drag and drop keeps valid files, reports rejected files, and isolates pending drafts', async ({
+  page,
+}) => {
+  await open(page);
+  await input(page).fill('保留文字');
+  const dataTransfer = await page.evaluateHandle(
+    (bytes) => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(bytes)], 'clip.wav', { type: 'audio/wav' }));
+      data.items.add(new File(['not an image'], 'notes.txt', { type: 'text/plain' }));
+      return data;
+    },
+    [...audio().buffer],
+  );
+  await input(page).dispatchEvent('dragover', { dataTransfer });
+  await expect(page.locator('.composer-box')).toHaveAttribute('data-dragging', 'true');
+  await input(page).dispatchEvent('drop', { dataTransfer });
+  await dataTransfer.dispose();
+  await expect(ready(page)).toContainText('clip.wav');
+  await expect(page.locator('.composer-rejected')).toContainText('notes.txt');
+  await expect(send(page)).toBeDisabled();
+  await page.locator('.composer-rejected button').click();
+  await projectGroup(page, '另一个项目')
+    .getByRole('button', { name: '另一个项目', exact: true })
+    .click();
+  await expect(ready(page)).toHaveCount(0);
+  await projectGroup(page).getByRole('button', { name: '测试项目', exact: true }).click();
+  await expect(input(page)).toHaveValue('保留文字');
+  await expect(ready(page)).toHaveCount(1);
+  const removed = page.waitForResponse((r) => r.request().method() === 'DELETE');
+  await page.getByRole('button', { name: '移除 clip.wav' }).click();
+  expect((await removed).status()).toBe(204);
+  await expect(ready(page)).toHaveCount(0);
+  await expect(input(page)).toBeFocused();
+});
+test('lost upload receipt is renewed without repeating bytes, cancellation cannot resurrect a chip', async ({
+  page,
+}) => {
+  await open(page);
+  let puts = 0;
+  await page.route('**/api/attachments/*', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    puts++;
+    if (puts === 1) {
+      expect((await route.fetch()).status()).toBe(201);
+      await route.abort();
+    } else await route.continue();
+  });
+  await file(page).setInputFiles(audio());
+  await expect(page.locator('.media-retry')).toBeVisible();
+  await expect(send(page)).toBeDisabled();
+  await page.locator('.media-retry').click();
+  await expect(ready(page)).toHaveCount(1);
+  expect(puts).toBe(1);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/attachments/*', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    await gate;
+    await route.abort();
+  });
+  await file(page).setInputFiles(audio('cancel.wav'));
+  await page.getByRole('button', { name: '取消上传 cancel.wav' }).click();
+  release();
+  await expect(page.locator('.draft-media')).toHaveCount(1);
+  await expect(send(page)).toBeEnabled();
+});
+test('current provider rules out unsupported media before an empty first turn', async ({
+  page,
+}) => {
+  await open(page, ['text']);
+  await file(page).setInputFiles(audio());
+  await expect(ready(page)).toHaveCount(1);
+  await expect(page.locator('.media-block')).toContainText('当前模型');
+  await expect(send(page)).toBeDisabled();
+  await input(page).fill('保留这段文字');
+  await input(page).press('Enter');
+  await expect(page.locator('.turn')).toHaveCount(0);
+  await expect(input(page)).toHaveValue('保留这段文字');
+  await expect(ready(page)).toHaveCount(1);
+});
+test('missing connector rejects the entire message, preserving the ready file on the created thread', async ({
+  page,
+}) => {
+  await open(page);
+  // Header-only fixture for server container checks. No decoder or tool is invoked.
+  const video = {
+    name: 'test.webm',
+    mimeType: 'video/webm',
+    buffer: Buffer.from('1a45dfa34282847765626d8685565f5650391f43b675565f', 'hex'),
+  };
+  await file(page).setInputFiles(video);
+  await input(page).fill('检查录屏');
+  await expect(ready(page)).toHaveCount(1);
+  await send(page).click();
+  await expect(
+    page
+      .locator('.error-banner.dismissible')
+      .filter({ hasText: '未能确认本会话可用 Video Understanding' }),
+  ).toBeVisible();
+  await expect(input(page)).toHaveValue('检查录屏');
+  await expect(ready(page)).toHaveCount(1);
+  await expect(page.locator('.turn')).toHaveCount(0);
+});
+test('mixed image and audio steer targets the live turn without creating another', async ({
+  page,
+}) => {
+  await open(page);
+  await input(page).fill('[approval] check');
+  await send(page).click();
+  await expect(page.locator('.action-card')).toBeVisible();
+  const image = {
+    name: 'check.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  };
+  await file(page).setInputFiles([audio(), image]);
+  await expect(ready(page)).toHaveCount(1);
+  const steer = page.waitForRequest('**/api/threads/*/steer');
+  await send(page).click();
+  expect((await steer).postDataJSON()).toMatchObject({
+    text: '',
+    expectedTurnId: expect.any(String),
+    images: [expect.stringMatching(/^data:image/)],
+    attachmentIds: [expect.any(String)],
+  });
+  await expect(ready(page)).toHaveCount(0);
+  await expect(page.locator('.message-media')).toHaveCount(1);
+  await expect(page.locator('.turn')).toHaveCount(1);
+});
+test('unknown send reconciles the original operation without losing subsequent edits or resending', async ({
+  page,
+}) => {
+  await page.routeWebSocket('**/ws?overview=1', (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((raw) => {
+      const event = JSON.parse(raw.toString());
+      if (event.kind === 'operation' && event.payload.kind === 'turn.start') return;
+      socket.send(raw);
+    });
+  });
+  await open(page);
+  await file(page).setInputFiles(audio());
+  await input(page).fill('等回执');
+  await expect(ready(page)).toHaveCount(1);
+  await page.route('**/api/operations/*', (route) =>
+    route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: '稍后核对' } } }),
+  );
+  let posts = 0;
+  await page.route('**/api/threads/*/turns', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posts++;
+    await route.fetch();
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: 'RESULT_UNKNOWN', message: '待核对' } },
+    });
+  });
+  await send(page).click();
+  await expect(page.locator('.pending-notice')).toBeVisible();
+  await expect(send(page)).toBeDisabled();
+  await expect(ready(page)).toHaveCount(1);
+  await input(page).fill('下一条');
+  await input(page).press('Enter');
+  await page.unroute('**/api/operations/*');
+  await page.getByRole('button', { name: '核对提交', exact: true }).click();
+  await expect(ready(page)).toHaveCount(0);
+  await expect(input(page)).toHaveValue('下一条');
+  expect(posts).toBe(1);
+});
+
+test('creation rejected before recording an operation can be retried with the original file', async ({
+  page,
+}) => {
+  await open(page);
+  await file(page).setInputFiles(audio());
+  await input(page).fill('先保留草稿');
+  await expect(ready(page)).toHaveCount(1);
+  await page.route('**/api/projects/fixture/threads', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 400, json: { error: { code: 'BAD_REQUEST', message: 'fixture' } } })
+      : route.continue(),
+  );
+  await send(page).click();
+  await expect(page.locator('.media-retry')).toBeVisible();
+  await page.unroute('**/api/projects/fixture/threads');
+  await page.locator('.media-retry').click();
+  await expect(ready(page)).toHaveCount(1);
+  await expect(input(page)).toHaveValue('先保留草稿');
+  await send(page).click();
+  await expect(page.locator('.message-media')).toHaveText('录音.wav');
+  await expect(ready(page)).toHaveCount(0);
+});

@@ -1,8 +1,12 @@
-# Media attachment API
+# Media attachments
 
 [简体中文](#简体中文)
 
-This guide covers the server and Codex adapter in the development branch. The Web composer integration is pending. Existing image paste, path-based media previews and slash commands keep their current interfaces.
+Use the paperclip in the composer to choose pictures, audio or video. On desktop you can also drop files into the composer or paste images. The system picker controls which sources appear on your device. PNG, JPEG, WebP and GIF use the existing inline image input. Selecting media immediately uploads it to your Covro host. Only **Send** or **Additional instructions** submits it to Codex. The provider or an analysis tool may receive the complete file.
+
+- Open a chip to preview a file. Duration and playback depend on browser codecs. Cancel an upload or remove a file with ×. A check marks host storage only.
+- A failed upload blocks the entire message. **Retry** checks for a host receipt before retransmitting. If the model or tool cannot accept the message, change the selection or remove the file. Model changes during execution apply to the next turn. A failed analysis after submission is separate from transfer and delivery.
+- Drafts stay with their project or session in the open page. A normal reload loses unsent drafts. For an uncertain send, check the existing submission before trying again. After confirmation, open the attachment in the original conversation to replay it, including after reload. Slash commands do not accept attachments.
 
 ## Upload and send
 
@@ -27,7 +31,11 @@ On macOS arm64, a real 0.177.4 app-server sent the complete audio to a loopback 
 
 ## 简体中文
 
-本指南描述开发分支的服务端与 Codex 适配层。Web 输入框尚待接入。已有图片粘贴、主机音视频路径预览及 Slash 命令沿用原有接口。
+点击输入框的回形针选择图片、音频或视频。电脑上也可将文件拖入输入框或粘贴图片。可选来源由系统选择器决定。PNG、JPEG、WebP、GIF 沿用内联图片输入。选中音视频后会立即上传到 Covro 主机，点击**发送任务**或**追加要求**时才提交给 Codex。提供方或分析工具可能接收完整文件。
+
+- 点击文件名预览。时长和播放能力取决于浏览器解码支持。点击 × 取消上传或移除文件。对勾仅表示主机已保存文件。
+- 上传失败时整条消息暂停发送。点击**重试**会先核对主机回执，再决定是否重传。模型或工具能力不足时，可调整选择或移除文件。执行中调整模型在下一轮生效。提交后的分析失败与上传和送达分开处理。
+- 草稿在当前页面按项目或会话隔离。普通刷新会丢失未发送的草稿。发送结果未知时先核对原提交。确认发送后可在原会话点击附件回放，刷新后也可查看。斜杠命令不接受附件。
 
 ### 上传与发送
 

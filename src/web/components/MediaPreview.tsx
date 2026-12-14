@@ -10,6 +10,7 @@ import { Button } from './ui/button';
 type MediaFailure = 'missing' | 'access' | 'unsupported' | 'network';
 
 async function mediaFailure(url: string, code: number | undefined, signal: AbortSignal) {
+  if (url.startsWith('blob:')) return 'unsupported';
   // MediaError cannot distinguish an HTTP access failure from an unsupported source.
   // Check just the headers after failure; successful playback only uses native media requests.
   try {
@@ -43,11 +44,24 @@ export function MediaPreview({
   path: string;
   onClose: () => void;
 }) {
-  const [error, setError] = useState<MediaFailure>();
   const kind = audioContentType(path) ? 'audio' : 'video';
-  const Icon = kind === 'audio' ? Music : Film;
   const url = localPreviewUrl(threadId, path, previewEpoch);
   const name = path.split(/[\\/]/).at(-1) ?? path;
+
+  return <AttachmentPreview kind={kind} url={url} name={name} path={path} onClose={onClose} />;
+}
+
+export type MediaSource = { kind: 'audio' | 'video'; url: string; name: string };
+
+export function AttachmentPreview({
+  kind,
+  url,
+  name,
+  path,
+  onClose,
+}: MediaSource & { path?: string; onClose: () => void }) {
+  const [error, setError] = useState<MediaFailure>();
+  const Icon = kind === 'audio' ? Music : Film;
 
   // A ref cleanup runs during removal, before the replacement player's ref is attached.
   const attach = useCallback(
@@ -104,7 +118,7 @@ export function MediaPreview({
           <video ref={attach} aria-label={name} controls playsInline preload="metadata" />
         )}
       </div>
-      <FilePathFooter path={path} />
+      {path && <FilePathFooter path={path} />}
     </FilePreviewPanel>
   );
 }

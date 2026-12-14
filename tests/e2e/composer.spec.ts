@@ -360,7 +360,7 @@ for (const viewport of [
       await expect(tooltip).toHaveCount(0);
       await taskInput(page).focus();
       await taskInput(page).press('Tab');
-      const attach = page.getByRole('button', { name: '添加图片', exact: true });
+      const attach = page.getByRole('button', { name: '添加附件', exact: true });
       await expect(attach).toBeFocused();
       await attach.press('Tab');
       const policy = page.getByRole('combobox', { name: '权限模式', exact: true });

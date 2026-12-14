@@ -219,5 +219,20 @@
   "PREVIEW_ACCESS_CONFLICT": "다른 페이지에서 미리보기 권한을 변경했습니다. 새로고침한 후 저장하세요.",
   "PREVIEW_ACCESS_CONFIRM": "먼저 전체 접근의 위험을 확인하세요.",
   "PREVIEW_ACCESS_CHANGED": "미리보기 권한이 변경되었습니다. 파일을 다시 여세요.",
-  "MARKDOWN_SKILL_UNAVAILABLE": "현재 Codex 인스턴스의 스킬 폴더를 확인할 수 없습니다. 연결과 폴더 권한을 확인하세요."
+  "MARKDOWN_SKILL_UNAVAILABLE": "현재 Codex 인스턴스의 스킬 폴더를 확인할 수 없습니다. 연결과 폴더 권한을 확인하세요.",
+  "ATTACHMENT_TOO_LARGE": "오디오는 합계 16 MiB, 동영상은 각각 128 MiB까지 가능합니다.",
+  "ATTACHMENT_INTERRUPTED": "업로드가 중단되었습니다. 다시 시도하면 호스트의 파일부터 확인합니다.",
+  "ATTACHMENT_NOT_FOUND": "첨부 파일을 찾을 수 없습니다. 업로드를 다시 시도하세요.",
+  "ATTACHMENT_EXPIRED": "첨부 파일이 만료되었습니다. 다시 업로드하세요.",
+  "ATTACHMENT_IN_USE": "사용 중인 첨부 파일입니다. 먼저 제출 결과를 확인하세요.",
+  "ATTACHMENT_UNSUPPORTED": "지원하지 않는 형식이거나 확장자가 다릅니다. 다른 파일을 선택하세요.",
+  "ATTACHMENT_INVALID": "미디어 형식이나 트랙을 확인할 수 없습니다. 다른 파일을 선택하세요.",
+  "ATTACHMENT_METADATA": "파일 이름과 종류를 확인하세요.",
+  "ATTACHMENT_SIZE_MISMATCH": "파일 전송이 불완전합니다. 다시 시도하세요.",
+  "ATTACHMENT_STORAGE": "호스트에 저장할 수 없습니다. 나중에 다시 시도하세요.",
+  "ATTACHMENT_QUOTA": "호스트 업로드 한도에 도달했습니다. 불필요한 첨부 파일을 삭제하거나 나중에 다시 시도하세요.",
+  "AUDIO_INPUT_UNAVAILABLE": "오디오 입력 지원을 확인할 수 없습니다. 지원 모델을 선택하거나 미디어를 삭제하세요.",
+  "VIDEO_INPUT_UNAVAILABLE": "이미지와 오디오를 모두 지원하는 모델을 선택하거나 동영상을 삭제하세요.",
+  "MEDIA_INPUT_UNVERIFIED": "미디어 지원 여부를 확인하지 못해 전송하지 않았습니다. 설정을 확인하고 다시 시도하세요.",
+  "VIDEO_TOOL_UNAVAILABLE": "이 세션에서 Video Understanding을 확인하지 못해 전송하지 않았습니다. 연결을 확인하거나 동영상을 삭제하세요."
 }

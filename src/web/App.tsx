@@ -608,21 +608,31 @@ export function App() {
     taskKind?: 'init',
     skills?: import('../shared/skills').SkillReference[],
     files?: import('../shared/file-references').FileReference[],
+    attachments?: import('../shared/attachments').MediaAttachment[],
   ) {
     if (!canOperate || workspace.restoringSelection || workspace.savingModelDefaults) return false;
     if (!thread) {
       if (workspace.selectedId) return false;
-      return workspace.sendFirstMessage(text, images, taskKind, skills, files);
+      return workspace.sendFirstMessage(text, images, taskKind, skills, files, attachments);
     }
     if (steer && !activeTurn) return false;
+    const attachmentIds = attachments?.map((item) => item.id);
     const operation = await workspace.run(
       steer ? 'steer' : 'send',
       thread.id,
       `/api/threads/${encode(thread.id)}/${steer ? 'steer' : 'turns'}`,
       steer
-        ? { text, images, skills, files, expectedTurnId: activeTurn!.id }
-        : { text, images, skills, files, settings, ...(taskKind ? { taskKind } : {}) },
-      { kind: 'send', key: workspace.draftKey, text, images, skills, files },
+        ? { text, images, skills, files, attachmentIds, expectedTurnId: activeTurn!.id }
+        : {
+            text,
+            images,
+            skills,
+            files,
+            attachmentIds,
+            settings,
+            ...(taskKind ? { taskKind } : {}),
+          },
+      { kind: 'send', key: workspace.draftKey, text, images, skills, files, attachments },
     );
     return operation?.status === 'acknowledged';
   }
@@ -1535,8 +1545,17 @@ export function App() {
                   { expectedTurnId: activeTurn.id },
                 );
             }}
-            onSend={(text, steer, images, skills, files) =>
-              sendMessage(text, steer, images, workspace.settings, undefined, skills, files)
+            onSend={(text, steer, images, skills, files, attachments) =>
+              sendMessage(
+                text,
+                steer,
+                images,
+                workspace.settings,
+                undefined,
+                skills,
+                files,
+                attachments,
+              )
             }
           />
         </div>

@@ -9,16 +9,24 @@ import {
 } from 'react';
 import { filePreviewFormat } from '../../shared/file-preview';
 import { FilePreview } from './FilePreview';
-import { MediaPreview } from './MediaPreview';
+import { AttachmentPreview, MediaPreview, type MediaSource } from './MediaPreview';
 import { DiffPreview, type DiffPreviewTarget } from './DiffPreview';
 
 const PreviewContext = createContext<{
   threadId?: string;
   cwd?: string;
   open: (path: string) => void;
+  openAttachment: (source: MediaSource) => void;
+  releaseAttachment: (url: string) => void;
   closeMedia: () => void;
   openDiff: (target: DiffPreviewTarget) => void;
-}>({ open: () => {}, closeMedia: () => {}, openDiff: () => {} });
+}>({
+  open: () => {},
+  openAttachment: () => {},
+  releaseAttachment: () => {},
+  closeMedia: () => {},
+  openDiff: () => {},
+});
 export const useFilePreview = () => useContext(PreviewContext);
 export const useDiffPreview = () => useContext(PreviewContext).openDiff;
 
@@ -36,12 +44,20 @@ export function FilePreviewProvider({
   children: ReactNode;
 }) {
   const [target, setTarget] = useState<
-    { threadId: string } & (
-      { kind: 'file' | 'media'; path: string } | { kind: 'diff'; diff: DiffPreviewTarget }
-    )
+    | { threadId?: string; kind: 'attachment'; source: MediaSource }
+    | ({ threadId: string } & (
+        { kind: 'file' | 'media'; path: string } | { kind: 'diff'; diff: DiffPreviewTarget }
+      ))
   >();
   useEffect(() => setTarget(undefined), [threadId]);
   const close = useCallback(() => setTarget(undefined), []);
+  const releaseAttachment = useCallback(
+    (url: string) =>
+      setTarget((current) =>
+        current?.kind === 'attachment' && current.source.url === url ? undefined : current,
+      ),
+    [],
+  );
   const context = useMemo(
     () => ({
       threadId,
@@ -52,7 +68,12 @@ export function FilePreviewProvider({
         const kind = format === 'audio' || format === 'video' ? 'media' : 'file';
         setTarget({ threadId, kind, path });
       },
-      closeMedia: () => setTarget((current) => (current?.kind === 'media' ? undefined : current)),
+      openAttachment: (source: MediaSource) => setTarget({ threadId, kind: 'attachment', source }),
+      releaseAttachment,
+      closeMedia: () =>
+        setTarget((current) =>
+          current?.kind === 'media' || current?.kind === 'attachment' ? undefined : current,
+        ),
       openDiff: (diff: DiffPreviewTarget) => {
         if (threadId)
           setTarget({
@@ -62,7 +83,7 @@ export function FilePreviewProvider({
           });
       },
     }),
-    [threadId, cwd, getHistoryCursor],
+    [threadId, cwd, getHistoryCursor, releaseAttachment],
   );
   const Preview = target?.kind === 'media' ? MediaPreview : FilePreview;
   return (
@@ -70,7 +91,9 @@ export function FilePreviewProvider({
       {children}
       {target &&
         target.threadId === threadId &&
-        (target.kind !== 'diff' ? (
+        (target.kind === 'attachment' ? (
+          <AttachmentPreview key={target.source.url} {...target.source} onClose={close} />
+        ) : target.kind !== 'diff' ? (
           <Preview
             key={`${previewEpoch}:${threadId}:${target.path}`}
             threadId={target.threadId}

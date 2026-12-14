@@ -12,7 +12,7 @@ const picker = (page: Page) => page.locator('.composer-box input[type=file]');
 const send = (page: Page) => page.getByRole('button', { name: '发送任务', exact: true });
 async function choose(page: Page, files = [image]) {
   const opened = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: '添加图片', exact: true }).click();
+  await page.getByRole('button', { name: '添加附件', exact: true }).click();
   const chooser = await opened;
   expect(chooser.isMultiple()).toBe(true);
   await chooser.setFiles(files);
@@ -37,7 +37,7 @@ for (const mobile of [false, true]) {
     await input(page).fill('请检查这张截图');
     await expect(picker(page)).toHaveAttribute(
       'accept',
-      'image/png,image/jpeg,image/webp,image/gif',
+      /image\/png,image\/jpeg,image\/webp,image\/gif,audio\/\*,video\/\*/,
     );
     await choose(page);
     await expect(previews(page)).toHaveCount(1);

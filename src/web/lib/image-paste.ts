@@ -13,6 +13,8 @@ export interface MessageDraft {
   skills?: import('./skill-references').SkillBinding[];
   files?: import('../../shared/file-references').FileReference[];
   images: DraftImage[];
+  media?: import('./media-attachments').DraftMedia[];
+  rejected?: string[];
   error?: string;
 }
 export const emptyDraft: MessageDraft = { text: '', images: [] };

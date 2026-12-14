@@ -88,6 +88,7 @@ export async function controlRuntime(
       | 'threadModelProviders'
       | 'providerModelFailure'
       | 'modelPageSize'
+      | 'videoTool'
       | 'configModel'
       | 'configOverrides'
       | 'requirements'

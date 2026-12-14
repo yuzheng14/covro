@@ -4,6 +4,7 @@ import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import type { ItemView, PendingUserMessage } from '../../shared/types';
 import { MarkdownContent } from './MarkdownContent';
+import { MessageMedia } from './MediaAttachments';
 import { LocalAttachment } from './FilePath';
 import { Button } from './ui/button';
 import { Icon } from './Icon';
@@ -113,6 +114,13 @@ export function UserMessage({
         ) : (
           <UserMessageText text={item.text} />
         )}
+        {item.attachments?.map((attachment) => (
+          <MessageMedia
+            key={attachment.id}
+            item={attachment}
+            pending={!!status && status !== 'submitted'}
+          />
+        ))}
         {item.localAttachmentPaths?.map((path, index) => (
           <div key={index}>
             <LocalAttachment path={path} />

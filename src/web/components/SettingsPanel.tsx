@@ -11,7 +11,7 @@ import type {
   LiveSettings,
   ThreadView,
 } from '../../shared/types';
-import { useRuntimeDefaults } from '../hooks/useRuntimeDefaults';
+import type { useRuntimeDefaults } from '../hooks/useRuntimeDefaults';
 import { chooseModel, pendingSettings, selectedModelDefaults, speedLabel } from '../lib/settings';
 import { SessionPermissionModeSelect } from './SessionPermissionModeSelect';
 import { permissionModes } from '../lib/permissions';
@@ -30,6 +30,7 @@ export function SettingsPanel({
   models: defaultModels,
   thread,
   projectId,
+  defaults,
   runtimeKey,
   disabled,
   threadLoading,
@@ -47,6 +48,7 @@ export function SettingsPanel({
   models: ModelInfo[];
   thread?: ThreadView;
   projectId?: string;
+  defaults: ReturnType<typeof useRuntimeDefaults>;
   runtimeKey?: string;
   disabled: boolean;
   threadLoading?: boolean;
@@ -72,10 +74,6 @@ export function SettingsPanel({
     setModelMenuOpen(false);
     setEffortMenuOpen(false);
   }, [disabled, thread?.id, projectId]);
-  const defaults = useRuntimeDefaults(
-    thread?.managed || threadLoading ? undefined : projectId,
-    runtimeKey,
-  );
   const current = thread ? thread.runtimeSettings : defaults.value;
   const models = current?.modelCatalog?.models ?? defaultModels;
   // A saved/occupied thread has no effective permission query. Defaults supply availability

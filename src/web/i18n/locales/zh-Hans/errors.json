@@ -219,5 +219,20 @@
   "PREVIEW_ACCESS_CONFLICT": "其他页面已修改文件预览权限，请重新加载后再保存。",
   "PREVIEW_ACCESS_CONFIRM": "请先确认完全访问的风险。",
   "PREVIEW_ACCESS_CHANGED": "文件预览权限已变更，请重新打开文件。",
-  "MARKDOWN_SKILL_UNAVAILABLE": "无法确认当前 Codex 实例的 Skill 目录。请检查实例连接和目录访问权限。"
+  "MARKDOWN_SKILL_UNAVAILABLE": "无法确认当前 Codex 实例的 Skill 目录。请检查实例连接和目录访问权限。",
+  "ATTACHMENT_TOO_LARGE": "音频合计上限 16 MiB，视频每个上限 128 MiB。",
+  "ATTACHMENT_INTERRUPTED": "上传中断。重试时会先核对主机上的文件。",
+  "ATTACHMENT_NOT_FOUND": "附件不可用，请重试上传。",
+  "ATTACHMENT_EXPIRED": "附件已过期，请重试上传。",
+  "ATTACHMENT_IN_USE": "附件已被占用，请先核对提交结果。",
+  "ATTACHMENT_UNSUPPORTED": "不支持该格式或文件类型与扩展名不符。请更换文件。",
+  "ATTACHMENT_INVALID": "无法验证媒体格式或轨道，请更换文件。",
+  "ATTACHMENT_METADATA": "无法读取附件信息，请检查文件名和类型。",
+  "ATTACHMENT_SIZE_MISMATCH": "文件传输不完整，请重试。",
+  "ATTACHMENT_STORAGE": "主机存储暂不可用，请稍后重试。",
+  "ATTACHMENT_QUOTA": "主机上传额度已满，请移除闲置附件或稍后重试。",
+  "AUDIO_INPUT_UNAVAILABLE": "当前模型未确认支持音频。请换用支持音频的模型，或移除音视频。",
+  "VIDEO_INPUT_UNAVAILABLE": "视频需要同时支持图片和音频的模型。请切换模型或移除视频。",
+  "MEDIA_INPUT_UNVERIFIED": "未能确认会话的媒体输入能力，消息未发送。请检查配置后重试。",
+  "VIDEO_TOOL_UNAVAILABLE": "未能确认本会话可用 Video Understanding，消息未发送。请检查连接后重试，或移除视频。"
 }

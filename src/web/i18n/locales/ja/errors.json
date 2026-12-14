@@ -219,5 +219,20 @@
   "PREVIEW_ACCESS_CONFLICT": "別の画面でプレビュー権限が変更されました。再読み込みしてから保存してください。",
   "PREVIEW_ACCESS_CONFIRM": "フルアクセスのリスクを確認してください。",
   "PREVIEW_ACCESS_CHANGED": "プレビュー権限が変わりました。ファイルを開き直してください。",
-  "MARKDOWN_SKILL_UNAVAILABLE": "現在の Codex インスタンスのスキルフォルダーを確認できません。接続とフォルダーの権限を確認してください。"
+  "MARKDOWN_SKILL_UNAVAILABLE": "現在の Codex インスタンスのスキルフォルダーを確認できません。接続とフォルダーの権限を確認してください。",
+  "ATTACHMENT_TOO_LARGE": "音声は合計 16 MiB、動画は1本あたり 128 MiB までです。",
+  "ATTACHMENT_INTERRUPTED": "アップロードが中断されました。再試行時にホスト上のファイルを確認します。",
+  "ATTACHMENT_NOT_FOUND": "添付ファイルがありません。再試行してください。",
+  "ATTACHMENT_EXPIRED": "有効期限が切れました。再アップロードしてください。",
+  "ATTACHMENT_IN_USE": "使用中の添付ファイルです。先に送信結果を確認してください。",
+  "ATTACHMENT_UNSUPPORTED": "未対応の形式か拡張子が一致しません。別のファイルを選択してください。",
+  "ATTACHMENT_INVALID": "形式やトラックを確認できません。別のファイルを選択してください。",
+  "ATTACHMENT_METADATA": "ファイル名と種類を確認してください。",
+  "ATTACHMENT_SIZE_MISMATCH": "転送が不完全です。再試行してください。",
+  "ATTACHMENT_STORAGE": "ホストに保存できません。後でもう一度お試しください。",
+  "ATTACHMENT_QUOTA": "ホストの上限に達しました。不要な添付ファイルを削除するか、後で再試行してください。",
+  "AUDIO_INPUT_UNAVAILABLE": "音声入力を確認できません。対応モデルに切り替えるか、音声と動画を外してください。",
+  "VIDEO_INPUT_UNAVAILABLE": "画像と音声の両方に対応したモデルを選ぶか、動画を外してください。",
+  "MEDIA_INPUT_UNVERIFIED": "メディア入力を確認できず送信できませんでした。設定を確認して再試行してください。",
+  "VIDEO_TOOL_UNAVAILABLE": "このセッションで Video Understanding を確認できず送信できませんでした。接続を確認するか、動画を外してください。"
 }

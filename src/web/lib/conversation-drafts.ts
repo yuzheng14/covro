@@ -4,6 +4,7 @@ export interface SentDraft {
   key: string;
   text: string;
   images?: string[];
+  attachments?: import('../../shared/attachments').MediaAttachment[];
   skills?: import('../../shared/skills').SkillReference[];
   files?: import('../../shared/file-references').FileReference[];
 }
