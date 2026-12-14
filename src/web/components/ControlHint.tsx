@@ -43,7 +43,8 @@ export function ControlHint({
 }) {
   const generatedId = useId();
   const id = providedId ?? generatedId;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<false | 'hint' | 'click'>(false);
+  const pressedWhilePinned = useRef(false);
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const portalRef = useCallback(
     (node: HTMLSpanElement | null) =>
@@ -78,14 +79,29 @@ export function ControlHint({
     : children;
   return (
     <TooltipProvider>
-      <Tooltip open={open && !suppressed} onOpenChange={(next) => setOpen(next && !suppressed)}>
+      <Tooltip
+        open={Boolean(open) && !suppressed}
+        onOpenChange={(next) =>
+          setOpen((current) => (next && !suppressed ? current || 'hint' : false))
+        }
+      >
         <TooltipTrigger
           asChild
+          onPointerDown={
+            toggleOnClick
+              ? () => {
+                  // Radix may close on press or finish a pending hover before release.
+                  // Only a second deliberate activation should dismiss a clicked hint.
+                  pressedWhilePinned.current = open === 'click';
+                }
+              : undefined
+          }
           onClick={
             toggleOnClick
               ? (event) => {
                   event.preventDefault();
-                  setOpen((previous) => !previous);
+                  const pinned = event.detail === 0 ? open === 'click' : pressedWhilePinned.current;
+                  setOpen(pinned ? false : 'click');
                 }
               : undefined
           }

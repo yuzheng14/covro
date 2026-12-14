@@ -4125,14 +4125,9 @@ dd {
   .project-heading:not(:hover, :focus-within) .project-manage {
     opacity: 0;
   }
+  /* Keep the status under the pointer when the details button appears. */
   .thread-row:not(:hover, :focus-within) .thread-details-trigger[aria-expanded='false'] {
     opacity: 0;
-    position: absolute;
-    right: 0;
-  }
-  .thread-row:not(:hover, :focus-within):has(.thread-details-trigger[aria-expanded='false'])
-    .thread-row-actions {
-    padding-right: 9px;
   }
 }
 .thread-status-indicator {
