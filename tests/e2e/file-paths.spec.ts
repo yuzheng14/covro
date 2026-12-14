@@ -165,6 +165,8 @@ test('copy uses the visible cwd and alias spelling, including links inside a rea
 }) => {
   const id = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
   const { cwd } = await (await request.get('/api/threads/' + id)).json();
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   const alias = await mkdtemp(join(cwd, 'alias-'));
   await writeFile(
     join(cwd, 'docs/secret.md'),
@@ -182,10 +184,14 @@ test('copy uses the visible cwd and alias spelling, including links inside a rea
   );
   expect(reads).toEqual([]);
   await link(page, '使用说明').click();
+  // Desktop preview reflows the message under the pointer. It must not open another path.
+  await expect(panel(page)).toHaveCount(0);
   await link(page, '指南').click();
+  expect(errors).toEqual([]);
   await expect(page.getByRole('heading', { name: '可读文档' })).toBeVisible();
   await expect(page.locator('.file-preview-path')).not.toContainText('secret.md');
   expect(reads).toHaveLength(2);
+  await screenshot(page, '10-follow-preview');
   await page.getByRole('button', { name: '嵌入的压缩包' }).hover();
   await expect(panel(page)).toContainText(join(alias, 'archive.zip'));
   await page.keyboard.press('Escape');

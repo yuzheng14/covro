@@ -212,8 +212,8 @@ test('resolved application palette changes redraw both entries, including common
   const lightSource = await messageBlock.getByRole('img').getAttribute('src');
   const svg = (source: string) => decodeURIComponent(source.slice(source.indexOf(',') + 1));
   const normalize = (source: string) => svg(source).replaceAll(/mermaid-\d+/g, 'mermaid-ID');
-  expect(svg(lightSource!)).toContain('DM Sans');
-  expect(svg(lightSource!)).toContain('#eaf4ef');
+  expect(svg(lightSource!)).toContain('Segoe UI');
+  expect(svg(lightSource!)).toContain('#e2f1e9');
   expect(svg(lightSource!)).toContain('filter:none!important');
   await messageBlock.screenshot({ path: testInfo.outputPath('message-light.png') });
 

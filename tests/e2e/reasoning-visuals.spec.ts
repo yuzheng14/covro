@@ -75,8 +75,8 @@ for (const { colorScheme, preference, effective } of themes) {
         [
           'max',
           'Max',
-          dark ? 'rgb(201, 181, 140)' : 'rgb(166, 83, 16)',
-          dark ? 'rgb(57, 51, 41)' : 'rgb(255, 244, 229)',
+          dark ? 'rgb(244, 193, 131)' : 'rgb(166, 83, 16)',
+          dark ? 'rgb(64, 47, 28)' : 'rgb(255, 244, 229)',
           dark ? 'rgb(70, 61, 45)' : 'rgb(255, 234, 208)',
         ],
         [

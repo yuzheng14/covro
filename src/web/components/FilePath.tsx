@@ -37,9 +37,11 @@ export function FilePath({
   return (
     <span
       className="file-path"
-      onPointerEnter={(event) => {
-        clearTimeout(hide.current);
-        if (event.pointerType === 'mouse') setOpen(true);
+      // Opening a side panel can slide another link under a stationary pointer.
+      // Only an intentional mouse movement should open its path popover.
+      onPointerEnter={() => clearTimeout(hide.current)}
+      onPointerMove={(event) => {
+        if (!open && event.pointerType === 'mouse' && !event.buttons) setOpen(true);
       }}
       onPointerLeave={(event) => {
         if (event.pointerType !== 'mouse') return;
