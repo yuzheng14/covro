@@ -46,7 +46,12 @@ export function ActivityGroup({ items, children }: { items: ItemView[]; children
       })}
       summary={
         <>
-          <Icon name={status.running ? 'refresh' : 'terminal'} size={16} />
+          <Icon
+            name={
+              status.running ? 'refresh' : status.completed === status.total ? 'check' : 'terminal'
+            }
+            size={16}
+          />
           <span className="activity-description">
             <span className="activity-label">
               {t('conversation:activities', { count: status.total, v0: status.total })}

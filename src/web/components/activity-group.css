@@ -1,19 +1,26 @@
 .activity-group {
-  --activity-surface: light-dark(#f5f8f6, var(--dark-surface-raised));
+  --activity-surface: var(--surface, light-dark(#fff, var(--dark-surface)));
   min-width: 0;
-  margin: 10px 0;
-  border: 1px solid light-dark(#e8ebea, var(--dark-border));
-  border-radius: 7px;
-  background: light-dark(#fbfcfb, var(--dark-surface));
+  margin: 6px 0 12px;
+  border-radius: 10px;
+  background: var(--activity-surface);
+}
+.activity-group[open] {
+  --activity-surface: var(--surface-muted, light-dark(#f3f5f4, var(--dark-surface-raised)));
+}
+.turn > .message:has(+ .activity-group) {
+  margin-bottom: 6px;
+}
+.activity-group:not([open]) > summary:hover {
+  background: var(--surface-muted, light-dark(#f3f5f4, var(--dark-surface-raised)));
 }
 .activity-group > summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 11px 12px;
-  background: light-dark(#f5f8f6, var(--dark-surface-raised));
-  color: light-dark(#7b8780, var(--dark-text-secondary));
-  font-size: 11px;
+  padding: 8px 6px;
+  color: var(--text-secondary, light-dark(#55635d, var(--dark-text-secondary)));
+  font-size: 13px;
   list-style: none;
 }
 .activity-group > summary > svg {
@@ -28,12 +35,15 @@
   transform: rotate(90deg);
 }
 .activity-group > summary .activity-description {
-  flex: 1;
+  flex: 0 1 auto;
+}
+.activity-group > summary .command-summary {
+  font-size: 12px;
+  color: inherit;
 }
 .activity-group-reviews {
   flex-shrink: 0;
-  color: light-dark(#7b8780, var(--dark-text-secondary));
-  font-size: 10px;
+  font-size: 12px;
 }
 .activity-group-status {
   display: flex;
@@ -42,14 +52,13 @@
   justify-content: flex-end;
   gap: 3px 8px;
   max-width: 55%;
-  color: light-dark(#7b8780, var(--dark-text-secondary));
-  font-size: 10px;
+  font-size: 12px;
 }
 .activity-group-status > span {
   white-space: nowrap;
 }
 .activity-group-running {
-  color: light-dark(#55785f, var(--dark-accent));
+  color: var(--accent);
   font-weight: 600;
 }
 .activity-group-problem {
@@ -63,7 +72,7 @@
 .activity-group-items {
   min-width: 0;
   padding: 1px 10px;
-  border-top: 1px solid light-dark(#e8ebea, var(--dark-border));
+  border-top: 1px solid var(--border);
 }
 .activity-group-items > .activity,
 .activity-group-items > .auto-review-card {
@@ -114,7 +123,7 @@
   .activity-group-status {
     max-width: 58%;
     gap: 2px 6px;
-    font-size: 9px;
+    font-size: 11px;
   }
   .activity-group-items {
     padding-inline: 6px;

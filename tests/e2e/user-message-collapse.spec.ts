@@ -141,7 +141,8 @@ test('re-measures the same unbroken paragraph when it wraps at a narrower width'
   await page.goto('/');
   await confirmCompatibility(page);
   await createEmptyThread(page);
-  await send(page, '检查筛选结果是否在刷新后保持一致。'.repeat(42));
+  // The paragraph must fit half a desktop viewport but overflow after wrapping on mobile.
+  await send(page, '检查筛选结果是否在刷新后保持一致。'.repeat(24));
 
   const message = page.getByRole('article', { name: '你的消息', exact: true });
   await expect(message.getByRole('button')).toHaveCount(0);

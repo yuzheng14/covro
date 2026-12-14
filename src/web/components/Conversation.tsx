@@ -904,7 +904,9 @@ function ConversationContent({
                       <Icon name="code" size={17} />
                       <span>
                         {t('conversation:changes_in_this_turn')}
-                        <small>{t('conversation:view_file_and_line_changes')}</small>
+                        <small className="sr-only">
+                          {t('conversation:view_file_and_line_changes')}
+                        </small>
                       </span>
                       <Icon name="chevron" size={16} />
                     </Button>

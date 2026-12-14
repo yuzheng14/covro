@@ -111,11 +111,12 @@ for (const viewport of [
     const group = groups(page).first();
     const summary = header(group);
     const failed = childActivities(group).first();
-    const expectNeutral = async () => {
-      await expect(group).toHaveCSS('border-top-color', 'rgb(232, 235, 234)');
-      await expect(group).toHaveCSS('background-color', 'rgb(251, 252, 251)');
-      await expect(summary).toHaveCSS('background-color', 'rgb(245, 248, 246)');
-      await expect(summary).toHaveCSS('color', 'rgb(123, 135, 128)');
+    const expectNeutral = async (open = false) => {
+      const surface = open ? 'rgb(243, 245, 244)' : 'rgb(255, 255, 255)';
+      await expect(group).toHaveCSS('border-top-width', '0px');
+      await expect(group).toHaveCSS('background-color', surface);
+      await expect(summary).toHaveCSS('background-color', surface);
+      await expect(summary).toHaveCSS('color', 'rgb(85, 99, 93)');
       await expect(summary.locator('.activity-group-problem')).toHaveCSS(
         'color',
         'rgb(177, 59, 50)',
@@ -145,7 +146,7 @@ for (const viewport of [
     await expect(failed.locator('.tool-output')).toContainText(
       'Error: test service temporarily unavailable.',
     );
-    await expectNeutral();
+    await expectNeutral(true);
     await screenshot(page, `neutral-retry-expanded-${viewport.name}`);
     expect(await page.locator('.error-banner').count()).toBe(0);
   });
@@ -265,8 +266,8 @@ test('a terminal turn failure remains explicit while its activity summary stays 
   await expect(page.locator('.turn-heading .status')).toHaveText('失败');
   await expect(page.locator('.error-banner')).toHaveText('任务失败：重试后测试服务仍不可用。');
   await expect(header(group)).toContainText('失败 2');
-  await expect(group).toHaveCSS('border-top-color', 'rgb(232, 235, 234)');
-  await expect(header(group)).toHaveCSS('background-color', 'rgb(245, 248, 246)');
+  await expect(group).toHaveCSS('border-top-width', '0px');
+  await expect(header(group)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('group', { name: '本轮完成信息' })).toHaveCount(0);
   await screenshot(page, 'neutral-terminal-turn-failed-desktop');
 });
