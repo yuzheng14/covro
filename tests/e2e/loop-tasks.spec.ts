@@ -185,3 +185,29 @@ test('finds and controls cross-project loops from application navigation, includ
     await localized.screenshot({ path: info.outputPath(`mobile-dark-${locale}.png`) });
   }
 });
+
+test('distinguishes a failed background task read from an empty list and permits refresh', async ({
+  page,
+  request,
+}) => {
+  await controlRuntime(request, { reset: true });
+  await page.route('**/api/project-clones', (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: 'SERVICE_UNAVAILABLE', message: 'private backend detail' } },
+    }),
+  );
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await page.getByRole('button', { name: '后台任务', exact: true }).click();
+  const dialog = tasks(page);
+  await expect(dialog.getByRole('alert')).toContainText('连接已中断');
+  await expect(dialog).not.toContainText('暂无后台任务');
+  await expect(dialog).not.toContainText('private backend detail');
+  const retry = page.waitForResponse('**/api/project-clones');
+  await dialog.getByRole('button', { name: '刷新状态' }).click();
+  await retry;
+  await page.unroute('**/api/project-clones');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(dialog).toContainText('暂无后台任务');
+});

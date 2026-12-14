@@ -783,6 +783,10 @@ test('shows live Agent notices across sessions, deduplicates tabs and honors not
   const firstTab = await owner();
   await expect(notices(firstTab)).toContainText('另一个项目 · 值守监控');
   await expect(notices(firstTab)).toContainText(first.message);
+  await expect(firstTab.locator('.agent-notifications')).toHaveAttribute('aria-live', 'polite');
+  await expect(
+    notices(firstTab).getByRole('button', { name: /打开来源会话.*值守监控/ }),
+  ).toBeVisible();
   expect(await sent()).toEqual([]);
   await notices(firstTab).getByRole('button', { name: '打开来源会话' }).click();
   await expect(firstTab.locator(`[data-thread-id="${source}"]`)).toHaveAttribute(
@@ -814,7 +818,10 @@ test('shows live Agent notices across sessions, deduplicates tabs and honors not
   const third = { ...first, id: randomUUID(), title: '值守恢复' };
   broadcast(third);
   await expect.poll(counts).toBe(1);
-  await expect(notices(await owner())).toContainText(third.title);
+  const thirdTab = await owner();
+  await expect(notices(thirdTab)).toContainText(third.title);
+  await notices(thirdTab).getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(notices(thirdTab)).toHaveCount(0);
   await expect
     .poll(async () => (await sent()).some(({ title }) => title === third.title))
     .toBe(true);

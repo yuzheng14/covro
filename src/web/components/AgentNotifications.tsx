@@ -1,5 +1,7 @@
 import { t } from '../i18n';
 import type { BrowserNotifications } from '../hooks/useBrowserNotifications';
+import { ArrowUpRight } from 'lucide-react';
+import './session-notifications.css';
 import { Icon } from './Icon';
 import { Button } from './ui/button';
 
@@ -9,22 +11,22 @@ export function AgentNotifications({ notifications }: { notifications: BrowserNo
       {notifications.agentNotifications.map((notification) => (
         <div className="agent-notification" key={notification.id}>
           <div className="agent-notification-content">
-            <strong>{notification.title}</strong>
-            <p>{notification.message}</p>
-            <small>
-              {[notification.projectName ?? t('common:unassigned'), notification.threadTitle]
-                .filter(Boolean)
-                .join(' · ')}
-            </small>
-          </div>
-          <div className="agent-notification-actions">
-            <Button
-              variant="secondary"
-              size="sm"
+            <button
+              className="agent-notification-source"
+              type="button"
               onClick={() => notifications.openAgentNotification(notification)}
             >
-              {t('notifications:open_source_session')}
-            </Button>
+              <span className="sr-only">{t('notifications:open_source_session')}</span>
+              <span dir="auto">
+                {notification.projectName ?? t('common:unassigned')} ·{' '}
+                {notification.threadTitle || notification.threadId.slice(-8)}
+              </span>
+              <ArrowUpRight size={15} aria-hidden="true" />
+            </button>
+            <strong>{notification.title}</strong>
+            <p>{notification.message}</p>
+          </div>
+          <div className="agent-notification-actions">
             <Button
               variant="ghost"
               size="icon"

@@ -57,6 +57,7 @@ export function BackgroundTasks({
       <CommandDialog
         portal
         open={open}
+        className="background-tasks-dialog"
         title={t('sidebar:background_tasks')}
         onClose={() => setOpen(false)}
       >
@@ -92,14 +93,19 @@ export function BackgroundTasks({
         ) : (
           <>
             {tasks.error && (
-              <p role="alert" className="inline-error">
+              <div role="alert" className="task-error">
                 {t('sidebar:tasks_connection_lost')}
-              </p>
+                <Button variant="ghost" size="sm" onClick={tasks.refresh}>
+                  {t('errors:refresh_status')}
+                </Button>
+              </div>
             )}
-            {!tasks.jobs.length && <p className="subtle">{t('sidebar:tasks_empty')}</p>}
+            {!tasks.error && !tasks.jobs.length && (
+              <p className="subtle">{t('sidebar:tasks_empty')}</p>
+            )}
             <ul className="background-task-list">
               {tasks.jobs.map((job) => (
-                <li key={job.id}>
+                <li key={job.id} data-state={job.status}>
                   <button className="background-task-row" onClick={() => details(job.id)}>
                     <Icon
                       name={

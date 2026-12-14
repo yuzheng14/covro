@@ -101,3 +101,48 @@ test('shows adaptive scheduling and completion in the session manager and the Ta
   ).toContainText('已完成');
   await tasks.screenshot({ path: join(tmpdir(), 'covro-386-adaptive-tasks.png') });
 });
+
+test('keeps the loop draft on invalid intervals and submits a repeated request only once', async ({
+  page,
+  request,
+}) => {
+  await controlRuntime(request, { reset: true });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await createEmptyThread(page);
+  await expectThreadReady(page);
+  await saveConversationHistory(page);
+  await page.setViewportSize({ width: 320, height: 650 });
+  const input = page.locator('.composer-box textarea');
+  await input.fill('/loop');
+  await input.press('Enter');
+  const dialog = page.getByRole('dialog', { name: '会话循环' });
+  const open = dialog.getByRole('button', { name: '新建循环' });
+  await open.click();
+  const interval = dialog.getByRole('textbox', { name: '间隔', exact: true });
+  const prompt = dialog.getByRole('textbox', { name: '任务', exact: true });
+  const create = dialog.getByRole('button', { name: '创建循环', exact: true });
+  const posts: unknown[] = [];
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && req.url().endsWith('/loops')) posts.push(req.postDataJSON());
+  });
+  await prompt.fill('检查回归测试');
+  for (const value of ['0m', '5m extra']) {
+    await interval.fill(value);
+    await create.click();
+    await expect(interval).toBeFocused();
+    await expect(interval).toHaveAttribute('aria-invalid', 'true');
+    await expect(dialog.getByRole('alert')).toContainText('固定间隔');
+  }
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await open.click();
+  await expect(prompt).toHaveValue('检查回归测试');
+  expect(posts).toHaveLength(0);
+  await interval.fill('15m');
+  await dialog.locator('form').evaluate((form: HTMLFormElement) => {
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await expect(dialog.locator('.session-loop-row')).toContainText('每 15 分钟');
+  expect(posts).toEqual([expect.objectContaining({ intervalMs: 900000, prompt: '检查回归测试' })]);
+});
