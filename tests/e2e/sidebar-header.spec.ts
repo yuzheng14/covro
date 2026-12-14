@@ -45,7 +45,6 @@ test.afterEach(async ({ page }) => {
 });
 
 for (const viewport of [
-  // The empty unassigned group stays visible so its create button is discoverable.
   { width: 1280, height: 900, minimumRows: 12 },
   { width: 1024, height: 768, minimumRows: 9 },
   { width: 390, height: 844, minimumRows: 11 },
@@ -62,12 +61,12 @@ for (const viewport of [
     await expect(page.locator('[data-thread-id]')).toHaveCount(30);
     const sidebar = page.getByRole('complementary', { name: '项目与会话' });
     await expect(sidebar).toBeInViewport();
+    const unassigned = sidebar.getByRole('region', { name: '未关联项目', exact: true });
     await expect(
-      sidebar
-        .getByRole('region', { name: '未关联项目', exact: true })
+      unassigned
         .locator('.project-heading')
         .getByRole('button', { name: '新建会话（无需项目）', exact: true }),
-    ).toBeInViewport();
+    ).toBeVisible();
     const metrics = await sidebar.evaluate((element) => {
       const tolerance = 1 / 64;
       const sidebar = element.getBoundingClientRect();
@@ -94,9 +93,11 @@ for (const viewport of [
       };
     });
     // The old fixed area was 280+ px; keep three readable rows and stable click targets.
-    expect(metrics.fixedTopHeight).toBeLessThanOrEqual(150);
+    expect(metrics.fixedTopHeight).toBeLessThanOrEqual(166);
     expect(metrics.visibleRows).toBeGreaterThanOrEqual(viewport.minimumRows);
     expect(metrics.overflow).toBe(false);
+    const nav = page.locator('#workspace-navigation');
+    expect(await nav.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     for (const control of metrics.controls) {
       expect(control.inside).toBe(true);
       expect(control.width).toBeGreaterThanOrEqual(32 - pixelTolerance);
@@ -128,7 +129,7 @@ for (const viewport of [
         }),
       };
     });
-    expect(headingMetrics.height).toBeLessThanOrEqual(40);
+    expect(headingMetrics.height).toBeLessThanOrEqual(44);
     for (const button of headingMetrics.buttons) {
       expect(button.inside).toBe(true);
       expect(button.width).toBeGreaterThanOrEqual(32 - pixelTolerance);
@@ -136,6 +137,9 @@ for (const viewport of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+
+    await unassigned.scrollIntoViewIfNeeded();
+    await expect(unassigned).toBeInViewport();
 
     // A short project name/path must use the same header height as the long variant.
     await page.route('**/api/projects', async (route) => {

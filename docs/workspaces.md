@@ -18,7 +18,7 @@ File previews authorize the conversation's own workspace. Other allocated sessio
 
 ## Collapse project session lists
 
-Use the chevron beside a project name to hide or show its session list. You can keep reading or typing in the current conversation with its list collapsed. The project name, active-session badge, and project actions remain available.
+Use the chevron beside a project name to hide or show its session list. You can keep reading or typing in the current conversation with its list collapsed. The collapsed group shows pending requests or the number of active sessions. Hover or focus a session and select **…** for its details, Fork, and archive or restore actions. Touch devices always show this button.
 
 The browser remembers each project's choice for the current Covro instance and signed-in user. The same choice applies to the active and archived lists, and search shows matching lists without changing saved choices.
 
@@ -50,7 +50,7 @@ SQLite 保存分配记录与会话关联，Codex 继续保存会话历史和归�
 
 ## 折叠项目会话列表
 
-点击项目名旁的箭头，可收起或展开该项目的会话列表。收起后可以继续阅读当前会话或输入消息。项目名称、进行中会话数量和项目操作仍可使用。
+点击项目名旁的箭头，可收起或展开该项目的会话列表。收起后可以继续阅读当前会话或输入消息。收起的分组会显示待处理请求数或进行中会话数。悬停或聚焦会话后，选择 **…** 可查看详情、Fork、归档或取消归档。触屏设备始终显示此按钮。
 
 浏览器按当前 Covro 实例和登录用户分别记住各项目的设置。普通会话与归档会话共用设置，搜索时会显示匹配列表，原有设置会保留。
 

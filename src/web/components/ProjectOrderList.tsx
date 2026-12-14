@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 import type { Project } from '../../shared/types';
 import { readableError } from '../lib/utils';
+import { ProjectFolder } from './ProjectFolder';
 import { Button } from './ui/button';
 import { t } from '../i18n';
 import { displayMessage } from '../i18n/messages';
@@ -53,10 +54,19 @@ export function ProjectOrderList({ projects, disabled, onReorder, onClose }: Pro
   }
 
   return (
-    <section className="project-order" aria-label={t('sidebar:project_order')} aria-busy={saving}>
+    <section
+      className="project-order"
+      aria-label={t('sidebar:project_order')}
+      aria-busy={saving}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.stopPropagation();
+        if (!saving) onClose();
+      }}
+    >
       <div className="project-order-header">
         <h2>{t('sidebar:project_order')}</h2>
-        <Button variant="secondary" size="sm" onClick={onClose} disabled={saving}>
+        <Button autoFocus variant="secondary" size="sm" onClick={onClose} disabled={saving}>
           {t('sidebar:order_done')}
         </Button>
       </div>
@@ -103,6 +113,7 @@ export function ProjectOrderList({ projects, disabled, onReorder, onClose }: Pro
             }}
           >
             <GripVertical className="project-order-grip" size={16} aria-hidden="true" />
+            <ProjectFolder projectId={project.id} size={18} />
             <span className="project-order-name" title={project.name}>
               {project.name}
             </span>

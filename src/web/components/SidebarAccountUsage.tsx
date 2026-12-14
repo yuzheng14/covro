@@ -2,11 +2,12 @@ import type { UsageGroup, UsageWindow } from '../../shared/account-usage';
 import type { SystemInfo } from '../../shared/types';
 import {
   formatQuotaDuration,
+  formatQuotaPercent,
   formatQuotaRemaining,
   quotaSpendDetails,
   remainingQuotaPercent,
 } from '../lib/account-usage';
-import { t } from '../i18n';
+import { formatDate, t } from '../i18n';
 import { ControlHint } from './ControlHint';
 import './sidebar-account-usage.css';
 
@@ -57,23 +58,37 @@ function QuotaRing({ ring, inner }: { ring: Ring; inner: boolean }) {
   );
 }
 
-function QuotaIndicator({ rings, status, details }: UsageIndicator) {
+function QuotaIndicator({ rings, status, details, source }: UsageIndicator & { source?: string }) {
+  const values = rings?.flatMap(({ remaining }) => (remaining === null ? [] : [remaining]));
+  const tightest = values?.length ? Math.min(...values) : null;
   const title = t('account:title');
   return (
     <ControlHint
       asChild
-      side="right"
+      side="top"
+      tooltipClassName="sidebar-quota-tooltip"
+      toggleOnClick
       content={
-        rings
-          ? rings.map((ring) => (
+        rings ? (
+          <>
+            <strong>{source ?? title}</strong>
+            {rings.map((ring) => (
               <span key={ring.label}>
                 {ring.label} · {ring.description}
               </span>
-            ))
-          : details.map((detail) => <span key={detail}>{detail}</span>)
+            ))}
+          </>
+        ) : (
+          details.map((detail) => <span key={detail}>{detail}</span>)
+        )
       }
     >
-      <span className="sidebar-quota" tabIndex={0} role="img" aria-label={title}>
+      <button
+        className="sidebar-quota"
+        type="button"
+        aria-label={title}
+        data-exhausted={tightest === 0 || undefined}
+      >
         {rings ? (
           <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true" fill="none">
             {rings.map((ring, index) => (
@@ -85,7 +100,10 @@ function QuotaIndicator({ rings, status, details }: UsageIndicator) {
             {statusSymbols[status]}
           </span>
         )}
-      </span>
+        {tightest !== null && (
+          <span className="quota-remaining">{formatQuotaPercent(tightest)}</span>
+        )}
+      </button>
     </ControlHint>
   );
 }
@@ -95,7 +113,17 @@ function windowRing(window: UsageWindow, fallbackLabel: string, ringLabel?: stri
   const remaining = remainingQuotaPercent(window);
   return {
     label: ringLabel ? `${ringLabel} · ${duration}` : duration,
-    description: formatQuotaRemaining(remaining),
+    description: [
+      formatQuotaRemaining(remaining),
+      window.resetsAt == null
+        ? t('account:resetUnknown')
+        : t('account:resetsAt', {
+            time: formatDate(new Date(window.resetsAt * 1000), {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }),
+          }),
+    ].join(' · '),
     remaining,
   };
 }
@@ -155,5 +183,10 @@ export function SidebarAccountUsage({
   const group =
     usage.groups.find(({ limitId }) => limitId === 'codex') ??
     (usage.groups.length === 1 ? usage.groups[0] : undefined);
-  return <QuotaIndicator {...groupIndicator(group)} />;
+  return (
+    <QuotaIndicator
+      {...groupIndicator(group)}
+      source={group?.limitName ?? group?.limitId ?? undefined}
+    />
+  );
 }

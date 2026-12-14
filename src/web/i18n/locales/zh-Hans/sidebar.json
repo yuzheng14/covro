@@ -34,6 +34,7 @@
   "update_available": "有新版本",
   "version_and_updates": "版本与更新",
   "close_navigation": "关闭导航",
+  "search_placeholder": "搜索项目与已加载会话",
   "search_projects_and_loaded_sessions": "搜索项目与已加载会话",
   "search_results_projects": "搜索结果 · {{v0}} 个项目",
   "all_projects": "全部项目 · {{v0}}",

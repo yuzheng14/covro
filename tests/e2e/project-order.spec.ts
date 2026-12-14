@@ -88,6 +88,11 @@ test('desktop drag and keyboard ordering sync across tabs and survive navigation
   await expect(page.getByRole('searchbox')).toHaveValue('');
   await expect(page.getByRole('searchbox')).toBeDisabled();
   await expect(order(page)).toHaveText(names);
+  const done = page.locator('.project-order-header button');
+  await expect(done).toBeFocused();
+  await done.press('Escape');
+  await expect(page.getByRole('button', { name: '调整项目顺序' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page
     .locator('.project-order-row')
     .nth(2)
@@ -253,7 +258,7 @@ test.describe('touch sorting', () => {
       await selectInterfaceLocale(page, locale!);
       await expect(page.locator('.project-order-header h2')).toHaveText(title!);
       expect(
-        await page.locator('.sidebar-toolbar').evaluate((element) => {
+        await page.locator('.project-order-header').evaluate((element) => {
           const bounds = element.getBoundingClientRect();
           return [...element.querySelectorAll('button')].every((button) => {
             const box = button.getBoundingClientRect();

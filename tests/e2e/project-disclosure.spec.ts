@@ -108,7 +108,7 @@ test('disclosure keeps the current draft and reading position while hidden lists
   await expect(row(page, other)).toBeVisible();
   await expect(composer).toHaveValue('Keep this follow-up draft');
   expect(await conversation.evaluate((el) => el.scrollTop)).toBe(scrollTop);
-  await firstToggle.press('Tab');
+  await firstToggle.press('Shift+Tab');
   await expect(projectGroup(page, first).locator('.project-link')).toBeFocused();
 
   const otherToggle = toggle(page, second);

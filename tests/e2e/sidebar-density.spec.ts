@@ -203,6 +203,7 @@ test('all execution states remain single-line with accessible icons and pending 
     const detailsButton = row.locator('.thread-details-trigger');
     await expect(threadLink.locator('.thread-progress')).toHaveCount(0);
     await expect(threadLink.locator('.sr-only')).toContainText(state.label);
+    await threadLink.hover();
     const rowBounds = await threadLink.boundingBox();
     expect(rowBounds).not.toBeNull();
     expect(rowBounds!.height).toBeLessThanOrEqual(40);
@@ -222,6 +223,7 @@ test('all execution states remain single-line with accessible icons and pending 
     ).toBe(true);
     await expect(row.locator('.thread-row-actions > .thread-status-indicator')).toHaveCount(1);
 
+    await expect(detailsButton).toHaveCSS('opacity', '1');
     const iconBounds = await indicator.boundingBox();
     const detailsBounds = await detailsButton.boundingBox();
     expect(iconBounds).not.toBeNull();

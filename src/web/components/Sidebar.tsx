@@ -1,8 +1,9 @@
 import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
 import { displayMessage } from '../i18n/messages';
 import { t, currentLocale } from '../i18n';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownUp, Server } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ProjectFolder } from './ProjectFolder';
+import { ArrowDownUp, FolderPlus, Search, ArrowLeft, SquarePen, ShieldAlert } from 'lucide-react';
 import type { Project, ThreadSummary } from '../../shared/types';
 import type { ProjectThreads } from '../lib/project-threads';
 import { cn } from '../lib/utils';
@@ -50,7 +51,6 @@ interface Props {
   offline: boolean;
   open: boolean;
   onClose: () => void;
-  projectActions: ReactNode;
   onUpdates: () => void;
   appVersion?: string;
   updateAvailable: boolean;
@@ -73,8 +73,13 @@ export function Sidebar(props: Props) {
     setCollapsedSearchGroups(new Set());
   };
   const [ordering, setOrdering] = useState(false);
+  const orderButton = useRef<HTMLButtonElement>(null);
+  const current = props.projects.find((project) => project.id === props.projectId);
+  const creating = props.creating(props.projectId);
+  const shortcut = bindings.newSession;
   const query = search.trim().toLocaleLowerCase();
   const scopes = [
+    ...props.projects.map((project) => ({ ...project, project })),
     {
       id: UNASSIGNED_SCOPE,
       name: t('common:unassigned'),
@@ -83,7 +88,6 @@ export function Sidebar(props: Props) {
       error: undefined,
       project: undefined as Project | undefined,
     },
-    ...props.projects.map((project) => ({ ...project, project })),
   ];
   const groups = scopes.flatMap((project) => {
     const state = props.projectThreads[project.id];
@@ -114,17 +118,6 @@ export function Sidebar(props: Props) {
               updating={props.updating}
             />
             <Button
-              className="add-project"
-              aria-label={t('common:add_project')}
-              variant="secondary"
-              size="sm"
-              onClick={props.onAddProject}
-              disabled={!props.canManageProjects}
-            >
-              <Icon name="plus" size={15} />
-              <span>{t('common:add_project')}</span>
-            </Button>
-            <Button
               className="mobile-only sidebar-close"
               variant="ghost"
               size="icon"
@@ -134,7 +127,24 @@ export function Sidebar(props: Props) {
               <Icon name="close" />
             </Button>
           </div>
+          <ControlHint asChild content={current?.name ?? t('common:unassigned')}>
+            <Button
+              className="sidebar-new-session"
+              disabled={creating || !props.canCreate(props.projectId)}
+              aria-keyshortcuts={shortcut ?? undefined}
+              onClick={() => props.onCreate(props.projectId)}
+            >
+              <SquarePen size={17} aria-hidden="true" />
+              <span>{creating ? t('sidebar:creating') : t('sidebar:new_session')}</span>
+              {shortcut && (
+                <kbd aria-hidden="true">
+                  {shortcutLabel(shortcut, mac).replaceAll(' + ', mac ? ' ' : '+')}
+                </kbd>
+              )}
+            </Button>
+          </ControlHint>
           <div className="project-search">
+            <Search size={17} aria-hidden="true" />
             <label className="sr-only" htmlFor="project-search">
               {t('sidebar:projects_and_sessions')}
             </label>
@@ -143,7 +153,7 @@ export function Sidebar(props: Props) {
               type="search"
               aria-label={t('sidebar:search_projects_and_loaded_sessions')}
               aria-describedby="sidebar-search-summary"
-              placeholder={t('sidebar:search_projects_and_loaded_sessions')}
+              placeholder={t('sidebar:search_placeholder')}
               value={search}
               disabled={ordering}
               onChange={(event) => updateSearch(event.target.value)}
@@ -157,67 +167,94 @@ export function Sidebar(props: Props) {
                   })}
             </span>
           </div>
-          <div className="sidebar-toolbar">
-            <div
-              className="archive-switch"
-              role="group"
-              aria-label={t('sidebar:session_list_scope')}
-            >
-              <Button
-                variant={props.archiveView ? 'ghost' : 'secondary'}
-                size="sm"
-                aria-pressed={!props.archiveView}
-                onClick={() => props.onArchiveView(false)}
-              >
-                {t('common:sessions')}
-              </Button>
-              <Button
-                variant={props.archiveView ? 'secondary' : 'ghost'}
-                size="sm"
-                aria-pressed={props.archiveView}
-                onClick={() => props.onArchiveView(true)}
-              >
-                <Icon name="archive" size={14} />
-                {t('sidebar:archived_sessions')}
-              </Button>
-            </div>
-            <ControlHint content={t('sidebar:reorder_projects')}>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t('sidebar:reorder_projects')}
-                aria-pressed={ordering}
-                disabled={ordering || !props.canManageProjects || props.projects.length < 2}
-                onClick={() => {
-                  updateSearch('');
-                  setOrdering(true);
-                }}
-              >
-                <ArrowDownUp size={14} aria-hidden="true" />
-              </Button>
-            </ControlHint>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t('sidebar:refresh_session_list')}
-              onClick={props.onRefresh}
-              disabled={!props.projectsLoaded}
-            >
-              <Icon name="refresh" size={14} />
-            </Button>
-          </div>
         </div>
         <ThreadListNavigation
           locale={currentLocale()}
           context={`${props.archiveView}:${query}:${ordering}`}
           rows={props.projectThreads}
         >
+          {!ordering && (
+            <div className="sidebar-toolbar">
+              <div
+                className="archive-switch"
+                role="group"
+                aria-label={t('sidebar:session_list_scope')}
+              >
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={t('common:sessions')}
+                  aria-pressed={!props.archiveView}
+                  onClick={() => props.onArchiveView(false)}
+                >
+                  {props.archiveView && <ArrowLeft size={15} aria-hidden="true" />}
+                  {t('common:sessions')}
+                </Button>
+                <ControlHint asChild content={t('sidebar:archived_sessions')}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t('sidebar:archived_sessions')}
+                    aria-pressed={props.archiveView}
+                    onClick={() => props.onArchiveView(true)}
+                  >
+                    <Icon name="archive" size={16} />
+                  </Button>
+                </ControlHint>
+              </div>
+              <ControlHint content={t('sidebar:reorder_projects')}>
+                <Button
+                  ref={orderButton}
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('sidebar:reorder_projects')}
+                  disabled={!props.canManageProjects || props.projects.length < 2}
+                  onClick={() => {
+                    updateSearch('');
+                    setOrdering(true);
+                  }}
+                >
+                  <ArrowDownUp size={14} aria-hidden="true" />
+                </Button>
+              </ControlHint>
+              <ControlHint asChild content={t('sidebar:refresh_session_list')}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('sidebar:refresh_session_list')}
+                  onClick={props.onRefresh}
+                  disabled={!props.projectsLoaded}
+                >
+                  <Icon name="refresh" size={15} />
+                </Button>
+              </ControlHint>
+
+              <ControlHint content={t('common:add_project')}>
+                <Button
+                  className="add-project"
+                  aria-label={t('common:add_project')}
+                  variant="ghost"
+                  size="icon"
+                  onClick={props.onAddProject}
+                  disabled={!props.canManageProjects}
+                >
+                  <FolderPlus size={17} aria-hidden="true" />
+                </Button>
+              </ControlHint>
+            </div>
+          )}
+          {props.archiveView && !ordering && (
+            <h2 className="sidebar-archive-heading">{t('sidebar:archived_sessions')}</h2>
+          )}
           {ordering && (
             <ProjectOrderList
               projects={props.projects}
               disabled={!props.canManageProjects}
               onReorder={props.onReorderProjects}
-              onClose={() => setOrdering(false)}
+              onClose={() => {
+                setOrdering(false);
+                requestAnimationFrame(() => orderButton.current?.focus());
+              }}
             />
           )}
           {(ordering ? [] : groups).map(({ project, state, threads }) => {
@@ -227,9 +264,17 @@ export function Sidebar(props: Props) {
               collapsed ? 'sidebar:expand_project_sessions' : 'sidebar:collapse_project_sessions',
               { v0: project.name },
             );
-            const activeCount = (state?.data ?? []).filter((entry) =>
-              isActive(entry.status),
-            ).length;
+            let activeCount = 0;
+            let pending = 0;
+            if (collapsed) {
+              for (const entry of state?.data ?? []) {
+                if (isActive(entry.status)) activeCount++;
+                const questions =
+                  entry.id === props.selectedId ? props.selectedQuestionCount : undefined;
+                pending +=
+                  entry.pendingActionCount + (questions ?? entry.pendingQuestionCount ?? 0);
+              }
+            }
             const createLabel = props.creating(project.id)
               ? t('sidebar:creating')
               : project.project
@@ -249,6 +294,41 @@ export function Sidebar(props: Props) {
                 data-collapsed={collapsed || undefined}
               >
                 <h2 className="project-heading">
+                  <ControlHint asChild content={project.name}>
+                    <button
+                      className="project-link"
+                      onClick={() => props.onProject(project.id)}
+                      aria-current={props.projectId === project.id ? 'true' : undefined}
+                    >
+                      <ProjectFolder projectId={project.project?.id} />
+                      <span>{project.name}</span>
+                      {pending > 0 ? (
+                        <span
+                          className="project-activity project-pending"
+                          role="img"
+                          aria-label={t('sidebar:pending_requests', {
+                            count: pending,
+                            v0: pending,
+                          })}
+                        >
+                          <ShieldAlert size={14} aria-hidden="true" />
+                          {pending}
+                        </span>
+                      ) : (
+                        activeCount > 0 && (
+                          <span
+                            className="project-activity"
+                            aria-label={t('sidebar:active_sessions', {
+                              count: activeCount,
+                              v0: activeCount,
+                            })}
+                          >
+                            {activeCount}
+                          </span>
+                        )
+                      )}
+                    </button>
+                  </ControlHint>
                   <ControlHint asChild content={disclosureLabel} align="start">
                     <Button
                       variant="ghost"
@@ -269,29 +349,8 @@ export function Sidebar(props: Props) {
                         }
                       }}
                     >
-                      <Icon name="down" size={16} />
+                      <Icon name="down" size={13} />
                     </Button>
-                  </ControlHint>
-                  <ControlHint asChild content={project.name}>
-                    <button
-                      className="project-link"
-                      onClick={() => props.onProject(project.id)}
-                      aria-current={props.projectId === project.id ? 'true' : undefined}
-                    >
-                      <Icon name={project.project ? 'folder' : 'code'} size={16} />
-                      <span>{project.name}</span>
-                      {activeCount > 0 && (
-                        <span
-                          className="project-activity"
-                          aria-label={t('sidebar:active_sessions', {
-                            count: activeCount,
-                            v0: activeCount,
-                          })}
-                        >
-                          {activeCount}
-                        </span>
-                      )}
-                    </button>
                   </ControlHint>
                   {project.project?.available && props.canManageProjects && (
                     <GithubRepositoryLink
@@ -318,6 +377,7 @@ export function Sidebar(props: Props) {
                   {project.project && (
                     <ControlHint content={t('common:manage_project')}>
                       <Button
+                        className="project-manage"
                         variant="ghost"
                         size="icon"
                         aria-label={t('sidebar:manage_project', { v0: project.name })}
@@ -407,9 +467,7 @@ export function Sidebar(props: Props) {
                           </Button>
                         </ControlHint>
                       ) : state.loaded && state.data.length > 0 && !query ? (
-                        <p className="sidebar-pagination-status">
-                          {t('sidebar:all_sessions_loaded')}
-                        </p>
+                        <p className="sr-only">{t('sidebar:all_sessions_loaded')}</p>
                       ) : null}
                       {state.error && (
                         <span className="sr-only" id={`thread-pagination-error-${project.id}`}>
@@ -432,13 +490,6 @@ export function Sidebar(props: Props) {
             </p>
           )}
         </ThreadListNavigation>
-        <div className="sidebar-footer">
-          <div className="project-navigation-actions">{props.projectActions}</div>
-          <span className="sidebar-execution-location">
-            <Server size={14} aria-hidden="true" />
-            {t('sidebar:runs_on_server')}
-          </span>
-        </div>
       </aside>
     </div>
   );

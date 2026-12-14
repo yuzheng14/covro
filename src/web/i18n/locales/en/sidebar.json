@@ -34,6 +34,7 @@
   "update_available": "Update available",
   "version_and_updates": "Version and updates",
   "close_navigation": "Close navigation",
+  "search_placeholder": "Projects & loaded sessions",
   "search_projects_and_loaded_sessions": "Search projects and loaded sessions",
   "search_results_projects": "Search results · {{v0}} projects",
   "all_projects": "All projects · {{v0}}",

@@ -103,11 +103,13 @@ test('starts without any projects and retains files, names and archive state aft
   expect((await preview.json()).content).toContain('文件会持续保留');
   await screenshot(page, info, '184-restored-conversation');
   const row = page.locator('.thread-row').filter({ has: page.locator(`[data-thread-id="${id}"]`) });
+  await row.locator('.thread-details-trigger').click();
   await row.getByRole('button', { name: '归档会话', exact: true }).click();
   await expect(row).toHaveCount(0);
   expect(await readFile(join(thread.cwd, 'itinerary.md'), 'utf8')).toContain('持续保留');
   await page.getByRole('button', { name: '已归档会话', exact: true }).click();
   await expect(row).toBeVisible();
+  await row.locator('.thread-details-trigger').click();
   await row.getByRole('button', { name: '取消归档', exact: true }).click();
   await page.getByRole('button', { name: '会话', exact: true }).click();
   await row.locator('.thread-link').click();

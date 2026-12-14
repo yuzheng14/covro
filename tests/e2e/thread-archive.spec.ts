@@ -17,6 +17,8 @@ const selectedId = (page: Page) =>
 const row = (page: Page, id: string) =>
   page.locator('.thread-row').filter({ has: page.locator(`[data-thread-id="${id}"]`) });
 async function archive(page: Page, id: string, restore = false) {
+  const trigger = row(page, id).locator('.thread-details-trigger');
+  if ((await trigger.getAttribute('aria-expanded')) === 'false') await trigger.click();
   await row(page, id)
     .getByRole('button', { name: restore ? '取消归档' : '归档会话', exact: true })
     .click();
@@ -100,6 +102,7 @@ test('marks waiting schedules and enables archive only after the final stop', as
     });
   expect((await post('rename', { name: '发布巡检' })).ok()).toBe(true);
   const sidebarRow = row(page, id);
+  await sidebarRow.locator('.thread-details-trigger').click();
   const action = sidebarRow.getByRole('button', { name: '归档会话', exact: true });
   const clock = sidebarRow.getByRole('img', { name: '有活跃的定时任务' });
   const tooltip = page.getByRole('tooltip');
@@ -176,6 +179,7 @@ test('marks waiting schedules and enables archive only after the final stop', as
       await expect(peer.locator('html')).toHaveAttribute('data-theme', dark ? 'dark' : 'light');
       await openNavigationDrawer(peer);
       await expect(row(peer, id).getByRole('img', { name: label })).toBeVisible();
+      await row(peer, id).locator('.thread-details-trigger').click();
       const peerArchive = row(peer, id).getByRole('button', { name: archiveLabel, exact: true });
       await expect(peerArchive).toBeDisabled();
       await peerArchive.hover();
@@ -217,6 +221,7 @@ test('marks waiting schedules and enables archive only after the final stop', as
     await expect(row(peer, id).getByRole('img', { name: '有活跃的定时任务' })).toHaveCount(0);
     await tasks.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(clock).toHaveCount(0);
+    await sidebarRow.locator('.thread-details-trigger').click();
     await expect(action).toBeEnabled();
     await action.hover();
     await expect(tooltip).toHaveText('归档会话');
@@ -242,6 +247,7 @@ test('leaves the archived conversation without creating a new one, then explicit
   await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
   await expect(row(page, id)).toContainText('Codex 配置继承与运行设置');
   await page.getByRole('textbox', { name: '任务内容' }).fill('取消归档后保留的草稿');
+  await row(page, id).locator('.thread-details-trigger').click();
   const action = row(page, id).getByRole('button', { name: '归档会话', exact: true });
   const hint = page.getByRole('tooltip').filter({ hasText: /^归档会话$/ });
   await expect(hint).toHaveCount(0);
@@ -367,6 +373,7 @@ test('disables archive for running approvals and synchronizes completed archive 
   const other = await context.newPage();
   await other.goto('/');
   await expect(other.locator('.action-card')).toBeVisible();
+  await row(page, id).locator('.thread-details-trigger').click();
   const action = row(page, id).getByRole('button', { name: '归档会话', exact: true });
   await expect(action).toBeDisabled();
   await action.focus();

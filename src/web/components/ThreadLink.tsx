@@ -1,6 +1,6 @@
 import { t } from '../i18n';
-import { useId, useRef, useState } from 'react';
-import { Clock, LoaderCircle } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Clock, Ellipsis, LoaderCircle } from 'lucide-react';
 import type { RunStatus, ThreadSummary } from '../../shared/types';
 import { threadOrigin } from '../lib/thread-origin';
 import { formatTime, cn } from '../lib/utils';
@@ -85,6 +85,23 @@ export function ThreadLink({
   const forkHintId = useId();
   const detailsButton = useRef<HTMLButtonElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!detailsOpen) return;
+    // Scroll only the session list, and only enough to expose actions and the ID.
+    const row = detailsButton.current?.closest('.thread-row');
+    const list = row?.closest('.project-list');
+    const id = row?.querySelector('.thread-id-row');
+    if (!row || !list || !id) return;
+    const bounds = list.getBoundingClientRect();
+    const room =
+      row.getBoundingClientRect().top -
+      bounds.top -
+      parseFloat(getComputedStyle(list).scrollPaddingTop);
+    list.scrollTop += Math.max(
+      0,
+      Math.min(room, id.getBoundingClientRect().bottom - bounds.bottom + 6),
+    );
+  }, [detailsOpen]);
   const title = thread.title || t('sidebar:untitled_session');
   const loopLabel = thread.hasActiveLoops && t('sidebar:active_scheduled_tasks');
   const origin = threadOrigin(thread);
@@ -116,7 +133,12 @@ export function ThreadLink({
     <div
       className="thread-row"
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && detailsOpen) {
+        if (
+          event.key === 'Escape' &&
+          !event.defaultPrevented &&
+          !event.nativeEvent.isComposing &&
+          detailsOpen
+        ) {
           event.stopPropagation();
           setDetailsOpen(false);
           detailsButton.current?.focus();
@@ -167,17 +189,19 @@ export function ThreadLink({
         {showQuestionIndicator && (
           <ThreadStatusIcon status="waitingInput" label={questionLabel} offline={offline} pending />
         )}
-        {showStatus ? (
+        {showStatus && (
           <ThreadStatusIcon
             status={status === 'completed' && !unreadCompletion ? 'idle' : status}
             label={statusLabel}
             offline={offline}
             pending={statusPendingCount > 0}
           />
-        ) : (
-          <span className="thread-status-placeholder" aria-hidden="true" />
         )}
-        <ControlHint asChild content={t('sidebar:session_details_and_source')}>
+        <ControlHint
+          asChild
+          content={t('sidebar:session_details_and_source')}
+          suppressed={detailsOpen}
+        >
           <Button
             ref={detailsButton}
             variant="ghost"
@@ -185,127 +209,137 @@ export function ThreadLink({
             className="thread-details-trigger"
             aria-label={t('sidebar:session_details', { v0: title })}
             aria-expanded={detailsOpen}
-            aria-controls={detailsId}
+            aria-controls={detailsOpen ? detailsId : undefined}
             onClick={() => setDetailsOpen((open) => !open)}
           >
-            <Icon name="info" size={15} />
-          </Button>
-        </ControlHint>
-        <ControlHint
-          id={forkHintId}
-          className="thread-fork"
-          content={
-            forkDisabledReason ?? t('sidebar:fork_session_copy_saved_history_both_sessions_can')
-          }
-        >
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={forking ? t('common:confirming_fork') : t('sidebar:fork_session')}
-            aria-describedby={forkHintId}
-            aria-busy={forking}
-            disabled={Boolean(forkDisabledReason)}
-            onClick={onFork}
-          >
-            {forking ? (
-              <LoaderCircle size={15} className="thread-status-spinning" />
-            ) : (
-              <Icon name="fork" size={15} />
-            )}
-          </Button>
-        </ControlHint>
-        <ControlHint
-          id={tooltipId}
-          className="thread-archive"
-          content={archiveDisabledReason ?? archiveLabel}
-          side="bottom"
-        >
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={archiveLabel}
-            aria-describedby={tooltipId}
-            aria-disabled={Boolean(archiveDisabledReason)}
-            onClick={() => {
-              if (!archiveDisabledReason) onArchive();
-            }}
-          >
-            <Icon name={thread.archived ? 'unarchive' : 'archive'} size={15} />
+            <Ellipsis size={17} aria-hidden="true" />
           </Button>
         </ControlHint>
       </div>
-      <section
-        id={detailsId}
-        className="thread-details"
-        data-testid="thread-details"
-        hidden={!detailsOpen}
-        aria-labelledby={`${detailsId}-title`}
-      >
-        <h3 id={`${detailsId}-title`}>
-          {title
-            .trimStart()
-            .split(/[\r\n]/, 1)[0]
-            ?.trimEnd() || t('sidebar:untitled_session')}
-        </h3>
-        <dl>
-          <div className="thread-id-row">
-            <dt>Thread ID</dt>
-            <dd>
-              <ThreadId id={thread.id} />
-            </dd>
+      {detailsOpen && (
+        <section
+          id={detailsId}
+          className="thread-details"
+          data-testid="thread-details"
+          aria-labelledby={`${detailsId}-title`}
+        >
+          <h3 id={`${detailsId}-title`}>
+            {title
+              .trimStart()
+              .split(/[\r\n]/, 1)[0]
+              ?.trimEnd() || t('sidebar:untitled_session')}
+          </h3>
+          <div className="thread-detail-actions">
+            <ControlHint
+              id={forkHintId}
+              className="thread-fork"
+              content={
+                forkDisabledReason ?? t('sidebar:fork_session_copy_saved_history_both_sessions_can')
+              }
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={forking ? t('common:confirming_fork') : t('sidebar:fork_session')}
+                aria-describedby={forkHintId}
+                aria-busy={forking}
+                disabled={Boolean(forkDisabledReason)}
+                onClick={onFork}
+              >
+                {forking ? (
+                  <LoaderCircle size={15} className="thread-status-spinning" />
+                ) : (
+                  <Icon name="fork" size={15} />
+                )}
+                <span>{forking ? t('common:confirming_fork') : t('sidebar:fork_session')}</span>
+              </Button>
+            </ControlHint>
+            <ControlHint
+              id={tooltipId}
+              className="thread-archive"
+              content={archiveDisabledReason ?? archiveLabel}
+              side="bottom"
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={archiveLabel}
+                aria-describedby={tooltipId}
+                aria-disabled={Boolean(archiveDisabledReason)}
+                onClick={() => {
+                  if (!archiveDisabledReason) onArchive();
+                }}
+              >
+                <Icon name={thread.archived ? 'unarchive' : 'archive'} size={15} />
+                <span>{archiveLabel}</span>
+              </Button>
+            </ControlHint>
           </div>
-          <div>
-            <dt>{t('sidebar:created_from')}</dt>
-            <dd>{origin.label}</dd>
-          </div>
-          {thread.updatedAt !== undefined && (
-            <div>
-              <dt>{t('sidebar:updated_at')}</dt>
-              <dd>{formatTime(thread.updatedAt)}</dd>
-            </div>
-          )}
-          <div>
-            <dt>{t('sidebar:task_status')}</dt>
-            <dd>
-              <Status status={status} offline={offline} />
-            </dd>
-          </div>
-          {status === 'completed' && thread.lastTurnId && (
-            <div>
-              <dt>{t('sidebar:read_status')}</dt>
-              <dd>{unreadCompletion ? t('sidebar:unread_2') : t('sidebar:read')}</dd>
-            </div>
-          )}
-          {thread.pendingActionCount > 0 && (
-            <div>
-              <dt>{t('sidebar:pending')}</dt>
+          <dl>
+            <div className="thread-id-row">
+              <dt>Thread ID</dt>
               <dd>
-                {t('sidebar:pending_requests', {
-                  count: thread.pendingActionCount,
-                  v0: thread.pendingActionCount,
-                })}
+                <ThreadId id={thread.id} />
               </dd>
             </div>
-          )}
-          {questionCount > 0 && (
             <div>
-              <dt>{t('conversation:awaiting_answer')}</dt>
-              <dd>{t('sidebar:pending_requests', { count: questionCount, v0: questionCount })}</dd>
+              <dt>{t('sidebar:created_from')}</dt>
+              <dd>{origin.label}</dd>
             </div>
-          )}
-          {thread.forkedFromId && (
+            {thread.updatedAt !== undefined && (
+              <div>
+                <dt>{t('sidebar:updated_at')}</dt>
+                <dd>{formatTime(thread.updatedAt)}</dd>
+              </div>
+            )}
             <div>
-              <dt>{t('sidebar:session_type')}</dt>
-              <dd>{t('sidebar:forked_session')}</dd>
+              <dt>{t('sidebar:task_status')}</dt>
+              <dd>
+                <Status status={status} offline={offline} />
+              </dd>
             </div>
+            {status === 'completed' && thread.lastTurnId && (
+              <div>
+                <dt>{t('sidebar:read_status')}</dt>
+                <dd>{unreadCompletion ? t('sidebar:unread_2') : t('sidebar:read')}</dd>
+              </div>
+            )}
+            {thread.pendingActionCount > 0 && (
+              <div>
+                <dt>{t('sidebar:pending')}</dt>
+                <dd>
+                  {t('sidebar:pending_requests', {
+                    count: thread.pendingActionCount,
+                    v0: thread.pendingActionCount,
+                  })}
+                </dd>
+              </div>
+            )}
+            {questionCount > 0 && (
+              <div>
+                <dt>{t('conversation:awaiting_answer')}</dt>
+                <dd>
+                  {t('sidebar:pending_requests', { count: questionCount, v0: questionCount })}
+                </dd>
+              </div>
+            )}
+            {thread.forkedFromId && (
+              <div>
+                <dt>{t('sidebar:session_type')}</dt>
+                <dd>{t('sidebar:forked_session')}</dd>
+              </div>
+            )}
+          </dl>
+          <p>{origin.description}</p>
+          <p className="thread-origin-note">
+            {t('sidebar:source_records_the_client_used_at_creation_not')}
+          </p>
+          {forkDisabledReason && forkDisabledReason !== archiveDisabledReason && (
+            <p>{forkDisabledReason}</p>
           )}
-        </dl>
-        <p>{origin.description}</p>
-        <p className="thread-origin-note">
-          {t('sidebar:source_records_the_client_used_at_creation_not')}
-        </p>
-        {archiveDisabledReason && <p>{archiveDisabledReason}</p>}
-      </section>
+          {archiveDisabledReason && <p>{archiveDisabledReason}</p>}
+        </section>
+      )}
     </div>
   );
 }

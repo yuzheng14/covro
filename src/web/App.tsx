@@ -717,36 +717,6 @@ export function App() {
   const sidebar = (
     <Sidebar
       {...updateShortcut}
-      projectActions={
-        <>
-          <ControlHint asChild content={project?.name ?? t('shell:select_a_project')} side="top">
-            <Button
-              ref={shellTrigger}
-              variant="ghost"
-              size="sm"
-              className="shell-entry"
-              aria-label={t('workspace:open_shell_panel')}
-              aria-expanded={shellOpen && !shellCollapsed}
-              onClick={() => {
-                setSidebarOpen(false);
-                setShellOpen(true);
-                setShellCollapsed(false);
-              }}
-            >
-              <Icon name="terminal" size={16} />
-              <span>Shell</span>
-              {shellCount > 0 && (
-                <span
-                  className="shell-entry-count"
-                  aria-label={t('workspace:running_shell_commands')}
-                >
-                  {shellCount}
-                </span>
-              )}
-            </Button>
-          </ControlHint>
-        </>
-      }
       archiveView={workspace.archiveView}
       onArchiveView={workspace.setArchiveView}
       onArchive={(id, archived) => {
@@ -833,25 +803,57 @@ export function App() {
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         drawerTrigger={drawerTrigger}
+        projectActions={
+          <>
+            <ControlHint asChild content={project?.name ?? t('shell:select_a_project')} side="top">
+              <Button
+                ref={shellTrigger}
+                variant="ghost"
+                size="sm"
+                className="shell-entry"
+                aria-label={t('workspace:open_shell_panel')}
+                aria-expanded={shellOpen && !shellCollapsed}
+                onClick={() => {
+                  setSidebarOpen(false);
+                  setShellOpen(true);
+                  setShellCollapsed(false);
+                }}
+              >
+                <Icon name="terminal" size={16} />
+                <span>Shell</span>
+                {shellCount > 0 && (
+                  <span
+                    className="shell-entry-count"
+                    aria-label={t('workspace:running_shell_commands')}
+                  >
+                    {shellCount}
+                  </span>
+                )}
+              </Button>
+            </ControlHint>
+          </>
+        }
         collapsedActions={<UpdateShortcut {...updateShortcut} compact />}
         accountUsage={<SidebarAccountUsage system={system} offline={offline} />}
         settingsAction={<SettingsTrigger open={settingsOpen} onOpen={() => openSettings()} />}
         appActions={
           <>
             {!sidebarOverlay && approvalButton}
-            <BackgroundTasks
-              tasks={backgroundTasks}
-              runLoop={runLoop}
-              loopControlsDisabled={loopControlsDisabled}
-              onOpenLoopThread={(task) => {
-                setSidebarOpen(false);
-                void workspace.selectThread(task.threadId, task.projectId ?? UNASSIGNED_SCOPE);
-              }}
-              onDetails={(cloneId) => {
-                setSidebarOpen(false);
-                setProjectDialog({ kind: 'add', cloneId });
-              }}
-            />
+            <div className="navigation-tasks">
+              <BackgroundTasks
+                tasks={backgroundTasks}
+                runLoop={runLoop}
+                loopControlsDisabled={loopControlsDisabled}
+                onOpenLoopThread={(task) => {
+                  setSidebarOpen(false);
+                  void workspace.selectThread(task.threadId, task.projectId ?? UNASSIGNED_SCOPE);
+                }}
+                onDetails={(cloneId) => {
+                  setSidebarOpen(false);
+                  setProjectDialog({ kind: 'add', cloneId });
+                }}
+              />
+            </div>
             <DevPreview />
             <DiagnosticsEntry
               trigger={diagnosticsTrigger}

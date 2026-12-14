@@ -34,6 +34,7 @@
   "update_available": "새 버전 있음",
   "version_and_updates": "버전 및 업데이트",
   "close_navigation": "탐색 닫기",
+  "search_placeholder": "프로젝트 및 불러온 세션",
   "search_projects_and_loaded_sessions": "프로젝트 및 불러온 세션 검색",
   "search_results_projects": "검색 결과 · 프로젝트 {{v0}}개",
   "all_projects": "모든 프로젝트 · {{v0}}",

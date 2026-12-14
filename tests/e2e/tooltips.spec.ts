@@ -11,7 +11,6 @@ import {
   testOrigin,
 } from './helpers';
 
-const evidence = '/tmp/codex-shadcn-tooltips-evidence';
 async function conversation(request: APIRequestContext, text: string) {
   const created = await request.post('/api/projects/fixture/threads', {
     headers: { Origin: testOrigin },
@@ -32,6 +31,7 @@ test('archive hints cover adjacent icons, stay hoverable, dismiss with Escape an
   request,
 }) => {
   await controlRuntime(request, { reset: true });
+  const evidence = test.info().outputPath('tooltips');
   await mkdir(evidence, { recursive: true });
   await page.goto('/');
   await confirmCompatibility(page);
@@ -47,6 +47,7 @@ test('archive hints cover adjacent icons, stay hoverable, dismiss with Escape an
   const row = group
     .locator('.thread-row')
     .filter({ has: page.locator(`[data-thread-id="${active}"]`) });
+  await row.locator('.thread-details-trigger').click();
   const archive = row.getByRole('button', { name: '归档会话', exact: true });
   const popup = page.locator('[data-slot="tooltip-content"]');
   const reason = '任务结束并处理完待办后可归档';
@@ -61,11 +62,7 @@ test('archive hints cover adjacent icons, stay hoverable, dismiss with Escape an
     expect(hint.x).toBeGreaterThanOrEqual(0);
     expect(hint.x + hint.width).toBeLessThanOrEqual(width);
     expect(hint.y + hint.height).toBeLessThanOrEqual(844);
-    const adjacent = (await group
-      .locator('.thread-row')
-      .filter({ has: page.locator(`[data-thread-id="${older}"]`) })
-      .locator('.thread-row-actions')
-      .boundingBox())!;
+    const adjacent = (await row.locator('.thread-details dl').boundingBox())!;
     const x = Math.max(hint.x, adjacent.x) + 2;
     const y = Math.max(hint.y, adjacent.y) + 2;
     expect(x).toBeLessThan(Math.min(hint.x + hint.width, adjacent.x + adjacent.width));
@@ -96,6 +93,11 @@ test('archive hints cover adjacent icons, stay hoverable, dismiss with Escape an
     await page.mouse.move(0, 0);
   }
   await page.setViewportSize({ width: 320, height: 380 });
+  await group
+    .locator(`[data-thread-id="${older}"]`)
+    .locator('..')
+    .locator('.thread-details-trigger')
+    .click();
   const olderArchive = group
     .locator('.thread-row')
     .filter({ has: page.locator(`[data-thread-id="${older}"]`) })
@@ -122,6 +124,7 @@ test('project, model, permissions and copy hints share dismissal behavior withou
   request,
 }) => {
   await controlRuntime(request, { reset: true });
+  const evidence = test.info().outputPath('tooltips');
   await mkdir(evidence, { recursive: true });
   await page.goto('/');
   await confirmCompatibility(page);

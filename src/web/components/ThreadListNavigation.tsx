@@ -21,9 +21,10 @@ export class ThreadListNavigation extends Component<Props> {
       previous.context !== this.props.context
     )
       return null;
-    const top = list.getBoundingClientRect().top;
+    const top =
+      list.getBoundingClientRect().top + parseFloat(getComputedStyle(list).scrollPaddingTop);
     const row = [...list.querySelectorAll<HTMLElement>('[data-thread-id]')].find(
-      (row) => row.getBoundingClientRect().top >= top + 32,
+      (row) => row.getBoundingClientRect().top >= top,
     );
     return row ? { id: row.dataset.threadId!, top: row.getBoundingClientRect().top } : null;
   }

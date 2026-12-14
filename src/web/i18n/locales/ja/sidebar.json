@@ -34,6 +34,7 @@
   "update_available": "新しいバージョンあり",
   "version_and_updates": "バージョンと更新",
   "close_navigation": "ナビゲーションを閉じる",
+  "search_placeholder": "プロジェクト・読込済み会話",
   "search_projects_and_loaded_sessions": "プロジェクトと読み込み済みセッションを検索",
   "search_results_projects": "検索結果 · {{v0}} プロジェクト",
   "all_projects": "すべてのプロジェクト · {{v0}}",

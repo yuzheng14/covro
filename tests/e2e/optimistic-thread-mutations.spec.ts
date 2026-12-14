@@ -53,6 +53,7 @@ test('archive and restore update immediately while requests are held, preserving
     await blocked.promise;
     await route.continue();
   });
+  await row(page, id).locator('.thread-details-trigger').click();
   await row(page, id).getByRole('button', { name: '归档会话', exact: true }).click();
   await expect(row(page, id)).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '开始你的下一项任务' })).toBeVisible();
@@ -60,6 +61,7 @@ test('archive and restore update immediately while requests are held, preserving
   await screenshot(page, 'archive-pending');
   await page.getByRole('button', { name: '已归档会话', exact: true }).click();
   await expect(row(page, id)).toBeVisible();
+  await row(page, id).locator('.thread-details-trigger').click();
   await expect(row(page, id).getByRole('button', { name: '取消归档', exact: true })).toBeDisabled();
   blocked.release();
   await expect(page.locator('.mutation-notice')).toHaveCount(0);
@@ -101,6 +103,7 @@ test('a definite rejection restores only the archived row and its original draft
       json: { error: { code: 'THREAD_BUSY', message: '会话现在有任务，归档被拒绝' } },
     });
   });
+  await row(page, id).locator('.thread-details-trigger').click();
   await row(page, id).getByRole('button', { name: '归档会话', exact: true }).click();
   await expect(row(page, id)).toHaveCount(0);
   blocked.release();
@@ -130,6 +133,7 @@ test('a lost receipt remains pending across reload and reconciles the same opera
     await route.fetch();
     await route.abort('failed');
   });
+  await row(page, id).locator('.thread-details-trigger').click();
   await row(page, id).getByRole('button', { name: '归档会话', exact: true }).click();
   await expect(page.locator('.mutation-notice')).toContainText('归档结果待确认');
   const operations = await page.evaluate(() => localStorage.getItem('codex-web.operations.v1'));
@@ -159,6 +163,7 @@ test('a late failure does not take navigation back from another project', async 
       json: { error: { code: 'CODEX_REQUEST_FAILED', message: '归档失败' } },
     });
   });
+  await row(page, id).locator('.thread-details-trigger').click();
   await row(page, id).getByRole('button', { name: '归档会话', exact: true }).click();
   await projectGroup(page, '另一个项目').locator('.project-link').click();
   await page.getByRole('textbox', { name: '任务内容', exact: true }).fill('另一个项目的草稿');
@@ -197,6 +202,7 @@ test('an explicitly reconciled unknown receipt clears its projection without ret
     await route.fulfill({ json: receipt() });
   });
   await page.route('**/api/operations/*', (route) => route.fulfill({ json: receipt() }));
+  await row(page, id).locator('.thread-details-trigger').click();
   await row(page, id).getByRole('button', { name: '归档会话', exact: true }).click();
   await expect(page.locator('.mutation-notice')).toContainText('归档结果待确认');
   reconciled = true;

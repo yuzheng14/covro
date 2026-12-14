@@ -7,7 +7,8 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react';
+import { setTheme, useDarkTheme } from '../lib/theme';
 import { t } from '../i18n';
 import { overlaySidebarQuery } from '../hooks/useCompactHeader';
 import { Button } from './ui/button';
@@ -36,6 +37,7 @@ export function WorkspaceNavigation({
   onClose,
   drawerTrigger,
   children,
+  projectActions,
   appActions,
   settingsAction,
   accountUsage,
@@ -46,11 +48,14 @@ export function WorkspaceNavigation({
   onClose: () => void;
   drawerTrigger: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
+  projectActions: ReactNode;
   appActions: ReactNode;
   settingsAction: ReactNode;
   accountUsage: ReactNode;
   collapsedActions: ReactNode;
 }) {
+  const dark = useDarkTheme();
+  const appearance = dark ? t('common:theme_light') : t('common:theme_dark');
   const [expanded, setExpanded] = useState(true);
   const navigation = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -74,7 +79,12 @@ export function WorkspaceNavigation({
   }, [open, overlay, drawerTrigger]);
 
   function onDrawerKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (!open || event.defaultPrevented || (event.target as HTMLElement).closest('dialog[open]'))
+    if (
+      !open ||
+      event.nativeEvent.isComposing ||
+      event.defaultPrevented ||
+      (event.target as HTMLElement).closest('dialog[open]')
+    )
       return;
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -107,34 +117,49 @@ export function WorkspaceNavigation({
         data-overlay={overlay}
         data-open={open}
         data-expanded={expanded}
+        data-rail={(!overlay && !expanded) || undefined}
         inert={overlay && !open}
         role={open ? 'dialog' : undefined}
         aria-modal={open || undefined}
         aria-label={open ? t('sidebar:projects_and_sessions') : undefined}
         onKeyDown={onDrawerKey}
       >
-        <div className="navigation-rail">
-          <ControlHint asChild className="navigation-toggle" side="right" content={toggleLabel}>
-            <Button
-              ref={toggle}
-              size="icon"
-              variant="ghost"
-              aria-label={toggleLabel}
-              aria-expanded={expanded}
-              aria-controls="project-navigation"
-              onClick={() => setExpanded((value) => !value)}
-            >
-              {expanded ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}
-            </Button>
-          </ControlHint>
-          <nav className="navigation-actions" aria-label={t('sidebar:app_navigation')}>
-            {appActions}
-            {!overlay && accountUsage}
-            {settingsAction}
-          </nav>
-          {!expanded && <div className="navigation-collapsed-actions">{collapsedActions}</div>}
-        </div>
+        <ControlHint asChild className="navigation-toggle" side="right" content={toggleLabel}>
+          <Button
+            ref={toggle}
+            size="icon"
+            variant="ghost"
+            aria-label={toggleLabel}
+            aria-expanded={expanded}
+            aria-controls="project-navigation"
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}
+          </Button>
+        </ControlHint>
         {children}
+        <nav className="navigation-actions sidebar-footer" aria-label={t('sidebar:app_navigation')}>
+          <div className="navigation-tools">
+            {appActions}
+            {projectActions}
+          </div>
+          <div className="navigation-preferences">
+            {settingsAction}
+            <ControlHint asChild content={appearance}>
+              <Button
+                className="navigation-theme"
+                variant="ghost"
+                size="icon"
+                aria-label={`${t('common:appearance')} · ${appearance}`}
+                onClick={() => setTheme(dark ? 'light' : 'dark')}
+              >
+                {dark ? <Sun size={17} /> : <Moon size={17} />}
+              </Button>
+            </ControlHint>
+            {accountUsage}
+          </div>
+          {!overlay && !expanded && collapsedActions}
+        </nav>
       </div>
     </>
   );

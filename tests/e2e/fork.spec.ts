@@ -79,6 +79,7 @@ test('fork preserves history and the source draft, then continues independently'
   await expect(forkButton(page)).toHaveCount(0);
   await finishTurn(page, '用于 Fork 的原始历史');
   await page.getByRole('textbox', { name: '任务内容' }).fill('原会话尚未发送的草稿');
+  await selectedRow(page).locator('.thread-details-trigger').click();
   await forkButton(page).click();
   await expect(page.getByRole('button', { name: '返回原会话', exact: true })).toBeVisible();
   const fork = (await selectedId(page))!;
@@ -105,6 +106,7 @@ for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 });
     if (width < 760) await page.getByRole('button', { name: '打开项目与会话' }).click();
     const row = selectedRow(page);
+    await selectedRow(page).locator('.thread-details-trigger').click();
     const fork = forkButton(page);
     const archive = row.getByRole('button', { name: '归档会话', exact: true });
     await expect(fork).toBeEnabled();
@@ -129,7 +131,7 @@ for (const width of [1280, 390, 320]) {
     );
     await page.mouse.move(0, 0);
     await page.screenshot({
-      path: `/tmp/codex-issue-100/sidebar-after-${width}.png`,
+      path: test.info().outputPath(`sidebar-after-${width}.png`),
       animations: 'disabled',
     });
     await fork.focus();
@@ -140,7 +142,7 @@ for (const width of [1280, 390, 320]) {
     await fork.hover();
     await expect(page.locator('[data-slot="tooltip-content"]')).toContainText('复制已保存的历史');
     await page.screenshot({
-      path: `/tmp/codex-issue-100/sidebar-tooltip-${width}.png`,
+      path: test.info().outputPath(`sidebar-tooltip-${width}.png`),
       animations: 'disabled',
     });
     await fork.press('Enter');
@@ -160,15 +162,16 @@ test.describe('touch sidebar', () => {
     await newThread(page);
     await finishTurn(page, '触屏 Fork 操作');
     await page.getByRole('button', { name: '打开项目与会话' }).tap();
+    await selectedRow(page).locator('.thread-details-trigger').tap();
     const fork = forkButton(page);
     const archive = selectedRow(page).getByRole('button', { name: '归档会话', exact: true });
     for (const button of [fork, archive]) {
       const box = (await button.boundingBox())!;
-      expect(box.width).toBe(32);
+      expect(box.width).toBeGreaterThanOrEqual(44);
       expect(box.height).toBe(44);
     }
     await page.screenshot({
-      path: '/tmp/codex-issue-100/sidebar-touch-320.png',
+      path: test.info().outputPath('sidebar-touch-320.png'),
       animations: 'disabled',
     });
     await fork.tap();
@@ -228,6 +231,7 @@ for (const recover of [false, true]) {
             })
           : route.continue(),
       );
+    await sourceRow.locator('.thread-details-trigger').click();
     await sourceRow.getByRole('button', { name: 'Fork 会话', exact: true }).click();
     if (recover) {
       await expect(
@@ -263,6 +267,7 @@ test('disabled fork keeps its explanation next to archive', async ({ page, reque
     .getByRole('dialog', { name: 'Codex 版本兼容性未经验证' })
     .getByRole('button', { name: '暂不使用', exact: true })
     .click();
+  await selectedRow(page).locator('.thread-details-trigger').click();
   const fork = forkButton(page);
   await expect(fork).toBeDisabled();
   await expect(fork).toHaveAccessibleDescription('连接恢复且 Codex 就绪后可 Fork 会话。');
@@ -280,6 +285,7 @@ test('fork runs in the shared checkout while the source waits for approval', asy
   await page.getByRole('textbox', { name: '任务内容' }).fill('[approval] 原会话继续等待批准');
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   await expect(page.locator('.action-card')).toBeVisible();
+  await selectedRow(page).locator('.thread-details-trigger').click();
   await forkButton(page).click();
   await expect(page.getByRole('button', { name: '返回原会话', exact: true })).toBeVisible();
   await expect(page.locator('.turn-heading .status')).toHaveText('已中断');
@@ -308,6 +314,7 @@ test('an unknown source submission can fork without resending the source operati
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   await expect(page.locator('.pending-notice')).toBeVisible();
   await expect(page.getByRole('button', { name: '发送任务', exact: true })).toBeDisabled();
+  await selectedRow(page).locator('.thread-details-trigger').click();
   await expect(forkButton(page)).toBeEnabled();
   await page.locator('.pending-notice').getByRole('button', { name: 'Fork 为新会话' }).click();
   await expect(page.getByRole('button', { name: '返回原会话', exact: true })).toBeVisible();
@@ -328,6 +335,7 @@ test('a known fork failure keeps the source and its draft selected', async ({ pa
       json: { error: { code: 'CODEX_RPC_ERROR', message: '测试 Fork 失败' } },
     }),
   );
+  await selectedRow(page).locator('.thread-details-trigger').click();
   await forkButton(page).click();
   await expect(page.locator('.error-banner.dismissible')).toContainText('测试 Fork 失败');
   await expect(forkButton(page)).toBeEnabled();
@@ -357,6 +365,7 @@ test('lost fork receipts recover after reload without dispatching a duplicate', 
     await route.fetch();
     await route.abort('failed');
   });
+  await selectedRow(page).locator('.thread-details-trigger').click();
   await forkButton(page).click();
   await expect(page.locator('.pending-notice')).toContainText('复制会话');
   await expect(page.getByRole('button', { name: '正在确认 Fork…', exact: true })).toBeDisabled();
@@ -368,7 +377,7 @@ test('lost fork receipts recover after reload without dispatching a duplicate', 
   await selectedRow(page).locator('.thread-fork').hover();
   await expect(page.locator('[data-slot="tooltip-content"]')).toContainText('正在确认 Fork');
   await page.screenshot({
-    path: '/tmp/codex-issue-100/sidebar-pending.png',
+    path: test.info().outputPath('sidebar-pending.png'),
     animations: 'disabled',
   });
   expect(await selectedId(page)).toBe(source);
@@ -402,10 +411,12 @@ test('RESULT_UNKNOWN 409 remains durable and blocks another fork after reload', 
       json: { error: { code: 'RESULT_UNKNOWN', message: 'Fork 可能已完成，等待核对' } },
     });
   });
+  await selectedRow(page).locator('.thread-details-trigger').click();
   await forkButton(page).click();
   await expect(page.locator('.pending-notice')).toContainText('复制会话');
   await page.reload();
   await expect(page.locator('.pending-notice')).toContainText('复制会话');
+  await selectedRow(page).locator('.thread-details-trigger').click();
   await expect(page.getByRole('button', { name: '正在确认 Fork…', exact: true })).toBeDisabled();
   expect(await selectedId(page)).toBe(source);
   expect(submissions).toBe(1);
@@ -441,6 +452,7 @@ test('a late fork receipt adds the result without taking over a newly selected c
     await delayed;
     await route.fulfill({ response });
   });
+  await selectedRow(page).locator('.thread-details-trigger').click();
   await forkButton(page).click();
   await forked;
   const other = await request.post('/api/projects/fixture/threads', {

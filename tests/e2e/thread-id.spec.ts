@@ -93,7 +93,10 @@ test('draft, first message and saved conversation show the real ID with selectab
   await details.getByRole('button', { name: '复制 Thread ID', exact: true }).click();
   await expect(details.getByRole('status')).toHaveText('已复制');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
-  await page.screenshot({ path: '/tmp/covro-thread-id-191-desktop.png', animations: 'disabled' });
+  await page.screenshot({
+    path: test.info().outputPath('covro-thread-id-191-desktop.png'),
+    animations: 'disabled',
+  });
 });
 
 test('Fork shows the new server ID and returning restores the source ID', async ({
@@ -104,6 +107,7 @@ test('Fork shows the new server ID and returning restores the source ID', async 
   await openSessionDiagnostics(page);
   await copyButton(page).click();
   await expect(info(page).getByRole('status')).toHaveText('已复制');
+  await row(page, source).locator('.thread-details-trigger').click();
   await row(page, source).getByRole('button', { name: 'Fork 会话', exact: true }).click();
   await expect(page.getByRole('button', { name: '返回原会话', exact: true })).toBeVisible();
   const fork = (await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture')))!;
@@ -233,7 +237,7 @@ test('full IDs wrap in both information areas at 320px and 390px', async ({ page
       true,
     );
     await page.screenshot({
-      path: `/tmp/covro-thread-id-191-mobile-${width}.png`,
+      path: test.info().outputPath(`covro-thread-id-191-mobile-${width}.png`),
       animations: 'disabled',
     });
 
@@ -252,7 +256,7 @@ test('full IDs wrap in both information areas at 320px and 390px', async ({ page
       true,
     );
     await page.screenshot({
-      path: `/tmp/covro-thread-id-191-sidebar-${width}.png`,
+      path: test.info().outputPath(`covro-thread-id-191-sidebar-${width}.png`),
       animations: 'disabled',
     });
     await page.getByRole('button', { name: '关闭导航', exact: true }).click();
