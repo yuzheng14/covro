@@ -67,11 +67,12 @@ function UserMessageText({ text }: { text?: string }) {
                 const scroll = button.closest('.conversation-scroll');
                 if (!scroll) return;
                 const padding = Number.parseFloat(getComputedStyle(scroll).scrollPaddingTop) || 0;
-                if (
-                  button.getBoundingClientRect().top <
-                  scroll.getBoundingClientRect().top + padding
-                )
-                  button.scrollIntoView({ block: 'end' });
+                // The shorter message can clamp scrollTop while leaving just the
+                // toggle visible. Reveal the preview without pushing the toggle below the fold.
+                const bounds = scroll.getBoundingClientRect();
+                const hidden = bounds.top + padding - textRef.current!.getBoundingClientRect().top;
+                const space = bounds.bottom - button.getBoundingClientRect().bottom;
+                if (hidden > 0 && space > 0) scroll.scrollTop -= Math.min(hidden, space);
               }
             }}
           >

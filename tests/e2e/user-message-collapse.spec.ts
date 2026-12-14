@@ -117,6 +117,7 @@ for (const mobile of [false, true]) {
       await expect(disclosure).toBeInViewport({ ratio: 0.98 });
       expect((await geometry()).height).toBe(collapsed.height);
       await expect(preview).toBeInViewport({ ratio: 0.9 });
+      await capture('returned');
       if (!mobile) await expect(disclosure).toBeFocused();
 
       await expect(short).toHaveText(shortPrompt);
