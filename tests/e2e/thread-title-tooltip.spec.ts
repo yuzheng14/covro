@@ -130,3 +130,46 @@ for (const viewport of [
     }
   });
 }
+
+for (const width of [1280, 390, 320]) {
+  test(`open session details keep headings compact through renames at ${width}px`, async ({
+    page,
+    request,
+  }) => {
+    await controlRuntime(request, { reset: true });
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const first = '检查 UI /workspace/src/' + 'navigation'.repeat(10);
+    const message = first + '\n\n[title-fail] search-this-paragraph';
+    const id = await conversation(request, message);
+    await page.reload();
+    if (width < 760) await page.getByRole('button', { name: '打开项目与会话' }).click();
+    const row = page.locator(`[data-thread-id="${id}"]`).locator('..');
+    await row.locator('.thread-details-trigger').click();
+    const details = row.getByTestId('thread-details');
+    const heading = details.getByRole('heading');
+    const check = async (title: string, lines: number) => {
+      await expect(heading).toHaveText(title);
+      const metrics = await heading.evaluate((element) => ({
+        lines: element.clientHeight / parseFloat(getComputedStyle(element).lineHeight),
+        overflow: element.scrollWidth - element.clientWidth,
+      }));
+      expect(metrics.lines).toBeCloseTo(lines, 1);
+      expect(metrics.overflow).toBeLessThanOrEqual(1);
+      await expect(details.locator('code')).toHaveText(id);
+      await expect(details.locator('code')).toBeInViewport();
+    };
+    await check(first, 2);
+    await expect(row.locator('.thread-title')).toHaveText(message);
+    for (const name of ['导航', '手动命名-' + 'abc'.repeat(30)]) {
+      const response = await request.post(`/api/threads/${id}/rename`, {
+        headers: { Origin: testOrigin },
+        data: { clientOperationId: randomUUID(), name },
+      });
+      expect(response.ok()).toBe(true);
+      await check(name, name === '导航' ? 1 : 2);
+      await expect(row.locator('.thread-title')).toHaveText(name);
+    }
+  });
+}

@@ -241,7 +241,12 @@ export function ThreadLink({
         hidden={!detailsOpen}
         aria-labelledby={`${detailsId}-title`}
       >
-        <h3 id={`${detailsId}-title`}>{title}</h3>
+        <h3 id={`${detailsId}-title`}>
+          {title
+            .trimStart()
+            .split(/[\r\n]/, 1)[0]
+            ?.trimEnd() || t('sidebar:untitled_session')}
+        </h3>
         <dl>
           <div className="thread-id-row">
             <dt>Thread ID</dt>

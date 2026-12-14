@@ -28,10 +28,15 @@ test('replaces the first prompt with an AI title in both tabs and retains it aft
   await page.getByRole('textbox', { name: '任务内容', exact: true }).fill(firstPrompt);
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   await expect(title).toHaveText(firstPrompt);
+  const row = page.locator(`[data-thread-id="${id}"]`).locator('..');
+  await row.locator('.thread-details-trigger').click();
+  const heading = row.getByTestId('thread-details').getByRole('heading');
+  await expect(heading).toHaveText(firstPrompt);
   await other.locator(`[data-thread-id="${id}"]`).click();
   await page.screenshot({ path: testInfo.outputPath('thread-title-before.png'), fullPage: true });
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
   await expect(title).toHaveText(generatedTitle);
+  await expect(heading).toHaveText(generatedTitle);
   await expect(page.locator('.topbar h1')).toHaveText(generatedTitle);
   await expect(other.locator('.topbar h1')).toHaveText(generatedTitle);
   await expect(other.locator(`[data-thread-id="${id}"] .thread-title`)).toHaveText(generatedTitle);

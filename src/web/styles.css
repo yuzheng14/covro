@@ -4059,6 +4059,10 @@ dd {
   overflow-wrap: anywhere;
 }
 .thread-details h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   margin-bottom: 10px;
   color: light-dark(#35463e, var(--dark-text));
   font-size: 13px;
