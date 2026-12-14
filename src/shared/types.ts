@@ -187,6 +187,7 @@ export interface ItemView {
   text?: string;
   images?: string[];
   imageCount?: number;
+  attachments?: import('./attachments.js').MediaAttachment[];
   /** Literal local attachments supplied by Codex, never browser upload names or URLs. */
   localAttachmentPaths?: string[];
   command?: string;
@@ -488,6 +489,8 @@ export interface ResumeThreadInput extends CreateThreadInput {
   confirmExternalStopped?: boolean;
 }
 export interface TaskMessage {
+  /** IDs of ready media uploads in this draft, never client paths or encoded media. */
+  attachmentIds?: string[];
   files?: import('./file-references.js').FileReference[];
   skills?: import('./skills.js').SkillReference[];
   text: string;

@@ -55,7 +55,7 @@ export async function videoToolAvailable(
         server.runtimeStatus !== 'connected' ||
         server.httpOrigin !== 'https://chatgpt.com' ||
         server.toolsError ||
-        server.authStatus === 'notLoggedIn' ||
+        !['oAuth', 'bearerToken'].includes(server.authStatus) ||
         (server.httpUrl && new URL(server.httpUrl).origin !== server.httpOrigin)
       )
         continue;
@@ -92,7 +92,16 @@ export function checkMediaModel(model: ModelInfo | undefined, video: boolean) {
     );
 }
 
+const videoMarker = `[Covro video attachment] Use only the Video Understanding connector (${connectorId}) get_metadata with local path `;
+export function isVideoReference(text: string) {
+  return text.startsWith(videoMarker) && text.endsWith('Do not send this file elsewhere.');
+}
+export function withoutVideoReferences(text: string) {
+  const marker = text.indexOf(videoMarker);
+  return marker < 0 ? text : text.slice(0, marker).trimEnd();
+}
+
 /** Never interpolate browser-supplied names or descriptions into instructions. */
 export function videoReference(path: string) {
-  return `[Covro video attachment] Use only the Video Understanding connector (${connectorId}) get_metadata with local path ${JSON.stringify(path)}, then video_view with its source_ref. If unavailable, report the failure. Do not send this file elsewhere.`;
+  return `${videoMarker}${JSON.stringify(path)}, then video_view with its source_ref. If unavailable, report the failure. Do not send this file elsewhere.`;
 }

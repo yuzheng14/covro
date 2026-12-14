@@ -106,6 +106,7 @@ export async function startGateway(
       store: new OperationStore(db.database, logger.child({ component: 'operations' })),
       projects: new ProjectRegistry(config.projects, db.database),
       codex,
+      attachmentDirectory: config.dataDir,
       workspacesRoot: join(config.dataDir, 'workspaces'),
       limits: config.limits,
       authMode: config.auth.mode,

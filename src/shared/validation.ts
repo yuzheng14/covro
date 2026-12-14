@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_MEDIA_ATTACHMENTS } from './attachments.js';
 import { imageDataBytes } from './images.js';
 import type { TaskMessage } from './types.js';
 import { threadNameError } from './thread-name.js';
@@ -118,6 +119,11 @@ export const resumeThreadSchema = createThreadSchema.extend({
   confirmExternalStopped: z.boolean().optional(),
 });
 const taskFields = {
+  attachmentIds: z
+    .array(z.uuid().toLowerCase())
+    .max(MAX_MEDIA_ATTACHMENTS)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
   files: z
     .array(
       z
@@ -149,25 +155,29 @@ const taskFields = {
     .array(z.string().refine((value) => imageDataBytes(value) !== undefined, 'Invalid image'))
     .optional(),
 };
-const hasContent = (input: TaskMessage) => Boolean(input.text.trim() || input.images?.length);
+const hasContent = (input: TaskMessage) =>
+  Boolean(input.text.trim() || input.images?.length || input.attachmentIds?.length);
 export const startTurnSchema = createThreadSchema
   .extend({
     ...taskFields,
     taskKind: z.literal('init').optional(),
   })
-  .refine(hasContent, 'Text or an image is required')
+  .refine(hasContent, 'Text or an attachment is required')
   .refine(
     (input) =>
       input.taskKind !== 'init' ||
-      (!input.images?.length && !input.skills?.length && !input.files?.length),
-    'Project initialization cannot include images',
+      (!input.images?.length &&
+        !input.attachmentIds?.length &&
+        !input.skills?.length &&
+        !input.files?.length),
+    'Project initialization cannot include attachments',
   );
 export const steerSchema = operationSchema
   .extend({
     expectedTurnId: idSchema,
     ...taskFields,
   })
-  .refine(hasContent, 'Text or an image is required');
+  .refine(hasContent, 'Text or an attachment is required');
 export const goalMutationSchema = z.discriminatedUnion('action', [
   operationSchema.extend({
     action: z.literal('clear'),

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { checkMediaModel, videoToolAvailable } from '../../src/codex/media-input.js';
 import type { McpServerStatus } from '../../src/codex/generated/v2/McpServerStatus.js';
-import { taskInput } from '../../src/codex/mapping.js';
+import { taskInput, mapItem } from '../../src/codex/mapping.js';
 
 const tool = (name: string, field: string) => ({
   name: 'video_understanding_' + name,
@@ -36,6 +36,7 @@ it('requires both verified tools on the same connected server, with a thread-sco
     { httpUrl: 'https://invalid.example' },
     { runtimeStatus: 'starting' },
     { authStatus: 'notLoggedIn' },
+    { authStatus: 'unknown' },
     { toolsError: 'unavailable' },
     { tools: { ...server.tools, view: tool('video_view', 'url') } },
     { tools: { ...server.tools, metadata: { ...tool('get_metadata', 'path'), _meta: {} } } },
@@ -72,4 +73,20 @@ it('does not infer audio or vision from a model name and keeps media separate fr
     { type: 'localAudio', path: '/example.wav' },
     { type: 'text', text: expect.stringContaining('connector_openai_video_tool') },
   ]);
+});
+
+it('hides server video references when rendering the native user message, preserving ordinary text', () => {
+  const text = '[Covro video attachment] Please describe what happens.';
+  const content = taskInput(
+    text,
+    [],
+    [],
+    [
+      { kind: 'video', path: '/private/upload.mp4' },
+      { kind: 'video', path: '/private/upload.mov' },
+    ],
+  );
+  expect(mapItem({ type: 'userMessage', id: 'native', content, clientId: 'client' }).text).toBe(
+    text,
+  );
 });

@@ -40,6 +40,10 @@ function renderItem(item: ItemView): string {
     parts.push(`### ${heading} · ${line(peer)}`, item.text ?? '');
   } else if (item.type === 'userMessage' || item.type === 'agentMessage') {
     parts.push(`### ${item.type === 'userMessage' ? '用户' : '助手'}`, item.text ?? '');
+    if (item.attachments?.length)
+      parts.push(
+        `> [${item.attachments.length} 个音视频附件未嵌入导出文件，文件名和主机路径均已省略。]`,
+      );
     const count = Math.max(item.imageCount ?? 0, item.images?.length ?? 0);
     if (count) parts.push(`> [${count} 张图片未嵌入导出文件；图片内容、地址和本地路径均已省略。]`);
   } else if (item.type === 'commandExecution') {

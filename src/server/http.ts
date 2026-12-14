@@ -20,7 +20,13 @@ import type { Operation } from '../shared/types.js';
 import type { AppConfig } from './config.js';
 import { ConfigStore } from './config-store.js';
 import { projectPathPreview, resolveProjectPath } from './project-paths.js';
-import { createAuthenticator, type Authenticator, type Identity } from './auth.js';
+import { attachmentId, attachmentOwner, uploadHeader } from './attachments.js';
+import {
+  isAttachmentUpload,
+  createAuthenticator,
+  type Authenticator,
+  type Identity,
+} from './auth.js';
 import type { GatewayService } from './service.js';
 import { socketHandlers } from './websocket.js';
 import { z } from 'zod';
@@ -131,6 +137,7 @@ export function createApp({
     await next();
   });
   app.use('/api/*', (c, next) => {
+    if (isAttachmentUpload(c.req.raw)) return next();
     if (/^\/api\/threads\/[^/]+\/(turns|steer)$/.test(c.req.path)) return next();
     return bodyLimit({
       maxSize: 512 * 1024,
@@ -566,6 +573,38 @@ export function createApp({
     c.header('X-Export-Completeness', exported.partial ? 'partial' : 'saved-history');
     return c.body(exported.markdown);
   });
+  app.put('/api/attachments/:id', async (c) => {
+    const attachment = await service.attachments.upload(
+      attachmentId.parse(c.req.param('id')),
+      uploadHeader(c.req.header('X-Covro-Attachment')),
+      c.req.raw,
+    );
+    return c.json(attachment, 201);
+  });
+  app.post('/api/attachments/:id/renew', async (c) => {
+    const { owner, creationId } = z
+      .strictObject({ owner: attachmentOwner, creationId: z.uuid().optional() })
+      .parse(await c.req.json());
+    return c.json(
+      service.attachments.renew(attachmentId.parse(c.req.param('id')), owner, creationId),
+    );
+  });
+  app.delete('/api/attachments/:id', async (c) => {
+    const { owner } = z.strictObject({ owner: attachmentOwner }).parse(await c.req.json());
+    service.attachments.remove(attachmentId.parse(c.req.param('id')), owner);
+    return c.body(null, 204);
+  });
+  app.get('/api/threads/:threadId/attachments/:id', async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Cross-Origin-Resource-Policy', 'same-origin');
+    const media = await service.attachments.open(
+      id(c.req.param('threadId')),
+      attachmentId.parse(c.req.param('id')),
+    );
+    const { body, status, headers } = await streamMedia(media, c.req.raw);
+    return c.newResponse(body, status, headers);
+  });
   app.get('/api/threads/:threadId/images', async (c) => {
     c.header('Cache-Control', 'private, no-store');
     c.header('X-Content-Type-Options', 'nosniff');
@@ -830,8 +869,8 @@ export function createApp({
     c.header(
       'Content-Security-Policy',
       // Remote Markdown images load directly in the browser, including HTTPS redirects.
-      // Keep scripts, connections and all other resource policies restricted as before.
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+      // Draft audio and video use object URLs. Only same-origin files play after submission.
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
     );
     await next();
   });

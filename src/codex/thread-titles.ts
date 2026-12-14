@@ -1,3 +1,4 @@
+import { isVideoReference } from './media-input.js';
 import { randomUUID } from 'node:crypto';
 import { nullLogger, type Logger } from '../logging/logger.js';
 import { errorFields } from '../logging/fields.js';
@@ -242,7 +243,7 @@ export class ThreadTitles {
     if (event.method === 'item/completed' && event.params.item.type === 'userMessage') {
       const text = event.params.item.content
         .flatMap((input) => {
-          if (input.type !== 'text') return [];
+          if (input.type !== 'text' || isVideoReference(input.text)) return [];
           // CLI removes its IDE context wrapper before constructing the title prompt.
           return input.text.split('## My request for Codex:').at(-1)!.trim();
         })

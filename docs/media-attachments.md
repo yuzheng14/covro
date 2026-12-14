@@ -1,0 +1,51 @@
+# Media attachment API
+
+[简体中文](#简体中文)
+
+This guide covers the server and Codex adapter in the development branch. The Web composer integration is pending. Existing image paste, path-based media previews and slash commands keep their current interfaces.
+
+## Upload and send
+
+1. Generate a fresh UUID for each attachment. Use `{threadId}` for an existing conversation. For the first message, use `{creationId, projectId}`, where `creationId` is the future `thread.create` operation ID and `projectId` is the project ID or `null`. Only its acknowledged creation receipt can bind the upload to a thread.
+2. Send the raw file to `PUT /api/attachments/:id` with the normal authentication and Origin, `Content-Type: application/octet-stream` and `X-Covro-Attachment: encodeURIComponent(JSON.stringify({owner, name, size, contentType}))`. Size is in bytes. A 201 response contains `{id, name, size, kind, contentType, expiresAt}`. The expiry is in Unix milliseconds. Uploading only stores a file on the host. The client can cancel the HTTP request. If the receipt is lost, check with renew before uploading again.
+3. Keep the file, text and IDs together in the owning draft or queue entry. In `POST /api/threads/:threadId/turns` or `.../steer`, include `attachmentIds` alongside the existing `text`, `images` and operation ID. Text may be empty. Steer still requires `expectedTurnId`. Project initialization excludes attachments. The service accepts up to four distinct audio/video IDs per message, **16 MiB of audio in total** and **128 MiB per video**.
+4. Use `ItemView.attachments` for history. Each entry omits the expiry and host path. Authenticated `GET` and `HEAD /api/threads/:threadId/attachments/:id` support single byte ranges. A fork or another conversation in the same project gets no grant. The generic local preview routes exclude the private attachment directory even with full preview access.
+
+## Retention and retry
+
+- Unsubmitted uploads expire after 24 hours. Renew queued items before expiry with `POST /api/attachments/:id/renew` and JSON `{owner}`. After a **definite** creation failure, use `{owner, creationId: newId}` to rebind to an unused creation key in the same project. After successful creation use `{threadId}` as owner. Explicitly discard a draft file with `DELETE /api/attachments/:id` and JSON `{owner}`. Moving a queue entry back to a draft should retain the upload.
+- On an upload error, preserve the original file for retry. An interrupted stream is cleaned up. Startup removes abandoned partial uploads and checks expiry, then checks run hourly. The instance reserves up to 2 GiB for pending uploads, 512 draft files and eight concurrent writers. Proxy limits may be lower.
+- On a definite submission failure, keep the text and ready IDs. Correct the problem and retry with a new operation ID. If the result is unknown, reconcile the **same** ID and request. Never retry automatically with a different ID. Acknowledged and uncertain submissions retain their files across restarts and archive. No automatic history purge is configured. Monitor disk space. Include `dataDir/media-attachments-v1` separately in host storage planning. Covro database backups do not include these files, and replacing a file invalidates its identity check.
+
+## Capability and verification boundaries
+
+Codex CLI 0.177.4 reported audio for `gpt-6.3-astra` in the isolated local provider catalog. The adapter rechecks the effective provider and model at dispatch. WAV, MP3, M4A, Ogg (Opus/Vorbis) and audio WebM (Opus/Vorbis) use `localAudio`. Codex can send the complete audio to the provider as `input_audio` and may reuse it in later context. A raw FLAC file is rejected. Container checks cannot guarantee decoding.
+
+MP4, WebM and MOV have no native video input. Video requires both image and audio modalities. At send time the adapter checks the thread's connected, authenticated `codex_apps` catalog, HTTPS origin, Video Understanding connector identity and tool parameters. If verified, it passes a local file reference to the model with instructions for that connector. A tool call can upload the file for processing. Covro does not call the tool during upload or discovery. If capabilities cannot be verified the whole submission fails. A successful turn receipt, playback or tool listing alone cannot establish analysis.
+
+On macOS arm64, a real 0.177.4 app-server sent the complete audio to a loopback Responses receiver for an audio-only first message, an image plus audio follow-up and an audio steer. No paid model ran. This isolated instance had no verified video tool. Separately, the testing session's Video Understanding tool read stored WebM (VP9/Opus) and MOV (H.264/AAC and HEVC/AAC) samples. The visual and tone-count checks passed for WebM and HEVC. In one H.264 sample the listener miscounted tones even though the returned track contained every pulse. MP4 (H.264/AAC) upload was verified here. Real managed-model analysis and phone recordings still need independent acceptance.
+
+## 简体中文
+
+本指南描述开发分支的服务端与 Codex 适配层。Web 输入框尚待接入。已有图片粘贴、主机音视频路径预览及 Slash 命令沿用原有接口。
+
+### 上传与发送
+
+1. 每个附件使用独立 UUID。已有会话的 `owner` 为 `{threadId}`。首条消息使用 `{creationId, projectId}`，其中 `creationId` 需与随后 `thread.create` 的操作 ID 一致，未分配项目时 `projectId` 为 `null`。只有对应创建操作的成功回执可以绑定会话。
+2. 使用现有认证和 Origin 发送 `PUT /api/attachments/:id`，正文为原始文件，标头为 `Content-Type: application/octet-stream` 和 `X-Covro-Attachment: encodeURIComponent(JSON.stringify({owner, name, size, contentType}))`。大小以字节计。201 返回 `{id, name, size, kind, contentType, expiresAt}`，过期时间为 Unix 毫秒。此时只保存到主机。客户端可取消上传。丢失上传回执时先尝试续期确认。
+3. 在所属草稿或队列项中一起保留文件、文字与 ID。向 `POST /api/threads/:threadId/turns` 或 `.../steer` 提交 `attachmentIds`、原有 `text`、`images` 和操作 ID。文字可为空。追加要求仍需 `expectedTurnId`。项目初始化不可携带附件。每条消息最多四个不同音视频附件，**音频合计 16 MiB，视频每个 128 MiB**。
+4. 历史使用 `ItemView.attachments`，其中没有过期时间和主机路径。登录后可用 `GET` 或 `HEAD /api/threads/:threadId/attachments/:id` 回放，支持单段 Range。派生会话和同项目其他会话都不会继承文件授权。即使启用完全访问，普通主机预览接口也排除附件私有目录。
+
+### 保留和重试
+
+- 未提交上传有效期 24 小时。队列项到期前通过 `POST /api/attachments/:id/renew` 和 JSON `{owner}` 续期。仅当创建明确失败时，才可使用 `{owner, creationId: newId}` 换成同项目未使用的创建操作 ID。创建成功后使用 `{threadId}` 作为 owner。明确丢弃草稿附件时使用 `DELETE /api/attachments/:id` 和 JSON `{owner}`。移回草稿应保留上传。
+- 上传失败保留原文件以便重试。中断时清理部分文件，启动时清理遗留的未完成上传并检查过期，此后每小时检查。每实例限制待提交文件合计 2 GiB、512 个草稿文件和 8 个并发写入。代理上限可能更低。
+- 发送明确失败时保留文字和可重试 ID，修正后使用新的操作 ID。结果未知时只用原操作 ID 和相同请求核对，禁止自动换 ID 重发。已确认或结果未知的文件在重启、归档后继续保留，历史文件不自动清除。需监控磁盘，单独规划 `dataDir/media-attachments-v1` 的存储。Covro 数据库备份不包含这些文件，替换文件会导致身份校验失效。
+
+### 能力和验证范围
+
+Codex CLI 0.177.4 在隔离提供方目录中为 `gpt-6.3-astra` 声明音频能力，派发时按实际提供方和模型复查。WAV、MP3、M4A、Ogg（Opus/Vorbis）、音频 WebM（Opus/Vorbis）通过 `localAudio` 提交。Codex 可将完整音频作为 `input_audio` 交给提供方，后续上下文可能再次使用。拒绝裸 FLAC 文件。容器检查不能保证解码成功。
+
+MP4、WebM、MOV 没有原生视频输入。视频要求模型支持图像和音频。发送时按会话检查已连接且已认证的 `codex_apps` 目录、HTTPS 来源、Video Understanding 连接器身份和工具参数。通过后将本地引用和指定连接器的使用说明交给模型。工具调用可能上传文件处理。上传和能力探测阶段不会调用分析工具。能力无法核实时拒绝整条消息。回执成功、可播放或工具可见都不足以证明内容分析成功。
+
+macOS arm64 下，真实 0.177.4 app-server 在首条纯音频、已有会话图片加音频及纯音频追加要求中，将完整音频传给本地回环 Responses 接收器。未调用付费模型。该隔离实例无可核实的视频工具。独立测试会话的 Video Understanding 读到了 Covro 保存的 WebM（VP9/Opus）、MOV（H.264/AAC 和 HEVC/AAC）。WebM 与 HEVC 的画面与音数均答对。一次 H.264 样例的音数听辨有误，复核返回音轨时所有脉冲均在。此处 MP4（H.264/AAC）核验了上传。真实受管模型分析和真机录屏仍待单独验收。

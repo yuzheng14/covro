@@ -717,6 +717,15 @@ it('rejects foreign origin before upgrade, validates JSON, and never serves SPA 
   }
   const navigation = await fetch(origin + '/thread/any', { headers: { accept: 'text/html' } });
   expect(navigation.status).toBe(200);
+  const directives = navigation.headers.get('content-security-policy')?.split('; ');
+  expect(directives).toEqual(
+    expect.arrayContaining([
+      "media-src 'self' blob:",
+      "default-src 'self'",
+      "script-src 'self'",
+      "connect-src 'self'",
+    ]),
+  );
   expect(await navigation.text()).toContain('Codex test');
 });
 it('restores pending approval and accepts exactly one competing decision', async () => {

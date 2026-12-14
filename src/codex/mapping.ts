@@ -18,7 +18,12 @@ import type { TurnStartParams } from './generated/v2/TurnStartParams.js';
 import type { ReasoningEffort } from './generated/ReasoningEffort.js';
 import type { UserInput } from './generated/v2/UserInput.js';
 import { parseQuestionReplies } from '../shared/async-questions.js';
-import { videoReference, type MediaInput } from './media-input.js';
+import {
+  videoReference,
+  isVideoReference,
+  withoutVideoReferences,
+  type MediaInput,
+} from './media-input.js';
 import { imageDataBytes } from '../shared/images.js';
 import { CodexError, isRecord } from './transport.js';
 
@@ -95,7 +100,7 @@ export function mapThread(thread: Thread): ThreadView {
     cwd: thread.cwd,
     source: typeof thread.source === 'string' ? thread.source : JSON.stringify(thread.source),
     originator: typeof thread.originator === 'string' ? thread.originator : null,
-    title: thread.name || thread.preview || '新会话',
+    title: thread.name || withoutVideoReferences(thread.preview ?? '') || '新会话',
     // List/metadata responses omit turns. The native preview is history evidence.
     hasMessages: Boolean(thread.preview) || thread.turns.length > 0,
     ...(thread.historyMode === 'legacy' || thread.historyMode === 'paginated'
@@ -255,6 +260,7 @@ export function mapItem(item: ThreadItem): ItemView {
           : item.content
               .filter(
                 (input) =>
+                  !(input.type === 'text' && isVideoReference(input.text)) &&
                   input.type !== 'image' &&
                   input.type !== 'localImage' &&
                   input.type !== 'localAudio',

@@ -25,6 +25,7 @@ import type {
   FileSearchQuery,
   FileSearchResult,
 } from '../shared/file-references.js';
+import { AttachmentStore } from './attachments.js';
 import { containsPath } from './projects.js';
 import type { CodexClient, CodexDiagnostics, CodexEvent } from '../codex/types.js';
 import type { StreamedItem } from './thread-patch.js';
@@ -184,6 +185,7 @@ export interface GatewayOptions {
   store: OperationStore;
   projects: ProjectRegistry;
   workspacesRoot?: string;
+  attachmentDirectory?: string;
   codexHome?: string;
   codex: CodexClient;
   limits?: { eventBytes: number; itemBytes: number; wsBytes?: number };
@@ -203,6 +205,12 @@ export class GatewayService {
   private loopTick?: Promise<void>;
   private loopsOffline = false;
   private readonly manualStarts = new Map<string, number>();
+  private readonly attachmentStore?: AttachmentStore;
+  get attachments() {
+    if (!this.attachmentStore)
+      throw new AppError('ATTACHMENT_STORAGE', 'Attachments are unavailable.', 503);
+    return this.attachmentStore;
+  }
   readonly previewAccess: PreviewAccess;
   readonly projectClones: ProjectClones;
   readonly shell: ShellService;
@@ -298,6 +306,16 @@ export class GatewayService {
     );
     this.currentEpoch = this.codex.epoch;
     this.store.recover();
+    if (options.attachmentDirectory)
+      this.attachmentStore = new AttachmentStore(
+        options.attachmentDirectory,
+        this.store,
+        (owner) => {
+          if ('threadId' in owner) this.sessionWorkspace(owner.threadId);
+          else if (owner.projectId !== null) this.projects.get(owner.projectId);
+        },
+        this.logger.child({ component: 'attachments' }),
+      );
     this.loops = new SessionLoopStore(this.store.database);
     this.loops.skipMissed(Date.now());
     this.removeListener = this.codex.onEvent((event) => this.consume(event));
@@ -862,6 +880,7 @@ export class GatewayService {
     return {
       cwd,
       excluded: [
+        ...(this.attachmentStore ? [this.attachmentStore.root] : []),
         ...this.projects.referenceRoots().filter((root) => root !== cwd && containsPath(cwd, root)),
         ...this.workspaces
           .allocations()
@@ -1801,6 +1820,7 @@ export class GatewayService {
     // Revalidate ownership after the read; a project may have been removed while it was pending.
     if (link) this.workspaces.assertOwnership(link.projectId, thread.cwd, thread.id);
     else this.workspaces.findOwner(thread.cwd, thread.id);
+    this.attachmentStore?.present(thread);
     return renderThreadExport(
       { ...thread, turns: this.observeSessionMessages(threadId, thread.turns) },
       {
@@ -1873,10 +1893,13 @@ export class GatewayService {
     const version = this.previewAccess.version;
     const scope: FileScope = {
       cwd,
-      excludedRoots: this.workspaces
-        .allocations()
-        .filter((row) => row.threadId !== threadId)
-        .map((row) => row.canonicalRoot),
+      excludedRoots: [
+        ...(this.attachmentStore ? [this.attachmentStore.root] : []),
+        ...this.workspaces
+          .allocations()
+          .filter((row) => row.threadId !== threadId)
+          .map((row) => row.canonicalRoot),
+      ],
       roots: [
         { canonicalRoot: ownership.canonicalRoot, aliases: [ownership.rootPath] },
         ...(link.projectId === null ? [] : this.fileTemporaryRoots),
@@ -2153,6 +2176,17 @@ export class GatewayService {
       this.publishThread(forked.id);
       return { result: { threadId: forked.id, forkedFromId: threadId } };
     });
+  }
+
+  private claimAttachments(threadId: string, input: StartTurnInput | SteerInput) {
+    if (!input.attachmentIds?.length) return;
+    if (!this.codex.mediaInput)
+      throw new AppError(
+        'MEDIA_INPUT_UNVERIFIED',
+        'Media input is unavailable in this runtime.',
+        409,
+      );
+    return this.attachments.claim(threadId, input.clientOperationId, input.attachmentIds);
   }
 
   async startTurn(threadId: string, input: StartTurnInput): Promise<Operation> {
@@ -3031,6 +3065,7 @@ export class GatewayService {
                 input.clientOperationId,
               )
           : undefined;
+      const attachments = this.claimAttachments(threadId, input);
       this.store.dispatch(
         input.clientOperationId,
         {
@@ -3038,10 +3073,10 @@ export class GatewayService {
           workspaceKey: ownership.workspaceKey,
           codexEpoch: this.codex.epoch,
         },
-        message.text || message.images?.length
+        message.text || message.images?.length || attachments
           ? {
               threadId,
-              item: submittedUserMessage(input.clientOperationId, message),
+              item: submittedUserMessage(input.clientOperationId, message, attachments?.items),
             }
           : undefined,
         claimLoop,
@@ -3074,7 +3109,11 @@ export class GatewayService {
         input.images,
         skills.length ? skills : undefined,
         input.clientOperationId,
-        ...(adaptive ? [adaptiveLoopOutputSchema] : []),
+        ...(attachments
+          ? ([undefined, attachments.media] as const)
+          : adaptive
+            ? ([adaptiveLoopOutputSchema] as const)
+            : ([] as const)),
       );
       this.store.attachTurn(input.clientOperationId, turn.id);
       this.turnBaselines.delete(input.clientOperationId);
@@ -3401,10 +3440,15 @@ export class GatewayService {
       }
       if (parseQuestionReplies(message))
         await this.claimQuestionReplies(threadId, message, input.clientOperationId);
+      const attachments = this.claimAttachments(threadId, input);
       this.store.dispatch(input.clientOperationId, undefined, {
         threadId,
         turnId: input.expectedTurnId,
-        item: submittedUserMessage(input.clientOperationId, { ...input, text: message }),
+        item: submittedUserMessage(
+          input.clientOperationId,
+          { ...input, text: message },
+          attachments?.items,
+        ),
       });
       this.publishThread(threadId);
       const result = await this.codex.steerTurn(
@@ -3413,6 +3457,7 @@ export class GatewayService {
         message,
         input.images,
         input.clientOperationId,
+        ...(attachments ? [attachments.media] : []),
       );
       return { result: { threadId, turnId: result.turnId }, turnId: result.turnId };
     });
@@ -3751,6 +3796,7 @@ export class GatewayService {
 
   async shutdown(): Promise<void> {
     this.accepting = false;
+    this.attachmentStore?.close();
     this.projectGithubRepositories.close();
     this.stopLoopScheduler();
     await Promise.allSettled([...this.instructionWrites, ...this.defaultWrites]);
@@ -4275,6 +4321,7 @@ export class GatewayService {
   }
 
   private threadView(thread: ThreadView, copy = true, includeQuestions = true): ThreadView {
+    this.attachmentStore?.present(thread);
     const submissions = new Map(
       this.store.pendingMessages(thread.id).map((message) => [message.id, message]),
     );

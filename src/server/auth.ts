@@ -5,6 +5,13 @@ export interface Identity {
   subject?: string;
   expiresAt?: number;
 }
+/** Only the dedicated UUID route may receive binary request bodies. */
+export function isAttachmentUpload(request: Request) {
+  return (
+    request.method === 'PUT' &&
+    /^\/api\/attachments\/[0-9a-f-]{36}$/i.test(new URL(request.url).pathname)
+  );
+}
 export function createAuthenticator(
   config: AppConfig,
   testKey?: JWTVerifyGetKey | CryptoKey | Uint8Array,
@@ -34,12 +41,12 @@ export function createAuthenticator(
         'Request Origin does not match a configured origin',
         403,
       );
+    const expected = isAttachmentUpload(request) ? 'application/octet-stream' : 'application/json';
     if (
       mutating &&
-      request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !==
-        'application/json'
+      request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== expected
     )
-      throw new AppError('INVALID_CONTENT_TYPE', 'Expected application/json', 415);
+      throw new AppError('INVALID_CONTENT_TYPE', 'Expected ' + expected, 415);
     if (!access || !key) return {};
     const token = request.headers.get('cf-access-jwt-assertion');
     if (!token) throw new AppError('UNAUTHENTICATED', 'Cloudflare Access login is required', 401);

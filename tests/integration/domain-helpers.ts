@@ -248,9 +248,11 @@ export function harness(
   logger?: Logger,
   {
     withUnassigned,
+    withAttachments,
     ...options
   }: Pick<GatewayOptions, 'maintenancePending'> & {
     withUnassigned?: boolean;
+    withAttachments?: boolean;
   } = {},
 ) {
   const { directory, filename, db, store, close } = databaseHarness(logger);
@@ -263,6 +265,7 @@ export function harness(
     projects,
     codex,
     logger,
+    attachmentDirectory: withAttachments ? join(directory, 'data') : undefined,
     workspacesRoot: withUnassigned ? join(directory, 'workspaces') : undefined,
     ...options,
   });
