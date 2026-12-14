@@ -3,6 +3,16 @@ import { request } from '../../src/web/lib/api';
 
 afterEach(() => vi.unstubAllGlobals());
 describe('HTTP authentication and uncertain transport handling', () => {
+  it('keeps gateway timeout pages retryable when reading the workspace', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('Gateway Timeout', { status: 504 })),
+    );
+    await expect(request('/api/projects')).rejects.toMatchObject({
+      status: 504,
+      authenticationRequired: false,
+    });
+  });
   it('recognizes Access login HTML without treating it as JSON or retrying a mutation', async () => {
     const fetch = vi
       .fn()

@@ -23,7 +23,7 @@ import { toThreadSummary } from '../../shared/thread-summary';
 import { submittedUserMessage } from '../../shared/user-message';
 import { messageConfirmed, withPendingMessages } from '../lib/pending-user-messages';
 import type { PendingUserMessage } from '../../shared/types';
-import { api, HttpError, request } from '../lib/api';
+import { api, HttpError, request, workspaceReadTimeout } from '../lib/api';
 import { pendingSettings } from '../lib/settings';
 import { readSessionSettings, saveSessionSettings } from '../lib/session-settings';
 import {
@@ -55,6 +55,15 @@ import {
 import { useUpgradeReloadState } from '../lib/upgrade-reload';
 import { useQuestionSkips, type QuestionSkip } from './useQuestionSkips';
 
+function loadError(problem: unknown) {
+  if (problem instanceof HttpError) return readableError(problem);
+  return message(
+    problem instanceof Error && problem.name === 'TimeoutError'
+      ? 'workspace:load_timeout'
+      : 'workspace:load_failed',
+  );
+}
+
 function preferredProject() {
   try {
     return localStorage.getItem('codex-web.project') ?? '';
@@ -68,7 +77,9 @@ export function useWorkspace() {
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const projectsLoadedRef = useRef(false);
   const projectRevision = useRef(0);
-  const projectReadSequence = useRef(0);
+  const projectRead = useRef<AbortController>(undefined);
+  const [projectsError, setProjectsError] = useState<string>();
+  const [systemError, setSystemError] = useState<string>();
   const [projectId, setActiveProjectId] = useState(preferredProject);
   const projectsRef = useRef<Project[]>([]);
   const [operations, setOperations] = useState<SavedOperation[]>(readOperations);
@@ -102,7 +113,15 @@ export function useWorkspace() {
     },
     [],
   );
-  const [threadReadFailure, setThreadReadFailure] = useState<{ id: string; status: number }>();
+  const [threadReadFailure, setThreadReadFailure] = useState<{
+    id: string;
+    status: number;
+    message: string;
+  }>();
+  const [browserOffline, setBrowserOffline] = useState(!navigator.onLine);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const retryFeedback = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [selectedId, setSelectedId] = useState<string>();
   const [notificationTarget, setNotificationTarget] = useState<{
     threadId: string;
@@ -213,6 +232,7 @@ export function useWorkspace() {
     >(),
   );
   const detailReadSequence = useRef(0);
+  const metadataCheck = useRef<{ id: string; controller: AbortController }>(undefined);
   const selectionRestoreRef = useRef<number | undefined>(undefined);
   const [restoringSelection, setRestoringSelection] = useState(false);
   const getProjectSettings = useCallback(
@@ -228,11 +248,25 @@ export function useWorkspace() {
   }, []);
 
   const report = useCallback((problem: unknown, threadId?: string, operationId?: string) => {
+    if (problem instanceof HttpError && problem.authenticationRequired) {
+      setAuthRequired(true);
+      return;
+    }
     errorOperation.current = operationId;
     setError(readableError(problem));
     setErrorThreadId(threadId);
     setErrorDetails(problem instanceof HttpError ? problem.problem.details : undefined);
-    if (problem instanceof HttpError && problem.authenticationRequired) setAuthRequired(true);
+  }, []);
+  const reportReadFailure = useCallback((id: string, problem: unknown) => {
+    if (problem instanceof HttpError && problem.authenticationRequired) {
+      setAuthRequired(true);
+      return;
+    }
+    setThreadReadFailure({
+      id,
+      status: problem instanceof HttpError ? problem.status : 0,
+      message: loadError(problem),
+    });
   }, []);
   const approvals = useApprovals(
     projectId,
@@ -249,13 +283,16 @@ export function useWorkspace() {
   const refreshSystem = useCallback(async () => {
     const read = systemSnapshotGuard.current.beginRead();
     try {
-      const next = await api.system();
+      const next = await api.system(AbortSignal.timeout(workspaceReadTimeout));
       if (systemSnapshotGuard.current.canApplyRead(read)) {
+        setSystemError(undefined);
         setSystem(next);
         return next;
       }
     } catch (problem) {
-      if (systemSnapshotGuard.current.canApplyRead(read)) report(problem);
+      if (!systemSnapshotGuard.current.canApplyRead(read)) return;
+      if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
+      else setSystemError(loadError(problem));
     }
   }, [report]);
   const track = useCallback((update: (previous: SavedOperation[]) => SavedOperation[]) => {
@@ -300,10 +337,17 @@ export function useWorkspace() {
           read: (next) => api.threads(id, next, archived, signal),
           isCurrent: () => store.isCurrent(read),
         });
+        controller.signal.throwIfAborted();
         if (page && store.finishRead(read, page)) setProjectThreads(store.snapshot);
       } catch (problem) {
+        if (!store.isCurrent(read)) return;
+        if (controller.signal.aborted) {
+          if (store.failRead(read, message('workspace:load_failed'), cursor))
+            setProjectThreads(store.snapshot);
+          return;
+        }
         const forbidden = problem instanceof HttpError && [401, 403, 404].includes(problem.status);
-        if (forbidden && store.isCurrent(read)) void listCacheRef.current?.remove(id);
+        if (forbidden) void listCacheRef.current?.remove(id);
         if (store.failRead(read, readableError(problem), cursor, forbidden))
           setProjectThreads(projectStore.current.snapshot);
         if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
@@ -372,6 +416,8 @@ export function useWorkspace() {
     }
   }, []);
   const clearSelection = useCallback(() => {
+    metadataCheck.current?.controller.abort();
+    metadataCheck.current = undefined;
     const id = selectedRef.current;
     if (id) forgetSelection(id, projectRef.current);
     // Invalidate reads started before leaving the conversation.
@@ -524,6 +570,8 @@ export function useWorkspace() {
     async (id: string, owningProjectId?: string, restoring = false) => {
       const revision = navigationRevision.current;
       const read = ++detailReadSequence.current;
+      metadataCheck.current?.controller.abort();
+      metadataCheck.current = undefined;
       if (!restoring) {
         selectionRestoreRef.current = undefined;
         setRestoringSelection(false);
@@ -561,11 +609,21 @@ export function useWorkspace() {
       if (!project || restoring) {
         // Check remembered selections before subscribing: opening an empty draft
         // would otherwise automatically resume it and put it back into history.
+        const controller = new AbortController();
+        if (restoring) metadataCheck.current = { id, controller };
         try {
-          loaded = await api.threadMetadata(id);
+          loaded = await api.threadMetadata(
+            id,
+            AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]),
+          );
           if (navigationRevision.current !== revision || detailReadSequence.current !== read)
             return;
-          if (project && scopeKey(loaded.projectId) !== project) return;
+          if (controller.signal.aborted) return;
+          metadataCheck.current = undefined;
+          if (project && scopeKey(loaded.projectId) !== project) {
+            if (restoring) discardRestoredSelection();
+            return;
+          }
           project ??= scopeKey(loaded.projectId);
           if (
             restoring &&
@@ -577,19 +635,18 @@ export function useWorkspace() {
           }
           if (restoring) loaded = undefined;
         } catch (problem) {
+          if (controller.signal.aborted) return;
           if (navigationRevision.current === revision && detailReadSequence.current === read) {
             if (
               restoring &&
               problem instanceof HttpError &&
               problem.problem.code === 'THREAD_NOT_FOUND' &&
               !operationsRef.current.some((entry) => blocksTarget(entry, id))
-            )
+            ) {
+              metadataCheck.current = undefined;
               discardRestoredSelection();
-            else {
-              if (problem instanceof HttpError)
-                setThreadReadFailure({ id, status: problem.status });
-              report(problem);
-            }
+            } else if (restoring) reportReadFailure(id, problem);
+            else report(problem);
           }
           return;
         }
@@ -618,10 +675,26 @@ export function useWorkspace() {
         /* Preferences are optional. */
       }
     },
-    [activateProject, report, updateThread],
+    [activateProject, report, reportReadFailure, updateThread],
+  );
+  const restoreThread = useCallback(
+    (id: string, project: string) => {
+      const pending = selectThread(id, project, true);
+      const read = detailReadSequence.current;
+      selectionRestoreRef.current = read;
+      setRestoringSelection(true);
+      return pending.finally(() => {
+        if (selectionRestoreRef.current !== read) return;
+        selectionRestoreRef.current = undefined;
+        setRestoringSelection(false);
+      });
+    },
+    [selectThread],
   );
   const selectProject = useCallback(
     (id: string, restore = false) => {
+      metadataCheck.current?.controller.abort();
+      metadataCheck.current = undefined;
       activateProject(id);
       detailReadSequence.current++;
       selectedRef.current = undefined;
@@ -644,21 +717,13 @@ export function useWorkspace() {
         }
       }
       if (restore && id && remembered) {
-        const pending = selectThread(remembered, id, true);
-        const read = detailReadSequence.current;
-        selectionRestoreRef.current = read;
-        setRestoringSelection(true);
-        void pending.finally(() => {
-          if (selectionRestoreRef.current !== read) return;
-          selectionRestoreRef.current = undefined;
-          setRestoringSelection(false);
-        });
+        void restoreThread(remembered, id);
         return;
       }
       selectionRestoreRef.current = undefined;
       setRestoringSelection(false);
     },
-    [activateProject, selectThread],
+    [activateProject, restoreThread],
   );
   const applyProjects = useCallback(
     (snapshot: ProjectList, refreshLists = false) => {
@@ -685,6 +750,7 @@ export function useWorkspace() {
           !projectsRef.current.some((project) => project.id === entry.id && project.available),
       );
       projectsRef.current = data;
+      setProjectsError(undefined);
       setProjects(snapshot);
       const preferred = projectRef.current;
       if (initial || !ids.has(preferred)) {
@@ -704,22 +770,34 @@ export function useWorkspace() {
   );
   const refreshProjects = useCallback(
     async (refreshLists = false) => {
-      const sequence = ++projectReadSequence.current;
+      // Share startup, manual and reconnect reads. A mutation always needs its own fresh read.
+      if (refreshLists && projectRead.current && !projectRead.current.signal.aborted) return;
+      projectRead.current?.abort();
+      const controller = new AbortController();
+      projectRead.current = controller;
+      setProjectsError(undefined);
       const revision = projectRevision.current;
       try {
-        const snapshot = await api.projects();
-        if (sequence !== projectReadSequence.current) return;
+        const snapshot = await api.projects(
+          AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]),
+        );
+        if (controller.signal.aborted) return;
         if (revision === projectRevision.current) applyProjects(snapshot, refreshLists);
         else if (refreshLists) void refreshProjectsThreads();
       } catch (problem) {
-        if (sequence !== projectReadSequence.current) return;
-        if (revision === projectRevision.current) report(problem);
+        if (controller.signal.aborted) return;
+        if (revision === projectRevision.current) {
+          if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
+          else setProjectsError(loadError(problem));
+        }
         if (
           refreshLists &&
           projectsLoadedRef.current &&
           !(problem instanceof HttpError && problem.authenticationRequired)
         )
           refreshProjectsThreads();
+      } finally {
+        if (projectRead.current === controller) projectRead.current = undefined;
       }
     },
     [applyProjects, refreshProjectsThreads, report],
@@ -753,14 +831,22 @@ export function useWorkspace() {
     [selectThread, changeArchiveView],
   );
 
-  const refreshThread = useCallback(async (expectedId?: string) => {
-    const id = selectedRef.current;
-    const stream = streamRef.current;
-    if (!id || !stream || (expectedId && id !== expectedId)) return;
-    // A remembered session can be readable from cache before its metadata check recovers.
-    stream.select(id, projectRef.current === UNASSIGNED_SCOPE ? null : projectRef.current);
-    await stream.refresh(id);
-  }, []);
+  const refreshThread = useCallback(
+    async (expectedId?: string) => {
+      const id = selectedRef.current;
+      const stream = streamRef.current;
+      if (!id || !stream || (expectedId && id !== expectedId)) return;
+      // Never subscribe a remembered (possibly empty) session before checking its metadata.
+      if (metadataCheck.current?.id === id) {
+        if (selectionRestoreRef.current === undefined) await restoreThread(id, projectRef.current);
+        return;
+      }
+      setThreadReadFailure(undefined);
+      stream.select(id, projectRef.current === UNASSIGNED_SCOPE ? null : projectRef.current);
+      await stream.refresh(id);
+    },
+    [restoreThread],
+  );
   const applyOperation = useCallback(
     (operation: Operation) => {
       const known = operationsRef.current.find(
@@ -1041,36 +1127,51 @@ export function useWorkspace() {
   const { notifyAutomatic, cancelAutomatic, notifyAgent } = notifications;
 
   useEffect(() => {
-    let overviewRead: Promise<unknown> | undefined;
+    if (authRequired) return;
+    let connected = false;
     const refreshOverview = () => {
-      if (overviewRead) return;
-      overviewRead = Promise.all([refreshProjects(true), refreshSystem()]).finally(() => {
-        overviewRead = undefined;
-      });
+      if (!navigator.onLine) return;
+      void refreshProjects(true);
+      void refreshSystem();
     };
     // Attach the overview stream before reading its initial data when possible.
     // HTTP still starts promptly if the socket cannot open.
     const startupFallback = setTimeout(refreshOverview, 150);
     const stream = new ThreadStream({
-      connection: (state) => {
+      connection: (state, manual = false) => {
         setConnection(state);
+        setReconnecting(manual);
+        setBrowserOffline(!navigator.onLine);
+        if (state === 'authenticationRequired') {
+          setAuthRequired(true);
+          return;
+        }
+        if (state === 'disconnected' && (connected || !navigator.onLine)) {
+          connected = false;
+          projectRead.current?.abort();
+          listBatch.current = undefined;
+          for (const read of listReads.current.values()) read.abort();
+          systemSnapshotGuard.current.runtimeEvent();
+          metadataCheck.current?.controller.abort();
+          if (!projectsLoadedRef.current) setProjectsError(message('workspace:load_failed'));
+        }
         if (state === 'connected') {
+          connected = true;
           clearTimeout(startupFallback);
           // The socket can open before the new runtime snapshot arrives.
           // Keep the previous account out of the UI across that gap.
           setSystem((previous) =>
             previous?.accountUsage ? { ...previous, accountUsage: undefined } : previous,
           );
-          if (overviewRead) void refreshSystem();
-          else refreshOverview();
+          refreshOverview();
+          const id = selectedRef.current;
+          if (id && !stream.isWatching(id)) void refreshThread(id);
+          else if (id) setThreadReadFailure(undefined);
           void refreshOperations(true);
         }
       },
       thread: updateThread,
-      readError: (id, problem) => {
-        if (problem instanceof HttpError) setThreadReadFailure({ id, status: problem.status });
-        report(problem, id);
-      },
+      readError: reportReadFailure,
       summary: (summary, cursor) => {
         if (summary.notificationsMuted) cancelAutomatic(summary.id);
         refreshApprovals(summary);
@@ -1092,6 +1193,7 @@ export function useWorkspace() {
       },
       system: (next) => {
         systemSnapshotGuard.current.runtimeEvent();
+        setSystemError(undefined);
         setSystem(next);
       },
       projects: (next) => {
@@ -1107,18 +1209,23 @@ export function useWorkspace() {
     });
     streamRef.current = stream;
     stream.start();
-    if (selectedRef.current)
+    if (selectedRef.current && !metadataCheck.current)
       stream.select(
         selectedRef.current,
         projectRef.current === UNASSIGNED_SCOPE ? null : projectRef.current,
       );
     return () => {
       clearTimeout(startupFallback);
-      projectReadSequence.current++;
+      projectRead.current?.abort();
+      metadataCheck.current?.controller.abort();
+      systemSnapshotGuard.current.runtimeEvent();
+      clearTimeout(retryFeedback.current);
+      retryFeedback.current = undefined;
       stream.stop();
       streamRef.current = undefined;
     };
   }, [
+    authRequired,
     applyOperation,
     refreshApprovals,
     refreshSystem,
@@ -1131,13 +1238,12 @@ export function useWorkspace() {
     notifyAgent,
     refreshThread,
     refreshOperations,
-    report,
+    reportReadFailure,
   ]);
   useEffect(() => {
     if (authRequired) {
       listBatch.current = undefined;
       for (const read of listReads.current.values()) read.abort();
-      streamRef.current?.stop();
       setConnection('authenticationRequired');
     }
   }, [authRequired]);
@@ -1435,6 +1541,22 @@ export function useWorkspace() {
       );
   };
 
+  const retryConnection = () => {
+    const stream = streamRef.current;
+    if (authRequired || !stream || retryFeedback.current !== undefined) return;
+    // Give even an immediate offline failure visible feedback, and collapse repeated taps.
+    setRetrying(true);
+    retryFeedback.current = setTimeout(() => {
+      retryFeedback.current = undefined;
+      setRetrying(false);
+    }, 400);
+    stream.reconnect();
+    if (!navigator.onLine) return;
+    if (!projectsLoadedRef.current || projectsError) void refreshProjects(true);
+    if (systemError && connection === 'connected') void refreshSystem();
+    if (selectedRef.current && (!selectedThreadRef.current || threadReadFailure))
+      void refreshThread();
+  };
   const visibleThread = useMemo(
     () =>
       thread
@@ -1442,6 +1564,7 @@ export function useWorkspace() {
         : undefined,
     [thread, projectThreads, operations, localSubmissions],
   );
+  const visibleError = !errorThreadId || errorThreadId === selectedId ? error : undefined;
   return {
     approvals,
     forgetLocalFailure: (id: string) => {
@@ -1494,6 +1617,10 @@ export function useWorkspace() {
     projects,
     unassignedIndex,
     projectsLoaded,
+    projectsError,
+    browserOffline,
+    reconnecting,
+    retrying,
     reorderProjects: async (input: ReorderProjectsInput) => {
       const revision = ++projectRevision.current;
       try {
@@ -1663,11 +1790,13 @@ export function useWorkspace() {
     },
     system,
     connection,
-    error: !errorThreadId || errorThreadId === selectedId ? error : undefined,
-    errorDetails,
+    error: visibleError ?? (projectsLoaded ? (projectsError ?? systemError) : undefined),
+    errorDetails: visibleError ? errorDetails : undefined,
     clearError: () => {
       setError(undefined);
       setErrorDetails(undefined);
+      if (projectsLoaded) setProjectsError(undefined);
+      setSystemError(undefined);
     },
     authRequired: authRequired || connection === 'authenticationRequired',
     busy,
@@ -1753,7 +1882,7 @@ export function useWorkspace() {
       track((previous) => previous.filter((current) => current.clientOperationId !== id));
       setError((previous) => (previous === entry.lookupError?.message ? undefined : previous));
     },
-    retryConnection: () => streamRef.current?.retry(),
+    retryConnection,
     notifications,
   };
 }

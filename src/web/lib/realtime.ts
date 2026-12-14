@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { api, HttpError } from './api';
+import { api, HttpError, workspaceReadTimeout } from './api';
 import { applyThreadPatch, type ThreadPatch } from '../../shared/thread-patch';
 import type {
   Cursor,
@@ -132,7 +132,7 @@ export function reconnectDelay(attempt: number, random = Math.random) {
 
 interface Handlers {
   snapshot?: typeof api.threadSnapshot;
-  connection: (state: ConnectionState) => void;
+  connection: (state: ConnectionState, manual?: boolean) => void;
   thread: (thread: ThreadView) => void;
   summary: (thread: ThreadSummary, cursor: Cursor) => void;
   loopActivity?: (activity: ThreadLoopActivity, cursor: Cursor) => void;
@@ -276,6 +276,8 @@ function isMessage(value: unknown): value is ServerMessage {
 interface Watch {
   projectId: string | null;
   subscriptionId?: number;
+  deadline?: ReturnType<typeof setTimeout>;
+  stalled?: boolean;
   ready: boolean;
   minimum?: Cursor;
   read?: { controller: AbortController; promise: Promise<void> };
@@ -286,6 +288,7 @@ export class ThreadStream {
   private readonly watches = new Map<string, Watch>();
   private socket?: WebSocket;
   private timer?: ReturnType<typeof setTimeout>;
+  private manual = false;
   private attempt = 0;
   private stopped = true;
   private selected?: string;
@@ -310,7 +313,6 @@ export class ThreadStream {
   }
   stop() {
     this.stopped = true;
-    clearTimeout(this.timer);
     window.removeEventListener('online', this.retry);
     window.removeEventListener('offline', this.offline);
     window.removeEventListener('focus', this.retry);
@@ -320,10 +322,7 @@ export class ThreadStream {
       document.removeEventListener('resume', this.resume);
       document.removeEventListener('visibilitychange', this.visible);
     }
-    const socket = this.socket;
-    this.socket = undefined;
-    socket?.close();
-    this.resetWatches();
+    this.disconnect();
   }
   view(threadId: string) {
     if (this.watches.get(threadId)?.ready) return this.cache.get(threadId)?.data;
@@ -332,7 +331,12 @@ export class ThreadStream {
     this.selected = threadId;
     if (!threadId) return;
     const current = this.watches.get(threadId);
-    if (current) this.retryWatch(threadId, current);
+    if (current?.stalled) {
+      // An open socket that never acknowledged a subscription may be half-open.
+      this.disconnect();
+      this.connect(true);
+      return;
+    } else if (current) this.retryWatch(threadId, current);
     else {
       const watch: Watch = { projectId, ready: false };
       this.watches.set(threadId, watch);
@@ -365,6 +369,7 @@ export class ThreadStream {
   forget(threadId: string) {
     const watch = this.watches.get(threadId);
     if (!watch) return;
+    clearTimeout(watch.deadline);
     watch.read?.controller.abort();
     this.watches.delete(threadId);
     this.cache.invalidateDetail(threadId);
@@ -373,7 +378,7 @@ export class ThreadStream {
     this.finishReconnect(threadId);
   }
   private retryWatch(threadId: string, watch: Watch) {
-    if (!watch.ready && watch.subscriptionId === undefined && !watch.read)
+    if (!watch.ready && !watch.stalled && watch.subscriptionId === undefined && !watch.read)
       this.subscribe(threadId, watch);
   }
   isWatching(threadId: string) {
@@ -395,13 +400,22 @@ export class ThreadStream {
       this.socket?.readyState === WebSocket.CONNECTING
     )
       return;
-    clearTimeout(this.timer);
+    this.disconnect();
     this.connect();
   };
+  reconnect() {
+    if (this.stopped || this.blocked || this.manual || this.socket?.readyState === WebSocket.OPEN)
+      return;
+    // An explicit retry can replace a stuck handshake. Online/focus events only join it.
+    this.disconnect();
+    this.connect(true);
+  }
   private resetWatches() {
     this.reconnectQueue = undefined;
     this.reconnecting = undefined;
     for (const watch of this.watches.values()) {
+      clearTimeout(watch.deadline);
+      watch.stalled = false;
       watch.ready = false;
       watch.read?.controller.abort();
       watch.read = undefined;
@@ -409,12 +423,22 @@ export class ThreadStream {
       watch.minimum = undefined;
     }
   }
-  private offline = () => {
+  private disconnect() {
+    this.manual = false;
     this.resetWatches();
     clearTimeout(this.timer);
     const socket = this.socket;
     this.socket = undefined;
-    socket?.close();
+    if (socket && socket.readyState <= WebSocket.OPEN) socket.close();
+  }
+  private requireLogin() {
+    this.blocked = true;
+    this.disconnect();
+    this.handlers.connection('authenticationRequired');
+  }
+  private offline = () => {
+    if (this.blocked || this.stopped) return;
+    this.disconnect();
     this.handlers.connection('disconnected');
   };
   private resume = () => {
@@ -450,7 +474,21 @@ export class ThreadStream {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
     const after = this.cache.get(threadId)?.cursor;
     watch.ready = false;
-    watch.subscriptionId = ++this.nextSubscriptionId;
+    watch.stalled = false;
+    const subscriptionId = ++this.nextSubscriptionId;
+    watch.subscriptionId = subscriptionId;
+    clearTimeout(watch.deadline);
+    watch.deadline = setTimeout(() => {
+      if (watch.subscriptionId !== subscriptionId) return;
+      watch.subscriptionId = undefined;
+      watch.stalled = true;
+      if (this.selected === threadId)
+        this.handlers.readError?.(
+          threadId,
+          new DOMException('Subscription timed out', 'TimeoutError'),
+        );
+      this.finishReconnect(threadId);
+    }, workspaceReadTimeout);
     this.socket.send(
       JSON.stringify({
         type: 'subscribe',
@@ -475,7 +513,7 @@ export class ThreadStream {
       try {
         const snapshot = await (this.handlers.snapshot ?? api.threadSnapshot)(
           threadId,
-          AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
+          AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]),
         );
         if (!current()) return;
         const message = { type: 'snapshot' as const, threadId, ...snapshot };
@@ -493,13 +531,13 @@ export class ThreadStream {
         if (!watch.ready) this.subscribe(threadId, watch);
       } catch (problem) {
         if (!current()) return;
-        if (problem instanceof HttpError && [401, 403, 404].includes(problem.status))
-          this.forget(threadId);
-        if (this.selected === threadId) this.handlers.readError?.(threadId, problem);
         if (problem instanceof HttpError && problem.authenticationRequired) {
-          this.blocked = true;
-          socket.close();
-        } else this.finishReconnect(threadId);
+          this.requireLogin();
+          return;
+        }
+        if (problem instanceof HttpError && problem.status === 404) this.forget(threadId);
+        if (this.selected === threadId) this.handlers.readError?.(threadId, problem);
+        this.finishReconnect(threadId);
       } finally {
         if (watch.read?.controller === controller) watch.read = undefined;
       }
@@ -518,12 +556,17 @@ export class ThreadStream {
     )
       return;
     if (value.type === 'error') {
+      const problem = new HttpError(value.status ?? 400, value.error);
+      if (problem.authenticationRequired) {
+        this.requireLogin();
+        return;
+      }
       this.forget(id);
-      if (id === this.selected)
-        this.handlers.readError?.(id, new HttpError(value.status ?? 400, value.error));
+      if (id === this.selected) this.handlers.readError?.(id, problem);
       return;
     }
     const recover = () => {
+      clearTimeout(watch.deadline);
       watch.ready = false;
       watch.read?.controller.abort();
       watch.read = undefined;
@@ -537,6 +580,7 @@ export class ThreadStream {
       return;
     }
     if (value.type === 'subscribed') {
+      clearTimeout(watch.deadline);
       if (!this.cache.advance(id, value.cursor, value.threadSeq)) {
         recover();
         return;
@@ -553,19 +597,30 @@ export class ThreadStream {
       recover();
     }
   }
-  private connect() {
+  private connect(manual = false) {
     if (this.stopped || this.blocked) return;
     if (!navigator.onLine) {
       this.handlers.connection('disconnected');
       return;
     }
-    this.handlers.connection(this.attempt === 0 ? 'connecting' : 'disconnected');
+    this.manual = manual;
+    if (manual) this.handlers.connection('connecting', true);
+    else this.handlers.connection(this.attempt === 0 ? 'connecting' : 'disconnected');
     const socket = new WebSocket(
       `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws?overview=1`,
     );
     this.socket = socket;
+    const lost = () => {
+      if (this.stopped || this.socket !== socket) return;
+      this.disconnect();
+      this.handlers.connection('disconnected');
+      this.timer = setTimeout(() => this.connect(), reconnectDelay(this.attempt++));
+    };
+    this.timer = setTimeout(lost, workspaceReadTimeout);
     socket.onopen = () => {
       if (this.socket !== socket) return socket.close();
+      clearTimeout(this.timer);
+      this.manual = false;
       this.attempt = 0;
       this.reconnectQueue = this.watches.keys();
       const selected = this.selected ? this.watches.get(this.selected) : undefined;
@@ -579,6 +634,14 @@ export class ThreadStream {
         const value: unknown = JSON.parse(String(event.data));
         if (!isMessage(value)) {
           this.handlers.error(t('errors:unrecognized_server_message_check_version_compatibility'));
+          return;
+        }
+        if (
+          value.type === 'error' &&
+          value.subscriptionId === undefined &&
+          new HttpError(value.status ?? 400, value.error).authenticationRequired
+        ) {
+          this.requireLogin();
           return;
         }
         if (
@@ -626,15 +689,8 @@ export class ThreadStream {
     };
     socket.onclose = (event) => {
       if (this.stopped || this.socket !== socket) return;
-      this.socket = undefined;
-      this.resetWatches();
-      if (this.blocked || [4001, 4401, 4403, 1008].includes(event.code)) {
-        this.blocked = true;
-        this.handlers.connection('authenticationRequired');
-        return;
-      }
-      this.handlers.connection('disconnected');
-      this.timer = setTimeout(() => this.connect(), reconnectDelay(this.attempt++));
+      if ([4001, 4401, 4403, 1008].includes(event.code)) this.requireLogin();
+      else lost();
     };
     socket.onerror = () => {
       /* The close event schedules a single retry. */

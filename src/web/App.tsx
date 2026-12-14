@@ -445,6 +445,19 @@ export function App() {
     if (thread && canFork) void forkConversation(thread);
   };
   const offline = workspace.connection !== 'connected';
+  const waitingForNetwork = workspace.browserOffline && !workspace.authRequired;
+  const reconnecting = workspace.retrying || workspace.reconnecting;
+  const selectedReadError =
+    workspace.threadReadFailure?.id === workspace.selectedId
+      ? workspace.threadReadFailure?.message
+      : undefined;
+  const openingError =
+    workspace.authRequired || workspace.retrying
+      ? undefined
+      : waitingForNetwork
+        ? t('errors:READ_FAILED')
+        : (selectedReadError ??
+          (workspace.connection === 'disconnected' ? t('workspace:load_failed') : undefined));
   const loopControlsDisabled = (id: string) =>
     offline || workspace.authRequired || busyFor('loop', id);
   const runLoop = (id: string, path: string, input: object) =>
@@ -1135,15 +1148,36 @@ export function App() {
                 <div className="connection-banner" role="status">
                   <WifiOff size={16} aria-hidden="true" />
                   <span>
-                    {t('workspace:live_connection_showing_the_last_known_state', {
-                      v0:
-                        workspace.connection === 'connecting'
-                          ? t('workspace:connecting')
-                          : t('workspace:disconnected_reconnecting'),
-                    })}
+                    {waitingForNetwork
+                      ? t('workspace:offline_retry')
+                      : t('workspace:live_connection_showing_the_last_known_state', {
+                          v0:
+                            workspace.connection === 'connecting'
+                              ? t('workspace:connecting')
+                              : t('workspace:disconnected_reconnecting'),
+                        })}
                   </span>
-                  <Button variant="ghost" size="sm" onClick={workspace.retryConnection}>
-                    {t('workspace:reconnect_now')}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={reconnecting}
+                    onClick={workspace.retryConnection}
+                  >
+                    {reconnecting ? t('workspace:retrying') : t('workspace:reconnect_now')}
+                  </Button>
+                </div>
+              )}
+              {!offline && thread && selectedReadError && (
+                <div className="connection-banner" role="alert">
+                  <Icon name="alert" />
+                  <span>{displayMessage(selectedReadError)}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={workspace.retrying}
+                    onClick={workspace.retryConnection}
+                  >
+                    {workspace.retrying ? t('workspace:retrying') : t('conversation:resynchronize')}
                   </Button>
                 </div>
               )}
@@ -1277,10 +1311,14 @@ export function App() {
         {!workspace.projectsLoaded && !workspace.selectedId ? (
           <div className="workspace-loading" role="status">
             <img src="/covro.svg" alt="Covro" width="40" height="40" />
-            {workspace.authRequired ? null : workspace.error ? (
-              <Button variant="secondary" onClick={() => void workspace.refreshProjects(true)}>
-                {t('conversation:retry_loading')}
-              </Button>
+            {workspace.authRequired ? null : !workspace.retrying &&
+              (workspace.projectsError || waitingForNetwork) ? (
+              <>
+                {!waitingForNetwork && <span>{displayMessage(workspace.projectsError)}</span>}
+                <Button variant="secondary" onClick={workspace.retryConnection}>
+                  {t('conversation:retry_loading')}
+                </Button>
+              </>
             ) : (
               <>
                 {t('sidebar:loading_projects')}
@@ -1358,16 +1396,16 @@ export function App() {
               cached: history.cached,
               cacheExhausted: history.cacheExhausted,
               onLoadCachedOlder: history.loadCachedOlder,
-              syncError: !thread ? workspace.error : history.error,
+              syncError: !thread ? openingError : history.error,
               loading: history.loading,
               error: history.error,
               onLoadOlder: history.loadOlder,
               opening: Boolean(workspace.selectedId && !thread),
-              openingError: !thread ? workspace.error : undefined,
+              openingError: !thread ? openingError : undefined,
               onRetryOpen: () => {
-                workspace.clearError();
-                if (history.error) void history.loadOlder();
-                void workspace.refreshThread();
+                if (workspace.authRequired || workspace.retrying) return;
+                if (history.error && !waitingForNetwork) void history.loadOlder();
+                workspace.retryConnection();
               },
             }}
             readingEnabled={
