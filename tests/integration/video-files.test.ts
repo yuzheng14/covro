@@ -117,6 +117,9 @@ it('rechecks authentication and session scope on every range, including after pr
   const headers = { Range: 'bytes=0-1' };
   writeFileSync(join(project, 'saved.mp4'), 'data');
   expect((await app.request(url('saved.mp4'), { headers })).status).toBe(401);
+  const unauthorized = await app.request(url('saved.mp4'), { method: 'HEAD' });
+  expect(unauthorized.status).toBe(401);
+  expect(unauthorized.headers.has('X-Covro-Media-Error')).toBe(false);
   expect(stat).not.toHaveBeenCalled();
   authorized = true;
   const response = await app.request(url('saved.mp4'), { headers });
@@ -133,6 +136,11 @@ it('rechecks authentication and session scope on every range, including after pr
     const denied = await app.request(url(path), { headers });
     expect(denied.status).toBe(403);
     expect(await denied.json()).toMatchObject({ error: { code: 'VIDEO_OUTSIDE_PROJECT' } });
+    expect(denied.headers.has('X-Covro-Media-Error')).toBe(false);
+    const head = await app.request(url(path), { method: 'HEAD' });
+    expect(head.status).toBe(403);
+    expect(head.headers.get('X-Covro-Media-Error')).toBe('VIDEO_OUTSIDE_PROJECT');
+    expect(await head.text()).toBe('');
   }
 
   service.removeProject('project');
@@ -159,4 +167,37 @@ it('reports missing or unsupported files and rejects non-regular files on GET an
   const empty = await app.request(url('empty.mp4'), { headers: { Range: 'bytes=0-' } });
   expect(empty.status).toBe(416);
   expect(empty.headers.get('content-range')).toBe('bytes */0');
+});
+
+it('limits HEAD diagnostics to known codes without exposing the underlying message', async () => {
+  const { app, service, url } = await setup();
+  const open = vi.spyOn(service, 'openThreadVideo');
+  for (const [status, code, expected] of [
+    [403, 'VIDEO_UNREADABLE', 'VIDEO_UNREADABLE'],
+    [409, 'VIDEO_CHANGED', 'VIDEO_CHANGED'],
+    [409, 'PREVIEW_ACCESS_CHANGED', 'PREVIEW_ACCESS_CHANGED'],
+    [403, 'AUDIO_UNREADABLE', null],
+    [401, 'VIDEO_UNREADABLE', null],
+    [403, 'PREVIEW_ACCESS_CHANGED', null],
+    [403, 'UNRECOGNIZED', null],
+  ] as const) {
+    open.mockRejectedValueOnce(new AppError(code, 'private detail', status));
+    const r = await app.request(url('example.mp4'), { method: 'HEAD' });
+    expect(r.status).toBe(status);
+    expect(r.headers.get('X-Covro-Media-Error')).toBe(expected);
+    expect(r.headers.get('cache-control')).toBe('private, no-store');
+    expect(JSON.stringify([...r.headers])).not.toContain('private detail');
+    expect(await r.text()).toBe('');
+  }
+});
+
+it('never tags unrelated HEAD routes whose last parameter happens to be video', async () => {
+  const { app, service } = await setup();
+  vi.spyOn(service, 'getThread').mockRejectedValueOnce(
+    new AppError('VIDEO_UNREADABLE', 'private detail', 403),
+  );
+  const r = await app.request('http://127.0.0.1:8787/api/threads/video', { method: 'HEAD' });
+  expect(r.status).toBe(403);
+  expect(r.headers.has('X-Covro-Media-Error')).toBe(false);
+  expect(await r.text()).toBe('');
 });

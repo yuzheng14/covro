@@ -363,7 +363,7 @@ test('distinguishes missing, denied, damaged and unsupported files and retries a
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [label, status, message, name] of [
     ['缺失录音', 404, '音频文件不存在或已被删除', 'missing'],
-    ['受限录音', 403, '无法访问此音频文件', 'access'],
+    ['受限录音', 403, '此目录不在当前会话的预览范围内', 'access'],
     ['损坏录音', 200, '音频文件可能已损坏', 'damaged'],
     ['不支持的编码', 200, '浏览器不支持此格式或编码', 'unsupported'],
   ] as const) {

@@ -124,7 +124,7 @@ it('closes the authorized descriptor on HEAD, EOF, invalid ranges and cancellati
 });
 
 it('rechecks identity and workspace boundaries for diagnostics and subsequent ranges', async () => {
-  const { read, project, service, codex, revoke } = await setup();
+  const { read, project, service, codex, revoke, records } = await setup();
   const op = await service.createThread(null, { clientOperationId: operationId() });
   const { threadId } = op.result as { threadId: string };
   const { cwd } = await codex.readThreadMetadata(threadId);
@@ -146,14 +146,32 @@ it('rechecks identity and workspace boundaries for diagnostics and subsequent ra
   ] as const) {
     const response = await read(path, { headers });
     expect(response.status).toBe(status);
+    expect(response.headers.has('X-Covro-Media-Error')).toBe(false);
     expect(await response.json()).toMatchObject({ error: { code } });
     const head = await read(path, { method: 'HEAD' });
     expect(head.status).toBe(status);
+    expect(head.headers.get('X-Covro-Media-Error')).toBe(status === 403 ? code : null);
+    expect(JSON.stringify([...head.headers])).not.toContain(cwd);
     expect(await head.text()).toBe('');
+    if (status === 403)
+      expect(records).toContainEqual(
+        expect.objectContaining({
+          event: 'http.failed',
+          requestId: head.headers.get('x-request-id'),
+          route: '/api/threads/:threadId/audio',
+          method: 'HEAD',
+          errorCode: code,
+          status,
+        }),
+      );
   }
+  expect(JSON.stringify(records)).not.toContain(cwd);
+  expect(JSON.stringify(records)).not.toContain('alias.mp3');
   const open = vi.spyOn(service, 'openThreadAudio');
   revoke();
   expect((await read('sample.mp3', { headers })).status).toBe(401);
-  expect((await read('sample.mp3', { method: 'HEAD' })).status).toBe(401);
+  const revoked = await read('sample.mp3', { method: 'HEAD' });
+  expect(revoked.status).toBe(401);
+  expect(revoked.headers.has('X-Covro-Media-Error')).toBe(false);
   expect(open).not.toHaveBeenCalled();
 });
