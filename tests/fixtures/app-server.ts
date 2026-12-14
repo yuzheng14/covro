@@ -2192,7 +2192,7 @@ function receive(request: ClientRequest): void {
     case 'mcpServerStatus/list': {
       // Test connector discovery only. No media leaves the fixture.
       const tool = (name: string, field: string) => ({
-        name: 'video_understanding_' + name,
+        name: 'video_understanding.' + name,
         _meta: { connector_id: 'connector_openai_video_tool' },
         inputSchema: {
           type: 'object',
@@ -2207,7 +2207,7 @@ function receive(request: ClientRequest): void {
                 name: 'codex_apps',
                 httpOrigin: 'https://chatgpt.com',
                 runtimeStatus: 'connected',
-                authStatus: 'oAuth',
+                authStatus: 'bearerToken',
                 tools: {
                   metadata: tool('get_metadata', 'path'),
                   view: tool('video_view', 'source_ref'),

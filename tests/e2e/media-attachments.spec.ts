@@ -159,16 +159,47 @@ test('current provider rules out unsupported media before an empty first turn', 
   await expect(input(page)).toHaveValue('保留这段文字');
   await expect(ready(page)).toHaveCount(1);
 });
+// Header-only fixture for server container checks. No decoder or tool is invoked.
+const video = {
+  name: 'test.webm',
+  mimeType: 'video/webm',
+  buffer: Buffer.from('1a45dfa34282847765626d8685565f5650391f43b675565f', 'hex'),
+};
+
+for (const active of [false, true]) {
+  test(`dotted Video Understanding catalog supports ${active ? 'active steer' : 'first video'}`, async ({
+    page,
+  }) => {
+    await controlRuntime(page.request, {
+      reset: true,
+      fixtureOptions: { ...options(), videoTool: true },
+    });
+    await page.goto('/');
+    await confirmCompatibility(page);
+    if (active) {
+      await input(page).fill('[approval] 检查导出效果');
+      await send(page).click();
+      await expect(page.locator('.action-card')).toBeVisible();
+    }
+    await file(page).setInputFiles(video);
+    await expect(ready(page)).toHaveCount(1);
+    await input(page).fill('请检查这段录屏的画面和声音');
+    const response = page.waitForResponse(
+      active ? '**/api/threads/*/steer' : '**/api/threads/*/turns',
+    );
+    await send(page).click();
+    expect((await response).ok()).toBe(true);
+    await expect(ready(page)).toHaveCount(0);
+    await expect(page.locator('.turn')).toHaveCount(1);
+    await expect(page.locator('.message-media')).toHaveText(video.name);
+    await expect(page.locator('.user-message[data-submission-state]')).toHaveCount(0);
+    await expect(page.locator('.user-message')).not.toContainText(['[Covro video attachment]']);
+  });
+}
 test('missing connector rejects the entire message, preserving the ready file on the created thread', async ({
   page,
 }) => {
   await open(page);
-  // Header-only fixture for server container checks. No decoder or tool is invoked.
-  const video = {
-    name: 'test.webm',
-    mimeType: 'video/webm',
-    buffer: Buffer.from('1a45dfa34282847765626d8685565f5650391f43b675565f', 'hex'),
-  };
   await file(page).setInputFiles(video);
   await input(page).fill('检查录屏');
   await expect(ready(page)).toHaveCount(1);

@@ -4,7 +4,7 @@ import type { McpServerStatus } from '../../src/codex/generated/v2/McpServerStat
 import { taskInput, mapItem } from '../../src/codex/mapping.js';
 
 const tool = (name: string, field: string) => ({
-  name: 'video_understanding_' + name,
+  name: 'video_understanding.' + name,
   _meta: { connector_id: 'connector_openai_video_tool' },
   inputSchema: { type: 'object', properties: { [field]: { type: 'string' } }, required: [field] },
 });
@@ -14,7 +14,7 @@ const server = {
   runtimeStatus: 'connected',
   tools: { metadata: tool('get_metadata', 'path'), view: tool('video_view', 'source_ref') },
   toolsError: null,
-  authStatus: 'oAuth',
+  authStatus: 'bearerToken',
 } as unknown as McpServerStatus;
 it('requires both verified tools on the same connected server, with a thread-scoped catalog', async () => {
   const request = vi
@@ -30,7 +30,35 @@ it('requires both verified tools on the same connected server, with a thread-sco
     limit: 50,
     cursor: 'next',
   });
+  const metadata = tool('get_metadata', 'path');
+  const view = tool('video_view', 'source_ref');
+  expect(
+    await videoToolAvailable('t', async () => ({
+      data: [
+        {
+          ...server,
+          authStatus: 'oAuth',
+          tools: {
+            metadata: { ...metadata, name: 'video_understanding_get_metadata' },
+            view: { ...view, name: 'video_understanding_video_view' },
+          },
+        } as McpServerStatus,
+      ],
+      nextCursor: null,
+    })),
+  ).toBe(true);
   for (const patch of [
+    { tools: { metadata, view: { ...view, name: 'other.video_view' } } },
+    { tools: { metadata: { ...metadata, name: 'video_understanding.get.metadata' }, view } },
+    {
+      tools: {
+        metadata: {
+          ...metadata,
+          inputSchema: { ...metadata.inputSchema, properties: { path: { type: 'object' } } },
+        },
+        view,
+      },
+    },
     { name: 'similar' },
     { httpOrigin: null },
     { httpUrl: 'https://invalid.example' },

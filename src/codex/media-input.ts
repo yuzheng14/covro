@@ -59,13 +59,21 @@ export async function videoToolAvailable(
         (server.httpUrl && new URL(server.httpUrl).origin !== server.httpOrigin)
       )
         continue;
+      // app-server reports the connector's dotted names. Some catalogs expose
+      // the flattened model-facing aliases instead. Match only these exact pairs.
       const tools = Object.values(server.tools);
       if (
         tools.some(
-          (tool) => tool?.name === 'video_understanding_get_metadata' && accepts(tool, 'path'),
+          (tool) =>
+            (tool?.name === 'video_understanding.get_metadata' ||
+              tool?.name === 'video_understanding_get_metadata') &&
+            accepts(tool, 'path'),
         ) &&
         tools.some(
-          (tool) => tool?.name === 'video_understanding_video_view' && accepts(tool, 'source_ref'),
+          (tool) =>
+            (tool?.name === 'video_understanding.video_view' ||
+              tool?.name === 'video_understanding_video_view') &&
+            accepts(tool, 'source_ref'),
         )
       )
         return true;
