@@ -5,30 +5,31 @@
   </picture>
 </p>
 
-<h1 align="center">Codex CLI in your browser</h1>
+<h1 align="center">Take Codex CLI with you.</h1>
 
 <p align="center">
-  Covro runs on your own computer and uses your existing Codex login and settings.<br />
-  Start a task at your desk, then review the diff or approve a command from your phone.
+  <strong>Covro is an open-source, self-hosted web UI for Codex CLI.</strong><br />
+  Start a test run at your desk. Check the results, approve a command, and ask for a fix from your phone.
 </p>
 
 <p align="center">
-  <a href="#get-started">Get started</a> ·
-  <a href="#access-from-another-device">Phone setup</a> ·
-  <a href="docs/README.md">Guides</a> ·
+  <a href="#get-started">🚀 Quick start</a> ·
+  <a href="#what-you-can-do">✨ Features</a> ·
+  <a href="#access-from-another-device">📱 Phone setup</a> ·
+  <a href="docs/README.md">📚 Guides</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-![Covro showing a duplicate order investigation alongside the checkout test plan](docs/assets/workspace-desktop.png)
+![The same Covro session on desktop and phone, with code alongside a checkout test plan](docs/assets/workspace.png)
 
-<sub>Captured from a build of <code>main</code> with sample data. The npm release may look different.</sub>
+<p align="center">
+  <a href="docs/assets/workspace-desktop.png">Desktop screenshot</a> ·
+  <a href="docs/assets/workspace-mobile.png">Mobile screenshot</a>
+</p>
 
-<details>
-  <summary>See the same conversation on a phone</summary>
-  <img src="docs/assets/workspace-mobile.png" alt="The duplicate order investigation in dark mode on a phone" width="300" />
-</details>
+<a id="get-started"></a>
 
-## Get started
+## 🚀 Get started
 
 On the computer that will run Covro, install **Node.js 24.x (at least 24.19.0)** and sign in to **Codex CLI**.
 
@@ -51,26 +52,32 @@ To start without a project, click **+** next to **Unassigned**.
 
 Covro runs in the background. Run `covro stop` to shut it down or `covro --help` to see all commands.
 
-## What you can do
+<a id="what-you-can-do"></a>
 
-- **Close the tab while Codex works.** Reopen the session later to read the result or send a follow-up.
-- **Review requests in one place.** Approve or reject commands across sessions without leaving your conversation. For alerts, enable browser notifications and keep the page online.
-- **Read files alongside the chat.** Open code, diagrams, and [documents](docs/preview-access.md) side by side on desktop or full screen on mobile.
-- **Split the work across sessions.** Your [release agent](docs/managed-mcp.md) can ask another session to run the regression suite and report back with a summary of failures.
+## ✨ What you can do
 
-## Access from another device
+- ⏳ **Close the tab while Codex works.** Reopen the session later to read the result or send a follow-up.
+- 🛡️ **Review requests in one place.** Approve or reject commands across sessions without leaving your conversation. For alerts, enable browser notifications and keep the page online.
+- 📖 **Read files alongside the chat.** Open code, diagrams, and [documents](docs/preview-access.md) side by side on desktop or full screen on mobile.
+- 🤝 **Split the work across sessions.** Your [release agent](docs/managed-mcp.md) can ask another session to run the regression suite and report back with a summary of failures.
+
+<a id="access-from-another-device"></a>
+
+## 📱 Access from another device
 
 By default, only the host computer can reach Covro. Set up [Tailscale Serve or Cloudflare Tunnel with Access](docs/deployment.md) to connect from your phone. Keep the host awake and online.
 
-Covro is designed for one person. Commands run on the host, where your files and Codex login stay. Codex still sends requests to your configured model provider.
+Covro is for one person and uses your existing Codex login and settings. Commands run on the host, where your files and credentials stay. Codex still sends requests to your configured model provider.
 
-## Updates and backups
+## 🔄 Updates and backups
 
 If you installed Covro globally with npm on macOS or Linux, use **Settings → Updates** to choose stable, beta, or dev. Automatic updates are off by default. Update [Covro](docs/distribution.md) and [Codex CLI](docs/compatibility.md) separately.
 
 [Backups](docs/backups.md) cover only the database and service configuration. Save project files, media attachments, Codex history, and credentials separately. This build uses DB Schema **15**. Check [database compatibility](docs/database.md) before downgrading.
 
-## Documentation
+<a id="documentation"></a>
+
+## 📚 Documentation
 
 The [interface](docs/i18n.md) supports English, Simplified Chinese, Japanese, and Korean.
 

@@ -1,7 +1,7 @@
 /** Capture the real app with explicit sample history. No account or model requests. */
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -208,6 +208,25 @@ pnpm test checkout
   },
 };
 
+async function captureOverview(browser: Browser, suffix: string) {
+  const page = await browser.newPage({ viewport: { width: 2104, height: 1100 } });
+  await page.setContent(
+    await readFile(new URL('./readme-workspace.html', import.meta.url), 'utf8'),
+  );
+  for (const device of ['desktop', 'mobile']) {
+    const png = await readFile(join(assets, `workspace-${device}${suffix}.png`));
+    await page.locator('#' + device).evaluate(
+      (img: HTMLImageElement, data) => {
+        img.src = data;
+        return img.decode();
+      },
+      `data:image/png;base64,${png.toString('base64')}`,
+    );
+  }
+  await page.screenshot({ path: join(assets, `workspace${suffix}.png`), omitBackground: true });
+  await page.close();
+}
+
 async function capture(browser: Browser, root: string, locale: keyof typeof samples) {
   const sample = samples[locale];
   const projects = sample.projects.map(({ id, name }) => ({ id, name, path: join(root, id) }));
@@ -258,6 +277,7 @@ async function capture(browser: Browser, root: string, locale: keyof typeof samp
   });
   const runtime = await startGateway(config, { codex, staticDir: resolve('dist/web') });
   try {
+    const suffix = locale === 'en' ? '' : '.zh-CN';
     for (const mobile of [false, true]) {
       const page = await browser.newPage({
         viewport: mobile ? { width: 390, height: 844 } : { width: 1560, height: 932 },
@@ -290,10 +310,11 @@ async function capture(browser: Browser, root: string, locale: keyof typeof samp
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      const name = `workspace-${mobile ? 'mobile' : 'desktop'}${locale === 'en' ? '' : '.zh-CN'}`;
+      const name = `workspace-${mobile ? 'mobile' : 'desktop'}${suffix}`;
       await page.screenshot({ path: join(assets, name + '.png'), animations: 'disabled' });
       await page.close();
     }
+    await captureOverview(browser, suffix);
   } finally {
     await runtime.close();
   }

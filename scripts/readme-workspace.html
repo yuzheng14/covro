@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Covro workspace</title>
+  <style>
+    body {
+      margin: 0;
+    }
+    main {
+      position: relative;
+      height: 100vh;
+      overflow: hidden;
+      border-radius: 36px;
+      background:
+        radial-gradient(ellipse at 86% 4%, #c5edb6 0%, transparent 45%),
+        radial-gradient(ellipse at 6% 95%, #71c9a6 0%, transparent 52%),
+        linear-gradient(124deg, #0c392e 5%, #228470 50%, #0c3b36 95%);
+    }
+    svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    img {
+      position: absolute;
+      box-shadow:
+        0 40px 68px #00271f61,
+        0 8px 20px #001e1829;
+    }
+    #desktop {
+      width: 1560px;
+      top: 76px;
+      left: 72px;
+      border-radius: 22px;
+      outline: 2px solid #ffffff94;
+    }
+    #mobile {
+      width: 390px;
+      bottom: 56px;
+      right: 70px;
+      color-scheme: dark;
+      border: 12px solid #0f1715;
+      border-radius: 56px;
+      outline: 3px solid #779087;
+      box-shadow:
+        0 0 0 5px #152c26,
+        0 24px 55px #041d17a1,
+        0 4px 20px #0b231c36;
+    }
+  </style>
+  <main>
+    <svg viewBox="0 0 2104 1100" fill="none" stroke="white" stroke-opacity=".23" stroke-width="1.4">
+      <defs>
+        <path
+          id="curve"
+          d="M-200 720 C100 460 100 200 410 105 S1150 320 1480 10 S1880 -255 2300 -320"
+        />
+      </defs>
+      <g id="lines"></g>
+      <use href="#lines" transform="rotate(180 1052 550)" />
+    </svg>
+    <img id="desktop" alt="Desktop" />
+    <img id="mobile" alt="Mobile" />
+  </main>
+  <script>
+    const lines = document.querySelector('#lines');
+    for (let i = -12; i < 19; i++) {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      line.setAttribute('href', '#curve');
+      line.setAttribute('transform', `translate(${i * 13} ${i * 17})`);
+      lines.append(line);
+    }
+  </script>
+</html>
