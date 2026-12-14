@@ -2,15 +2,60 @@ import { reviewSummary } from '../lib/auto-review-labels';
 import { t } from '../i18n';
 import type { ReactNode } from 'react';
 import type { ItemView } from '../../shared/types';
-import { summarizeActivities } from '../lib/activity-groups';
+import { activityTarget, activityFailed, summarizeActivities } from '../lib/activity-groups';
 import { CollapsibleActivity } from './CollapsibleActivity';
 import { Icon } from './Icon';
 import './activity-group.css';
 
+export const activityLabels: Record<string, string> = {
+  get commandExecution() {
+    return t('common:run_command');
+  },
+  get fileChange() {
+    return t('conversation:file_changes');
+  },
+  get reasoning() {
+    return t('conversation:reasoning');
+  },
+  get mcpToolCall() {
+    return t('conversation:tool_call');
+  },
+  get dynamicToolCall() {
+    return t('conversation:tool_call');
+  },
+  get functionCallOutput() {
+    return t('conversation:tool_call');
+  },
+  get webSearch() {
+    return t('conversation:web_search');
+  },
+  get plan() {
+    return t('conversation:execution_plan');
+  },
+  get enteredReviewMode() {
+    return t('conversation:start_code_review');
+  },
+  get exitedReviewMode() {
+    return t('conversation:code_review_results');
+  },
+};
+
 export function ActivityGroup({ items, children }: { items: ItemView[]; children: ReactNode }) {
   const status = summarizeActivities(items);
-  const last = items.at(-1);
-  const preview = (last?.autoReview ? reviewSummary(last.autoReview) : undefined) || last?.command;
+  const active = status.running
+    ? items.findLast((item) => {
+        const state = item.autoReview?.status ?? item.status;
+        return (state === 'inProgress' || state === 'running') && !activityFailed(item);
+      })
+    : undefined;
+  const preview = active?.autoReview
+    ? reviewSummary(active.autoReview)
+    : active && activityTarget(active);
+  const currentLabel = active?.autoReview
+    ? t('approvals:automatic_review')
+    : active && (activityLabels[active.type] ?? active.type);
+  // Only render a bounded tail. Full output (including deferred items) stays in its disclosure.
+  const tail = active?.output?.slice(-512).trimEnd().split('\n').slice(-2).join('\n');
   const states = [
     { count: status.running, label: t('common:running'), className: 'activity-group-running' },
     { count: status.failed, label: t('common:failed'), className: 'activity-group-problem' },
@@ -42,10 +87,23 @@ export function ActivityGroup({ items, children }: { items: ItemView[]; children
       label={t('conversation:activities_2', {
         count: status.total,
         v0: status.total,
-        v1: stateLabel ? ` · ${stateLabel}` : '',
+        v1: [currentLabel, preview, stateLabel]
+          .filter(Boolean)
+          .map((part) => ` · ${part}`)
+          .join(''),
       })}
       summary={
         <>
+          {active && (
+            <span className="activity-current">
+              <Icon name={active.autoReview ? 'shieldPending' : 'terminal'} size={17} />
+              <span>
+                {currentLabel}
+                {preview && <code>{preview}</code>}
+              </span>
+              {tail && <code>{tail}</code>}
+            </span>
+          )}
           <Icon
             name={
               status.running ? 'refresh' : status.completed === status.total ? 'check' : 'terminal'
@@ -64,7 +122,6 @@ export function ActivityGroup({ items, children }: { items: ItemView[]; children
                 })}
               </span>
             )}
-            {preview && <code className="command-summary">{preview}</code>}
           </span>
           <span className="activity-group-status" role="status">
             {states.map(({ label, count, className }) => (

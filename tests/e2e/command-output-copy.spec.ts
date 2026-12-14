@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ThreadView } from '../../src/shared/types';
 import { confirmCompatibility, controlRuntime, selectInterfaceLocale } from './helpers';
@@ -21,7 +22,10 @@ async function screenshot(page: Page, name: string) {
   await page.mouse.move(0, 0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tooltip')).toHaveCount(0);
-  await page.screenshot({ path: `/tmp/covro-command-output-${name}.png`, animations: 'disabled' });
+  await page.screenshot({
+    path: `${tmpdir()}/covro-command-output-${name}.png`,
+    animations: 'disabled',
+  });
 }
 
 test.beforeEach(async ({ page, context, request }) => {
@@ -84,14 +88,23 @@ for (const viewport of [
     await header(empty).click();
     await expect(copy(empty)).toBeDisabled();
 
+    const now = Date.now();
+    if (viewport.name === 'desktop') await page.clock.install({ time: now });
     await page.reload();
     await page.locator('.activity-group > summary').click();
     await header(commands(page).first()).click();
+    // Keep the two-second feedback window independent of settings navigation latency.
+    if (viewport.name === 'desktop') await page.clock.pauseAt(now + 60_000);
     await copy(commands(page).first()).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(stdout);
     if (viewport.name === 'desktop') {
+      await expect(feedback(commands(page).first())).toHaveText('已复制');
       await selectInterfaceLocale(page, 'en');
+      await page.clock.fastForward(1_999);
       await expect(feedback(commands(page).first())).toHaveText('Copied');
+      await page.clock.fastForward(1);
+      await expect(feedback(commands(page).first())).toBeEmpty();
+      await page.clock.resume();
       await commands(page)
         .first()
         .getByRole('button', { name: 'Copy command output', exact: true })

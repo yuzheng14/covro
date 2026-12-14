@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ import {
   expectThreadReady,
 } from './helpers';
 
-const evidence = '/tmp/codex-activity-evidence';
+const evidence = join(tmpdir(), 'codex-activity-evidence');
 const activities = (page: Page) => page.locator('details.activity');
 const header = (activity: Locator) => activity.locator(':scope > summary');
 

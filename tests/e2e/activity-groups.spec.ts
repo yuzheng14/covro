@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ import {
   expectThreadReady,
 } from './helpers';
 
-const evidence = '/tmp/codex-activity-evidence';
+const evidence = join(tmpdir(), 'codex-activity-evidence');
 const groups = (page: Page) => page.locator('details.activity-group');
 const header = (activity: Locator) => activity.locator(':scope > summary');
 const childActivities = (group: Locator) => group.locator('.activity-group-items > details');
@@ -128,12 +129,15 @@ for (const viewport of [
       await expect(summary).toContainText(state);
     await expect(group).not.toHaveAttribute('open');
     await expectNeutral();
+    await expect(summary.locator('.activity-current')).toContainText('pnpm test');
+    await expect(summary.locator('.activity-current')).toContainText('Retrying test service');
     await screenshot(page, `neutral-retry-running-${viewport.name}`);
 
     await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
     await expect(summary).toContainText('失败 1');
     await expect(summary).toContainText('已完成 2');
     await expect(summary).not.toContainText('执行中');
+    await expect(summary.locator('.activity-current')).toHaveCount(0);
     await expect(page.getByRole('group', { name: '本轮完成信息' })).toBeVisible();
     await expect(group).not.toHaveAttribute('open');
     await expectNeutral();
@@ -143,6 +147,8 @@ for (const viewport of [
     await expect(header(failed)).toContainText('失败');
     await expect(failed).toHaveClass(/activity-failed/);
     await header(failed).click();
+    await expect(failed.locator('.activity-metrics')).toContainText('退出码 1');
+    await expect(failed.locator('.activity-metrics')).toContainText('耗时 2 秒');
     await expect(failed.locator('.tool-output')).toContainText(
       'Error: test service temporarily unavailable.',
     );

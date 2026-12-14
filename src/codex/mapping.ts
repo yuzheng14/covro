@@ -302,6 +302,8 @@ export function mapItem(item: ThreadItem): ItemView {
         command: item.command,
         cwd: item.cwd,
         output: item.aggregatedOutput ?? '',
+        ...(item.exitCode != null ? { exitCode: item.exitCode } : {}),
+        ...(validTiming(item.durationMs) ? { durationMs: item.durationMs } : {}),
         ...(item.exitCode !== null && item.exitCode !== 0
           ? { error: `退出代码 ${item.exitCode}` }
           : {}),

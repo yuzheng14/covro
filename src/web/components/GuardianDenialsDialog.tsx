@@ -35,7 +35,12 @@ export function GuardianDenialsDialog({
     return () => controller.abort();
   }, [threadId]);
   return (
-    <CommandDialog open title={t('commands:approveTitle')} onClose={() => onChoose()}>
+    <CommandDialog
+      open
+      className="guardian-dialog"
+      title={t('commands:approveTitle')}
+      onClose={() => onChoose()}
+    >
       {error ? (
         <p role="alert">{error}</p>
       ) : !entries ? (
@@ -56,12 +61,16 @@ export function GuardianDenialsDialog({
             </select>
           </label>
           {entry && (
-            <>
+            <section className="guardian-denial">
+              <strong>
+                {t('approvals:automatic_review')} · {t('common:denied')}
+              </strong>
               <pre className="command-action-content">{entry.review.actionSummary}</pre>
-              {entry.review.cwd && <p className="file-preview-path">{entry.review.cwd}</p>}
-              <p>{entry.review.rationale}</p>
-              <p>{t('commands:approveConfirm')}</p>
-            </>
+              {entry.review.cwd && <p className="mono">{entry.review.cwd}</p>}
+              <strong>{t('approvals:review_rationale')}</strong>
+              <p>{entry.review.rationale || t('approvals:no_review_rationale_provided')}</p>
+              <p className="approval-confirm">{t('commands:approveConfirm')}</p>
+            </section>
           )}
         </>
       )}

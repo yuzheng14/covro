@@ -1,11 +1,6 @@
 .collapsible-activity {
   --activity-sticky-offset: var(--conversation-sticky-offset, 0px);
-  --activity-surface: light-dark(#fbfcfb, var(--dark-surface));
   overflow: clip;
-}
-
-.collapsible-activity.activity-failed {
-  --activity-surface: light-dark(#fff5f3, var(--dark-surface));
 }
 
 .collapsible-activity > summary {
@@ -20,22 +15,12 @@
   z-index: 1;
   border-bottom-right-radius: 0;
   border-bottom-left-radius: 0;
-  box-shadow: 0 1px 0 #e8ebea;
+  box-shadow: 0 1px 0 var(--border);
 }
 
 .collapsible-activity > summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -3px;
-}
-
-.activity-collapse-hint {
-  display: none;
-  flex-shrink: 0;
-  font-size: 10px;
-}
-
-.collapsible-activity[open] > summary > .activity-collapse-hint {
-  display: inline;
 }
 
 /* The outer execution group and current inner tool keep separate, usable headers. */

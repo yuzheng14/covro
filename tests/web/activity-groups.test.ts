@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { AutoReviewView, ItemView } from '../../src/shared/types';
-import { groupConversationItems, summarizeActivities } from '../../src/web/lib/activity-groups';
+import {
+  activityTarget,
+  activityFailed,
+  groupConversationItems,
+  summarizeActivities,
+} from '../../src/web/lib/activity-groups';
 
 const item = (id: string, type = 'commandExecution', status = 'completed'): ItemView => ({
   id,
@@ -168,4 +173,20 @@ describe('collapsed activity status', () => {
     expect(summary.failed).toBe(0);
     expect(summary.completed).toBe(0);
   });
+});
+
+it('identifies a failed invocation without leaking its arguments into the running preview', () => {
+  const tool = {
+    ...item('a', 'mcpToolCall'),
+    details: { server: 'docs', tool: 'read', arguments: 'private', error: 'unavailable' },
+  };
+  expect(activityFailed(tool)).toBe(true);
+  expect(activityTarget(tool)).toBe('docs · read');
+  expect(activityTarget({ ...tool, details: { tool: { nested: 'private' } } })).toBeUndefined();
+  expect(
+    activityTarget({
+      ...item('b', 'dynamicToolCall'),
+      details: { namespace: 'build', tool: 'test' },
+    }),
+  ).toBe('build · test');
 });
