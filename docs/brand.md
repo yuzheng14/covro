@@ -12,4 +12,4 @@ All three assets are editable vector SVGs, with transparent space around the art
 
 Use the square mark at 16px or larger. Keep the original aspect ratio and at least one tenth of the mark's width as clear space. The primary green is `#243D34`; the light ink is `#F2F7F0`, with `#AFD5B7` on the prompt.
 
-To refresh the README screenshots, run `pnpm build` and then `node --import tsx scripts/capture-readme.ts`. This starts an isolated gateway with explicit sample history and the existing protocol fixture. It captures the actual desktop and mobile pages, makes no model requests, and cleans up its temporary service and data. Keep the screenshot captions in both README files.
+To refresh the README screenshots, run `pnpm build` and then `node --import tsx scripts/capture-readme.ts`. This starts an isolated gateway with explicit sample history and the existing protocol fixture. It captures the desktop workspace and a phone viewport in English and Simplified Chinese, makes no model requests, and cleans up its temporary service and data. Inspect all four PNGs in `docs/assets/` and keep the sample data caption in both README files.
