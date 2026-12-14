@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.23.0](https://github.com/yuzheng14/covro/compare/v0.22.0...v0.23.0) (2026-12-14)
+
+
+### Features
+
+* **preview:** configure file access for the entire Covro instance ([#512](https://github.com/yuzheng14/covro/issues/512)) ([f1cc2e2](https://github.com/yuzheng14/covro/commit/f1cc2e2a36edf1998e1e04990b9684f958775413)), closes [#510](https://github.com/yuzheng14/covro/issues/510)
+* **preview:** play local audio links and attachments in conversations ([#513](https://github.com/yuzheng14/covro/issues/513)) ([573ba2a](https://github.com/yuzheng14/covro/commit/573ba2a1bb883837eefba8c74a786ab1fe84235d)), closes [#494](https://github.com/yuzheng14/covro/issues/494)
+* **preview:** read Markdown from verified Codex Skill directories ([#515](https://github.com/yuzheng14/covro/issues/515)) ([0c00c39](https://github.com/yuzheng14/covro/commit/0c00c39e75b9a8db8bdc67e552ce49358cc74f0c)), closes [#498](https://github.com/yuzheng14/covro/issues/498)
+* **shortcuts:** customize new session and free-text answer shortcuts ([#514](https://github.com/yuzheng14/covro/issues/514)) ([fed9a1d](https://github.com/yuzheng14/covro/commit/fed9a1ddd8dce88e6366ac56ee725742457fb76c)), closes [#257](https://github.com/yuzheng14/covro/issues/257)
+
+
+### Bug Fixes
+
+* **conversation:** show copy controls for local directory links ([#517](https://github.com/yuzheng14/covro/issues/517)) ([a1226c7](https://github.com/yuzheng14/covro/commit/a1226c7bdedf2f0aae964e1ab591f161487e9f44))
+* **settings:** clarify file preview access with visual mode selection ([#519](https://github.com/yuzheng14/covro/issues/519)) ([d0a3da1](https://github.com/yuzheng14/covro/commit/d0a3da1fa04261257cb2b28160863393d746eee9))
+* **settings:** keep theme previews within their rounded frames ([#511](https://github.com/yuzheng14/covro/issues/511)) ([d20a58e](https://github.com/yuzheng14/covro/commit/d20a58e899206ec9e1f794d8bf3138cd8b3ee617))
+
 ## [0.22.0](https://github.com/yuzheng14/covro/compare/v0.21.0...v0.22.0) (2026-12-13)
 
 
