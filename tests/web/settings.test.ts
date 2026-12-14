@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import {
   chooseModel,
   choosePermissionMode,
+  modelSelection,
   pendingSettings,
   permissionLabel,
   selectedModelDefaults,
@@ -35,6 +36,41 @@ it('proposes a supported effort on model switch without claiming it is already a
     model: 'model-b',
     reasoningEffort: 'low',
   });
+});
+it('keeps compatible proposals, respects the new model default and never ranks a custom effort', () => {
+  const current = { model: 'model-a', reasoningEffort: 'persistent' };
+  const supported = { ...model, reasoningEfforts: ['low', 'persistent', 'future'] };
+  expect(chooseModel({}, current, supported)).toEqual({
+    model: model.id,
+    reasoningEffort: 'persistent',
+  });
+  expect(chooseModel({ reasoningEffort: 'future' }, current, supported)).toEqual({
+    model: model.id,
+    reasoningEffort: 'future',
+  });
+  expect(chooseModel({}, current, model)).toEqual({ model: model.id, reasoningEffort: 'high' });
+  const empty = { ...model, reasoningEfforts: [] };
+  expect(modelSelection(chooseModel({}, current, empty), current, [empty]).effort).toBe('');
+});
+it('rechecks restored effort against the session provider without using the startup catalog', () => {
+  const startup = [{ ...model, reasoningEfforts: ['persistent'] }];
+  const draft = { reasoningEffort: 'persistent' };
+  const current = { model: model.id, reasoningEffort: 'low', modelProvider: 'local' };
+  for (const modelCatalog of [
+    undefined,
+    { provider: 'local', models: [model] },
+    { provider: 'local', models: [], unavailable: true },
+    { provider: 'other', models: startup },
+  ]) {
+    const result = modelSelection(draft, { ...current, modelCatalog }, startup);
+    expect(result.invalidEffort).toBe(true);
+    expect(result.selectedModel?.reasoningEfforts ?? []).not.toContain('persistent');
+  }
+  expect(
+    modelSelection(draft, { ...current, modelCatalog: { provider: 'local', models: startup } }, [])
+      .invalidEffort,
+  ).toBe(false);
+  expect(startup[0]!.reasoningEfforts).toEqual(['persistent']);
 });
 it('keeps an entire mode pending until the complete reported mode matches', () => {
   const current = {

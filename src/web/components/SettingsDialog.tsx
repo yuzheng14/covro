@@ -333,7 +333,11 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
               </>
             ) : category === 'ai' ? (
               <>
-                <GlobalDefaultsDialog disabled={props.offline ?? false} onClose={finishNavigation}>
+                <GlobalDefaultsDialog
+                  disabled={Boolean(props.offline || !props.system?.ready)}
+                  codexEpoch={props.system?.codexEpoch}
+                  onClose={finishNavigation}
+                >
                   <section
                     className="settings-section"
                     aria-labelledby="settings-instructions-title"

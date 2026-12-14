@@ -1,5 +1,5 @@
 import { SettingsSurface, useSettingsLeaveGuard } from './SettingsSurface';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { GlobalDefaultsSnapshot, GlobalDefaultSettings } from '../../shared/global-defaults';
 import { api, HttpError } from '../lib/api';
 import { readableError } from '../lib/utils';
@@ -9,6 +9,8 @@ import { t } from '../i18n';
 import { Button } from './ui/button';
 import { DiscardChanges, FormField, SettingsForm } from './SettingsForm';
 import type { ReactNode } from 'react';
+import { ReasoningGauge, ReasoningOption } from './ReasoningGauge';
+import { effortLabel } from '../lib/settings';
 import { PermissionModeSelect } from './PermissionModeSelect';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 const automatic = '__codex_default__';
@@ -22,10 +24,12 @@ function notifyDefaultsChanged() {
 }
 export function GlobalDefaultsDialog({
   disabled,
+  codexEpoch,
   onClose,
   children,
 }: {
   disabled: boolean;
+  codexEpoch?: string;
   onClose: () => void;
   children?: ReactNode;
 }) {
@@ -50,29 +54,53 @@ export function GlobalDefaultsDialog({
     : undefined;
   const invalidEffort =
     draft?.reasoningEffort != null && !model?.reasoningEfforts.includes(draft.reasoningEffort);
+  const effortHelp = effortReset
+    ? t('settings:effortReset')
+    : !invalidEffort && draft?.reasoningEffort === 'persistent'
+      ? t('settings:persistentDescription')
+      : undefined;
   function accept(value: GlobalDefaultsSnapshot) {
     setEffortReset(false);
     setSnapshot(value);
     setDraft(value.settings);
   }
+  const refreshCatalog = useEffectEvent((value: GlobalDefaultsSnapshot) => {
+    if (dirty && snapshot) {
+      // Keep the edit's revision for conflict detection, but validate against the new provider.
+      setSnapshot({ ...snapshot, models: value.models, capabilities: value.capabilities });
+    } else {
+      accept(value);
+      setStatus(undefined);
+      setError(undefined);
+      setReloadRequired(false);
+      setUncertain(false);
+    }
+  });
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
+    return () => element?.close();
+  }, []);
+  useEffect(() => {
+    if (disabled) return;
     const controller = new AbortController();
+    setLoading(true);
     void api
       .globalDefaults(controller.signal)
-      .then(accept)
+      .then((value) => {
+        if (!controller.signal.aborted) refreshCatalog(value);
+      })
       .catch((problem: unknown) => {
-        if (!controller.signal.aborted) setError(readableError(problem));
+        if (!controller.signal.aborted) {
+          setError(readableError(problem));
+          setReloadRequired(true);
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      controller.abort();
-      element?.close();
-    };
-  }, []);
+    return () => controller.abort();
+  }, [disabled, codexEpoch]);
   useEffect(() => {
     if (!dirty) return;
     const prevent = (event: BeforeUnloadEvent) => {
@@ -223,7 +251,7 @@ export function GlobalDefaultsDialog({
                 id="default-effort"
                 label={t('settings:global_default_effort')}
                 error={invalidEffort ? t('settings:global_defaults_invalid_effort') : undefined}
-                help={effortReset ? t('settings:effortReset') : undefined}
+                help={effortHelp}
               >
                 <Select
                   value={draft.reasoningEffort ?? automatic}
@@ -233,31 +261,36 @@ export function GlobalDefaultsDialog({
                 >
                   <SelectTrigger
                     id="default-effort"
+                    data-value={draft.reasoningEffort ?? automatic}
                     aria-invalid={invalidEffort || undefined}
                     aria-describedby={
                       invalidEffort
                         ? 'default-effort-error'
                         : effortReset
                           ? 'default-effort-help'
-                          : undefined
+                          : effortHelp
+                            ? 'default-effort-value default-effort-help'
+                            : undefined
                     }
                     aria-label={t('settings:global_default_effort')}
                   >
-                    <SelectValue />
+                    <SelectValue>
+                      {draft.reasoningEffort ? (
+                        <span className="global-effort-value" id="default-effort-value">
+                          <ReasoningGauge effort={draft.reasoningEffort} />
+                          <span>{effortLabel(draft.reasoningEffort)}</span>
+                        </span>
+                      ) : (
+                        t('settings:global_defaults_model_effort')
+                      )}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={automatic}>
                       {t('settings:global_defaults_model_effort')}
                     </SelectItem>
-                    {invalidEffort && draft.reasoningEffort && (
-                      <SelectItem value={draft.reasoningEffort} disabled>
-                        {draft.reasoningEffort}
-                      </SelectItem>
-                    )}
                     {model?.reasoningEfforts.map((value) => (
-                      <SelectItem key={value} value={value}>
-                        {value}
-                      </SelectItem>
+                      <ReasoningOption key={value} effort={value} />
                     ))}
                   </SelectContent>
                 </Select>
