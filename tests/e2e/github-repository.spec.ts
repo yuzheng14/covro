@@ -133,8 +133,10 @@ test('project headings share a repository across sessions and keep independent k
   await expect(disclosure).toBeFocused();
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
   await expect(header.getByRole('heading', { name: '项目会话' })).toBeVisible();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
   await expect(project.locator('.project-link')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(disclosure).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(link).toBeFocused();
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
@@ -179,8 +181,8 @@ test.describe('touch navigation', () => {
       await expect(link).toBeInViewport();
       await expect(link).toHaveAttribute('href', covroUrl);
       const bounds = (await link.boundingBox())!;
-      expect(bounds.width).toBeCloseTo(40, 2);
-      expect(bounds.height).toBeCloseTo(40, 2);
+      expect(bounds.width).toBeCloseTo(44, 2);
+      expect(bounds.height).toBeCloseTo(44, 2);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
       await screenshot(page, info, 'mobile-dark-' + locale);
       await page.keyboard.press('Escape');
