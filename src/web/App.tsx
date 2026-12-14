@@ -895,11 +895,13 @@ export function App() {
             </Button>
             <div className="workspace-heading">
               <div className="breadcrumb">
-                <span className="breadcrumb-project" title={project?.name}>
-                  {!workspace.projectsLoaded
-                    ? t('common:loading')
-                    : (project?.name ?? t('common:unassigned'))}
-                </span>
+                <ControlHint asChild content={project?.name} side="bottom" align="start">
+                  <span className="breadcrumb-project">
+                    {!workspace.projectsLoaded
+                      ? t('common:loading')
+                      : (project?.name ?? t('common:unassigned'))}
+                  </span>
+                </ControlHint>
                 <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" />
               </div>
               {thread ? (
@@ -925,10 +927,12 @@ export function App() {
               )}
               {thread && thread.projectId === null && (
                 <details className="workspace-directory" key={thread.id}>
-                  <summary title={t('common:working_directory')}>
-                    <FolderOpen size={17} aria-hidden="true" />
-                    <span>{t('common:working_directory')}</span>
-                  </summary>
+                  <ControlHint asChild content={t('common:working_directory')} side="bottom">
+                    <summary>
+                      <FolderOpen size={17} aria-hidden="true" />
+                      <span>{t('common:working_directory')}</span>
+                    </summary>
+                  </ControlHint>
                   <code>{thread.cwd}</code>
                 </details>
               )}
@@ -989,23 +993,29 @@ export function App() {
               }
             >
               {workspace.selectedId && <DevPreview threadId={workspace.selectedId} />}
-              <Button
-                className="topbar-skills"
-                aria-label={t('composer:skills_title')}
-                title={compactHeader ? undefined : t('composer:skills_title')}
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={
-                  workspace.restoringSelection ||
-                  Boolean(workspace.selectedId && !thread) ||
-                  !(workspace.projectId === UNASSIGNED_SCOPE || project?.available)
-                }
-                onClick={() => setSkillsRequest((value) => value + 1)}
+              <ControlHint
+                asChild
+                content={t('composer:skills_title')}
+                side="bottom"
+                suppressed={compactHeader}
               >
-                <Icon name="skill" size={16} />
-                <span>{t('composer:skills_title')}</span>
-              </Button>
+                <Button
+                  className="topbar-skills"
+                  aria-label={t('composer:skills_title')}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={
+                    workspace.restoringSelection ||
+                    Boolean(workspace.selectedId && !thread) ||
+                    !(workspace.projectId === UNASSIGNED_SCOPE || project?.available)
+                  }
+                  onClick={() => setSkillsRequest((value) => value + 1)}
+                >
+                  <Icon name="skill" size={16} />
+                  <span>{t('composer:skills_title')}</span>
+                </Button>
+              </ControlHint>
               {compactHeader && thread?.forkedFromId && (
                 <Button
                   data-compact-action=""

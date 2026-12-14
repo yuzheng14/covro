@@ -55,7 +55,7 @@ export function WorkspaceStart({
         >
           <SelectTrigger
             className="workspace-scope"
-            title={project?.rootPath}
+            aria-description={project?.rootPath}
             aria-label={t('shell:select_a_project')}
           >
             <SelectValue />

@@ -136,6 +136,12 @@ test('project, model, permissions and copy hints share dismissal behavior withou
   await expect(popup).toHaveText('测试项目');
   await page.keyboard.press('Escape');
   await expect(popup).toHaveCount(0);
+  for (const control of [page.locator('.breadcrumb-project'), page.locator('.topbar-skills')]) {
+    await control.hover();
+    await expect(popup).toHaveText((await control.textContent())!.trim());
+    await page.keyboard.press('Escape');
+    await expect(popup).toHaveCount(0);
+  }
   for (const [label, content] of [
     ['模型', '模型：simulated-model'],
     ['权限模式', '权限模式：只读'],
