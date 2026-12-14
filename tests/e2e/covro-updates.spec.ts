@@ -1,6 +1,6 @@
 import { CODEX_COMPATIBILITY } from '../../src/codex/compatibility.js';
 import { assessCodexCompatibility } from '../../src/shared/codex-compatibility.js';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,7 +27,7 @@ async function screenshot(page: Page, name: string) {
   await mkdir(process.env.COVRO_SCREENSHOTS, { recursive: true });
   await page.screenshot({ path: join(process.env.COVRO_SCREENSHOTS, name), fullPage: true });
 }
-async function updatesFixture(page: Page | BrowserContext) {
+async function updatesFixture(page: Page | BrowserContext, githubMethod = 'direct') {
   const state: UpdateStatus = {
     version: currentVersion,
     source: 'npm',
@@ -43,7 +43,6 @@ async function updatesFixture(page: Page | BrowserContext) {
   let checkError: string | undefined;
   const requests: { path: string; body: Record<string, unknown> }[] = [];
   let reload = false;
-  let githubMethod = 'direct';
   let disconnected = false;
   await page.route('**/api/updates**', async (route) => {
     const request = route.request();
@@ -65,7 +64,7 @@ async function updatesFixture(page: Page | BrowserContext) {
       await route.fulfill({
         json: {
           version,
-          method: 'direct',
+          method: githubMethod,
           state: 'missing',
           url: `https://github.com/yuzheng14/covro/releases/tag/v${version}`,
         },
@@ -409,7 +408,7 @@ for (const viewport of [
     completeCheck();
     await section.locator('.update-notes summary').click();
     await expect(section.getByRole('region', { name: '发布说明', exact: true })).toContainText(
-      '此版本暂无发布说明',
+      '未找到此版本对应的 GitHub Release',
     );
     await page.keyboard.press('Escape');
     if (viewport.name === 'mobile') await openNavigationDrawer(page);
@@ -677,6 +676,159 @@ test('unknown configured Codex blocks managed upgrades even when the candidate d
   expect(fixture.requests.filter((request) => request.path.endsWith('/run'))).toHaveLength(0);
 });
 
+async function serveReleaseNotes(page: Page, method = 'direct') {
+  const requested: string[] = [];
+  await page.route('**/api/updates/release-notes?**', async (route) => {
+    const version = new URL(route.request().url()).searchParams.get('version')!;
+    requested.push(version);
+    await route.fulfill({
+      json: {
+        version,
+        method,
+        state: 'available',
+        body: `## ${method} · ${version}`,
+        url: `https://github.com/yuzheng14/covro/releases/tag/v${version}`,
+      },
+    });
+  });
+  return requested;
+}
+
+async function expectRelease(dialog: Locator, label: string, version: string, method = 'direct') {
+  const notes = dialog.locator('.update-notes');
+  await expect(notes.locator('summary')).toContainText(`${label} ${version}`);
+  await expect(notes.getByRole('heading')).toHaveText(`${method} · ${version}`);
+  await expect(notes.getByRole('link', { name: '在 GitHub 查看' })).toHaveAttribute(
+    'href',
+    `https://github.com/yuzheng14/covro/releases/tag/v${version}`,
+  );
+}
+
+for (const method of ['direct', 'cli']) {
+  test(`${method}: release notes after restart follow the installed version, then the checked candidate`, async ({
+    page,
+  }) => {
+    const fixture = await updatesFixture(page, method);
+    fixture.state.settings.automatic = true;
+    fixture.state.run = {
+      ...failedRun,
+      id: 'completed',
+      from: '0.1.0',
+      target: currentVersion,
+      phase: 'succeeded',
+      committed: true,
+      automatic: { revision: 'fixture' },
+      message: 'Updated',
+    };
+    const requested = await serveReleaseNotes(page, method);
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const dialog = await openSidebarSettings(page, 'updates');
+    const notes = dialog.locator('.update-notes');
+    const summary = notes.locator('summary');
+    await expect(summary).toContainText('已安装 ' + currentVersion);
+    await expect(dialog.getByRole('combobox', { name: 'GitHub 查询方式' })).toBeVisible();
+    await expect(notes.getByRole('combobox', { includeHidden: true })).toHaveCount(0);
+    if (method === 'cli')
+      await expect(dialog.locator('.update-github-probe')).toContainText('已通过认证');
+    expect(requested).toEqual([]);
+    await summary.click();
+    await expectRelease(dialog, '已安装', currentVersion, method);
+    await expect(dialog.locator('.update-actions, .update-available')).toHaveCount(0);
+    expect(requested).toEqual([currentVersion]);
+    expect(fixture.requests.some((r) => r.path.endsWith('/check'))).toBe(false);
+
+    const check = dialog.getByRole('button', { name: '检查更新', exact: true });
+    fixture.setRelease({ version: currentVersion, channel: 'stable' });
+    await check.click();
+    await expectRelease(dialog, '渠道最新', currentVersion, method);
+    await expect(dialog.locator('.update-actions')).toHaveCount(0);
+    fixture.setRelease({ version: nextVersion, channel: 'stable' });
+    await check.click();
+    await expectRelease(dialog, '渠道最新', nextVersion, method);
+    await expect(dialog.getByRole('button', { name: '升级并重启', exact: true })).toBeEnabled();
+    expect(fixture.requests.filter((r) => /\/(run|settings|cancel)$/.test(r.path))).toHaveLength(0);
+  });
+}
+
+test('manual plan notes ignore another channel and fall back to the installation after cancellation', async ({
+  page,
+}) => {
+  const fixture = await updatesFixture(page);
+  fixture.state.available = {
+    version: developmentVersion,
+    requestedChannel: 'dev',
+    channel: 'dev',
+    downgrade: false,
+    codex: fixture.state.codex,
+  };
+  fixture.state.run = { ...failedRun, phase: 'waiting', message: 'Waiting' };
+  const requested = await serveReleaseNotes(page);
+  await page.clock.install();
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const dialog = await openSidebarSettings(page, 'updates');
+  await dialog.locator('.update-notes summary').click();
+  await expectRelease(dialog, '当前计划', nextVersion);
+  fixture.state.run = { ...fixture.state.run, phase: 'cancelled' };
+  await page.clock.fastForward(5000);
+  await expectRelease(dialog, '已安装', currentVersion);
+  expect(requested).toEqual([nextVersion, currentVersion]);
+  await expect(dialog.locator('.update-actions, .update-available')).toHaveCount(0);
+});
+
+test('an unknown version skips tag lookup while CLI authentication and release retries stay independent', async ({
+  page,
+}) => {
+  const fixture = await updatesFixture(page, 'cli');
+  fixture.state.version = 'unknown';
+  let probes = 0;
+  await page.route('**/api/updates/github-query/probe', async (route) => {
+    probes++;
+    await route.fulfill({
+      json: { method: 'cli', reason: probes === 1 ? 'cliNotLoggedIn' : undefined },
+    });
+  });
+  const queries: URLSearchParams[] = [];
+  await page.route('**/api/updates/release-notes?**', async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    queries.push(query);
+    await route.fulfill({
+      json: {
+        method: 'cli',
+        version: currentVersion,
+        url: `https://github.com/yuzheng14/covro/releases/tag/v${currentVersion}`,
+        ...(query.get('refresh') === '1'
+          ? { state: 'available', body: 'Recovered' }
+          : { state: 'error', reason: 'unavailable' }),
+      },
+    });
+  });
+  await page.clock.install();
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const dialog = await openSidebarSettings(page, 'updates');
+  const probe = dialog.locator('.update-github-probe');
+  const notes = dialog.locator('.update-notes');
+  await notes.locator('summary').click();
+  await expect(notes).toContainText('无法识别 Covro 版本');
+  await expect(notes.getByRole('link')).toHaveCount(0);
+  await expect(probe).toContainText('未登录');
+  await probe.getByRole('button', { name: '重试' }).click();
+  await expect(probe).toContainText('已通过认证');
+  expect(queries).toHaveLength(0);
+  fixture.state.version = currentVersion;
+  await page.clock.fastForward(5000);
+  await expect(notes).toContainText('GitHub CLI 查询失败');
+  await notes.getByRole('button', { name: '重试' }).click();
+  await expect(notes).toContainText('Recovered');
+  expect(queries.map((query) => query.toString())).toEqual([
+    `version=${currentVersion}`,
+    `version=${currentVersion}&refresh=1`,
+  ]);
+  expect(probes).toBe(2);
+});
+
 async function openReleaseNotes(page: Page, mobile = false) {
   await page.goto('/');
   await confirmCompatibility(page);
@@ -853,7 +1005,7 @@ test('release-note failures and empty releases can retry without blocking an upg
   const notes = dialog.getByRole('region', { name: '发布说明', exact: true });
   const upgrade = dialog.getByRole('button', { name: '升级并重启', exact: true });
   for (const [next, text] of [
-    ['empty', '暂无发布说明'],
+    ['empty', '未找到此版本对应的 GitHub Release'],
     ['rateLimited', '尚未填写说明'],
     ['network', '已被限流'],
     ['available', '加载失败'],
@@ -1142,7 +1294,7 @@ for (const locale of ['zh-Hans', 'en', 'ja', 'ko']) {
         await page.clock.fastForward(5000);
         await expect(dialog.locator('.update-progress')).toContainText(candidate(4).version);
         await expect(dialog.locator('.update-available')).toContainText(candidate(4).version);
-        await expect(dialog.locator('.update-release-notes')).toContainText(candidate(4).version);
+        await expect(dialog.locator('.update-notes summary')).toContainText(candidate(4).version);
         await expect(dialog.locator('.update-codex').last()).toHaveAttribute(
           'data-state',
           'verified',
@@ -1156,7 +1308,7 @@ for (const locale of ['zh-Hans', 'en', 'ja', 'ko']) {
         };
         await page.clock.fastForward(5000);
         await expect(dialog.locator('.update-available')).toContainText(candidate(4).version);
-        await expect(dialog.locator('.update-release-notes')).toContainText(candidate(4).version);
+        await expect(dialog.locator('.update-notes summary')).toContainText(candidate(4).version);
         await expect(
           dialog.getByRole('region', { name: strings.target_version_compatibility, exact: true }),
         ).toContainText(CODEX_COMPATIBILITY.recommended);
@@ -1358,6 +1510,7 @@ test('changing an unlocked plan requires a separate subscription save', async ({
 for (const width of [1440, 390]) {
   test(`compatible automatic target and manual latest at ${width}px`, async ({ page }) => {
     const f = await updatesFixture(page);
+    const requested = await serveReleaseNotes(page);
     f.state.settings = { channel: 'dev', automatic: true };
     const release = (n: number, cli: string) => ({
       version: `${nextVersion}-dev.${n}`,
@@ -1394,7 +1547,8 @@ for (const width of [1440, 390]) {
     };
     const install = d.getByRole('button', { name: '升级并重启', exact: true });
     await expect(install).toBeDisabled();
-    await expect(d.locator('.update-notes summary')).toContainText(latest.version);
+    await d.locator('.update-notes summary').click();
+    await expectRelease(d, '渠道最新', latest.version);
     const automatic = d.locator('#update-automatic-description');
     const card = d.locator('.update-versions .update-codex').last();
     await expect(card).toContainText('渠道最新');
@@ -1422,21 +1576,20 @@ for (const width of [1440, 390]) {
       updatedAt: Date.now(),
     };
     await page.clock.fastForward(5000);
-    await expect(d.locator('.update-notes summary')).toContainText(target.version);
-    await expect(d.locator('.update-release-notes')).toContainText(target.version);
+    await expectRelease(d, '自动升级目标', target.version);
     await expect(card).toContainText('自动升级目标');
     await expect(card).toHaveAttribute('data-state', 'verified');
     await expect(d.locator('.update-available')).toContainText(
       '渠道最新 · ' + latest.version + ' · 尚未验证',
     );
-    await expect(d.locator('.update-release-notes')).not.toContainText(latest.version);
     await expect(d.getByRole('checkbox')).toHaveCount(0);
     await capture('waiting');
     f.state.run = { ...f.state.run!, phase: 'failed', message: 'Update interrupted' };
     await page.clock.fastForward(5000);
     await expect(install).toBeDisabled();
     await expect(automatic).toContainText('已尝试 ' + target.version);
-    await expect(d.locator('.update-notes summary')).toContainText(latest.version);
+    await expectRelease(d, '渠道最新', latest.version);
+    expect(requested).toEqual([latest.version, target.version, latest.version]);
     f.state.automaticTarget = undefined;
     f.state.automaticError = 'Registry unavailable';
     await page.clock.fastForward(5000);

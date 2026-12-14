@@ -9,7 +9,6 @@ import {
   Clock3,
   Download,
   ExternalLink,
-  FileText,
   History,
   RefreshCw,
   CodeXml,
@@ -28,7 +27,8 @@ import type { Updates } from '../hooks/useUpdates';
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Switch } from './ui/switch';
-import { UpdateGithubQuery } from './UpdateGithubQuery';
+import { UpdateGithubQuery, useGithubQuery } from './UpdateGithubQuery';
+import { UpdateReleaseNotes } from './UpdateReleaseNotes';
 import { UpdateRunDetails } from './UpdateRunDetails';
 import { releasesUrl } from '../../shared/release-notes';
 
@@ -139,6 +139,7 @@ export function UpdateSettings({
   onOpenPaths: () => void;
 }) {
   const { status, busy, checking, checkError, error, reloadError } = updates;
+  const github = useGithubQuery(visible);
   const [preview, setPreview] = useState<{
     channel: ReleaseChannel;
     subscription: ReleaseChannel;
@@ -222,6 +223,10 @@ export function UpdateSettings({
       ? t('updates:automaticTarget')
       : t('updates:plan')
     : latestLabel;
+  // The installed version is a fallback for reading notes only, never an install target.
+  const notes = target
+    ? { version: target, label: targetLabel }
+    : status && { version: status.version, label: t('updates:releaseNotesInstalled') };
   const differentCheck =
     pending &&
     available &&
@@ -534,13 +539,13 @@ export function UpdateSettings({
           preview={(next) => setPreview({ channel: next, subscription })}
         />
       )}
-      <details className="update-fold update-notes">
-        <summary>
-          <FileText size={16} aria-hidden />
-          {target ? t('updates:releaseNotesFor', { version: target }) : t('updates:releaseNotes')}
-        </summary>
-        <UpdateGithubQuery version={target} visible={visible} />
-      </details>
+      <UpdateGithubQuery query={github} />
+      <UpdateReleaseNotes
+        source={notes}
+        method={github.method}
+        loadFailed={github.loadFailed}
+        checking={checking && !target}
+      />
       {previous && (
         <section className="update-progress update-last" data-phase={previous.phase}>
           <strong>

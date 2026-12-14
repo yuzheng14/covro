@@ -9,7 +9,6 @@ import { request } from '../lib/api';
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { githubQueryError } from './github-query-message';
-import { UpdateReleaseNotes } from './UpdateReleaseNotes';
 
 const settingsPath = '/api/updates/github-query';
 
@@ -56,8 +55,7 @@ function GithubCliProbe() {
   );
 }
 
-export function UpdateGithubQuery({ version, visible }: { version?: string; visible: boolean }) {
-  const label = useId();
+export function useGithubQuery(visible: boolean) {
   const [method, setMethod] = useState<GithubQueryMethod>();
   const [saving, setSaving] = useState(false);
   const [failedMethod, setFailedMethod] = useState<GithubQueryMethod>();
@@ -118,34 +116,36 @@ export function UpdateGithubQuery({ version, visible }: { version?: string; visi
     }
   };
 
+  return { method, save, saving, saveFailed, loadFailed };
+}
+
+export function UpdateGithubQuery({ query }: { query: ReturnType<typeof useGithubQuery> }) {
+  const label = useId();
+  const { method, save, saving, saveFailed, loadFailed } = query;
   return (
-    <>
-      <div className="update-channel update-github-query">
-        <span id={label}>{t('updates:githubQueryMethod')}</span>
-        <Select
-          value={method ?? ''}
-          disabled={saving || !method}
-          onValueChange={(value) => void save(value as GithubQueryMethod)}
-        >
-          <SelectTrigger aria-labelledby={label}>
-            <SelectValue placeholder={t('common:loading_2')} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="direct">{t('updates:githubQueryDirect')}</SelectItem>
-            <SelectItem value="cli">{t('updates:githubQueryCli')}</SelectItem>
-          </SelectContent>
-        </Select>
+    <div className="update-channel update-github-query">
+      <div>
+        <strong id={label}>{t('updates:githubQueryMethod')}</strong>
+        {method === 'cli' && <GithubCliProbe />}
+        {(saveFailed || (!method && loadFailed)) && (
+          <p className="inline-error" role="alert">
+            {t(saveFailed ? 'updates:githubQuerySaveFailed' : 'updates:githubQueryLoadFailed')}
+          </p>
+        )}
       </div>
-      {(saveFailed || (!method && loadFailed)) && (
-        <p className="inline-error" role="alert">
-          {t(saveFailed ? 'updates:githubQuerySaveFailed' : 'updates:githubQueryLoadFailed')}
-        </p>
-      )}
-      {method && version ? (
-        <UpdateReleaseNotes key={`${method}:${version}`} method={method} version={version} />
-      ) : method === 'cli' ? (
-        <GithubCliProbe />
-      ) : null}
-    </>
+      <Select
+        value={method ?? ''}
+        disabled={saving || !method}
+        onValueChange={(value) => void save(value as GithubQueryMethod)}
+      >
+        <SelectTrigger aria-labelledby={label}>
+          <SelectValue placeholder={t('common:loading_2')} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="direct">{t('updates:githubQueryDirect')}</SelectItem>
+          <SelectItem value="cli">{t('updates:githubQueryCli')}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
   );
 }

@@ -4817,7 +4817,7 @@ dd {
   max-width: 55%;
 }
 .update-preferences {
-  margin: 24px 0 12px;
+  margin: 24px 0 0;
 }
 .update-preferences h4 {
   font-size: 16px;
@@ -4961,40 +4961,29 @@ dd {
   }
 }
 .update-github-query {
-  margin: 12px 0;
+  border-top: 1px solid var(--border);
 }
-.update-github-probe {
-  margin-bottom: 16px;
+.update-notes > summary {
+  font-weight: 600;
+  padding-block: 8px;
 }
-.update-github-probe p {
-  margin: 0;
+.update-notes > summary span {
+  flex-shrink: 0;
+}
+.update-notes > summary small {
+  font-weight: 400;
 }
 .update-release-notes {
   min-width: 0;
   margin-bottom: 16px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
   overflow-wrap: anywhere;
 }
-.update-release-notes-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.update-release-notes-heading h3 {
-  margin: 0;
-  font-size: 13px;
-}
-.update-release-notes-heading a {
+.update-release-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--accent);
+  margin-bottom: 10px;
 }
 .update-release-notes-content .markdown {
   font-size: 13px;

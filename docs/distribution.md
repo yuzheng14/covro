@@ -86,9 +86,13 @@ Selecting another channel previews its candidate. For the same version without a
 
 ### 发布说明与 GitHub 查询方式 / Release notes and GitHub query method
 
-在 **设置 → 更新 → 发布说明 → GitHub 查询方式** 中选择 **直接查询**（默认）或 **GitHub CLI**。选择保存在 Covro 服务的数据目录，立即生效。发布说明始终读取本次升级目标的确切 `v<版本>` 标签，部分预览版和开发版没有 GitHub Release。发布说明查询失败或尚未发布时，可以照常检查和安装更新。
+在 **设置 → 更新** 展开 **发布说明**。标题显示正在执行或等待中的升级计划目标。没有计划时，显示所选渠道的候选版本。没有候选时，显示已安装版本，升级后无需先检查更新。链接指向该版本的 `v<版本>` 标签。
 
-In **Settings → Updates → Release notes → GitHub query method**, choose **Direct** (the default) or **GitHub CLI**. Covro saves the choice in its service data directory and applies it immediately. Release notes use the exact `v<version>` tag of the update target. Some Beta and Dev versions have no GitHub Release. You can check for and install updates when release notes are unavailable.
+**GitHub 查询方式** 是独立设置项，可选择 **直接查询**（默认）或 **GitHub CLI**。选择保存在 Covro 服务的数据目录，立即生效。使用 CLI 时可在此查看认证状态和重试。部分预览版和开发版没有 GitHub Release。找不到 Release、正文为空或查询失败时，可以重试，也可以照常检查和安装更新。
+
+Open **Release notes** in **Settings → Updates**. The heading identifies the target of a running or waiting update plan. Without a plan, it shows the selected channel’s candidate. If there’s no candidate, you can read the installed version’s notes right after an upgrade without checking for updates. The link opens the exact `v<version>` tag.
+
+Use the separate **GitHub query method** setting to choose **Direct** (the default) or **GitHub CLI**. Covro saves the choice in its service data directory and applies it immediately. The CLI option shows the authentication status and lets you retry a failed check. Some Beta and Dev versions have no GitHub Release. If the release or description is missing or the query fails, you can retry and still check for and install updates.
 
 CLI 查询由 Covro 服务用户执行，复用该用户可访问的 GitHub CLI 登录态。若终端能运行 `gh` 而页面提示不可用，请检查启动服务时的 `PATH`，包括版本管理器的 shim。若页面提示未登录或认证失败，请在宿主机上用相同的服务账号和环境运行 `gh auth status --hostname github.com` 检查，或切回直接查询。Covro 只读查询 GitHub 上的 Covro 仓库，使用已有登录态，认证信息留在宿主机。两种查询方式都有各自的限流期限。
 
