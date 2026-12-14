@@ -1,5 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
-import { confirmCompatibility, controlRuntime, saveConversationHistory } from './helpers';
+import {
+  confirmCompatibility,
+  controlRuntime,
+  lineStartKey,
+  saveConversationHistory,
+} from './helpers';
 
 const composer = (page: Page) => page.locator('.composer-box textarea');
 const send = (page: Page) => page.locator('.composer-submit button');
@@ -129,4 +134,56 @@ test('retrying another rejection replaces the bubble and confirmed deletion sync
   await page.reload();
   await expect(page.locator('.turn')).toHaveCount(1);
   await expect(failed(page)).toHaveCount(0);
+});
+
+test('a local rejection followed by server rejection keeps one message with revalidated file references', async ({
+  page,
+}) => {
+  await controlRuntime(page.request, { reset: true, fixtureOptions: options });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await saveConversationHistory(page);
+  await composer(page).fill('@same');
+  await page.locator('.file-reference-menu').getByRole('option', { name: 'a/same.ts' }).click();
+  await page.locator('.composer-box input[type=file]').setInputFiles({
+    name: 'demo.webm',
+    mimeType: 'video/webm',
+    buffer: Buffer.from('1a45dfa34282847765626d8685565f5650391f43b675565f', 'hex'),
+  });
+  await expect(page.locator('.draft-media[data-state=ready]')).toHaveCount(1);
+  const path = '**/api/threads/*/turns';
+  await page.route(
+    path,
+    (route) =>
+      route.fulfill({
+        status: 404,
+        json: { error: { code: 'FILE_REFERENCE_NOT_FOUND', message: 'File was moved or deleted' } },
+      }),
+    { times: 1 },
+  );
+  const initial = page.waitForRequest(path);
+  await send(page).click();
+  const original = (await initial).postDataJSON();
+  expect(original.files).toHaveLength(1);
+  const retry = page.waitForRequest(path);
+  await button(page, '重试').click();
+  const second = (await retry).postDataJSON();
+  expect(second.files).toEqual(original.files);
+  await expect(failed(page)).toHaveAttribute('data-prompt-id', second.clientOperationId);
+  await page.reload();
+  await button(page, '编辑消息').click();
+  const editor = failed(page).locator('textarea');
+  await expect(editor).toHaveValue(original.text);
+  await editor.press(lineStartKey);
+  await page.keyboard.insertText('Read ');
+  await expect(editor).toHaveValue('Read ' + original.text);
+  await button(page, '移除 demo.webm').click();
+  const updated = page.waitForRequest(path);
+  await button(page, '发送').click();
+  const result = (await updated).postDataJSON();
+  expect(result.files).toEqual([
+    { ...original.files[0], start: original.files[0].start + 5, end: original.files[0].end + 5 },
+  ]);
+  await expect(failed(page)).toHaveCount(0);
+  await expect(page.locator('.user-message').last()).toContainText('Read a/same.ts');
 });

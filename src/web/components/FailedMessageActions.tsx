@@ -3,6 +3,7 @@ import { FileAudio, FileVideo, Pencil, RotateCcw, Trash2, X } from 'lucide-react
 import type { ItemView, PendingUserMessage } from '../../shared/types';
 import { hasSkillToken } from '../../shared/skills';
 import { t } from '../i18n';
+import { editBindings } from '../lib/input-references';
 import { Button } from './ui/button';
 import { ControlHint } from './ControlHint';
 import './failed-message.css';
@@ -40,7 +41,8 @@ export function FailedMessageActions({ item, children }: { item: ItemView; child
     );
   const disabled = controls.disabled || busy;
   const append = controls.activeTurnId && controls.activeTurnId !== failure.turnId;
-  const payload = edit ?? item;
+  const original = item.submittedFileInput ? { ...item, text: item.submittedFileInput.text } : item;
+  const payload = edit ?? original;
   const canSend = Boolean(
     payload.text?.trim() || payload.images?.length || payload.attachments?.length,
   );
@@ -101,7 +103,20 @@ export function FailedMessageActions({ item, children }: { item: ItemView; child
             aria-label={t('conversation:edit_message')}
             value={edit.text ?? ''}
             disabled={busy}
-            onChange={(e) => setEdit({ ...edit, text: e.target.value })}
+            onChange={(e) => {
+              const text = e.target.value;
+              const files = editBindings(
+                edit.text ?? '',
+                text,
+                edit.submittedFileInput?.files,
+                e.target.selectionStart,
+              );
+              setEdit({
+                ...edit,
+                text,
+                submittedFileInput: files.length ? { text, files } : undefined,
+              });
+            }}
           />
           {edit.attachments?.map((a) => (
             <div className="failed-attachment" key={a.id}>
@@ -176,7 +191,7 @@ export function FailedMessageActions({ item, children }: { item: ItemView; child
                 size="icon"
                 disabled={busy}
                 aria-label={t('conversation:edit_message')}
-                onClick={() => setEdit(item)}
+                onClick={() => setEdit(original)}
               >
                 <Pencil size={15} />
               </Button>

@@ -645,12 +645,13 @@ export function App() {
             settings,
             ...(taskKind ? { taskKind } : {}),
           },
-      recovery
+      recovery?.recovery
         ? {
             kind: 'send',
             key: workspace.draftKey,
-            recovering: true,
-            text: recovery.item.text ?? '',
+            recovery: { id: recovery.id, source: recovery.recovery },
+            text: recovery.item.submittedFileInput?.text ?? recovery.item.text ?? '',
+            files: recovery.item.submittedFileInput?.files,
             images: recovery.item.images,
             skills: recovery.item.submittedSkills,
             attachments: recovery.item.attachments,
@@ -1316,7 +1317,7 @@ export function App() {
                         workspace.settings,
                         undefined,
                         content.submittedSkills,
-                        undefined,
+                        content.submittedFileInput?.files,
                         content.attachments,
                         failure,
                       ),

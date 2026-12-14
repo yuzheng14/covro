@@ -194,6 +194,8 @@ export interface ItemView {
   images?: string[];
   imageCount?: number;
   attachments?: import('./attachments.js').MediaAttachment[];
+  /** Original bound draft, before file references are rendered as native paths. */
+  submittedFileInput?: { text: string; files: import('./file-references.js').FileReference[] };
   /** Retain skill bindings only in submission snapshots, never in native history. */
   submittedSkills?: import('./skills.js').SkillReference[];
   /** Literal local attachments supplied by Codex, never browser upload names or URLs. */

@@ -2,7 +2,7 @@ import type { Operation, Settings } from '../../shared/types';
 
 export interface SentDraft {
   key: string;
-  recovering?: boolean;
+  recovery?: { id: string; source: 'server' | 'local' };
   text: string;
   images?: string[];
   attachments?: import('../../shared/attachments').MediaAttachment[];

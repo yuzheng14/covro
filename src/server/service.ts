@@ -3094,7 +3094,12 @@ export class GatewayService {
         message.text || message.images?.length || attachments
           ? {
               threadId,
-              item: submittedUserMessage(input.clientOperationId, message, attachments?.items),
+              item: submittedUserMessage(
+                input.clientOperationId,
+                message,
+                attachments?.items,
+                input.text,
+              ),
             }
           : undefined,
         claimLoop,
@@ -3470,6 +3475,7 @@ export class GatewayService {
             input.clientOperationId,
             { ...input, text: message },
             attachments?.items,
+            input.text,
           ),
         },
         undefined,
