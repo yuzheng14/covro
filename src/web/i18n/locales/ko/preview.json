@@ -58,6 +58,8 @@
   "file_content": "파일 내용",
   "source_2": "{{v0}} 원문",
   "close": "{{v0}} 닫기",
+  "draft_media": "{{v0}} · 초안",
+  "session_media": "{{v0}} · 세션 첨부 파일",
   "open_original_image": "원본 이미지 열기",
   "retry_loading_image": "이미지 불러오기 다시 시도",
   "loading_image": "이미지 불러오는 중…",

@@ -86,8 +86,15 @@ test('wide screens split chat and document; copy preserves the entire source and
   await preview(page).getByRole('button', { name: '预览', exact: true }).click();
   await expect(preview(page).locator('img')).toHaveJSProperty('naturalWidth', 1);
   await preview(page).getByRole('button', { name: '预览图片：示意图' }).click();
-  await expect(page.getByRole('dialog', { name: '图片预览', exact: true })).toBeVisible();
+  const image = page.getByRole('dialog', { name: '图片预览', exact: true });
+  await expect(image).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(image.getByRole('button', { name: '关闭图片预览' })).toBeFocused();
+  await expect(image).toHaveCSS('width', '390px');
   await page.keyboard.press('Escape');
+  await expect.poll(() => preview(page).evaluate((el) => el.matches(':modal'))).toBe(true);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await expect.poll(() => preview(page).evaluate((el) => el.matches(':modal'))).toBe(false);
   await expect(page.getByRole('dialog', { name: '图片预览', exact: true })).toHaveCount(0);
   await expect(preview(page)).toBeVisible();
   await preview(page).getByRole('link', { name: '下一份文档', exact: true }).click();

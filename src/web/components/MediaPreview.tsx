@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import './media-player.css';
 import { AudioLines, Film, Music } from 'lucide-react';
 import { audioContentType, mediaErrorHeader, mediaProbeReason } from '../../shared/file-preview';
 import { t } from '../i18n';
@@ -111,12 +112,29 @@ export function AttachmentPreview({
     [kind, url, path],
   );
 
+  const [duration, setDuration] = useState<string>();
+  const format = name.split('.').at(-1)?.toUpperCase();
+  const source = path
+    ? t('preview:file', { v0: format })
+    : t(url.startsWith('blob:') ? 'preview:draft_media' : 'preview:session_media', { v0: format });
+  function updateDuration({ currentTarget }: { currentTarget: HTMLMediaElement }) {
+    const seconds = Math.round(currentTarget.duration);
+    if (!Number.isFinite(seconds)) {
+      setDuration(undefined);
+      return;
+    }
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60) % 60;
+    const prefix = hours ? `${hours}:${String(minutes).padStart(2, '0')}` : minutes;
+    setDuration(`${prefix}:${String(seconds % 60).padStart(2, '0')}`);
+  }
+
   return (
     <FilePreviewPanel
       label={t(`preview:${kind}_preview`)}
       closeLabel={t('preview:close_file_preview')}
       title={name}
-      subtitle={t('preview:file', { v0: name.split('.').at(-1)?.toUpperCase() })}
+      subtitle={duration && !error ? `${source} · ${duration}` : source}
       icon={<Icon size={19} className="file-preview-icon" aria-hidden="true" />}
       onClose={onClose}
     >
@@ -131,11 +149,24 @@ export function AttachmentPreview({
           </div>
         ) : kind === 'audio' ? (
           <div className="audio-preview">
-            <AudioLines size={56} strokeWidth={1.5} aria-hidden="true" />
-            <audio ref={attach} aria-label={name} controls preload="metadata" />
+            <AudioLines size={48} strokeWidth={1.5} aria-hidden="true" />
+            <audio
+              onDurationChange={updateDuration}
+              ref={attach}
+              aria-label={name}
+              controls
+              preload="metadata"
+            />
           </div>
         ) : (
-          <video ref={attach} aria-label={name} controls playsInline preload="metadata" />
+          <video
+            onDurationChange={updateDuration}
+            ref={attach}
+            aria-label={name}
+            controls
+            playsInline
+            preload="metadata"
+          />
         )}
       </div>
       {path && <FilePathFooter path={path} />}

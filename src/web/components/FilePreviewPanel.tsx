@@ -33,7 +33,15 @@ export function FilePreviewPanel({
     const element = dialog.current!;
     const trigger = document.activeElement;
     const compact = window.matchMedia('(width < 1180px)');
+    let nested: HTMLDialogElement | null;
     const updateMode = () => {
+      // Reopening the parent would put it above a zoomed image in the top layer.
+      nested = element.querySelector<HTMLDialogElement>('dialog:modal');
+      if (nested) {
+        nested.addEventListener('close', updateMode, { once: true });
+        return;
+      }
+      if (element.open && element.matches(':modal') === compact.matches) return;
       element.close();
       if (compact.matches) element.showModal();
       else element.show();
@@ -53,6 +61,7 @@ export function FilePreviewPanel({
     };
     document.addEventListener('keydown', escape);
     return () => {
+      nested?.removeEventListener('close', updateMode);
       compact.removeEventListener('change', updateMode);
       document.removeEventListener('keydown', escape);
       element.close();

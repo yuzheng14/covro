@@ -139,8 +139,15 @@ for (const width of [320, 390]) {
     const open = reply(page).getByRole('button', { name: '预览图片：桌面复制效果', exact: true });
     await open.press('Enter');
     await expect(dialog(page).getByRole('img')).toHaveJSProperty('naturalWidth', 960);
+    await expect(dialog(page).locator('.image-size')).toHaveText('960 × 540');
     await page.keyboard.press('+');
     await expect(dialog(page)).toContainText('125%');
+    const viewport = dialog(page).locator('.image-preview-viewport');
+    expect(
+      await viewport.evaluate((el) =>
+        Math.abs(2 * el.scrollLeft + el.clientWidth - el.scrollWidth),
+      ),
+    ).toBeLessThanOrEqual(2);
     await screenshot(page, `mobile-${width}-preview`);
     await page.keyboard.press('0');
     await expect(dialog(page)).toContainText('100%');

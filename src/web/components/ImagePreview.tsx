@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,6 +16,8 @@ import { emptyImageState, LocalImageCache, type ImageState } from '../lib/local-
 import { Button } from './ui/button';
 import { ControlHint } from './ControlHint';
 import { Icon } from './Icon';
+import { Maximize2, Minus, Plus, RotateCw } from 'lucide-react';
+import './image-viewer.css';
 import { useFilePreview } from './FilePreviewProvider';
 
 type ImageSource = { path: string; url?: never } | { url: string; path?: never };
@@ -142,6 +145,7 @@ function ImageError({
       )}
       {retry && (
         <button type="button" className="image-retry" onClick={retry}>
+          <RotateCw size={15} aria-hidden="true" />
           {t('preview:retry_loading_image')}
         </button>
       )}
@@ -175,7 +179,7 @@ function ReplyImage({
       />
       <span className="local-image-caption">
         {label}
-        {interactive && <span aria-hidden="true"> ↗</span>}
+        {interactive && <Maximize2 size={14} aria-hidden="true" />}
       </span>
     </>
   );
@@ -246,7 +250,8 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
     element?.showModal();
     return () => {
       element?.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus({ preventScroll: true });
     };
   }, []);
   useEffect(() => {
@@ -262,7 +267,26 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
     natural.width && bounds.width
       ? Math.min(1, bounds.width / natural.width, bounds.height / natural.height)
       : 0;
-  const loaded = Boolean(image.src && !image.error);
+  const loaded = Boolean(image.src && !image.error && fit);
+  const center = useRef<{ x: number; y: number } | undefined>(undefined);
+  function changeZoom(next: number) {
+    const node = viewport.current;
+    const value = Math.max(0.5, Math.min(4, next));
+    if (!node || value === zoom) return;
+    // Keep the same part of a panned image under the center of the viewport.
+    center.current = {
+      x: (node.scrollLeft + node.clientWidth / 2) / node.scrollWidth,
+      y: (node.scrollTop + node.clientHeight / 2) / node.scrollHeight,
+    };
+    setZoom(value);
+  }
+  useLayoutEffect(() => {
+    const node = viewport.current;
+    if (!node || !center.current) return;
+    node.scrollLeft = center.current.x * node.scrollWidth - node.clientWidth / 2;
+    node.scrollTop = center.current.y * node.scrollHeight - node.clientHeight / 2;
+    center.current = undefined;
+  }, [zoom]);
   return (
     <dialog
       ref={dialog}
@@ -276,18 +300,23 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
         if (event.ctrlKey || event.metaKey || event.altKey || !loaded) return;
         if (event.key === '+' || event.key === '=') {
           event.preventDefault();
-          setZoom((value) => Math.min(4, value + 0.25));
+          changeZoom(zoom + 0.25);
         } else if (event.key === '-') {
           event.preventDefault();
-          setZoom((value) => Math.max(0.5, value - 0.25));
+          changeZoom(zoom - 0.25);
         } else if (event.key === '0') {
           event.preventDefault();
-          setZoom(1);
+          changeZoom(1);
         }
       }}
     >
       <div className="image-preview-heading">
         <h2>{target.label}</h2>
+        {loaded && (
+          <span className="image-size">
+            {natural.width} × {natural.height}
+          </span>
+        )}
         <Button
           autoFocus
           variant="ghost"
@@ -297,31 +326,6 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
         >
           <Icon name="close" size={19} />
         </Button>
-      </div>
-      <div className="image-preview-toolbar" aria-label={t('preview:image_zoom')}>
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-label={t('preview:zoom_out')}
-          disabled={!loaded || zoom <= 0.5}
-          onClick={() => setZoom((value) => Math.max(0.5, value - 0.25))}
-        >
-          −
-        </Button>
-        <output aria-label={t('preview:image_zoom_level')}>{Math.round(zoom * 100)}%</output>
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-label={t('preview:zoom_in')}
-          disabled={!loaded || zoom >= 4}
-          onClick={() => setZoom((value) => Math.min(4, value + 0.25))}
-        >
-          ＋
-        </Button>
-        <Button variant="ghost" size="sm" disabled={!loaded} onClick={() => setZoom(1)}>
-          {t('preview:fit_to_window')}
-        </Button>
-        <span className="image-preview-shortcuts">{t('preview:to_zoom_esc_to_close')}</span>
       </div>
       <div
         className="image-preview-viewport"
@@ -362,16 +366,45 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
           </span>
         )}
       </div>
-      <p className="image-preview-path">
-        <span>{target.url ? t('preview:original_image_link') : t('preview:original_path_2')}</span>
-        {target.url ? (
-          <a href={target.url} target="_blank" rel="noopener noreferrer">
-            {t('preview:open_original_image')}
-          </a>
-        ) : (
-          <code>{target.path}</code>
-        )}
-      </p>
+      <div className="image-preview-toolbar" role="group" aria-label={t('preview:image_zoom')}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t('preview:zoom_out')}
+          disabled={!loaded || zoom <= 0.5}
+          onClick={() => changeZoom(zoom - 0.25)}
+        >
+          <Minus size={18} aria-hidden="true" />
+        </Button>
+        <output aria-label={t('preview:image_zoom_level')}>{Math.round(zoom * 100)}%</output>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t('preview:zoom_in')}
+          disabled={!loaded || zoom >= 4}
+          onClick={() => changeZoom(zoom + 0.25)}
+        >
+          <Plus size={18} aria-hidden="true" />
+        </Button>
+        <Button variant="ghost" size="sm" disabled={!loaded} onClick={() => changeZoom(1)}>
+          {t('preview:fit_to_window')}
+        </Button>
+        <span className="image-preview-shortcuts">{t('preview:to_zoom_esc_to_close')}</span>
+      </div>
+      {!image.error && (
+        <p className="image-preview-path">
+          <span>
+            {target.url ? t('preview:original_image_link') : t('preview:original_path_2')}
+          </span>
+          {target.url ? (
+            <a href={target.url} target="_blank" rel="noopener noreferrer">
+              {t('preview:open_original_image')}
+            </a>
+          ) : (
+            <code dir="ltr">{target.path}</code>
+          )}
+        </p>
+      )}
     </dialog>
   );
 }
