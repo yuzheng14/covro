@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.24.0](https://github.com/yuzheng14/covro/compare/v0.23.0...v0.24.0) (2026-12-14)
+
+
+### Features
+
+* **codex:** verify thread and model capabilities before sending media ([#529](https://github.com/yuzheng14/covro/issues/529)) ([1481356](https://github.com/yuzheng14/covro/commit/1481356d7d83a065832ba8e1adbc274d5d38ce93))
+* **conversation:** retry, edit and delete failed messages ([#544](https://github.com/yuzheng14/covro/issues/544)) ([0a0f421](https://github.com/yuzheng14/covro/commit/0a0f421ca9e964a0bd92963cd151c766bff0f779))
+* **conversation:** streamline the reading view and expand turn metrics on demand ([#528](https://github.com/yuzheng14/covro/issues/528)) ([a0d4146](https://github.com/yuzheng14/covro/commit/a0d41460eeba830b8fb912ab03374b59cd696022))
+* **projects:** keep import and management actions in view ([#534](https://github.com/yuzheng14/covro/issues/534)) ([a50c46e](https://github.com/yuzheng14/covro/commit/a50c46ef5a2c31ea0b1bac99069e90921c38db5c))
+* **server:** bind private media uploads to session and turn receipts ([#530](https://github.com/yuzheng14/covro/issues/530)) ([ab605af](https://github.com/yuzheng14/covro/commit/ab605af46746532640fae62d2ff5485ee32a6ae9))
+* **sidebar:** unify workspace navigation and session actions ([#532](https://github.com/yuzheng14/covro/issues/532)) ([d60362c](https://github.com/yuzheng14/covro/commit/d60362c8b8253c0b91c4869362a331c20d7c36bc))
+* **ui:** clarify workspace startup and compatibility states ([#527](https://github.com/yuzheng14/covro/issues/527)) ([fb255c7](https://github.com/yuzheng14/covro/commit/fb255c76d6db181a8f743416921e9d64963861e7))
+* **ui:** unify session headers and draft project selection ([#533](https://github.com/yuzheng14/covro/issues/533)) ([6d04a20](https://github.com/yuzheng14/covro/commit/6d04a20d066cc18268550916d75ac44f37a521f9))
+* **web:** attach audio and video to drafts, turns and live instructions ([#531](https://github.com/yuzheng14/covro/issues/531)) ([eb044ff](https://github.com/yuzheng14/covro/commit/eb044ff50b4b33f3d7c5d6a61346ca53da9ffa3c))
+* **web:** streamline the workspace composer and its controls ([#535](https://github.com/yuzheng14/covro/issues/535)) ([269fa49](https://github.com/yuzheng14/covro/commit/269fa4986f41fa05a7d2a1e590a0557295faf539))
+
+
+### Bug Fixes
+
+* **media:** recognize dotted Video Understanding tool names ([#543](https://github.com/yuzheng14/covro/issues/543)) ([f90cd07](https://github.com/yuzheng14/covro/commit/f90cd072401f6bc0dd7381b5e5690f764009b661))
+* **sidebar:** clamp long session detail headings ([#525](https://github.com/yuzheng14/covro/issues/525)) ([aeb7464](https://github.com/yuzheng14/covro/commit/aeb7464b434aee80a8cc1e1cffbd70d06bfbf84d)), closes [#524](https://github.com/yuzheng14/covro/issues/524)
+* **sidebar:** let users reorder the Unassigned group ([#540](https://github.com/yuzheng14/covro/issues/540)) ([03efc17](https://github.com/yuzheng14/covro/commit/03efc178cc216cb65f562a46a0ab8105c4a88aaf))
+* **updates:** show installed release notes after an upgrade ([#523](https://github.com/yuzheng14/covro/issues/523)) ([18785a0](https://github.com/yuzheng14/covro/commit/18785a07efd58fbb878ca69cac51eca0fce4e2ce)), closes [#521](https://github.com/yuzheng14/covro/issues/521)
+
 ## [0.23.0](https://github.com/yuzheng14/covro/compare/v0.22.0...v0.23.0) (2026-12-14)
 
 
