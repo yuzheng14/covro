@@ -22,15 +22,14 @@ test('new drafts stay editable, stay out of both tabs and disappear after reload
   context,
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const welcome = page.getByRole('heading', { name: '从一个想法，开始工作。', exact: true });
+  const welcome = page.getByRole('heading', { name: '开始你的下一项任务', exact: true });
   await expect(welcome).toBeVisible();
   await expect(page.getByTestId('workspace-start')).toHaveAttribute('data-thread-ready', 'false');
   await newThread(page);
   await expect(welcome).toBeVisible();
   await expect(page.locator('.thread-actions')).toHaveCount(0);
-  await expect(
-    page.getByText('描述你要完成的任务，也可以粘贴图片、问题或错误信息。'),
-  ).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '请选择项目' })).toHaveText('测试项目');
+  await expect(page.locator('.topbar h1')).toHaveText('新会话');
   expect(await selected(page)).toBeNull();
   const id = 'uncreated-draft';
   await expect(rows(page, id)).toHaveCount(0);
@@ -142,4 +141,32 @@ test('refreshing a dispatched first message preserves it before turn creation or
   await expect.poll(() => selected(page)).toBe(id);
   await expect(page.locator('.turn')).toHaveCount(1);
   await expect(rows(page, id)).toHaveCount(1);
+});
+
+test('the welcome picker switches draft scopes without starting a session', async ({ page }) => {
+  const picker = page.getByRole('combobox', { name: '请选择项目' });
+  const submissions: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && /\/(threads|turns)$/.test(request.url()))
+      submissions.push(request.url());
+  });
+  await page.setViewportSize({ width: 320, height: 650 });
+  await input(page).fill('留在测试项目');
+  await picker.press('Enter');
+  const unavailable = page.getByRole('option', { name: '不可用项目', exact: true });
+  await expect(unavailable).toBeDisabled();
+  await expect(unavailable).toContainText('项目目录不可用');
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeFocused();
+  await expect(input(page)).toHaveValue('留在测试项目');
+  await picker.click();
+  await page.getByRole('option', { name: '未关联项目' }).click();
+  await expect(page.locator('.breadcrumb')).toContainText('未关联项目');
+  await expect(input(page)).toHaveValue('');
+  await input(page).fill('独立工作区');
+  await picker.click();
+  await page.getByRole('option', { name: '测试项目', exact: true }).click();
+  await expect(input(page)).toHaveValue('留在测试项目');
+  await expect(page.locator('.breadcrumb')).toContainText('测试项目');
+  expect(submissions).toHaveLength(0);
 });

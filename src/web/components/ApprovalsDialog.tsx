@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Shield, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { ActionResolution, ApprovalEntry, Project } from '../../shared/types';
 import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
 import type { useApprovals } from '../hooks/useApprovals';
@@ -24,11 +24,12 @@ export function ApprovalsButton({
   disabled: boolean;
   onOpen: () => void;
 }) {
+  const ShieldIcon = total === undefined ? Shield : total ? ShieldAlert : ShieldCheck;
   const label = t('approvals:entry_count', { total: total ?? '–' });
   return (
     <ControlHint asChild content={label} side="bottom">
       <Button
-        className="navigation-action approvals-trigger"
+        className="approvals-trigger"
         variant="ghost"
         size="icon"
         aria-label={label}
@@ -36,8 +37,12 @@ export function ApprovalsButton({
         onClick={onOpen}
         disabled={disabled}
       >
-        <Icon name="shieldPending" size={19} />
-        <span className="navigation-count" data-pending={Boolean(total)}>
+        <ShieldIcon size={17} strokeWidth={1.7} aria-hidden="true" />
+        <span
+          className="approvals-count"
+          data-pending={Boolean(total)}
+          data-label={t('approvals:pending')}
+        >
           {total ?? '–'}
         </span>
       </Button>

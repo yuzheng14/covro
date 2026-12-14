@@ -1,9 +1,39 @@
-.approvals-trigger .navigation-count[data-pending='true'] {
-  background: light-dark(#835010, #e6c988);
-  color: light-dark(white, #322812);
+.topbar .approvals-trigger {
+  width: auto;
+  min-width: 34px;
+  min-height: 34px;
+  gap: 7px;
+  border-radius: 9px;
+  color: var(--text-secondary);
 }
-.topbar .approvals-trigger .navigation-count {
-  border-color: light-dark(white, var(--dark-surface));
+.topbar .approvals-count {
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.topbar .approvals-trigger:has([data-pending='true']) {
+  padding-inline: 11px;
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.topbar .approvals-trigger [data-pending='true']::before {
+  content: attr(data-label);
+  margin-inline-end: 7px;
+}
+.topbar[data-compact]:not([data-measuring]) .approvals-trigger {
+  min-width: 44px;
+  min-height: 44px;
+  gap: 4px;
+  padding-inline: 4px;
+  background: transparent;
+}
+.topbar[data-compact]:not([data-measuring]) .approvals-trigger [data-pending='true'] {
+  padding: 2px 5px;
+  border-radius: 7px;
+  background: var(--warning-soft);
+}
+.topbar[data-compact]:not([data-measuring]) .approvals-trigger [data-pending='true']::before {
+  display: none;
 }
 .approvals-dialog[open] {
   display: flex;

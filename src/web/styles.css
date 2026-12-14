@@ -1157,14 +1157,13 @@ svg {
   position: relative;
 }
 .topbar {
-  --topbar-title-basis: 180px;
-  min-height: 84px;
-  padding: 20px 32px;
+  --topbar-title-basis: 260px;
+  min-height: var(--workspace-bar-height);
+  padding: 8px 24px;
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 15px;
+  gap: 14px;
   flex-shrink: 0;
 }
 .topbar-title {
@@ -1177,31 +1176,35 @@ svg {
 .topbar-title > .button-icon {
   flex-shrink: 0;
 }
-.topbar-title > div {
-  min-width: 0;
+.workspace-heading {
+  display: flex;
+  align-items: center;
   flex: 1;
+  gap: 10px;
+  min-width: 0;
 }
 .breadcrumb {
   display: flex;
+  flex: none;
+  max-width: 42%;
   align-items: center;
-  gap: 7px;
-  color: light-dark(#899199, var(--dark-text-secondary));
-  font-size: 10px;
-  margin-bottom: 6px;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
   white-space: nowrap;
-  overflow: hidden;
 }
 .breadcrumb-project {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.breadcrumb-scope {
-  color: light-dark(#a5aab0, var(--dark-text-muted));
-}
 .topbar h1 {
+  min-width: 0;
   margin: 0;
-  font-size: 15px;
-  font-weight: 550;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.2px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1210,8 +1213,27 @@ svg {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 17px;
-  font-size: 11px;
+  gap: 6px;
+  font-size: 12px;
+}
+.topbar :is(.topbar-more, .topbar-skills, .dev-preview-entry, .mobile-only) {
+  color: var(--text-secondary);
+}
+.topbar .status {
+  font-size: 12px;
+  margin-inline-end: 4px;
+}
+.topbar .status:is(.status-running, .status-completed) {
+  color: var(--accent);
+}
+.topbar .status-idle {
+  color: var(--muted);
+}
+.topbar .status:is(.status-failed, .status-interrupted) {
+  color: var(--destructive);
+}
+.topbar .status-unknown {
+  color: var(--warning);
 }
 /* Measure the same controls at their desktop size, even while their popover is open. */
 .topbar[data-measuring] .topbar-status {
@@ -1233,7 +1255,10 @@ svg {
 }
 .thread-title-editor {
   min-width: 0;
-  max-width: 640px;
+  max-width: 100%;
+}
+.thread-title-editing {
+  flex: 1;
 }
 .thread-title-editor .thread-title-hint {
   display: block;
@@ -1246,6 +1271,7 @@ svg {
   align-items: center;
   gap: 8px;
   max-width: 100%;
+  min-height: 36px;
   padding: 3px 0;
   border: 0;
   border-radius: 4px;
@@ -1261,6 +1287,11 @@ svg {
 .thread-title-trigger svg {
   flex-shrink: 0;
   color: var(--muted);
+}
+@media (hover: hover) {
+  .thread-title-trigger:not(:hover, :focus-visible) svg {
+    opacity: 0;
+  }
 }
 .thread-title-trigger:hover,
 .thread-title-trigger:focus-visible {
@@ -1330,8 +1361,8 @@ svg {
   color: light-dark(#505e70, var(--dark-text-secondary));
 }
 .topbar .status-waitingApproval {
-  color: light-dark(#805219, var(--dark-warning));
-  background: light-dark(#fff0cf, var(--dark-warning-surface));
+  color: var(--warning);
+  background: var(--warning-soft);
   padding: 4px 7px;
   border-radius: 5px;
   font-weight: 650;
@@ -1772,53 +1803,74 @@ svg {
 .turn > .codex-reconnect {
   margin-bottom: 24px;
 }
+.conversation-content:has(> .workspace-stage) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 16px var(--workspace-gutter);
+}
+.workspace-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+.workspace-stage .workspace-folder {
+  flex: none;
+  display: flex;
+  margin-bottom: 22px;
+}
 .empty-state {
-  margin: max(4vh, 30px) auto 30px;
-  padding: 28px 0;
+  margin: auto;
   text-align: center;
 }
-.empty-symbol {
-  width: 76px;
-  height: 76px;
-  margin: 0 auto 30px;
+.empty-state h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.45px;
+  line-height: 1.5;
+}
+.empty-state > p {
+  max-width: 34rem;
+  margin: 12px auto;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.workspace-stage .workspace-scope {
+  max-width: 100%;
+  flex: none;
+  min-height: 44px;
+  margin-top: 8px;
+  padding-inline: 12px;
+  color: var(--accent);
+  border: none;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.workspace-stage .workspace-scope:is(:hover, [data-state='open']) {
+  background: var(--surface-muted);
+}
+.workspace-stage .workspace-scope .select-chevron {
+  opacity: 1;
+}
+.workspace-scope-menu.select-content {
+  color: var(--text);
+  font-size: 14px;
+  border-radius: 12px;
+}
+.workspace-scope-menu .select-item {
   display: grid;
-  place-items: center;
-  border-radius: 23px;
-  background: light-dark(#f3f5f2, var(--dark-surface-raised));
-  color: light-dark(#58715f, var(--dark-text-secondary));
-  border: 1px solid light-dark(#e9ede7, var(--dark-border));
-  box-shadow: 0 5px 15px #223b2404;
-  transform: rotate(-5deg);
+  gap: 2px;
+  min-height: 44px;
+  border-radius: 8px;
+  grid-template-columns: minmax(0, 1fr);
 }
-.empty-state .eyebrow {
-  color: light-dark(#99a09a, var(--dark-text-muted));
-  font-size: 10px;
-  margin-bottom: 15px;
-}
-.empty-state h1 {
-  font-size: clamp(21px, 2.5vw, 30px);
-  font-weight: 550;
-  letter-spacing: -0.8px;
-  color: light-dark(#343c35, var(--dark-text));
-  margin-bottom: 15px;
-}
-.empty-state > p:not(.eyebrow) {
+.workspace-scope-menu .select-item-description {
+  color: var(--muted);
   font-size: 12px;
-  color: light-dark(#8d9599, var(--dark-text-secondary));
-  line-height: 1.9;
-}
-.empty-features {
-  display: flex;
-  justify-content: center;
-  gap: 25px;
-  padding-top: 25px;
-  font-size: 10px;
-  color: light-dark(#a1a8a3, var(--dark-text-muted));
-}
-.empty-features span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 .turn {
   padding-block-end: 12px;
@@ -3850,10 +3902,8 @@ dd {
 }
 @media (max-width: 1150px) {
   .topbar {
-    padding: 19px 24px;
-  }
-  .topbar-status {
-    gap: 10px;
+    padding-inline: 14px;
+    gap: 8px;
   }
 }
 @media (max-width: 760px), (max-width: 950px) and (max-height: 500px) and (pointer: coarse) {
@@ -3875,6 +3925,13 @@ dd {
   .diagnostics-actions .button {
     min-height: 44px;
   }
+  /* Pair the two low-priority notices without a second row of padding on phones. */
+  .compatibility-confirmed:has(~ .demo-banner) {
+    border-bottom: 0;
+  }
+  .compatibility-confirmed ~ .demo-banner {
+    padding-top: 0;
+  }
   .topbar {
     --topbar-attention-inset: 48px;
   }
@@ -3890,20 +3947,40 @@ dd {
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 4px;
   row-gap: 0;
-  min-height: 0;
-  padding: 4px 8px;
+  min-height: var(--workspace-bar-height);
+  padding: 4px 12px;
 
   .topbar-title {
     gap: 4px;
   }
+  .workspace-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 4px;
+  }
+  h1,
+  .thread-title-editor {
+    grid-column: 1;
+    font-size: 15px;
+  }
   h1 {
-    max-width: none;
+    max-width: 100%;
+  }
+  .workspace-heading > .workspace-directory {
+    grid-area: 1 / 2 / 3;
+  }
+  .workspace-heading > .workspace-directory summary {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .workspace-heading > .workspace-directory[open] {
+    grid-area: auto / 1 / auto / -1;
   }
   .topbar-title > .mobile-only {
     position: relative;
   }
   .topbar-title .button-icon,
-  .topbar-status .button-icon {
+  .topbar-status > .topbar-more {
     width: 44px;
     height: 44px;
     flex: none;
@@ -3912,12 +3989,11 @@ dd {
     flex: none;
   }
   .breadcrumb {
-    margin-bottom: 0;
-    gap: 4px;
+    max-width: 100%;
     min-height: 16px;
     font-size: 11px;
   }
-  .breadcrumb :is(svg, .breadcrumb-scope) {
+  .breadcrumb svg {
     display: none;
   }
   .thread-title-trigger {
@@ -3930,7 +4006,11 @@ dd {
     grid-column: 1 / -1;
   }
   &:has(.thread-title-editing) .topbar-status {
-    display: none;
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  &:has(.thread-title-editing) .workspace-directory {
+    grid-area: auto / 1 / auto / -1;
   }
   .thread-title-fields input {
     font-size: 16px;
@@ -3944,7 +4024,7 @@ dd {
   .topbar-status {
     gap: 2px;
     justify-content: flex-end;
-    align-self: start;
+    align-self: center;
   }
   .topbar-status > :is(.status, .topbar-source),
   .topbar-attention:empty {
@@ -3962,6 +4042,12 @@ dd {
     border-radius: 5px;
     font-size: 12px;
     white-space: normal;
+  }
+}
+@media (max-width: 760px), (max-width: 950px) and (max-height: 500px) and (pointer: coarse) {
+  .topbar[data-compact]:not([data-measuring]) {
+    padding-inline: 0 5px;
+    padding-block: 3px;
   }
 }
 @media (max-width: 760px) {
@@ -3990,21 +4076,6 @@ dd {
   .bottom-region {
     padding: 0 16px;
     max-height: 65%;
-  }
-  .empty-state {
-    padding: 25px 5px;
-    margin-top: 30px;
-  }
-  .empty-state h1 {
-    font-size: 23px;
-  }
-  .empty-features {
-    gap: 16px;
-    flex-wrap: wrap;
-    font-size: 9px;
-  }
-  .empty-features span:last-child {
-    display: none;
   }
   .empty-symbol {
     width: 65px;
@@ -5535,21 +5606,54 @@ dd {
 }
 
 .workspace-directory {
-  margin-top: 4px;
-  color: var(--muted);
+  min-width: 0;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 .workspace-directory summary {
   width: fit-content;
-  cursor: pointer;
+  line-height: 2;
+}
+.workspace-heading > .workspace-directory summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 8px;
+  list-style: none;
+}
+.workspace-heading > .workspace-directory summary::-webkit-details-marker {
+  display: none;
+}
+.workspace-heading > .workspace-directory summary:hover {
+  background: var(--surface-hover);
+}
+.workspace-heading > .workspace-directory:not([open]) summary span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.workspace-heading:has(.workspace-directory[open]) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.workspace-heading:has(.workspace-directory[open]) .thread-title-editor {
+  flex: 1;
+}
+.workspace-heading > .workspace-directory[open] {
+  flex-basis: 100%;
 }
 .workspace-directory code {
   display: block;
-  max-width: min(520px, 60vw);
+  max-height: min(20dvh, 7rem);
+  overflow-y: auto;
   overflow-wrap: anywhere;
   user-select: text;
 }
-
 .project-import-modes {
   display: flex;
   flex-wrap: wrap;
@@ -6294,7 +6398,45 @@ dd {
 .topbar-tools {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 4px;
+}
+.topbar-tools:not([popover]) .button,
+.topbar[data-measuring] .topbar-tools > .button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 6px;
+}
+.topbar-tools:not([popover]) :is(.topbar-skills, .dev-preview-entry) > span:not(.dev-preview-count),
+.topbar[data-measuring]
+  .topbar-tools
+  :is(.topbar-skills, .dev-preview-entry)
+  > span:not(.dev-preview-count) {
+  display: none;
+}
+.topbar-context {
+  border-top: 1px solid var(--border);
+  padding: 10px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.topbar-context strong {
+  display: block;
+  font-weight: 550;
+  color: var(--text-secondary);
+  margin-block: 8px 4px;
+}
+.topbar-context .thread-id-copy {
+  width: 44px;
+  height: 44px;
+}
+.topbar-context .thread-id-value {
+  align-items: center;
+}
+.topbar-context .workspace-directory summary {
+  min-height: 44px;
+}
+.topbar-context .workspace-directory code {
+  max-height: none;
 }
 
 .topbar-tools[popover] {
@@ -6308,8 +6450,8 @@ dd {
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: light-dark(#fff, var(--dark-surface-raised));
-  color: inherit;
+  background: var(--surface);
+  color: var(--text);
   box-shadow: 0 12px 32px #1a382426;
 }
 .topbar-tools[popover]:not(:popover-open) {

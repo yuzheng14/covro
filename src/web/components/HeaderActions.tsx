@@ -77,6 +77,7 @@ export function HeaderActions({
       if (
         target instanceof Element &&
         event.currentTarget.contains(target) &&
+        !target.closest('.topbar-context') &&
         target.closest('button:not(:disabled)')
       ) {
         event.currentTarget.hidePopover();
@@ -85,25 +86,28 @@ export function HeaderActions({
     },
   };
 
+  const more = hasPopover && (
+    <Button
+      ref={trigger}
+      className="topbar-more"
+      data-compact-action={overflow ? undefined : ''}
+      variant="ghost"
+      size="icon"
+      aria-label={t('workspace:more_actions')}
+      popoverTarget={id}
+    >
+      <Ellipsis size={19} aria-hidden="true" />
+    </Button>
+  );
+
   return (
     <>
-      {hasPopover && (
-        <Button
-          ref={trigger}
-          className="topbar-more"
-          data-compact-action={overflow ? undefined : ''}
-          variant="ghost"
-          size="icon"
-          aria-label={t('workspace:more_actions')}
-          popoverTarget={id}
-        >
-          <Ellipsis size={22} aria-hidden="true" />
-        </Button>
-      )}
+      {compact && more}
       <div className="topbar-tools" {...(compact ? popup : {})}>
         {children}
         {compact && overflow}
       </div>
+      {!compact && more}
       {!compact && overflow && (
         <div className="topbar-tools" data-header-overflow="" data-compact-action="" {...popup}>
           {overflow}

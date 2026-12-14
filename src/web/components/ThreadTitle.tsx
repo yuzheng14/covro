@@ -208,7 +208,7 @@ export function ThreadTitle({
                 setEditing(true);
               }}
             >
-              <span>{title}</span>
+              <span title={title}>{title}</span>
               <Pencil size={13} aria-hidden="true" />
             </button>
           </h1>

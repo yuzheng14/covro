@@ -122,7 +122,7 @@ test('session tools fit continuous middle widths with long titles in all four la
   expect(rename.ok()).toBe(true);
 
   const header = page.locator('.topbar');
-  const widths = [760, 761, 762, 780, 816, 852, 888, 924, 960, 964, 965, 966, 1040];
+  const widths = [320, 390, 760, 761, 762, 780, 816, 852, 888, 924, 960, 964, 965, 966, 1040];
   for (const locale of ['en', 'ja', 'ko', 'zh-Hans']) {
     await page.evaluate((locale) => localStorage.setItem('covro.locale', locale), locale);
     await page.reload();
@@ -231,4 +231,32 @@ test.describe('touch viewports', () => {
     const box = (await toolbar(page).boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(390);
   });
+});
+
+test('the header keeps global approvals, directory and copy feedback reachable at all widths', async ({
+  page,
+}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const header = page.locator('.topbar');
+  const approvals = header.locator('.approvals-trigger');
+  const id = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+  for (const width of [1440, 761, 760, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(approvals).toBeInViewport();
+    await expect(approvals).toHaveAccessibleName('待审批（全部项目 0）');
+    await expect(more(page)).toBeInViewport();
+    await more(page).press('Enter');
+    const directory = toolbar(page).locator('.workspace-directory');
+    await directory.locator('summary').press('Enter');
+    await expect(directory.locator('code')).toContainText('codex-web-e2e-');
+    await directory.locator('summary').press('Enter');
+    await expect(toolbar(page).locator('.thread-id-value code')).toHaveText(id!);
+    const copy = toolbar(page).getByRole('button', { name: '复制 Thread ID' });
+    await copy.press('Enter');
+    await expect(toolbar(page).locator('.thread-id-copied')).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
+    expect(await toolbar(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(more(page)).toBeFocused();
+  }
 });

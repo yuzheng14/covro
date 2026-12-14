@@ -400,10 +400,7 @@ interface ConversationProps {
     openingError?: string;
     onRetryOpen: () => void;
   };
-  projectName?: string;
-  needsProject?: boolean;
-  canAddProject?: boolean;
-  onAddProject?: () => void;
+  emptyState?: React.ReactNode;
   questionControls?: AsyncQuestionControls;
   readingEnabled?: boolean;
   onReadCompleted?: (threadId: string, turnId: string) => void;
@@ -427,10 +424,7 @@ function ConversationContent({
   offline,
   retryControls,
   history,
-  projectName,
-  needsProject = false,
-  canAddProject = true,
-  onAddProject,
+  emptyState,
   readingEnabled = true,
   onReadCompleted,
   questionControls,
@@ -777,44 +771,7 @@ function ConversationContent({
                 )}
               </div>
             ) : !thread?.turns.length && !unbound.length ? (
-              <div
-                className="empty-state"
-                data-testid="workspace-start"
-                data-thread-ready={Boolean(thread)}
-              >
-                <div className="empty-symbol">
-                  <Icon name="code" size={36} />
-                </div>
-                <p className="eyebrow">{t('conversation:your_development_workspace')}</p>
-                <h1>{t('conversation:start_with_an_idea')}</h1>
-                <p>
-                  {t('conversation:describe_your_task_or_paste_an_image_question')}
-                  <br />
-                  {projectName
-                    ? t('conversation:start_in_project', { v0: projectName })
-                    : t('conversation:start_without_project')}
-                </p>
-                {needsProject && (
-                  <Button variant="ghost" onClick={onAddProject} disabled={!canAddProject}>
-                    <Icon name="plus" size={16} />
-                    {t('common:add_project')}
-                  </Button>
-                )}
-                <div className="empty-features">
-                  <span>
-                    <Icon name="terminal" size={16} />
-                    {t('conversation:live_execution')}
-                  </span>
-                  <span>
-                    <Icon name="code" size={16} />
-                    {t('conversation:changes_by_turn')}
-                  </span>
-                  <span>
-                    <Icon name="check" size={16} />
-                    {t('conversation:approve_and_follow_up_anytime')}
-                  </span>
-                </div>
-              </div>
+              emptyState
             ) : (
               displayTurns.map((turn, index) => (
                 <section

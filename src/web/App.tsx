@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ArrowLeft, Pencil, WifiOff } from 'lucide-react';
+import { ArrowLeft, ChevronRight, FolderOpen, Menu, Pencil, WifiOff } from 'lucide-react';
 import type { Settings, ThreadSummary, ReviewTarget } from '../shared/types';
 import { useCommandPrompt } from './hooks/useCommandPrompt';
 import { ReviewTargetDialog } from './components/ReviewTargetDialog';
@@ -33,6 +33,8 @@ import { PendingQuestionsDialog } from './components/PendingQuestionsDialog';
 import type { PendingQuestion, QuestionLocation } from '../shared/pending-questions';
 import { api } from './lib/api';
 import { notificationURL } from './lib/notification-navigation';
+import { WorkspaceStart } from './components/WorkspaceStart';
+import { ThreadId } from './components/ThreadId';
 import { ThreadTitle } from './components/ThreadTitle';
 import { SessionNotifications } from './components/SessionNotifications';
 import { HeaderActions } from './components/HeaderActions';
@@ -838,7 +840,6 @@ export function App() {
         settingsAction={<SettingsTrigger open={settingsOpen} onOpen={() => openSettings()} />}
         appActions={
           <>
-            {!sidebarOverlay && approvalButton}
             <div className="navigation-tasks">
               <BackgroundTasks
                 tasks={backgroundTasks}
@@ -889,20 +890,17 @@ export function App() {
               aria-controls="workspace-navigation"
               onClick={() => setSidebarOpen(true)}
             >
-              <Icon name="menu" />
+              <Menu size={20} strokeWidth={1.7} aria-hidden="true" />
               {needsDiagnostics && <span className="navigation-signal" data-attention="" />}
             </Button>
-            <div>
+            <div className="workspace-heading">
               <div className="breadcrumb">
-                <span className="breadcrumb-project">
+                <span className="breadcrumb-project" title={project?.name}>
                   {!workspace.projectsLoaded
                     ? t('common:loading')
                     : (project?.name ?? t('common:unassigned'))}
                 </span>
-                <Icon name="chevron" size={12} />
-                <span className="breadcrumb-scope">
-                  {workspace.selectedId ? t('common:sessions') : t('workspace:new_session')}
-                </span>
+                <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" />
               </div>
               {thread ? (
                 <ThreadTitle
@@ -922,71 +920,21 @@ export function App() {
                     ? (history.thread?.title ??
                       workspace.threads.find((entry) => entry.id === workspace.selectedId)?.title ??
                       t('common:loading_session'))
-                    : t('workspace:start_your_next_task')}
+                    : t('workspace:new_session')}
                 </h1>
               )}
               {thread && thread.projectId === null && (
-                <details className="workspace-directory">
-                  <summary>{t('common:working_directory')}</summary>
+                <details className="workspace-directory" key={thread.id}>
+                  <summary title={t('common:working_directory')}>
+                    <FolderOpen size={17} aria-hidden="true" />
+                    <span>{t('common:working_directory')}</span>
+                  </summary>
                   <code>{thread.cwd}</code>
                 </details>
               )}
             </div>
           </div>
           <div className="topbar-status">
-            {sidebarOverlay && approvalButton}
-            <HeaderActions
-              compact={compactHeader}
-              trigger={moreActions}
-              overflow={
-                thread?.historyVisible && !historyForbidden ? (
-                  <>
-                    {questionAction}
-                    <SessionNotifications
-                      key={thread.id}
-                      muted={Boolean(thread.notificationsMuted)}
-                      disabled={offline}
-                      onChange={(enabled) => workspace.setThreadNotifications(thread.id, enabled)}
-                    />
-                  </>
-                ) : (
-                  questionAction
-                )
-              }
-            >
-              {workspace.selectedId && <DevPreview threadId={workspace.selectedId} />}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={
-                  workspace.restoringSelection ||
-                  Boolean(workspace.selectedId && !thread) ||
-                  !(workspace.projectId === UNASSIGNED_SCOPE || project?.available)
-                }
-                onClick={() => setSkillsRequest((value) => value + 1)}
-              >
-                {compactHeader && (
-                  <span data-compact-action="" aria-hidden="true">
-                    <Icon name="skill" size={16} />
-                  </span>
-                )}
-                {t('composer:skills_title')}
-              </Button>
-              {compactHeader && thread?.forkedFromId && (
-                <Button
-                  data-compact-action=""
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    void workspace.selectThread(thread.forkedFromId!);
-                  }}
-                >
-                  <ArrowLeft size={16} aria-hidden="true" />
-                  {t('workspace:return_to_original_session')}
-                </Button>
-              )}
-            </HeaderActions>
             {waitingStatuses}
             {sessionStatus}
             {thread?.forkedFromId && (
@@ -1008,6 +956,70 @@ export function App() {
                 </Button>
               </ControlHint>
             )}
+            {approvalButton}
+            <HeaderActions
+              compact={compactHeader}
+              trigger={moreActions}
+              overflow={
+                thread && !historyForbidden ? (
+                  <>
+                    {questionAction}
+                    {thread.historyVisible && (
+                      <SessionNotifications
+                        key={thread.id}
+                        muted={Boolean(thread.notificationsMuted)}
+                        disabled={offline}
+                        onChange={(enabled) => workspace.setThreadNotifications(thread.id, enabled)}
+                      />
+                    )}
+                    <div className="topbar-context" data-compact-action="">
+                      {thread.projectId !== null && (
+                        <details className="workspace-directory" key={thread.id}>
+                          <summary>{t('common:working_directory')}</summary>
+                          <code>{thread.cwd}</code>
+                        </details>
+                      )}
+                      <strong>Thread ID</strong>
+                      <ThreadId id={thread.id} />
+                    </div>
+                  </>
+                ) : (
+                  questionAction
+                )
+              }
+            >
+              {workspace.selectedId && <DevPreview threadId={workspace.selectedId} />}
+              <Button
+                className="topbar-skills"
+                aria-label={t('composer:skills_title')}
+                title={compactHeader ? undefined : t('composer:skills_title')}
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={
+                  workspace.restoringSelection ||
+                  Boolean(workspace.selectedId && !thread) ||
+                  !(workspace.projectId === UNASSIGNED_SCOPE || project?.available)
+                }
+                onClick={() => setSkillsRequest((value) => value + 1)}
+              >
+                <Icon name="skill" size={16} />
+                <span>{t('composer:skills_title')}</span>
+              </Button>
+              {compactHeader && thread?.forkedFromId && (
+                <Button
+                  data-compact-action=""
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    void workspace.selectThread(thread.forkedFromId!);
+                  }}
+                >
+                  <ArrowLeft size={16} aria-hidden="true" />
+                  {t('workspace:return_to_original_session')}
+                </Button>
+              )}
+            </HeaderActions>
           </div>
           {compactHeader && (
             <div className="topbar-attention">
@@ -1300,10 +1312,22 @@ export function App() {
             }
             onReadCompleted={markCompletedRead}
             offline={offline}
-            projectName={project?.name}
-            needsProject={workspace.projectsLoaded && workspace.projects.length === 0}
-            canAddProject={!workspace.authRequired}
-            onAddProject={openAddProject}
+            emptyState={
+              <WorkspaceStart
+                projects={workspace.projects}
+                project={project}
+                draft={!workspace.selectedId && !history.thread && !workspace.restoringSelection}
+                disabled={
+                  workspace.authRequired || workspace.firstMessages.includes(workspace.projectId)
+                }
+                onSelect={workspace.setProjectId}
+
+                threadReady={Boolean(history.thread)}
+                needsProject={workspace.projectsLoaded && workspace.projects.length === 0}
+                canAddProject={!workspace.authRequired}
+                onAddProject={openAddProject}
+              />
+            }
             questionControls={{
               tracking: thread?.questionTracking,
               skips: questionSkips,
