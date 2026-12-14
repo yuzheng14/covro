@@ -13,14 +13,26 @@ async function send(page: Page, text: string) {
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
 }
-async function expectSymmetric(page: Page) {
-  const box = (await page.locator('.composer-box').boundingBox())!;
-  const first = (await page.locator('.composer-attach').boundingBox())!;
-  const last = (await page.locator('.composer-submit .button').boundingBox())!;
-  expect(Math.abs(first.x - box.x - (box.x + box.width - last.x - last.width))).toBeLessThanOrEqual(
-    1,
+async function expectSymmetricAtWidth(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 844 });
+  // The sidebar switches layout on a media query event after the viewport changes.
+  await expect(page.locator('#workspace-navigation')).toHaveAttribute(
+    'data-overlay',
+    String(width <= 760),
   );
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // Read all three rectangles in one layout pass so a resize cannot split the measurements.
+  const { left, right, overflow } = await page.locator('.composer-box').evaluate((composer) => {
+    const box = composer.getBoundingClientRect();
+    const first = composer.querySelector('.composer-attach')!.getBoundingClientRect();
+    const last = composer.querySelector('.composer-submit .button')!.getBoundingClientRect();
+    return {
+      left: first.left - box.left,
+      right: box.right - last.right,
+      overflow: document.documentElement.scrollWidth - innerWidth,
+    };
+  });
+  expect(Math.abs(left - right), `composer margins at ${width}px`).toBeLessThanOrEqual(1);
+  expect(overflow, `page overflow at ${width}px`).toBeLessThanOrEqual(0);
 }
 test.beforeEach(async ({ page, request }) => {
   await controlRuntime(request, { reset: true });
@@ -51,8 +63,7 @@ test('one compact context line and per-turn tokens survive refresh, disconnect a
   await expect(ring(page)).toHaveAccessibleDescription(/上次已知用量/);
   await context.setOffline(false);
   await expect(ring(page)).toHaveAttribute('data-stale', 'false');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expectSymmetric(page);
+  await expectSymmetricAtWidth(page, 390);
   await ring(page).click();
   await expect(page.getByRole('tooltip')).toHaveText('上下文 50K / 200K tokens · 25%');
   await page.screenshot({ path: `${evidence}/mobile.png`, fullPage: true });
@@ -110,8 +121,7 @@ for (const [locale, label] of [
       dispatchEvent(new StorageEvent('storage', { key: 'covro.locale', newValue: locale }));
     }, locale);
     for (const width of [320, 375, 390, 430, 760, 1280]) {
-      await page.setViewportSize({ width, height: 844 });
-      await expectSymmetric(page);
+      await expectSymmetricAtWidth(page, width);
     }
     await page.setViewportSize({ width: 320, height: 844 });
     await ring(page).focus();
