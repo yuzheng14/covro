@@ -16,6 +16,7 @@ export function submittedUserMessage(
       ? replies.map((reply) => `${reply.question}\n${reply.answer}`).join('\n\n')
       : message.text,
     ...(replies ? { questionReplies: replies } : {}),
+    ...(message.skills?.length ? { submittedSkills: message.skills } : {}),
     ...(attachments?.length ? { attachments } : {}),
     ...(message.images?.length
       ? { images: [...message.images], imageCount: message.images.length }

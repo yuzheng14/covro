@@ -140,5 +140,13 @@
   "submission_submitting": "发送中…",
   "submission_submitted": "已提交",
   "submission_unknown": "提交结果待核对",
-  "submission_failed": "发送失败"
+  "submission_failed": "发送失败",
+  "retry_message": "重试",
+  "edit_message": "编辑消息",
+  "delete_message": "删除消息",
+  "confirm_delete_message": "删除这条失败消息？",
+  "delete_failed": "删除",
+  "resend_message": "发送",
+  "add_to_current_task": "追加到当前任务",
+  "remove_failed_attachment": "移除 {{name}}"
 }

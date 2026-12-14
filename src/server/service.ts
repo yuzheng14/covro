@@ -2184,7 +2184,19 @@ export class GatewayService {
     });
   }
 
+  deleteFailedMessage(threadId: string, id: string) {
+    if (!this.accepting) throw new AppError('GATEWAY_STOPPING', 'Gateway is stopping', 503);
+    if (this.isInMaintenance()) throw this.maintenanceError();
+    this.sessionWorkspace(threadId);
+    this.store.removeFailedMessage(threadId, id);
+    this.logger.info('user_message.discarded', { threadId, operationId: id });
+    this.publishThread(threadId);
+  }
+
   private claimAttachments(threadId: string, input: StartTurnInput | SteerInput) {
+    // Check before changing any file claim. The dispatch transaction rechecks
+    // and consumes this ID together with the replacement snapshot.
+    if (input.replaceFailedId) this.store.requireFailedMessage(threadId, input.replaceFailedId);
     if (!input.attachmentIds?.length) return;
     if (!this.codex.mediaInput)
       throw new AppError(
@@ -3086,6 +3098,7 @@ export class GatewayService {
             }
           : undefined,
         claimLoop,
+        input.replaceFailedId,
       );
       if (retry && !this.capacityRetries.owns(retry))
         throw new AppError('TURN_CONFLICT', '容量重试已取消或被替代', 409);
@@ -3447,15 +3460,21 @@ export class GatewayService {
       if (parseQuestionReplies(message))
         await this.claimQuestionReplies(threadId, message, input.clientOperationId);
       const attachments = this.claimAttachments(threadId, input);
-      this.store.dispatch(input.clientOperationId, undefined, {
-        threadId,
-        turnId: input.expectedTurnId,
-        item: submittedUserMessage(
-          input.clientOperationId,
-          { ...input, text: message },
-          attachments?.items,
-        ),
-      });
+      this.store.dispatch(
+        input.clientOperationId,
+        undefined,
+        {
+          threadId,
+          turnId: input.expectedTurnId,
+          item: submittedUserMessage(
+            input.clientOperationId,
+            { ...input, text: message },
+            attachments?.items,
+          ),
+        },
+        undefined,
+        input.replaceFailedId,
+      );
       this.publishThread(threadId);
       const result = await this.codex.steerTurn(
         threadId,

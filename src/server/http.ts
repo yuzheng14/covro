@@ -736,6 +736,13 @@ export function createApp({
       ),
     ),
   );
+  app.post('/api/threads/:threadId/failed-messages/:messageId/delete', (c) => {
+    service.deleteFailedMessage(
+      id(c.req.param('threadId')),
+      z.uuid().parse(c.req.param('messageId')),
+    );
+    return c.json({ deleted: true });
+  });
   app.post('/api/threads/:threadId/turns', async (c) => {
     const op = await service.startTurn(
       id(c.req.param('threadId')),

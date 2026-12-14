@@ -140,5 +140,13 @@
   "submission_submitting": "Sending…",
   "submission_submitted": "Submitted",
   "submission_unknown": "Submission needs checking",
-  "submission_failed": "Send failed"
+  "submission_failed": "Send failed",
+  "retry_message": "Retry",
+  "edit_message": "Edit message",
+  "delete_message": "Delete message",
+  "confirm_delete_message": "Delete this failed message?",
+  "delete_failed": "Delete",
+  "resend_message": "Send",
+  "add_to_current_task": "Add to current task",
+  "remove_failed_attachment": "Remove {{name}}"
 }

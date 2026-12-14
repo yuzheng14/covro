@@ -263,3 +263,97 @@ it('keeps submitted media when the live native receipt omits it', async () => {
     imageCount: 1,
   });
 });
+
+it('only one replacement may consume a failed steer, and the original receipt survives', async () => {
+  const ctx = await setup();
+  const start = ctx.send();
+  await ctx.entered.promise;
+  ctx.gate.resolve(ctx.turn);
+  await start;
+  ctx.echo();
+  const original = operationId();
+  const steer = vi
+    .spyOn(ctx.codex, 'steerTurn')
+    .mockRejectedValueOnce(new AppError('VIDEO_TOOL_UNAVAILABLE', 'missing', 409));
+  const params = { text: 'original', expectedTurnId: ctx.turn.id, clientOperationId: original };
+  await expect(ctx.service.steer(ctx.id, params)).rejects.toMatchObject({
+    code: 'VIDEO_TOOL_UNAVAILABLE',
+  });
+  const retry = {
+    ...params,
+    replaceFailedId: original,
+    text: 'edited',
+    clientOperationId: operationId(),
+  };
+  const results = await Promise.allSettled([
+    ctx.service.steer(ctx.id, retry),
+    ctx.service.steer(ctx.id, { ...retry, clientOperationId: operationId() }),
+  ]);
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  expect(results).toContainEqual(
+    expect.objectContaining({
+      status: 'rejected',
+      reason: expect.objectContaining({ code: 'FAILED_MESSAGE_CHANGED' }),
+    }),
+  );
+  expect(steer).toHaveBeenCalledTimes(2);
+  expect(ctx.store.get(original)?.state).toBe('failed');
+  expect(ctx.store.pendingMessages(ctx.id).some((m) => m.id === original)).toBe(false);
+  expect(() => ctx.service.deleteFailedMessage(ctx.id, original)).toThrow();
+  expect((await ctx.service.steer(ctx.id, params)).status).toBe('failed');
+  expect(steer).toHaveBeenCalledTimes(2);
+});
+
+it('rejects cross-thread, uncertain and acknowledged operations and rolls back a failed replacement', async () => {
+  const ctx = await setup();
+  const make = (kind: string, state: 'failed' | 'unknown' | 'submitted') => {
+    const id = operationId();
+    ctx.store.accept(id, kind, ctx.id, { text: 'copy' });
+    ctx.store.dispatch(id, undefined, {
+      threadId: ctx.id,
+      item: submittedUserMessage(id, { text: 'copy' }),
+    });
+    if (state === 'submitted') ctx.store.acknowledge(id, {});
+    else ctx.store.fail(id, { code: 'ERROR', message: 'not sent' }, state === 'unknown');
+    return id;
+  };
+  const other = (await ctx.service.createThread('project', { clientOperationId: operationId() }))
+    .result as { threadId: string };
+  const previous = make('turn.start', 'failed');
+  const invalid = [
+    make('turn.start', 'unknown'),
+    make('turn.steer', 'submitted'),
+    make('session.message', 'failed'),
+  ];
+  expect(() => ctx.service.deleteFailedMessage(other.threadId, previous)).toThrow();
+  for (const id of invalid) {
+    expect(() => ctx.service.deleteFailedMessage(ctx.id, id)).toThrow();
+    await expect(
+      ctx.service.startTurn(ctx.id, {
+        clientOperationId: operationId(),
+        text: 'copy',
+        replaceFailedId: id,
+      }),
+    ).rejects.toMatchObject({ code: 'FAILED_MESSAGE_CHANGED' });
+  }
+  expect(ctx.start).not.toHaveBeenCalled();
+  const missing = operationId();
+  expect(() =>
+    ctx.store.dispatch(
+      missing,
+      undefined,
+      { threadId: ctx.id, item: submittedUserMessage(missing, { text: 'new' }) },
+      undefined,
+      previous,
+    ),
+  ).toThrow();
+  expect(
+    ctx.store
+      .pendingMessages(ctx.id)
+      .filter((m) => m.recovery)
+      .map((m) => m.id),
+  ).toEqual([previous]);
+  ctx.service.deleteFailedMessage(ctx.id, previous);
+  expect(ctx.store.pendingMessages(ctx.id)).toHaveLength(3);
+  expect(ctx.store.get(previous)?.state).toBe('failed');
+});

@@ -284,6 +284,9 @@ export function Composer(props: Props) {
       consumedReceipts.current.add(sent);
       const submitted = submittedDrafts.current.get(sent.key);
       if (
+        (!sent.recovering ||
+          (submitted?.images.length === (sent.images?.length ?? 0) &&
+            submitted.images.every((image, index) => image.dataUrl === sent.images?.[index]))) &&
         JSON.stringify(submitted?.media?.map((item) => item.id) ?? []) ===
           JSON.stringify(sent.attachments?.map((item) => item.id) ?? []) &&
         submittedDrafts.current.get(sent.key)?.text.replace(/^(\s*)\/\//, '$1/') === sent.text &&

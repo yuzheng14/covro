@@ -1,0 +1,94 @@
+.failed-message {
+  min-width: 0;
+}
+.failed-actions,
+.failed-attachment,
+.failed-images,
+.failed-images > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.failed-actions {
+  margin: 6px -6px -6px 0;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.failed-actions .submission-status,
+.failed-actions [role='alert'] {
+  color: var(--destructive);
+  margin: 0 auto 0 0;
+  font-size: 13px;
+}
+.failed-actions .button-ghost,
+.failed-message .button-icon {
+  color: var(--text-secondary);
+  height: 34px;
+}
+.failed-message .button-icon {
+  width: 34px;
+  flex-shrink: 0;
+}
+.failed-actions .button.failed-retry {
+  color: var(--primary);
+  padding-inline: 7px;
+}
+.failed-message .button-ghost:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.failed-editor {
+  width: min(34rem, 100%);
+}
+.user-message .message-content:has(.failed-editor) {
+  width: min(36rem, 100%);
+}
+.failed-editor textarea {
+  display: block;
+  background: var(--surface);
+  color: inherit;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--control-border);
+  font: inherit;
+  font-size: max(16px, 1em);
+  line-height: 1.5;
+  border-radius: 10px;
+  padding: 9px 11px;
+  max-height: 36dvh;
+}
+.failed-editor textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.failed-attachment,
+.failed-images {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  gap: 8px;
+}
+.failed-attachment bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.failed-images {
+  flex-wrap: wrap;
+}
+.failed-images img {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+@media (max-width: 760px) {
+  .failed-message .button {
+    min-height: 40px;
+  }
+  .failed-message .button-icon {
+    width: 40px;
+  }
+}

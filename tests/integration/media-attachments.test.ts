@@ -447,3 +447,34 @@ it('refuses invalid IDs, duplicate or oversized batches, initialization and repl
   expect((await sendBatch([one])).status).toBe(404);
   expect(codex.starts).toBe(0);
 });
+
+it('keeps an expired media failure editable and only replaces it after dispatch', async () => {
+  const { service, create, put, codex, send, store } = setup();
+  const tid = await create();
+  const id = operationId();
+  await put(id, wav(), { owner: { threadId: tid } });
+  const original = { clientOperationId: operationId(), attachmentIds: [id], text: 'clip' };
+  const start = vi
+    .spyOn(codex, 'startTurn')
+    .mockRejectedValueOnce(new AppError('AUDIO_INPUT_UNAVAILABLE', 'unavailable', 409));
+  await expect(service.startTurn(tid, original)).rejects.toMatchObject({ status: 409 });
+  service.attachments.sweep(Number.MAX_SAFE_INTEGER);
+  const retry = {
+    ...original,
+    replaceFailedId: original.clientOperationId,
+    clientOperationId: operationId(),
+  };
+  const uri = '/api/threads/' + tid;
+  expect((await send(uri + '/turns', 'POST', retry)).status).toBe(404);
+  expect(store.pendingMessages(tid)).toMatchObject([
+    { id: original.clientOperationId, recovery: 'server' },
+  ]);
+  const edited = { ...retry, text: 'changed', attachmentIds: [], clientOperationId: operationId() };
+  expect((await send(uri + '/turns', 'POST', edited)).status).toBe(200);
+  expect((await send(uri + '/turns', 'POST', edited)).status).toBe(200);
+  expect(
+    (await send(uri + '/failed-messages/' + original.clientOperationId + '/delete', 'POST', {}))
+      .status,
+  ).toBe(409);
+  expect(start).toHaveBeenCalledTimes(2);
+});

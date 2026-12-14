@@ -35,6 +35,7 @@ import { TurnCompletion } from './TurnCompletion';
 import { MarkdownContent as TextContent } from './MarkdownContent';
 import { ImagePreviewProvider } from './ImagePreview';
 import { UserMessage } from './UserMessage';
+import { FailedMessages, type FailureControls } from './FailedMessageActions';
 import { AgentSessionMessage } from './AgentSessionMessage';
 import { StickyPrompt } from './StickyPrompt';
 import { FilePath } from './FilePath';
@@ -388,6 +389,7 @@ interface ConversationProps {
   locatedQuestion?: QuestionLocation;
   offline: boolean;
   retryControls?: CapacityRetryControls;
+  failedMessages?: FailureControls;
   history?: {
     cached?: boolean;
     cacheExhausted?: boolean;
@@ -413,7 +415,9 @@ export function Conversation(props: ConversationProps) {
   // A thread change releases image requests, sticky prompts and modal focus state.
   return (
     <ImagePreviewProvider key={props.thread?.id ?? 'empty'} threadId={props.thread?.id}>
-      <ConversationContent {...props} readingPositions={positions.current} />
+      <FailedMessages.Provider value={props.failedMessages}>
+        <ConversationContent {...props} readingPositions={positions.current} />
+      </FailedMessages.Provider>
     </ImagePreviewProvider>
   );
 }

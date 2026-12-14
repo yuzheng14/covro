@@ -140,5 +140,13 @@
   "submission_submitting": "送信中…",
   "submission_submitted": "送信済み",
   "submission_unknown": "送信結果の確認が必要",
-  "submission_failed": "送信に失敗しました"
+  "submission_failed": "送信に失敗しました",
+  "retry_message": "再試行",
+  "edit_message": "メッセージを編集",
+  "delete_message": "メッセージを削除",
+  "confirm_delete_message": "送信できなかったメッセージを削除しますか？",
+  "delete_failed": "削除",
+  "resend_message": "送信",
+  "add_to_current_task": "現在のタスクに追加",
+  "remove_failed_attachment": "{{name}} を削除"
 }

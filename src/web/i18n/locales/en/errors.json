@@ -234,5 +234,6 @@
   "AUDIO_INPUT_UNAVAILABLE": "Audio input is unconfirmed. Choose a model with audio input or remove the media.",
   "VIDEO_INPUT_UNAVAILABLE": "Choose a model with both image and audio input or remove the video.",
   "MEDIA_INPUT_UNVERIFIED": "Media support could not be verified. Message not sent. Check settings and retry.",
-  "VIDEO_TOOL_UNAVAILABLE": "Video Understanding was not verified for this session. Message not sent. Check the connection or remove the video."
+  "VIDEO_TOOL_UNAVAILABLE": "Video Understanding was not verified for this session. Message not sent. Check the connection or remove the video.",
+  "FAILED_MESSAGE_CHANGED": "This message was already retried or deleted. Refresh to see the latest state."
 }

@@ -234,5 +234,6 @@
   "AUDIO_INPUT_UNAVAILABLE": "当前模型未确认支持音频。请换用支持音频的模型，或移除音视频。",
   "VIDEO_INPUT_UNAVAILABLE": "视频需要同时支持图片和音频的模型。请切换模型或移除视频。",
   "MEDIA_INPUT_UNVERIFIED": "未能确认会话的媒体输入能力，消息未发送。请检查配置后重试。",
-  "VIDEO_TOOL_UNAVAILABLE": "未能确认本会话可用 Video Understanding，消息未发送。请检查连接后重试，或移除视频。"
+  "VIDEO_TOOL_UNAVAILABLE": "未能确认本会话可用 Video Understanding，消息未发送。请检查连接后重试，或移除视频。",
+  "FAILED_MESSAGE_CHANGED": "消息已重试或删除，请刷新查看最新状态。"
 }

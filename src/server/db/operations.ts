@@ -1,3 +1,4 @@
+import { AppError } from '../../shared/errors.js';
 import { nullLogger, type Logger } from '../../logging/logger.js';
 import { errorFields } from '../../logging/fields.js';
 import { createHash } from 'node:crypto';
@@ -144,11 +145,56 @@ export class OperationStore {
       });
   }
 
+  // Only a failed Web submission is replaceable. Never consume a receipt, a
+  // possibly delivered intent, an Agent message, or a different thread's row.
+  requireFailedMessage(
+    threadId: string,
+    id: string,
+    db: AppDatabase | AppTransaction = this.database,
+  ) {
+    const row = db
+      .select({ item: pendingUserMessages.item })
+      .from(pendingUserMessages)
+      .innerJoin(operations, eq(operations.clientOperationId, pendingUserMessages.id))
+      .where(
+        and(
+          eq(pendingUserMessages.id, id),
+          eq(pendingUserMessages.threadId, threadId),
+          eq(operations.target, threadId),
+          eq(pendingUserMessages.status, 'failed'),
+          eq(operations.state, 'failed'),
+          or(eq(operations.kind, 'turn.start'), eq(operations.kind, 'turn.steer')),
+        ),
+      )
+      .get();
+    if (
+      !row ||
+      row.item.type !== 'userMessage' ||
+      row.item.sessionMessage ||
+      row.item.questionReplies?.length
+    )
+      throw new AppError(
+        'FAILED_MESSAGE_CHANGED',
+        'This failed message is no longer available.',
+        409,
+      );
+  }
+
+  removeFailedMessage(threadId: string, id: string, tx?: AppTransaction): void {
+    if (!tx)
+      return this.database.transaction((transaction) =>
+        this.removeFailedMessage(threadId, id, transaction),
+      );
+    this.requireFailedMessage(threadId, id, tx);
+    tx.delete(pendingUserMessages).where(eq(pendingUserMessages.id, id)).run();
+  }
+
   dispatch(
     id: string,
     marker?: { threadId: string; workspaceKey: string; codexEpoch: string },
     message?: Pick<PendingUserMessage, 'threadId' | 'turnId' | 'item'>,
     beforeDispatch?: (tx: AppTransaction) => void,
+    replaceFailedId?: string,
   ): void {
     this.database.transaction((tx) => {
       if (marker) {
@@ -167,6 +213,8 @@ export class OperationStore {
           );
       }
       beforeDispatch?.(tx);
+      if (message && replaceFailedId)
+        this.removeFailedMessage(message.threadId, replaceFailedId, tx);
       const updated = tx
         .update(operations)
         .set({ state: 'dispatching', updatedAt: Date.now() })
@@ -463,6 +511,7 @@ export class OperationStore {
       .select({
         ...getTableColumns(pendingUserMessages),
         operationKind: operations.kind,
+        operationState: operations.state,
         startedTurn: executionMarkers.operationId,
       })
       .from(pendingUserMessages)
@@ -471,8 +520,16 @@ export class OperationStore {
       .where(eq(pendingUserMessages.threadId, threadId))
       .orderBy(asc(pendingUserMessages.createdAt), asc(pendingUserMessages.id))
       .all()
-      .map(({ turnId, operationKind, startedTurn, ...message }) => ({
+      .map(({ turnId, operationKind, operationState, startedTurn, ...message }) => ({
         ...message,
+        ...(message.status === 'failed' &&
+        operationState === 'failed' &&
+        (operationKind === 'turn.start' || operationKind === 'turn.steer') &&
+        message.item.type === 'userMessage' &&
+        !message.item.sessionMessage &&
+        !message.item.questionReplies?.length
+          ? { recovery: 'server' as const }
+          : {}),
         kind:
           operationKind === 'turn.steer' || (operationKind === 'session.message' && !startedTurn)
             ? 'steer'

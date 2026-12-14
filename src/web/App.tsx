@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ArrowLeft, ChevronRight, FolderOpen, Menu, Pencil, WifiOff } from 'lucide-react';
-import type { Settings, ThreadSummary, ReviewTarget } from '../shared/types';
+import type { Settings, ThreadSummary, ReviewTarget, PendingUserMessage } from '../shared/types';
 import { useCommandPrompt } from './hooks/useCommandPrompt';
 import { ReviewTargetDialog } from './components/ReviewTargetDialog';
 import { SessionLoopDialog } from './components/SessionLoopDialog';
@@ -611,6 +611,7 @@ export function App() {
     skills?: import('../shared/skills').SkillReference[],
     files?: import('../shared/file-references').FileReference[],
     attachments?: import('../shared/attachments').MediaAttachment[],
+    recovery?: PendingUserMessage,
   ) {
     if (!canOperate || workspace.restoringSelection || workspace.savingModelDefaults) return false;
     if (!thread) {
@@ -619,23 +620,47 @@ export function App() {
     }
     if (steer && !activeTurn) return false;
     const attachmentIds = attachments?.map((item) => item.id);
+    const replaceFailedId = recovery?.recovery === 'server' ? recovery.id : undefined;
     const operation = await workspace.run(
       steer ? 'steer' : 'send',
       thread.id,
       `/api/threads/${encode(thread.id)}/${steer ? 'steer' : 'turns'}`,
       steer
-        ? { text, images, skills, files, attachmentIds, expectedTurnId: activeTurn!.id }
+        ? {
+            text,
+            images,
+            skills,
+            files,
+            attachmentIds,
+            replaceFailedId,
+            expectedTurnId: activeTurn!.id,
+          }
         : {
             text,
             images,
             skills,
             files,
             attachmentIds,
+            replaceFailedId,
             settings,
             ...(taskKind ? { taskKind } : {}),
           },
-      { kind: 'send', key: workspace.draftKey, text, images, skills, files, attachments },
+      recovery
+        ? {
+            kind: 'send',
+            key: workspace.draftKey,
+            recovering: true,
+            text: recovery.item.text ?? '',
+            images: recovery.item.images,
+            skills: recovery.item.submittedSkills,
+            attachments: recovery.item.attachments,
+          }
+        : { kind: 'send', key: workspace.draftKey, text, images, skills, files, attachments },
     );
+    if (recovery) {
+      if (operation?.status === 'acknowledged') workspace.forgetLocalFailure(recovery.id);
+      void workspace.refreshThread(thread.id);
+    }
     return operation?.status === 'acknowledged';
   }
 
@@ -1270,6 +1295,39 @@ export function App() {
           <Conversation
             thread={history.thread}
             locatedQuestion={location}
+            failedMessages={
+              thread && !thread.archived
+                ? {
+                    messages: thread.pendingMessages ?? [],
+                    disabled:
+                      !canOperate ||
+                      !thread.managed ||
+                      Boolean(waitingForConfirmation) ||
+                      busyFor('send') ||
+                      busyFor('steer') ||
+                      workspace.restoringSelection ||
+                      workspace.savingModelDefaults,
+                    activeTurnId: activeTurn?.id,
+                    onRetry: (failure, content) =>
+                      sendMessage(
+                        content.text ?? '',
+                        Boolean(activeTurn),
+                        content.images,
+                        workspace.settings,
+                        undefined,
+                        content.submittedSkills,
+                        undefined,
+                        content.attachments,
+                        failure,
+                      ),
+                    onDelete: async (failure) => {
+                      if (await workspace.deleteFailedMessage(failure)) {
+                        workspace.forgetLocalFailure(failure.id);
+                      }
+                    },
+                  }
+                : undefined
+            }
             retryControls={{
               disabled: !canOperate || !thread?.managed || Boolean(thread?.archived),
               busy: busyFor('retry') || busyFor('cancelRetry'),

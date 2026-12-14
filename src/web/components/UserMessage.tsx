@@ -4,6 +4,7 @@ import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import type { ItemView, PendingUserMessage } from '../../shared/types';
 import { MarkdownContent } from './MarkdownContent';
+import { FailedMessageActions } from './FailedMessageActions';
 import { MessageMedia } from './MediaAttachments';
 import { LocalAttachment } from './FilePath';
 import { Button } from './ui/button';
@@ -101,62 +102,71 @@ export function UserMessage({
       tabIndex={-1}
     >
       <div className="message-content">
-        {item.questionReplies?.length ? (
-          item.questionReplies.map((reply, index) => (
-            <div className="user-question-reply" key={index}>
-              <blockquote>
-                <MarkdownContent text={reply.question} />
-              </blockquote>
-              <div className="user-text">
-                <MarkdownContent text={reply.answer} />
-              </div>
-            </div>
-          ))
+        {status === 'failed' ? (
+          <FailedMessageActions item={item}>
+            <MessageBody item={item} pending />
+          </FailedMessageActions>
         ) : (
-          <UserMessageText text={item.text} />
-        )}
-        {item.attachments?.map((attachment) => (
-          <MessageMedia
-            key={attachment.id}
-            item={attachment}
-            pending={!!status && status !== 'submitted'}
-          />
-        ))}
-        {item.localAttachmentPaths?.map((path, index) => (
-          <div key={index}>
-            <LocalAttachment path={path} />
-          </div>
-        ))}
-        {item.images && (
-          <div className="message-images">
-            {item.images.map((image, index) => (
-              <img
-                key={index}
-                src={image}
-                alt={t('conversation:sent_image', { v0: index + 1 })}
-                loading="lazy"
-              />
-            ))}
-          </div>
-        )}
-        {(item.imageCount ?? 0) > (item.images?.length ?? 0) && (
-          <p className="subtle">
-            {t('conversation:images_have_no_preview', {
-              count: (item.imageCount ?? 0) - (item.images?.length ?? 0),
-              v0: (item.imageCount ?? 0) - (item.images?.length ?? 0),
-            })}
-          </p>
-        )}
-        {item.error && <p className="inline-error">{displayMessage(item.error)}</p>}
-        {status && (
-          <p
-            className={`submission-status${status === 'failed' ? ' inline-error' : ''}`}
-            role="status"
-          >
-            {t(`conversation:submission_${status}`)}
-          </p>
+          <>
+            <MessageBody item={item} pending={!!status && status !== 'submitted'} />
+            {status && (
+              <p className="submission-status" role="status">
+                {t(`conversation:submission_${status}`)}
+              </p>
+            )}
+          </>
         )}
       </div>
     </article>
+  );
+}
+
+function MessageBody({ item, pending }: { item: ItemView; pending: boolean }) {
+  return (
+    <>
+      {item.questionReplies?.length ? (
+        item.questionReplies.map((reply, index) => (
+          <div className="user-question-reply" key={index}>
+            <blockquote>
+              <MarkdownContent text={reply.question} />
+            </blockquote>
+            <div className="user-text">
+              <MarkdownContent text={reply.answer} />
+            </div>
+          </div>
+        ))
+      ) : (
+        <UserMessageText text={item.text} />
+      )}
+      {item.attachments?.map((attachment) => (
+        <MessageMedia key={attachment.id} item={attachment} pending={pending} />
+      ))}
+      {item.localAttachmentPaths?.map((path, index) => (
+        <div key={index}>
+          <LocalAttachment path={path} />
+        </div>
+      ))}
+      {item.images && (
+        <div className="message-images">
+          {item.images.map((image, index) => (
+            <img
+              key={index}
+              src={image}
+              alt={t('conversation:sent_image', { v0: index + 1 })}
+              loading="lazy"
+            />
+          ))}
+        </div>
+      )}
+      {(item.imageCount ?? 0) > (item.images?.length ?? 0) && (
+        <p className="subtle">
+          {t('conversation:images_have_no_preview', {
+            count: (item.imageCount ?? 0) - (item.images?.length ?? 0),
+            v0: (item.imageCount ?? 0) - (item.images?.length ?? 0),
+          })}
+        </p>
+      )}
+      {item.error && <p className="inline-error">{displayMessage(item.error)}</p>}
+    </>
   );
 }

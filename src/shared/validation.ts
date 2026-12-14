@@ -126,6 +126,7 @@ export const resumeThreadSchema = createThreadSchema.extend({
   confirmExternalStopped: z.boolean().optional(),
 });
 const taskFields = {
+  replaceFailedId: z.uuid().optional(),
   attachmentIds: z
     .array(z.uuid().toLowerCase())
     .max(MAX_MEDIA_ATTACHMENTS)
