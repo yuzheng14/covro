@@ -1,7 +1,10 @@
 import { t } from '../i18n';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
 import { Button } from './ui/button';
+import './file-reader.css';
+
+export const PreviewBack = createContext<(() => void) | undefined>(undefined);
 
 /** Shared desktop side panel / compact modal, including focus restoration and Escape. */
 export function FilePreviewPanel({
@@ -23,12 +26,13 @@ export function FilePreviewPanel({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const back = useContext(PreviewBack);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current!;
     const trigger = document.activeElement;
-    const compact = window.matchMedia('(max-width: 1279px)');
+    const compact = window.matchMedia('(width < 1180px)');
     const updateMode = () => {
       element.close();
       if (compact.matches) element.showModal();
@@ -69,15 +73,26 @@ export function FilePreviewPanel({
     >
       <header className="file-preview-header">
         <Button
+          className="preview-dismiss"
           ref={closeButton}
           variant="ghost"
           size="icon"
           aria-label={closeLabel}
           onClick={onClose}
         >
-          <ArrowLeft className="file-preview-back" size={20} />
+          {!back && <ArrowLeft className="file-preview-back" size={20} />}
           <X className="file-preview-close" size={20} />
         </Button>
+        {back && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('preview:previous_document')}
+            onClick={back}
+          >
+            <ArrowLeft size={20} />
+          </Button>
+        )}
         {icon}
         <div className="file-preview-title">
           <h2>{title}</h2>

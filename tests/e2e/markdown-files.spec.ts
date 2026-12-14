@@ -188,3 +188,45 @@ test('changing the selected thread releases the document and desktop can resize 
   await expectThreadReady(page);
   await expect(preview(page)).toHaveCount(0);
 });
+
+test('the reader docks at 1180px and restores both document positions without caching a prior read', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1180, height: 760 });
+  await fileLink(page).click();
+  const panel = preview(page);
+  const content = panel.locator('.file-preview-scroll');
+  await expect(panel.locator('table')).toBeVisible();
+  expect(await panel.evaluate((el) => el.matches(':modal'))).toBe(false);
+  await page.getByRole('textbox', { name: '任务内容', exact: true }).fill('继续讨论');
+  await page.setViewportSize({ width: 1179, height: 760 });
+  await expect.poll(() => panel.evaluate((el) => el.matches(':modal'))).toBe(true);
+  expect((await panel.boundingBox())!.x).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 760, height: 760 });
+  await expect(panel).toHaveCSS('width', '760px');
+  await content.evaluate((el) => (el.scrollTop = 280));
+  await panel.getByRole('button', { name: '原文', exact: true }).click();
+  await content.evaluate((el) => (el.scrollTop = 145));
+  await panel.getByRole('button', { name: '预览', exact: true }).click();
+  await expect(content).toHaveJSProperty('scrollTop', 280);
+  await panel.getByRole('button', { name: '原文', exact: true }).click();
+  await expect(content).toHaveJSProperty('scrollTop', 145);
+  await panel.getByRole('button', { name: '预览', exact: true }).click();
+  const next = panel.getByRole('link', { name: '下一份文档' });
+  await next.scrollIntoViewIfNeeded();
+  const previous = await content.evaluate((el) => el.scrollTop);
+  await next.click();
+  await expect(panel.getByRole('heading', { name: '下一份文档' })).toBeVisible();
+  const id = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+  const thread = (await (await request.get('/api/threads/' + id)).json()) as ThreadView;
+  await writeFile(join(thread.cwd, 'docs/实施 方案.md'), original + '已更新');
+  await panel.getByRole('button', { name: '返回上一份文档' }).press('Enter');
+  await expect(panel.locator('.markdown')).toContainText('已更新');
+  await expect(content).toHaveJSProperty('scrollTop', previous);
+  await page.keyboard.press('Escape');
+  await expect(fileLink(page)).toBeFocused();
+  await expect(page.getByRole('textbox', { name: '任务内容', exact: true })).toHaveValue(
+    '继续讨论',
+  );
+});

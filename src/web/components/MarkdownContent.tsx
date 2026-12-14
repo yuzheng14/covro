@@ -87,6 +87,10 @@ const markdownComponents: Components = {
     const imageThread = filePath && isImagePath(filePath) && threadId;
     if (filePath && (preview.threadId || imageThread)) {
       const path = relativeToFile(filePath, baseFile);
+      const label =
+        typeof children === 'string' && (children === filePath || children === href)
+          ? filePath.split('/').filter(Boolean).at(-1) || children
+          : children;
       const target = imageThread
         ? localImageUrl(imageThread, path)
         : preview.threadId && localPreviewPath(href)
@@ -94,7 +98,7 @@ const markdownComponents: Components = {
           : undefined;
       return (
         <ImageLinkContext value={true}>
-          <FilePath key={path} path={path} label={children}>
+          <FilePath key={path} path={path} label={label}>
             {target && (
               <a
                 href={target}
@@ -108,10 +112,14 @@ const markdownComponents: Components = {
                         ? children
                         : path.split('/').at(-1) || t('common:image');
                     open({ path, label });
-                  } else preview.open(path);
+                  } else
+                    preview.open(
+                      path,
+                      event.currentTarget.closest('.file-preview-scroll')?.scrollTop,
+                    );
                 }}
               >
-                {children}
+                {label}
               </a>
             )}
           </FilePath>

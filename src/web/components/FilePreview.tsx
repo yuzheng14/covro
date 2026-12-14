@@ -1,6 +1,6 @@
 import { message, displayMessage, messageDetails } from '../i18n/messages';
 import { t } from '../i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Copy, FileText, Check } from 'lucide-react';
 import { FilePathFooter } from './FilePath';
 import { FilePreviewPanel } from './FilePreviewPanel';
@@ -16,22 +16,26 @@ import { ImagePreviewProvider } from './ImagePreview';
 export function FilePreview({
   threadId,
   path,
+  restoreTop = 0,
   onClose,
 }: {
   threadId: string;
   path: string;
+  restoreTop?: number;
   onClose: () => void;
 }) {
   const format = filePreviewFormat(path);
   const plainText = format === 'text';
   const kind = format === 'markdown' ? 'Markdown' : path.split('.').at(-1)!.toUpperCase();
+  const body = useRef<HTMLDivElement>(null);
+  const positions = useRef({ preview: restoreTop, source: 0 });
   const source = useRef<HTMLPreElement>(null);
   const [file, setFile] = useState<TextFile>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState<'preview' | 'source'>('preview');
   const [wrap, setWrap] = useState(true);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copying = useRef(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -60,22 +64,30 @@ export function FilePreview({
     };
   }, [threadId, path, attempt]);
 
+  function switchView(next: typeof view) {
+    if (body.current) positions.current[view] = body.current.scrollTop;
+    setView(next);
+  }
+
   async function copy() {
     if (!file || copying.current) return;
     copying.current = true;
     clearTimeout(resetTimer.current);
-    setFeedback('');
+    setFeedback('idle');
     try {
       await navigator.clipboard.writeText(file.content);
-      setFeedback(message('preview:copied_source', { v0: kind }));
-      resetTimer.current = setTimeout(() => setFeedback(''), 2500);
+      setFeedback('copied');
+      resetTimer.current = setTimeout(() => setFeedback('idle'), 2500);
     } catch {
-      setView('source');
-      setFeedback(message('preview:copy_failed_select_and_copy_the_source_manually'));
+      switchView('source');
+      setFeedback('failed');
     } finally {
       copying.current = false;
     }
   }
+  useLayoutEffect(() => {
+    if (file && body.current) body.current.scrollTop = positions.current[view];
+  }, [view, file]);
   useEffect(() => {
     if (view === 'source') source.current?.focus({ preventScroll: true });
   }, [view]);
@@ -89,9 +101,16 @@ export function FilePreview({
       icon={<FileText size={19} className="file-preview-icon" aria-hidden="true" />}
       onClose={onClose}
       actions={
-        <Button variant="secondary" size="sm" disabled={!file} onClick={() => void copy()}>
-          {feedback.startsWith(t('common:copied')) ? <Check size={15} /> : <Copy size={15} />}
-          {t('preview:copy_source')}
+        <Button
+          variant="ghost"
+          className="preview-copy"
+          aria-label={t('preview:copy_source')}
+          size="sm"
+          disabled={!file}
+          onClick={() => void copy()}
+        >
+          {feedback === 'copied' ? <Check size={15} /> : <Copy size={15} />}
+          <span>{t('preview:copy_source')}</span>
         </Button>
       }
     >
@@ -111,7 +130,7 @@ export function FilePreview({
               variant="ghost"
               size="sm"
               aria-pressed={view === 'preview'}
-              onClick={() => setView('preview')}
+              onClick={() => switchView('preview')}
             >
               {t('preview:preview')}
             </Button>
@@ -119,7 +138,7 @@ export function FilePreview({
               variant="ghost"
               size="sm"
               aria-pressed={view === 'source'}
-              onClick={() => setView('source')}
+              onClick={() => switchView('source')}
             >
               {t('preview:source')}
             </Button>
@@ -127,10 +146,12 @@ export function FilePreview({
         )}
         <span>{t('common:read_only')}</span>
       </div>
-      <p className="file-preview-feedback" role="status">
-        {displayMessage(feedback)}
+      <p className="file-preview-feedback" data-state={feedback} role="status">
+        {feedback === 'copied' && t('preview:copied_source', { v0: kind })}
+        {feedback === 'failed' && t('preview:copy_failed_select_and_copy_the_source_manually')}
       </p>
       <div
+        ref={body}
         className="file-preview-scroll"
         key={`${attempt}:${view}`}
         tabIndex={0}

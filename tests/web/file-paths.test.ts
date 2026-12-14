@@ -115,10 +115,25 @@ it('keeps real anchors for supported previews and web links, never for a path-on
       }),
     }),
   );
-  expect(html).toMatch(/<button[^>]*>产物<\/button>/);
-  expect(html).toMatch(/<button[^>]*>其他<\/button>/);
+  expect(html).toMatch(/<button[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>产物<\/button>/);
+  expect(html).toMatch(/<button[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>其他<\/button>/);
   expect(html).toContain('href="/api/threads/thread/markdown?path=guide.md"');
   expect(html).toContain('href="/api/export.zip"');
   expect(html).toContain('href="https://example.com/result.zip"');
   expect(html).not.toMatch(/href="(?:javascript:|file:|result.foo)/);
+});
+
+it('shortens raw path labels while keeping descriptive links and full destinations', () => {
+  const html = renderToStaticMarkup(
+    createElement(FilePreviewProvider, {
+      threadId: 'thread',
+      children: createElement(MarkdownContent, {
+        text: '[/work/guide.md](/work/guide.md) [目录](/work/docs/) [Read the guide](/work/guide.md#intro)',
+      }),
+    }),
+  );
+  expect(html).toContain('href="/api/threads/thread/markdown?path=%2Fwork%2Fguide.md"');
+  expect(html).toContain('>guide.md</a>');
+  expect(html).toContain('>Read the guide</a>');
+  expect(html).toContain('>目录</button>');
 });
