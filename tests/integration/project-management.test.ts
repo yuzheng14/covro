@@ -167,6 +167,50 @@ describe('persistent project management', () => {
     expect(await harness.service.getThread(threadId)).toMatchObject({ projectId: 'a' });
   });
 
+  it('reserves a shared sidebar slot without registering Unassigned as a project', async () => {
+    const h = setup(seed);
+    const path = join(h.directory, 'second');
+    mkdirSync(path);
+    const second = await add(h, path);
+    const ids = ['configured', second.id];
+    const receive = vi.fn();
+    h.service.subscribeOverview(receive);
+    const reorder = await h.post('/api/projects/reorder', { projectIds: ids, unassignedIndex: 1 });
+    expect(reorder.status).toBe(200);
+    expect(await reorder.json()).toMatchObject({
+      unassignedIndex: 1,
+      data: ids.map((id) => ({ id })),
+    });
+    expect(receive).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'projects',
+        unassignedIndex: 1,
+        payload: ids.map((id) => expect.objectContaining({ id })),
+      }),
+    );
+    await h.restart();
+    const listing = async () => (await h.request('/api/projects')).json();
+    expect(await listing()).toMatchObject({ unassignedIndex: 1, data: ids.map((id) => ({ id })) });
+    await h.post('/api/projects/configured/remove', {});
+    expect(await listing()).toMatchObject({ unassignedIndex: 0, data: [{ id: second.id }] });
+    const added = await add(h, join(h.directory, 'project'));
+    expect(await listing()).toMatchObject({
+      unassignedIndex: 0,
+      data: [{ id: second.id }, { id: added.id }],
+    });
+    // A previous client only sends the real project IDs.
+    const legacy = await h.post('/api/projects/reorder', { projectIds: [added.id, second.id] });
+    expect(await legacy.json()).toMatchObject({
+      unassignedIndex: 0,
+      data: [{ id: added.id }, { id: second.id }],
+    });
+    await h.restart();
+    expect(await listing()).toMatchObject({
+      unassignedIndex: 0,
+      data: [{ id: added.id }, { id: second.id }],
+    });
+  });
+
   it('rejects malformed and stale orders without dropping, duplicating or restoring projects', async () => {
     const harness = setup(seed);
     const path = join(harness.directory, 'second');
@@ -178,6 +222,10 @@ describe('persistent project management', () => {
       { projectIds: 'configured' },
       { projectIds: ['configured', 'configured'] },
       { projectIds: original, path },
+      { projectIds: original, unassignedIndex: -1 },
+      { projectIds: original, unassignedIndex: 3 },
+      { projectIds: original, unassignedIndex: 1.5 },
+      { projectIds: original, unassignedIndex: null },
       { projectIds: [''] },
     ])
       await expectError(
@@ -185,7 +233,12 @@ describe('persistent project management', () => {
         400,
         'VALIDATION_FAILED',
       );
-    for (const projectIds of [[], ['configured'], ['configured', 'missing']])
+    for (const projectIds of [
+      [],
+      ['configured'],
+      ['configured', 'missing'],
+      ['configured', '@unassigned'],
+    ])
       await expectError(
         await harness.post('/api/projects/reorder', { projectIds }),
         409,
@@ -223,11 +276,16 @@ describe('persistent project management', () => {
     harness.store.database
       .run(`CREATE TEMP TRIGGER fail_reorder BEFORE UPDATE OF sort_order ON project_registrations
       WHEN NEW.id = 'b' BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END`);
-    const response = await harness.post('/api/projects/reorder', { projectIds: ['c', 'b', 'a'] });
+    const response = await harness.post('/api/projects/reorder', {
+      projectIds: ['c', 'b', 'a'],
+      unassignedIndex: 0,
+    });
     await expectError(response, 500, 'INTERNAL_ERROR');
     expect(harness.service.listProjects().map((p) => p.id)).toEqual(['a', 'b', 'c']);
     expect(receive).not.toHaveBeenCalled();
+    expect(harness.projects.unassignedIndex).toBeUndefined();
     await harness.restart();
+    expect(harness.projects.unassignedIndex).toBeUndefined();
     expect(harness.service.listProjects().map((p) => p.id)).toEqual(['a', 'b', 'c']);
     // Missing directories remain sortable, as does the registry used without persistence.
     const registry = new ProjectRegistry(

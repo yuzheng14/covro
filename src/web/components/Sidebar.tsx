@@ -4,7 +4,7 @@ import { t, currentLocale } from '../i18n';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ProjectFolder } from './ProjectFolder';
 import { ArrowDownUp, FolderPlus, Search, ArrowLeft, SquarePen, ShieldAlert } from 'lucide-react';
-import type { Project, ThreadSummary } from '../../shared/types';
+import type { Project, ReorderProjectsInput, ThreadSummary } from '../../shared/types';
 import type { ProjectThreads } from '../lib/project-threads';
 import { cn } from '../lib/utils';
 import { ControlHint } from './ControlHint';
@@ -29,6 +29,7 @@ interface Props {
   forkDisabledReason: (thread: ThreadSummary) => string | undefined;
   forking: (id: string) => boolean;
   projects: Project[];
+  unassignedIndex?: number;
   projectsLoaded: boolean;
   preferenceScope?: string;
   projectId: string;
@@ -45,7 +46,7 @@ interface Props {
   onAddProject: () => void;
   onManageProject: (project: Project) => void;
   canManageProjects: boolean;
-  onReorderProjects: (projectIds: string[]) => Promise<void>;
+  onReorderProjects: (input: ReorderProjectsInput) => Promise<void>;
   creating: (projectId: string) => boolean;
   canCreate: (projectId: string) => boolean;
   offline: boolean;
@@ -78,17 +79,15 @@ export function Sidebar(props: Props) {
   const creating = props.creating(props.projectId);
   const shortcut = bindings.newSession;
   const query = search.trim().toLocaleLowerCase();
-  const scopes = [
-    ...props.projects.map((project) => ({ ...project, project })),
-    {
-      id: UNASSIGNED_SCOPE,
-      name: t('common:unassigned'),
-      rootPath: '',
-      available: true,
-      error: undefined,
-      project: undefined as Project | undefined,
-    },
-  ];
+  const scopes: (Pick<Project, 'id' | 'name' | 'rootPath' | 'available'> & {
+    project?: Project;
+  })[] = props.projects.map((project) => ({ ...project, project }));
+  scopes.splice(props.unassignedIndex ?? scopes.length, 0, {
+    id: UNASSIGNED_SCOPE,
+    name: t('common:unassigned'),
+    rootPath: '',
+    available: true,
+  });
   const groups = scopes.flatMap((project) => {
     const state = props.projectThreads[project.id];
     const matchesProject = `${project.name} ${project.rootPath}`
@@ -208,7 +207,7 @@ export function Sidebar(props: Props) {
                   variant="ghost"
                   size="icon"
                   aria-label={t('sidebar:reorder_projects')}
-                  disabled={!props.canManageProjects || props.projects.length < 2}
+                  disabled={!props.canManageProjects || scopes.length < 2}
                   onClick={() => {
                     updateSearch('');
                     setOrdering(true);
@@ -248,9 +247,14 @@ export function Sidebar(props: Props) {
           )}
           {ordering && (
             <ProjectOrderList
-              projects={props.projects}
+              projects={scopes}
               disabled={!props.canManageProjects}
-              onReorder={props.onReorderProjects}
+              onReorder={(ids) =>
+                props.onReorderProjects({
+                  projectIds: ids.filter((id) => id !== UNASSIGNED_SCOPE),
+                  unassignedIndex: ids.indexOf(UNASSIGNED_SCOPE),
+                })
+              }
               onClose={() => {
                 setOrdering(false);
                 requestAnimationFrame(() => orderButton.current?.focus());

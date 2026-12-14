@@ -15,19 +15,20 @@ let config: AppConfig;
 let runtime: Awaited<ReturnType<typeof startGateway>>;
 let codex: DomainCodex;
 const names = ['产品设计', '接口服务', '网页工作台'];
+const unassigned = '未关联项目';
+const initialOrder = [...names, unassigned];
 
 async function start() {
   runtime = await startGateway(config, { codex, staticDir: resolve('dist/web') });
 }
 const order = (page: Page) => page.locator('.project-order-name');
-const groups = (page: Page) => page.locator('.project-group[data-project-id]');
+const groups = (page: Page) => page.locator('.project-group[data-scope-id]');
 async function expectGroups(page: Page, expected: string[]) {
-  await expect(groups(page)).toHaveCount(expected.length);
-  expect(
-    await groups(page).evaluateAll((elements) =>
-      elements.map((el) => el.getAttribute('aria-label')),
-    ),
-  ).toEqual(expected);
+  await expect
+    .poll(() =>
+      groups(page).evaluateAll((elements) => elements.map((el) => el.getAttribute('aria-label'))),
+    )
+    .toEqual(expected);
 }
 
 test.beforeEach(async () => {
@@ -65,7 +66,7 @@ test('desktop drag and keyboard ordering sync across tabs and survive navigation
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(origin);
-  await expectGroups(page, names);
+  await expectGroups(page, initialOrder);
   await page.screenshot({
     path: testInfo.outputPath('project-order-before-desktop.png'),
     animations: 'disabled',
@@ -87,7 +88,7 @@ test('desktop drag and keyboard ordering sync across tabs and survive navigation
   await page.getByRole('button', { name: '调整项目顺序' }).click();
   await expect(page.getByRole('searchbox')).toHaveValue('');
   await expect(page.getByRole('searchbox')).toBeDisabled();
-  await expect(order(page)).toHaveText(names);
+  await expect(order(page)).toHaveText(initialOrder);
   const done = page.locator('.project-order-header button');
   await expect(done).toBeFocused();
   await done.press('Escape');
@@ -97,12 +98,18 @@ test('desktop drag and keyboard ordering sync across tabs and survive navigation
     .locator('.project-order-row')
     .nth(2)
     .dragTo(page.locator('.project-order-row').nth(0), { targetPosition: { x: 30, y: 3 } });
-  await expect(order(page)).toHaveText(['网页工作台', '产品设计', '接口服务']);
+  await expect(order(page)).toHaveText(['网页工作台', '产品设计', '接口服务', unassigned]);
   await expect(page.getByRole('status').filter({ hasText: '顺序已保存' })).toBeVisible();
   const up = page.getByRole('button', { name: '上移项目 接口服务', exact: true });
   await up.focus();
   await up.press('Enter');
-  const expected = ['网页工作台', '接口服务', '产品设计'];
+  await expect(order(page)).toHaveText(['网页工作台', '接口服务', '产品设计', unassigned]);
+  await expect(done).toBeEnabled();
+  await page
+    .locator('.project-order-row')
+    .filter({ hasText: unassigned })
+    .dragTo(page.locator('.project-order-row').first(), { targetPosition: { x: 30, y: 3 } });
+  const expected = [unassigned, '网页工作台', '接口服务', '产品设计'];
   await expect(order(page)).toHaveText(expected);
   await expect(page.getByRole('button', { name: '完成', exact: true })).toBeEnabled();
   await expectGroups(other, expected);
@@ -134,17 +141,54 @@ test('desktop drag and keyboard ordering sync across tabs and survive navigation
   await page.reload();
   await expectGroups(page, expected);
   await expect(page.locator('.user-text')).toHaveText('验证项目排序保留会话');
+  const topGroup = groups(page).first();
+  await expect(topGroup.getByRole('button', { name: '新建会话（无需项目）' })).toBeEnabled();
+  await expect(topGroup.locator('.project-manage')).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath('project-order-after-desktop.png'),
     animations: 'disabled',
   });
 });
 
+test('one registered project is enough to move Unassigned by keyboard', async ({ page }) => {
+  for (const id of ['project-1', 'project-2']) {
+    const removed = await page.request.post(origin + '/api/projects/' + id + '/remove', {
+      headers: { Origin: origin },
+      data: {},
+    });
+    expect(removed.ok()).toBe(true);
+  }
+  await page.goto(origin);
+  const open = page.getByRole('button', { name: '调整项目顺序' });
+  await open.click();
+  const up = page.getByRole('button', { name: '上移项目 未关联项目' });
+  await up.press('Enter');
+  await expect(order(page)).toHaveText([unassigned, names[0]!]);
+  await page.getByRole('button', { name: '完成', exact: true }).click();
+  await page.reload();
+  await expectGroups(page, [unassigned, names[0]!]);
+  await page.getByRole('searchbox').fill(unassigned);
+  await expectGroups(page, [unassigned]);
+  await open.click();
+  await page.getByRole('button', { name: '下移项目 未关联项目' }).press('Space');
+  await expect(order(page)).toHaveText([names[0]!, unassigned]);
+  await page.getByRole('button', { name: '完成', exact: true }).click();
+  await page.reload();
+  await expectGroups(page, [names[0]!, unassigned]);
+  const removed = await page.request.post(origin + '/api/projects/project-0/remove', {
+    headers: { Origin: origin },
+    data: {},
+  });
+  expect(removed.ok()).toBe(true);
+  await expectGroups(page, [unassigned]);
+  await expect(open).toBeDisabled();
+});
+
 test('failed saves are recoverable and stale project-list reads cannot overwrite a saved order', async ({
   page,
 }) => {
   await page.goto(origin);
-  await expectGroups(page, names);
+  await expectGroups(page, initialOrder);
   await expect(page.locator('.connection-badge')).toHaveText('实时连接正常');
   let releaseRead!: () => void;
   let fulfilledRead!: () => void;
@@ -183,14 +227,14 @@ test('failed saves are recoverable and stale project-list reads cannot overwrite
   // Allow the error reconciliation read to finish independently of the old held response.
   await page.getByRole('button', { name: '下移项目 产品设计', exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible();
-  await expect(order(page)).toHaveText(names);
+  await expect(order(page)).toHaveText(initialOrder);
   await page.getByRole('button', { name: '下移项目 产品设计', exact: true }).click();
-  await expect(order(page)).toHaveText(['接口服务', '产品设计', '网页工作台']);
+  await expect(order(page)).toHaveText(['接口服务', '产品设计', '网页工作台', unassigned]);
   await expect(page.getByRole('alert')).toHaveCount(0);
   releaseRead();
   await fulfilled;
   await page.getByRole('button', { name: '完成', exact: true }).click();
-  await expectGroups(page, ['接口服务', '产品设计', '网页工作台']);
+  await expectGroups(page, ['接口服务', '产品设计', '网页工作台', unassigned]);
 });
 
 test.describe('touch sorting', () => {
@@ -201,19 +245,26 @@ test.describe('touch sorting', () => {
     await page.goto(origin);
     await page.getByRole('button', { name: '打开项目与会话' }).tap();
     await page.getByRole('button', { name: '调整项目顺序' }).tap();
-    await expect(order(page)).toHaveText(names);
+    await expect(order(page)).toHaveText(initialOrder);
     await expect(
       page.getByRole('button', { name: '上移项目 产品设计', exact: true }),
     ).toBeDisabled();
     await expect(
-      page.getByRole('button', { name: '下移项目 网页工作台', exact: true }),
+      page.getByRole('button', { name: '下移项目 未关联项目', exact: true }),
     ).toBeDisabled();
     const up = page.getByRole('button', { name: '上移项目 网页工作台', exact: true });
     await up.tap();
-    await expect(order(page)).toHaveText(['产品设计', '网页工作台', '接口服务']);
+    await expect(order(page)).toHaveText(['产品设计', '网页工作台', '接口服务', unassigned]);
     await expect(page.getByRole('button', { name: '完成', exact: true })).toBeEnabled();
     await up.tap();
-    const expected = ['网页工作台', '产品设计', '接口服务'];
+    await expect(order(page)).toHaveText(['网页工作台', '产品设计', '接口服务', unassigned]);
+    const moveUp = page.getByRole('button', { name: '上移项目 未关联项目', exact: true });
+    for (let i = 0; i < names.length; i++) {
+      await moveUp.tap();
+      await expect(order(page).nth(names.length - i - 1)).toHaveText(unassigned);
+    }
+    await expect(moveUp).toBeDisabled();
+    const expected = [unassigned, '网页工作台', '产品设计', '接口服务'];
     await expect(order(page)).toHaveText(expected);
     await expect(page.getByRole('button', { name: '完成', exact: true })).toBeEnabled();
     const bounds = await page

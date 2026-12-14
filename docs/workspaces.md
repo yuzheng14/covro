@@ -4,6 +4,8 @@
 
 Click **＋** beside the **未关联项目** (Unassigned) heading to start without choosing or registering a project. This group remains visible even before its first conversation. Project heading buttons still start conversations in that project. With no registered projects, the welcome page accepts a prompt directly.
 
+To keep **Unassigned** at the top, open **Reorder projects** in the sidebar. Drag the group to the first row or use the up arrow. The order is shared across devices connected to this Covro instance and survives restarts.
+
 The first send allocates `<dataDir>/workspaces/<creation-operation-UUID>/` on the computer running Covro. Opening a blank draft does not allocate a session directory. The shared `workspaces` parent may be created while reading default settings. `dataDir` follows the existing server configuration; there is no new required setting. Conversation titles are independent of directory names. The conversation header exposes its working directory.
 
 Unassigned conversations appear under **未关联项目** and support the existing settings, history, rename, archive, restore, and notification flows. Codex receives that session's directory as `cwd`; it does not receive another conversation's directory or the service launch directory. Files can be created directly there; there is no required `work`/`outputs` layout.
@@ -35,6 +37,8 @@ Covro prefers the fetch URLs for `origin` and otherwise considers every remote's
 ## 不选择项目直接开始
 
 点击侧栏 **未关联项目** 标题右侧的 **＋**，无需选择或注册项目即可发送任务；还没有这类会话时也会显示该分组。项目标题旁的按钮仍在该项目内创建会话。没有注册任何项目时，欢迎页也可以直接输入和发送。
+
+常用「未关联项目」的话，打开侧栏的「调整项目顺序」，把它拖到第一行，或用上移按钮调整。连接到同一 Covro 实例的设备共享这个顺序，重启后也会保留。
 
 首次发送会在运行 Covro 的电脑上分配 `<dataDir>/workspaces/<创建操作 UUID>/`。打开空白草稿不会分配会话目录；读取默认设置时可能创建共享的 `workspaces` 父目录。根目录沿用现有服务端 `dataDir` 配置，无需新增配置项。会话改名不改变目录，标题下的“工作目录”可查看实际路径。
 

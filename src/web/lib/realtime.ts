@@ -5,6 +5,7 @@ import type {
   Cursor,
   Operation,
   Project,
+  ProjectList,
   ServerMessage,
   SystemInfo,
   ThreadLoopActivity,
@@ -136,7 +137,7 @@ interface Handlers {
   summary: (thread: ThreadSummary, cursor: Cursor) => void;
   loopActivity?: (activity: ThreadLoopActivity, cursor: Cursor) => void;
   system: (system: SystemInfo) => void;
-  projects?: (projects: Project[]) => void;
+  projects?: (projects: ProjectList) => void;
   operation: (operation: Operation) => void;
   error: (message: string) => void;
   readError?: (threadId: string, problem: unknown) => void;
@@ -191,6 +192,11 @@ function isMessage(value: unknown): value is ServerMessage {
   if (m.type === 'event' && m.kind === 'projects')
     return (
       Array.isArray(payload) &&
+      (m.unassignedIndex === undefined ||
+        (typeof m.unassignedIndex === 'number' &&
+          Number.isSafeInteger(m.unassignedIndex) &&
+          m.unassignedIndex >= 0 &&
+          m.unassignedIndex <= payload.length)) &&
       payload.every(
         (project: unknown) =>
           project !== null &&
@@ -607,7 +613,11 @@ export class ThreadStream {
         if (value.kind === 'threadLoopActivity')
           this.handlers.loopActivity?.(value.payload as ThreadLoopActivity, value.cursor);
         if (value.kind === 'runtime') this.handlers.system(value.payload as SystemInfo);
-        if (value.kind === 'projects') this.handlers.projects?.(value.payload as Project[]);
+        if (value.kind === 'projects')
+          this.handlers.projects?.({
+            data: value.payload as Project[],
+            unassignedIndex: value.unassignedIndex,
+          });
         if (value.kind === 'operation') this.handlers.operation(value.payload as Operation);
       } catch {
         this.handlers.error(t('errors:could_not_parse_a_live_message_refresh_the'));

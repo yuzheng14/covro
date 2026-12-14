@@ -17,8 +17,15 @@ export const cloneProjectSchema = createProjectSchema.extend({
 });
 export const removeProjectSchema = z.object({}).strict();
 export const reorderProjectsSchema = z
-  .object({ projectIds: z.array(idSchema).refine((ids) => new Set(ids).size === ids.length) })
-  .strict();
+  .object({
+    projectIds: z.array(idSchema).refine((ids) => new Set(ids).size === ids.length),
+    unassignedIndex: z.number().int().nonnegative().optional(),
+  })
+  .strict()
+  .refine(
+    ({ projectIds, unassignedIndex }) =>
+      unassignedIndex === undefined || unassignedIndex <= projectIds.length,
+  );
 export const settingsSchema = z
   .object({
     model: z.string().min(1).max(200).optional(),

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
-import type { Project } from '../../shared/types';
+import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
 import { readableError } from '../lib/utils';
 import { ProjectFolder } from './ProjectFolder';
 import { Button } from './ui/button';
@@ -8,7 +8,7 @@ import { t } from '../i18n';
 import { displayMessage } from '../i18n/messages';
 
 interface Props {
-  projects: Project[];
+  projects: { id: string; name: string }[];
   disabled: boolean;
   onReorder: (projectIds: string[]) => Promise<void>;
   onClose: () => void;
@@ -76,7 +76,8 @@ export function ProjectOrderList({ projects, disabled, onReorder, onClose }: Pro
           <li
             key={project.id}
             className="project-order-row"
-            data-project-id={project.id}
+            data-project-id={project.id === UNASSIGNED_SCOPE ? undefined : project.id}
+            data-scope-id={project.id}
             data-dragging={dragging === project.id || undefined}
             data-drop={drop?.id === project.id ? (drop.before ? 'before' : 'after') : undefined}
             draggable={!blocked}
@@ -113,7 +114,10 @@ export function ProjectOrderList({ projects, disabled, onReorder, onClose }: Pro
             }}
           >
             <GripVertical className="project-order-grip" size={16} aria-hidden="true" />
-            <ProjectFolder projectId={project.id} size={18} />
+            <ProjectFolder
+              projectId={project.id === UNASSIGNED_SCOPE ? undefined : project.id}
+              size={18}
+            />
             <span className="project-order-name" title={project.name}>
               {project.name}
             </span>

@@ -131,8 +131,14 @@ export interface ProjectClone {
 export interface RenameProjectInput {
   name: string;
 }
+export interface ProjectList {
+  data: Project[];
+  /** Insertion point among visible registrations. Absent until explicitly ordered. */
+  unassignedIndex?: number;
+}
 export interface ReorderProjectsInput {
   projectIds: string[];
+  unassignedIndex?: number;
 }
 export interface FileChange {
   path: string;
@@ -652,6 +658,8 @@ export type ServerMessage = { subscriptionId?: number } & (
       type: 'event';
       cursor: Cursor;
       previousThreadSeq?: number;
+      /** Only on projects events. Keep the project array compatible with older clients. */
+      unassignedIndex?: number;
       threadId?: string;
       kind:
         | 'thread'

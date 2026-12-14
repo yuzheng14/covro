@@ -9,6 +9,8 @@ import type {
   AttentionTarget,
   Operation,
   Project,
+  ProjectList,
+  ReorderProjectsInput,
   Settings,
   ModelDefaults,
   ModelDefaultsResult,
@@ -62,7 +64,7 @@ function preferredProject() {
 }
 
 export function useWorkspace() {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [{ data: projects, unassignedIndex }, setProjects] = useState<ProjectList>({ data: [] });
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const projectsLoadedRef = useRef(false);
   const projectRevision = useRef(0);
@@ -654,7 +656,8 @@ export function useWorkspace() {
     [activateProject, selectThread],
   );
   const applyProjects = useCallback(
-    (data: Project[], refreshLists = false) => {
+    (snapshot: ProjectList, refreshLists = false) => {
+      const { data } = snapshot;
       const initial = !projectsLoadedRef.current;
       const ids = new Set([UNASSIGNED_SCOPE, ...data.map((entry) => entry.id)]);
       const removed = projectsRef.current.filter((entry) => !ids.has(entry.id));
@@ -677,7 +680,7 @@ export function useWorkspace() {
           !projectsRef.current.some((project) => project.id === entry.id && project.available),
       );
       projectsRef.current = data;
-      setProjects(data);
+      setProjects(snapshot);
       const preferred = projectRef.current;
       if (initial || !ids.has(preferred)) {
         selectProject(
@@ -699,9 +702,9 @@ export function useWorkspace() {
       const sequence = ++projectReadSequence.current;
       const revision = projectRevision.current;
       try {
-        const { data } = await api.projects();
+        const snapshot = await api.projects();
         if (sequence !== projectReadSequence.current) return;
-        if (revision === projectRevision.current) applyProjects(data, refreshLists);
+        if (revision === projectRevision.current) applyProjects(snapshot, refreshLists);
         else if (refreshLists) void refreshProjectsThreads();
       } catch (problem) {
         if (sequence !== projectReadSequence.current) return;
@@ -1448,15 +1451,16 @@ export function useWorkspace() {
     notificationTarget,
     clearNotificationTarget,
     projects,
+    unassignedIndex,
     projectsLoaded,
-    reorderProjects: async (projectIds: string[]) => {
+    reorderProjects: async (input: ReorderProjectsInput) => {
       const revision = ++projectRevision.current;
       try {
-        const { data } = await api.reorderProjects(projectIds);
+        const snapshot = await api.reorderProjects(input);
         // A newer event (possibly from another tab) takes precedence over this response.
         if (revision === projectRevision.current) {
           projectRevision.current++;
-          applyProjects(data);
+          applyProjects(snapshot);
         }
       } catch (problem) {
         if (problem instanceof HttpError && problem.authenticationRequired) report(problem);

@@ -752,6 +752,7 @@ export function App() {
         return undefined;
       }}
       projects={workspace.projects}
+      unassignedIndex={workspace.unassignedIndex}
       projectsLoaded={workspace.projectsLoaded}
       preferenceScope={workspace.preferenceScope}
       projectId={workspace.projectId}

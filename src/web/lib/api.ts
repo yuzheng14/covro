@@ -12,6 +12,8 @@ import type {
   Operation,
   ItemView,
   Project,
+  ProjectList,
+  ReorderProjectsInput,
   ProjectClone,
   CloneProjectInput,
   SystemInfo,
@@ -111,9 +113,9 @@ export const api = {
     request<import('../../shared/account-usage').AccountUsage>('/api/account/usage'),
   runtimeSettings: (projectId: string) =>
     request<RuntimeSettings>(`${scopeApi(projectId)}/runtime-settings`),
-  projects: () => request<{ data: Project[] }>('/api/projects'),
-  reorderProjects: (projectIds: string[]) =>
-    request<{ data: Project[] }>('/api/projects/reorder', { projectIds }),
+  projects: () => request<ProjectList>('/api/projects'),
+  reorderProjects: (input: ReorderProjectsInput) =>
+    request<ProjectList>('/api/projects/reorder', input),
   addProject: (input: { path: string; name?: string }) => request<Project>('/api/projects', input),
   projectClones: (signal?: AbortSignal) =>
     request<{ data: ProjectClone[] }>('/api/project-clones', undefined, signal),

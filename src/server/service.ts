@@ -74,6 +74,7 @@ import type {
   SaveModelDefaultsInput,
   PendingAction,
   Project,
+  ProjectList,
   ReconcileInput,
   RenameProjectInput,
   ReorderProjectsInput,
@@ -288,7 +289,7 @@ export class GatewayService {
       (input) => {
         this.workspaces.assertProjectDirectory(input.path);
         const project = this.projects.add(input);
-        this.events.publishProjects(this.listProjects());
+        this.events.publishProjects(this.projectSnapshot());
         return project;
       },
       (path) => this.projects.list().some((project) => project.canonicalRoot === path),
@@ -343,6 +344,10 @@ export class GatewayService {
 
   listProjects() {
     return this.projects.list().map((project) => this.withCachedGithubRepository(project));
+  }
+
+  projectSnapshot(data = this.listProjects()): ProjectList {
+    return { data, unassignedIndex: this.projects.unassignedIndex };
   }
 
   private withCachedGithubRepository(project: Project): Project {
@@ -733,7 +738,7 @@ export class GatewayService {
     this.workspaces.assertProjectDirectory(input.path);
     this.projectClones.assertIdlePath(input.path);
     const project = this.projects.add(input);
-    this.events.publishProjects(this.listProjects());
+    this.events.publishProjects(this.projectSnapshot());
     return project;
   }
   cloneProject(input: CloneProjectInput, resolvePath = (path: string) => path) {
@@ -751,15 +756,16 @@ export class GatewayService {
   }
   renameProject(projectId: string, input: RenameProjectInput) {
     const project = this.projects.rename(projectId, input);
-    this.events.publishProjects(this.listProjects());
+    this.events.publishProjects(this.projectSnapshot());
     return project;
   }
   reorderProjects(input: ReorderProjectsInput) {
     const projects = this.projects
       .reorder(input)
       .map((project) => this.withCachedGithubRepository(project));
-    this.events.publishProjects(projects);
-    return { data: projects };
+    const snapshot = this.projectSnapshot(projects);
+    this.events.publishProjects(snapshot);
+    return snapshot;
   }
   removeProject(projectId: string): { removed: true } {
     // A missing directory must still be removable. Do not call get(), which requires it.
@@ -795,7 +801,7 @@ export class GatewayService {
       );
     // Synchronous check + tombstone prevents a task from dispatching between them.
     this.projects.remove(projectId);
-    this.events.publishProjects(this.listProjects());
+    this.events.publishProjects(this.projectSnapshot());
     return { removed: true };
   }
   async savePreviewAccess(input: unknown) {

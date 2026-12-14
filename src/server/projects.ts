@@ -16,13 +16,14 @@ import {
   reorderProjectsSchema,
 } from '../shared/validation.js';
 import type { AppDatabase } from './db/index.js';
-import { projectRegistrations } from './db/schema.js';
+import { preferences, projectRegistrations } from './db/schema.js';
 
 export interface ProjectConfig {
   id: string;
   name: string;
   path: string;
 }
+const unassignedOrderKey = 'sidebar.unassignedSortOrder';
 type Registration = typeof projectRegistrations.$inferSelect;
 
 export function containsPath(root: string, candidate: string): boolean {
@@ -47,12 +48,20 @@ function checkoutRoot(cwd: string): string | undefined {
 }
 
 export class ProjectRegistry {
+  private unassignedSortOrder?: number;
   private readonly registered = new Map<string, Registration>();
 
   constructor(
     configs: ProjectConfig[],
     private readonly database?: AppDatabase,
   ) {
+    const slot = database
+      ?.select()
+      .from(preferences)
+      .where(eq(preferences.key, unassignedOrderKey))
+      .get()?.value;
+    if (typeof slot === 'number' && Number.isSafeInteger(slot) && slot >= 0)
+      this.unassignedSortOrder = slot;
     for (const row of database
       ?.select()
       .from(projectRegistrations)
@@ -112,7 +121,7 @@ export class ProjectRegistry {
   private nextSortOrder(): number {
     return [...this.registered.values()].reduce(
       (next, row) => Math.max(next, row.sortOrder + 1),
-      0,
+      (this.unassignedSortOrder ?? -1) + 1,
     );
   }
 
@@ -202,8 +211,18 @@ export class ProjectRegistry {
       .map((project) => this.inspect(project));
   }
 
+  // Removed registrations leave holes. Only count visible rows before the reserved slot.
+  get unassignedIndex(): number | undefined {
+    const slot = this.unassignedSortOrder;
+    if (slot === undefined) return;
+    return [...this.registered.values()].filter(
+      (row) => row.removedAt === null && row.sortOrder < slot,
+    ).length;
+  }
+
   reorder(input: ReorderProjectsInput): Project[] {
-    const { projectIds } = reorderProjectsSchema.parse(input);
+    const { projectIds, unassignedIndex = this.unassignedIndex } =
+      reorderProjectsSchema.parse(input);
     const active = [...this.registered.values()].filter((row) => row.removedAt === null);
     if (
       projectIds.length !== active.length ||
@@ -213,19 +232,26 @@ export class ProjectRegistry {
     )
       throw new AppError('PROJECT_ORDER_CONFLICT', '项目列表已变化，请刷新后重新调整顺序', 409);
     const now = Date.now();
-    const rows = projectIds.map((id, sortOrder) => ({
+    // Reserve one position without creating a project identity or a filesystem root.
+    const rows = projectIds.map((id, index) => ({
       ...this.registration(id),
-      sortOrder,
+      sortOrder: unassignedIndex !== undefined && index >= unassignedIndex ? index + 1 : index,
       updatedAt: now,
     }));
     // Commit the complete order atomically, then update memory only after success.
     this.database?.transaction((tx) => {
+      if (unassignedIndex !== undefined && this.unassignedSortOrder !== unassignedIndex)
+        tx.insert(preferences)
+          .values({ key: unassignedOrderKey, value: unassignedIndex })
+          .onConflictDoUpdate({ target: preferences.key, set: { value: unassignedIndex } })
+          .run();
       for (const row of rows)
         tx.update(projectRegistrations)
           .set({ sortOrder: row.sortOrder, updatedAt: now })
           .where(eq(projectRegistrations.id, row.id))
           .run();
     });
+    this.unassignedSortOrder = unassignedIndex;
     for (const row of rows) this.registered.set(row.id, row);
     return this.list();
   }

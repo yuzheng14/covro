@@ -372,7 +372,7 @@ export function createApp({
     );
     return c.json(op, status(op));
   });
-  app.get('/api/projects', async (c) => c.json({ data: await service.listProjects() }));
+  app.get('/api/projects', (c) => c.json(service.projectSnapshot()));
   app.get('/api/projects/:projectId/diff', async (c) =>
     c.json(await service.getProjectDiff(id(c.req.param('projectId')))),
   );

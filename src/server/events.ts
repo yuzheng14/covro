@@ -4,7 +4,7 @@ import { ThreadPatchBuilder, type StreamedItem } from './thread-patch.js';
 import type {
   Cursor,
   Operation,
-  Project,
+  ProjectList,
   ServerMessage,
   SystemInfo,
   ThreadSummary,
@@ -152,12 +152,13 @@ export class EventHub {
   }
 
   /** Project snapshots have their own update boundary even without a thread event. */
-  publishProjects(projects: Project[]): void {
+  publishProjects({ data, unassignedIndex }: ProjectList): void {
     const event: BusinessEvent = {
       type: 'event',
       kind: 'projects',
       cursor: { serverEpoch: this.serverEpoch, seq: ++this.seq },
-      payload: structuredClone(projects),
+      payload: structuredClone(data),
+      unassignedIndex,
     };
     for (const listener of this.overviewListeners) this.deliver(listener, event);
   }
