@@ -1,0 +1,222 @@
+.project-manager[open] {
+  --project-inset: 22px;
+  --project-gutter: 16px;
+  --project-bg: var(--surface, light-dark(#fff, var(--dark-surface)));
+  --project-subtle: var(--surface-muted, light-dark(#f5f7f6, var(--dark-surface-raised)));
+  --project-secondary: var(--text-secondary, light-dark(#55635d, var(--dark-text-secondary)));
+  display: flex;
+  flex-direction: column;
+  width: min(524px, calc(100vw - 2 * var(--project-gutter)));
+  max-width: none;
+  max-height: calc(var(--project-height, 100dvh) - 2 * var(--project-gutter));
+  inset-block: var(--project-top, 0px)
+    calc(100dvh - var(--project-height, 100dvh) - var(--project-top, 0px));
+  overflow: hidden;
+  padding: 0;
+  background: var(--project-bg);
+  color: var(--text, light-dark(#202823, var(--dark-text)));
+  overflow-wrap: anywhere;
+}
+.project-manager .project-dialog-heading {
+  flex: none;
+  margin: 0;
+  padding: 15px var(--project-inset) 12px;
+}
+.project-manager .project-dialog-heading .button {
+  flex: none;
+  margin-right: -6px;
+}
+.project-manager .project-dialog-heading > div > svg {
+  color: var(--accent);
+}
+.project-manager .project-dialog-heading > div > .project-remove-icon {
+  color: var(--destructive);
+}
+.project-import-modes {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0 var(--project-inset) 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--project-subtle);
+}
+.project-manager .project-import-modes .button {
+  color: var(--project-secondary);
+  padding: 6px;
+  white-space: normal;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.project-manager .project-import-modes .button[aria-pressed='true'] {
+  border-color: var(--border);
+  background: var(--project-bg);
+  box-shadow: 0 1px 3px #152e2112;
+  color: var(--accent);
+}
+.project-manager > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.project-dialog-body {
+  display: grid;
+  gap: 16px;
+  padding: 12px var(--project-inset) 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 10px;
+  font-size: 14px;
+}
+.project-dialog-body > p,
+.project-dialog-body .project-field,
+.project-removal-note p {
+  margin: 0;
+}
+.project-dialog-body .project-field {
+  gap: 6px;
+}
+.project-dialog-body .project-field input {
+  font-weight: 400;
+  border-color: var(--control-border, light-dark(#d1dad5, var(--dark-border)));
+  background: var(--project-bg);
+  color: inherit;
+}
+.project-dialog-body .project-field small {
+  color: var(--project-secondary);
+  line-height: 1.55;
+}
+.project-dialog-body :is(.project-field, .project-path-preview) {
+  min-width: 0;
+}
+.project-directory,
+.project-clone-status,
+.project-removal-path {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  background: var(--project-subtle);
+  border-radius: 10px;
+}
+.project-directory span {
+  color: var(--project-secondary);
+  font-size: 12px;
+}
+.project-dialog-body code {
+  font-size: 13px;
+  line-height: 1.55;
+  user-select: text;
+}
+.project-directory .project-github-link {
+  width: fit-content;
+  height: auto;
+  max-width: 100%;
+  justify-content: flex-start;
+  padding: 3px 0;
+  font-weight: 500;
+  white-space: normal;
+  color: var(--accent);
+}
+.project-directory .project-github-link::after {
+  content: attr(href);
+}
+.project-clone-status progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.project-clone-details {
+  min-width: 0;
+  color: var(--project-secondary);
+  font-size: 13px;
+}
+.project-clone-details summary {
+  cursor: pointer;
+}
+.project-clone-details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.project-removal-note {
+  display: grid;
+  gap: 8px;
+  color: var(--project-secondary);
+  font-size: 13px;
+}
+.project-removal-note p:first-child {
+  font-weight: 550;
+}
+.project-manager .project-dialog-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  padding: 14px var(--project-inset);
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+.project-manager .project-dialog-actions .button {
+  min-width: min-content;
+  overflow-wrap: normal;
+  white-space: normal;
+  text-wrap: balance;
+}
+.project-manager .project-dialog-actions .button.button-primary {
+  background: var(--primary, light-dark(#243d34, #a5dfc1));
+  color: var(--on-primary, light-dark(#fff, #123428));
+  border-color: transparent;
+}
+.project-manager .project-dialog-actions .button.button-primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+.project-manager .button.project-remove-button {
+  margin-right: auto;
+  padding-inline: 4px;
+  color: var(--destructive);
+}
+.project-manager .button.project-remove-button:hover:not(:disabled) {
+  background: var(--destructive-soft, light-dark(#fff0ed, var(--dark-danger-surface)));
+  color: var(--destructive);
+}
+@media (max-width: 540px), (max-height: 540px) {
+  .project-manager[open] {
+    --project-inset: 16px;
+    --project-gutter: 8px;
+  }
+  .project-manager .project-dialog-heading {
+    padding-block: 6px;
+  }
+  .project-manager .project-dialog-heading .button {
+    width: 44px;
+    height: 44px;
+  }
+  .project-manager .project-dialog-heading h2 {
+    font-size: 16px;
+  }
+  .project-dialog-body .project-field input {
+    font-size: 16px;
+  }
+  .project-manager .project-dialog-actions {
+    padding-block: 10px max(10px, env(safe-area-inset-bottom));
+  }
+  .project-manager .project-dialog-actions .button {
+    padding: 7px;
+  }
+  .project-dialog-body .project-field input,
+  .project-manager .project-dialog-actions .button,
+  .project-manager .project-import-modes .button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 379px) {
+  .project-import-modes svg,
+  .project-remove-button svg {
+    display: none;
+  }
+  .project-manager .project-dialog-actions .button-secondary {
+    flex: none;
+    max-width: 45%;
+    word-break: keep-all;
+  }
+  .project-manager .project-dialog-actions {
+    gap: 4px;
+  }
+}

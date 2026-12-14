@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { displayMessage, messageDetails } from '../i18n/messages';
+import { messageDetails } from '../i18n/messages';
 import { errorMessage } from '../lib/error-message';
 import { cloneRunning as running, cloneProgressLabel } from '../lib/project-clone-labels';
 import { useEffect, useRef, useState } from 'react';
@@ -7,6 +7,7 @@ import { api, HttpError } from '../lib/api';
 import { readableError } from '../lib/utils';
 import { Button } from './ui/button';
 import { useProjectPath } from '../hooks/useProjectPath';
+import { ProjectFormError } from './ProjectFormError';
 import { ProjectPathPreview } from './ProjectPathPreview';
 
 export function CloneProjectForm(props: {
@@ -127,93 +128,89 @@ export function CloneProjectForm(props: {
         void start();
       }}
     >
-      <p id="project-dialog-description" className={jobId ? 'sr-only' : undefined}>
-        {t('sidebar:clone_intro')}
-      </p>
-      {!job && !jobId && (
-        <>
-          <label className="project-field">
-            <span>{t('sidebar:clone_repository')}</span>
-            <input
-              autoFocus
-              required
-              maxLength={4096}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="https://github.com/owner/repository.git"
-              value={repository}
-              onChange={(event) => setRepository(event.target.value)}
-              disabled={props.disabled || sending}
-              aria-describedby="clone-auth-help"
-              aria-label={t('sidebar:clone_repository')}
-            />
-            <small id="clone-auth-help">{t('sidebar:clone_auth_help')}</small>
-          </label>
-          <label className="project-field">
-            <span>{t('sidebar:clone_target')}</span>
-            <input
-              required
-              maxLength={4096}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="/home/you/code/my-project"
-              value={path.value}
-              onChange={(event) => path.setValue(event.target.value)}
-              disabled={props.disabled || sending}
-              aria-describedby="clone-path-help"
-              aria-label={t('sidebar:clone_target')}
-            />
-            <small id="clone-path-help">{t('sidebar:work_dir_clone_help')}</small>
-          </label>
-          <ProjectPathPreview value={path} />
-          <label className="project-field">
-            <span>{t('sidebar:project_name_optional')}</span>
-            <input
-              maxLength={100}
-              placeholder={t('sidebar:defaults_to_directory_name')}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              disabled={props.disabled || sending}
-            />
-          </label>
-        </>
-      )}
-      {(job || (jobId && !missing)) && (
-        <div className="project-clone-status" role="status" aria-live="polite">
-          <strong>{job ? cloneProgressLabel(job) : t('sidebar:clone_checking')}</strong>
-          {running(job) && (
-            <progress aria-label={t('sidebar:clone_progress')} max={100} value={job?.percent} />
-          )}
-          <code>{job?.path ?? path.path ?? path.value}</code>
-        </div>
-      )}
-      {jobId && !job && <p className="subtle">{t('sidebar:tasks_checking')}</p>}
-      {props.tasks.error && jobId && (
-        <p role="alert" className="inline-error">
-          {t('sidebar:tasks_connection_lost')}
+      <div className="project-dialog-body" key={jobId ?? 'new'}>
+        <p id="project-dialog-description" className="sr-only">
+          {t('sidebar:clone_intro')}
         </p>
-      )}
-      {job?.error && (
-        <p className="inline-error project-dialog-error" role="alert">
-          {displayMessage(
-            errorMessage({ code: job.errorCode ?? 'CLONE_FAILED', message: job.error }),
-          )}
-        </p>
-      )}
-      {error && (
-        <p className="inline-error project-dialog-error" role="alert">
-          {displayMessage(error)}
-        </p>
-      )}
-      {(job?.error || messageDetails(error)) && (
-        <details className="project-clone-details">
-          <summary>{t('common:technical_details')}</summary>
-          <pre>{job?.error ?? messageDetails(error)}</pre>
-        </details>
-      )}
-      {props.disabled && (
-        <p className="subtle">{t('sidebar:your_login_expired_log_in_again_to_manage')}</p>
-      )}
+        {!job && !jobId && (
+          <>
+            <label className="project-field">
+              <span>{t('sidebar:clone_repository')}</span>
+              <input
+                autoFocus
+                required
+                maxLength={4096}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="https://github.com/owner/repository.git"
+                value={repository}
+                onChange={(event) => setRepository(event.target.value)}
+                disabled={props.disabled || sending}
+                aria-describedby="clone-auth-help"
+                aria-label={t('sidebar:clone_repository')}
+              />
+              <small id="clone-auth-help">{t('sidebar:clone_auth_help')}</small>
+            </label>
+            <label className="project-field">
+              <span>{t('sidebar:clone_target')}</span>
+              <input
+                required
+                maxLength={4096}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="/home/you/code/my-project"
+                value={path.value}
+                onChange={(event) => path.setValue(event.target.value)}
+                disabled={props.disabled || sending}
+                aria-describedby="clone-path-help"
+                aria-label={t('sidebar:clone_target')}
+              />
+              <small id="clone-path-help">{t('sidebar:work_dir_clone_help')}</small>
+            </label>
+            <ProjectPathPreview value={path} />
+            <label className="project-field">
+              <span>{t('sidebar:project_name_optional')}</span>
+              <input
+                maxLength={100}
+                placeholder={t('sidebar:defaults_to_directory_name')}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                disabled={props.disabled || sending}
+              />
+            </label>
+          </>
+        )}
+        {(job || (jobId && !missing)) && (
+          <div className="project-clone-status" role="status" aria-live="polite">
+            <strong>{job ? cloneProgressLabel(job) : t('sidebar:clone_checking')}</strong>
+            {running(job) && (
+              <progress aria-label={t('sidebar:clone_progress')} max={100} value={job?.percent} />
+            )}
+            <code>{job?.path ?? path.path ?? path.value}</code>
+          </div>
+        )}
+        {jobId && !job && <p className="subtle">{t('sidebar:tasks_checking')}</p>}
+        {props.tasks.error && jobId && (
+          <p role="alert" className="inline-error">
+            {t('sidebar:tasks_connection_lost')}
+          </p>
+        )}
+        {job?.error && (
+          <ProjectFormError
+            message={errorMessage({ code: job.errorCode ?? 'CLONE_FAILED', message: job.error })}
+          />
+        )}
+        {error && <ProjectFormError message={error} />}
+        {(job?.error || messageDetails(error)) && (
+          <details className="project-clone-details">
+            <summary>{t('common:technical_details')}</summary>
+            <pre>{job?.error ?? messageDetails(error)}</pre>
+          </details>
+        )}
+        {props.disabled && (
+          <p className="subtle">{t('sidebar:your_login_expired_log_in_again_to_manage')}</p>
+        )}
+      </div>
       <div className="project-dialog-actions">
         {jobId && (
           <Button variant="secondary" disabled={sending} onClick={props.onClose}>

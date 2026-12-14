@@ -528,48 +528,12 @@ svg {
   line-height: 1.7;
   font-weight: 400;
 }
-.project-directory {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 12px;
-  border-radius: 8px;
-  background: light-dark(#f4f7f5, var(--dark-surface-raised));
-  font-size: 12px;
-}
-.project-directory span {
-  color: light-dark(#748078, var(--dark-text-secondary));
-}
-.project-directory code {
-  overflow-wrap: anywhere;
-  line-height: 1.7;
-}
 .project-dialog-actions {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 25px;
-}
-.project-dialog-actions .project-remove-button {
-  margin-right: auto;
-  color: var(--destructive);
-}
-.project-dialog form > .project-dialog-error {
-  margin: 16px 0 0;
-  color: var(--destructive);
-  overflow-wrap: anywhere;
-}
-.project-removal-note {
-  padding: 14px;
-  border: 1px solid light-dark(#e6e8df, var(--dark-border));
-  border-radius: 8px;
-  background: light-dark(#f8f9f5, var(--dark-surface-raised));
-  color: light-dark(#687568, var(--dark-text-secondary));
-  font-size: 13px;
-}
-.project-removal-note p:last-child {
-  margin-bottom: 0;
 }
 .project-link > span:first-of-type {
   min-width: 0;
@@ -5654,33 +5618,6 @@ dd {
   overflow-wrap: anywhere;
   user-select: text;
 }
-.project-import-modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-.project-clone-status {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 18px;
-  padding: 16px;
-  border-radius: 10px;
-  background: light-dark(#f4f7f5, var(--dark-surface-raised));
-  font-size: 13px;
-}
-.project-clone-status progress {
-  width: 100%;
-  accent-color: #47775e;
-}
-.project-clone-status code {
-  overflow-wrap: anywhere;
-}
-.project-clone-status small {
-  color: light-dark(#748078, var(--dark-text-secondary));
-  line-height: 1.7;
-}
 
 .language-selector {
   display: flex;
@@ -5705,11 +5642,6 @@ dd {
 }
 .permission-description,
 .settings-note {
-  overflow-wrap: anywhere;
-}
-
-.project-clone-details pre {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 

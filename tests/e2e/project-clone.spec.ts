@@ -275,6 +275,28 @@ for (const language of localizedProjects) {
         true,
       );
       await capture('clone-form-mobile');
+      await page.setViewportSize({ width: 320, height: 430 });
+      const footer = dialog.locator('.project-dialog-actions');
+      const content = dialog.locator('.project-dialog-body');
+      await expect(
+        dialog.getByRole('button', { name: language.clone, exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      await expect(footer).toBeInViewport({ ratio: 1 });
+      const destination = dialog.getByRole('textbox', { name: language.target, exact: true });
+      await destination.fill(target + '-long-path');
+      const name = dialog.locator('input').last();
+      await name.focus();
+      await expect(dialog.locator('.project-directory code')).toHaveText(target + '-long-path');
+      await expect(name).toBeInViewport({ ratio: 1 });
+      expect(
+        await content.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth && element.scrollTop > 0,
+        ),
+      ).toBe(true);
+      await expect(footer).toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByRole('heading')).toBeInViewport({ ratio: 1 });
+      await destination.fill(target);
+      await expect(dialog.locator('.project-directory code')).toHaveText(target);
       await page.setViewportSize({ width: 1440, height: 1000 });
       const peer = await context.newPage();
       await peer.goto(origin);

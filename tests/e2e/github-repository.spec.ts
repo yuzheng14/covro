@@ -154,7 +154,13 @@ test('project headings share a repository across sessions and keep independent k
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
   await expect(project.getByRole('button', { name: '新建会话', exact: true })).toBeEnabled();
   await project.getByRole('button', { name: '管理项目 Covro' }).click();
-  await expect(page.getByRole('dialog', { name: '管理项目', exact: true })).toBeVisible();
+  const manage = page.getByRole('dialog', { name: '管理项目', exact: true });
+  await expect(manage.getByRole('link', { name: '打开 GitHub 仓库' })).toHaveAttribute(
+    'href',
+    covroUrl,
+  );
+  await page.keyboard.press('Escape');
+  await expect(project.locator('.project-manage')).toBeFocused();
 });
 
 test.describe('touch navigation', () => {

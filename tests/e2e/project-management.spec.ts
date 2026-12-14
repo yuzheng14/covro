@@ -104,6 +104,7 @@ test('empty startup, add, rename, remove and restore preserve identity and histo
   );
   const dialog = await manageProject(page, '示例项目');
   await dialog.getByRole('textbox', { name: '项目名称', exact: true }).fill('重命名后的项目');
+  await expect(dialog.getByRole('link')).toHaveCount(0);
   await screenshot(page, testInfo, 'projects-manage-desktop');
   await dialog.getByRole('button', { name: '保存名称', exact: true }).click();
   await expect(group(page, '重命名后的项目')).toBeVisible();
@@ -118,11 +119,22 @@ test('empty startup, add, rename, remove and restore preserve identity and histo
   ).toBe(selected);
   await screenshot(page, testInfo, 'projects-managed-desktop');
   const removeDialog = await manageProject(page, '重命名后的项目');
-  await removeDialog.getByRole('button', { name: '移除项目…', exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const remove = removeDialog.getByRole('button', { name: '移除项目…', exact: true });
+  await remove.click();
+  const confirmation = page.getByRole('dialog', { name: '移除项目', exact: true });
+  const back = confirmation.getByRole('button', { name: '返回', exact: true });
+  await expect(back).toBeFocused();
+  await expect(confirmation.locator('code')).toHaveText(alpha.rootPath);
+  await expect(confirmation).toContainText('服务器上的文件和会话历史都会保留');
+  await back.press('Enter');
+  await expect(removeDialog.getByRole('textbox')).toBeFocused();
+  await remove.click();
   await page
     .getByRole('dialog', { name: '移除项目', exact: true })
     .getByRole('button', { name: '确认移除', exact: true })
     .click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(group(page, '重命名后的项目')).toHaveCount(0);
   expect(await readFile(join(directory, 'alpha', 'keep.txt'), 'utf8')).toBe('keep project files');
   await runtime.close();
