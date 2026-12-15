@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { confirmCompatibility, controlRuntime, projectGroup } from './helpers';
 
@@ -196,6 +197,69 @@ for (const active of [false, true]) {
     await expect(page.locator('.user-message')).not.toContainText(['[Covro video attachment]']);
   });
 }
+test('mobile: a voice note and a recording stay on one message and replay separately after reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await controlRuntime(page.request, {
+    reset: true,
+    fixtureOptions: { ...options(), videoTool: true },
+  });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const uploads: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'PUT' && request.url().includes('/api/attachments/'))
+      uploads.push(request.url().split('/').at(-1)!);
+  });
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.composer-attach').click();
+  await (
+    await chooser
+  ).setFiles([
+    audio('备注.wav'),
+    {
+      name: '录屏.webm',
+      mimeType: 'video/webm',
+      buffer: await readFile('tests/fixtures/video/sample.webm'),
+    },
+  ]);
+  await expect(ready(page)).toHaveCount(2);
+  await expect(page.locator('.turn')).toHaveCount(0);
+  const caption = '结合语音检查录屏';
+  await input(page).fill(caption);
+  const turn = page.waitForRequest('**/api/threads/*/turns');
+  await send(page).click();
+  const request = await turn;
+  const ids: string[] = request.postDataJSON().attachmentIds;
+  expect(new Set(ids).size).toBe(2);
+  expect(new Set(ids)).toEqual(new Set(uploads));
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+
+  await page.reload();
+  const message = page.locator('.user-message');
+  await expect(message).toHaveCount(1);
+  await expect(message).toContainText(caption);
+  await expect(message).not.toContainText('[Covro video attachment]');
+  const chips = message.locator('.message-media');
+  await expect(chips).toHaveText(['备注.wav', '录屏.webm']);
+  for (const [index, kind] of ['audio', 'video'].entries()) {
+    const url = request.url().replace(/\/turns$/, '/attachments/' + ids[index]);
+    const partial = page.waitForResponse((r) => r.url() === url && r.status() === 206);
+    await chips.nth(index).click();
+    await partial;
+    const player = page.locator(`.media-preview-player ${kind}`);
+    await player.evaluate((el: HTMLMediaElement) => el.play());
+    await expect
+      .poll(() => player.evaluate((el: HTMLMediaElement) => el.currentTime))
+      .toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+    await expect(player).toHaveCount(0);
+    await expect(chips.nth(index)).toBeFocused();
+  }
+  expect(uploads).toHaveLength(2);
+});
+
 test('missing connector rejects the entire message, preserving the ready file on the created thread', async ({
   page,
 }) => {

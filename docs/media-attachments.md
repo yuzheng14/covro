@@ -28,7 +28,9 @@ Codex CLI 0.177.4 reported audio for `gpt-6.3-astra` in the isolated local provi
 
 MP4, WebM and MOV have no native video input. Video requires both image and audio modalities. At send time the adapter checks the thread's connected, authenticated `codex_apps` catalog, HTTPS origin, Video Understanding connector identity and tool parameters. If verified, it passes a local file reference to the model with instructions for that connector. A tool call can upload the file for processing. Covro does not call the tool during upload or discovery. If capabilities cannot be verified the whole submission fails. A successful turn receipt, playback or tool listing alone cannot establish analysis.
 
-On macOS arm64, a real 0.177.4 app-server sent the complete audio to a loopback Responses receiver for an audio-only first message, an image plus audio follow-up and an audio steer. No paid model ran. This isolated instance had no verified video tool. Separately, the testing session's Video Understanding tool read stored WebM (VP9/Opus) and MOV (H.264/AAC and HEVC/AAC) samples. The visual and tone-count checks passed for WebM and HEVC. In one H.264 sample the listener miscounted tones even though the returned track contained every pulse. MP4 (H.264/AAC) upload was verified here. Real managed-model analysis and phone recordings still need independent acceptance.
+On macOS arm64, a real 0.177.4 app-server sent the complete audio to a loopback Responses receiver for an audio-only first message, an image plus audio follow-up and an audio steer. A separate early H.264 test miscounted tones despite a complete audio track.
+
+In a managed Covro session at `76ae4d96`, `gpt-6.3-astra` identified the tone counts in a WAV sent alongside a WebM. With Video Understanding, it also identified the colors at seconds 1 and 5 and the tone count in each half of four six-second clips. These included WebM (VP9/Opus), MP4 (H.264/AAC) and MOV (H.264/AAC and HEVC/AAC). The prompts and filenames did not give away the answers. These checks used synthetic clips, desktop Chromium and a simulated mobile viewport. Physical phone pickers, camera recordings and HDR require separate testing.
 
 ## 简体中文
 
@@ -58,4 +60,6 @@ Codex CLI 0.177.4 在隔离提供方目录中为 `gpt-6.3-astra` 声明音频能
 
 MP4、WebM、MOV 没有原生视频输入。视频要求模型支持图像和音频。发送时按会话检查已连接且已认证的 `codex_apps` 目录、HTTPS 来源、Video Understanding 连接器身份和工具参数。通过后将本地引用和指定连接器的使用说明交给模型。工具调用可能上传文件处理。上传和能力探测阶段不会调用分析工具。能力无法核实时拒绝整条消息。回执成功、可播放或工具可见都不足以证明内容分析成功。
 
-macOS arm64 下，真实 0.177.4 app-server 在首条纯音频、已有会话图片加音频及纯音频追加要求中，将完整音频传给本地回环 Responses 接收器。未调用付费模型。该隔离实例无可核实的视频工具。独立测试会话的 Video Understanding 读到了 Covro 保存的 WebM（VP9/Opus）、MOV（H.264/AAC 和 HEVC/AAC）。WebM 与 HEVC 的画面与音数均答对。一次 H.264 样例的音数听辨有误，复核返回音轨时所有脉冲均在。此处 MP4（H.264/AAC）核验了上传。真实受管模型分析和真机录屏仍待单独验收。
+macOS arm64 下，真实 0.177.4 app-server 在首条纯音频、已有会话图片加音频及纯音频追加要求中，将完整音频传给本地回环 Responses 接收器。早期独立测试中，一次 H.264 样例的提示音计数有误，复核时音轨完整。
+
+在 Covro `76ae4d96` 的受管会话中，`gpt-6.3-astra` 正确识别了和 WebM 同条发送的 WAV 提示音次数。借助 Video Understanding，模型也答对了四段 6 秒视频在第 1 秒、第 5 秒的画面主色，以及各自前后半段的提示音次数。样例覆盖 WebM（VP9/Opus）、MP4（H.264/AAC）、MOV（H.264/AAC 和 HEVC/AAC）。提示词和文件名均未透露答案。此次使用合成素材、桌面 Chromium 和模拟手机视口。真机文件选择器、相机实拍与 HDR 仍需单独验证。
