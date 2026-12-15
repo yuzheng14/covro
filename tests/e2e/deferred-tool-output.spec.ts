@@ -36,6 +36,7 @@ test('loads a persisted tool output only after opening the card', async ({
   await page.route(`**/api/threads/${id}/turns/*/items/*`, async (route) => {
     reads++;
     await ready;
+    if (reads === 1) return route.abort();
     await route.fulfill({ json: saved });
   });
 
@@ -55,6 +56,9 @@ test('loads a persisted tool output only after opening the card', async ({
   } finally {
     sendOutput();
   }
+  await expect(tool.getByRole('alert')).toBeVisible();
+  await tool.getByRole('button').click();
   await expect(tool.locator('.tool-output')).toHaveText(saved!.output!);
+  expect(reads).toBe(2);
   await page.screenshot({ path: testInfo.outputPath('tool-output-open.png') });
 });

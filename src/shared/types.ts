@@ -202,6 +202,9 @@ export interface ItemView {
   localAttachmentPaths?: string[];
   command?: string;
   cwd?: string;
+  /** Native command result. Missing values stay unknown in older snapshots. */
+  exitCode?: number;
+  durationMs?: number;
   output?: string;
   /** The persisted tool output is available from the item endpoint. */
   outputDeferred?: boolean;

@@ -47,6 +47,39 @@ export interface ActivityGroupStatus {
   unknown: number;
 }
 
+function toolDetails(item: ItemView) {
+  return item.details && typeof item.details === 'object' && !Array.isArray(item.details)
+    ? (item.details as Record<string, unknown>)
+    : undefined;
+}
+
+/** The invocation can complete successfully while the tool itself reports a failure. */
+export function activityFailed(item: ItemView) {
+  const details = toolDetails(item);
+  return Boolean(
+    item.error ||
+    item.status === 'failed' ||
+    (item.type === 'mcpToolCall' && details?.error != null) ||
+    (item.type === 'dynamicToolCall' && details?.success === false) ||
+    (item.type === 'imageGeneration' && details?.failure != null),
+  );
+}
+
+/** Only identify the tool here. Arguments and results stay behind the disclosure. */
+export function activityTarget(item: ItemView) {
+  if (item.command) return item.command;
+  if (item.type === 'fileChange') return item.changes?.[0]?.path;
+  if (item.type !== 'mcpToolCall' && item.type !== 'dynamicToolCall') return undefined;
+  const details = toolDetails(item);
+  const server = details?.server ?? details?.namespace;
+  const tool = details?.tool;
+  return typeof tool === 'string'
+    ? typeof server === 'string' && server
+      ? server + ' · ' + tool
+      : tool
+    : undefined;
+}
+
 /** Count every exceptional result so a collapsed group still exposes problems and active work. */
 export function summarizeActivities(items: readonly ItemView[]): ActivityGroupStatus {
   const result: ActivityGroupStatus = {
@@ -64,17 +97,7 @@ export function summarizeActivities(items: readonly ItemView[]): ActivityGroupSt
     const isReview = item.type === 'autoApprovalReview';
     if (isReview) result.reviews += 1;
     const status = isReview ? (item.autoReview?.status ?? 'unknown') : item.status;
-    const details =
-      item.details && typeof item.details === 'object' && !Array.isArray(item.details)
-        ? (item.details as Record<string, unknown>)
-        : undefined;
-    // These tool results stay in ItemView.details after mapping, including an unsuccessful result
-    // from a completed invocation. Keep that distinction visible even before opening the group.
-    const reportedFailure =
-      (item.type === 'mcpToolCall' && details?.error != null) ||
-      (item.type === 'dynamicToolCall' && details?.success === false) ||
-      (item.type === 'imageGeneration' && details?.failure != null);
-    if (item.error || status === 'failed' || reportedFailure) result.failed += 1;
+    if (activityFailed(item)) result.failed += 1;
     else if (status === 'denied' || status === 'declined') result.denied += 1;
     else if (status === 'timedOut') result.timedOut += 1;
     else if (status === 'aborted' || status === 'interrupted') result.interrupted += 1;

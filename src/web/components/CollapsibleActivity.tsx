@@ -79,10 +79,7 @@ export function CollapsibleActivity({
         }}
       >
         {summary}
-        <span className="activity-collapse-hint" aria-hidden="true">
-          {t('conversation:collapse')}
-        </span>
-        <Icon name="chevron" size={14} />
+        <Icon name="chevron" size={16} />
       </summary>
       {typeof children === 'function' ? open && children() : children}
     </details>

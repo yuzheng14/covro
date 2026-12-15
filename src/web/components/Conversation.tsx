@@ -27,8 +27,9 @@ import { isActive, Status } from './Status';
 import { AutoReviewCard } from './AutoReviewCard';
 import { CollapsibleActivity } from './CollapsibleActivity';
 import { CommandOutputCopyButton } from './CommandOutputCopyButton';
-import { ActivityGroup } from './ActivityGroup';
-import { groupConversationItems } from '../lib/activity-groups';
+import { ActivityGroup, activityLabels } from './ActivityGroup';
+import { formatTurnDuration } from '../lib/turn-timing';
+import { activityTarget, activityFailed, groupConversationItems } from '../lib/activity-groups';
 import { ContextCompaction } from './ContextCompaction';
 import { TurnCompletion } from './TurnCompletion';
 
@@ -42,35 +43,6 @@ import { FilePath } from './FilePath';
 import { useDiffPreview } from './FilePreviewProvider';
 import { useAgentMessageTitles } from '../hooks/useAgentMessageTitles';
 
-const activityLabels: Record<string, string> = {
-  get commandExecution() {
-    return t('common:run_command');
-  },
-  get fileChange() {
-    return t('conversation:file_changes');
-  },
-  get reasoning() {
-    return t('conversation:reasoning');
-  },
-  get mcpToolCall() {
-    return t('conversation:tool_call');
-  },
-  get functionCallOutput() {
-    return t('conversation:tool_call');
-  },
-  get webSearch() {
-    return t('conversation:web_search');
-  },
-  get plan() {
-    return t('conversation:execution_plan');
-  },
-  get enteredReviewMode() {
-    return t('conversation:start_code_review');
-  },
-  get exitedReviewMode() {
-    return t('conversation:code_review_results');
-  },
-};
 const activityStatusLabels: Record<string, string> = {
   get completed() {
     return t('common:completed');
@@ -103,14 +75,16 @@ function Activity({
   threadId: string;
   turnId: string;
 }) {
+  const target = activityTarget(item);
+  const status = activityFailed(item) ? 'failed' : item.status;
   return (
     <CollapsibleActivity
-      className={`activity${item.type === 'commandExecution' ? ' activity-command' : ''}${item.status === 'failed' ? ' activity-failed' : ''}`}
+      className={`activity${item.type === 'commandExecution' ? ' activity-command' : ''}${status === 'failed' ? ' activity-failed' : ''}`}
       label={
-        item.command
+        target
           ? t('conversation:activityWithCommand', {
               label: activityLabels[item.type] ?? item.type,
-              command: item.command,
+              command: target,
             })
           : (activityLabels[item.type] ?? item.type)
       }
@@ -119,10 +93,10 @@ function Activity({
           <Icon name={item.type === 'fileChange' ? 'code' : 'terminal'} size={16} />
           <span className="activity-description">
             <span className="activity-label">{activityLabels[item.type] ?? item.type}</span>
-            {item.command && <code className="command-summary">{item.command}</code>}
+            {target && <code className="command-summary">{target}</code>}
           </span>
           <span className="activity-status">
-            {item.status ? (activityStatusLabels[item.status] ?? item.status) : ''}
+            {status ? (activityStatusLabels[status] ?? status) : ''}
           </span>
         </>
       }
@@ -195,8 +169,19 @@ function DeferredActivityBody({
 
 function ActivityBody({ item, streaming }: { item: ItemView; streaming: boolean }) {
   const openDiff = useDiffPreview();
+  const duration = formatTurnDuration(item.durationMs);
   return (
     <div className="activity-body">
+      {(item.exitCode !== undefined || duration) && (
+        <div className="activity-metrics">
+          {item.exitCode !== undefined && (
+            <span className={item.exitCode ? 'inline-error' : undefined}>
+              {t('shell:exit_code', { v0: item.exitCode })}
+            </span>
+          )}
+          {duration && <span>{t('conversation:took', { v0: duration })}</span>}
+        </div>
+      )}
       {item.cwd && <p className="mono subtle">{item.cwd}</p>}
       {item.command && (
         <pre className="command">
@@ -244,7 +229,7 @@ function ActivityBody({ item, streaming }: { item: ItemView; streaming: boolean 
           </Button>
         </FilePath>
       ))}
-      {item.error && <p className="inline-error">{displayMessage(item.error)}</p>}
+      {item.error && !item.exitCode && <p className="inline-error">{displayMessage(item.error)}</p>}
       {item.details !== undefined && (
         <details className="raw-details">
           <summary>{t('conversation:activity_details')}</summary>

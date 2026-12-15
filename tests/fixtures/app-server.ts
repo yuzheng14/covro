@@ -1002,6 +1002,7 @@ function activityRetryScenario(thread: Thread, turn: Turn, failTurn: boolean): v
   };
   const failed = command(randomUUID(), thread.cwd);
   failed.command = 'pnpm test';
+  failed.durationMs = 2300;
   failed.status = 'failed';
   failed.exitCode = 1;
   failed.aggregatedOutput = 'Error: test service temporarily unavailable. Retrying…';
