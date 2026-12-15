@@ -210,7 +210,7 @@ test('Access fields and advanced limits validate together without changing the a
   });
   await open(page);
   expect(loginRequests).toEqual([]);
-  await expect(page.locator('[data-settings-category="security"]')).toHaveCount(0);
+  await expect(page.locator('[data-settings-category="security"]')).toBeVisible();
   const dialog = settings(page);
   const mode = dialog.getByRole('combobox', { name: '认证模式', exact: true });
   await mode.click();
@@ -504,4 +504,80 @@ test('a lost save response requires readback before another write', async ({ pag
   await expect(region.locator('#gateway-port')).toHaveValue('9123');
   await expect(region.getByRole('button', { name: '检查更改' })).toBeDisabled();
   expect(writes).toBe(1);
+});
+
+test('guides insecure entry to configured HTTPS links, never puts a password into HTTP', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => Object.defineProperty(crypto, 'randomUUID', { value: undefined }));
+  const links = ['https://workspace.example.org', 'https://studio.example.ts.net:8787'];
+  await page.route('**/api/settings/password-mode/check', (route) =>
+    route.fulfill({ json: { state: 'insecure', addresses: links } }),
+  );
+  await page.goto(origin);
+  await expect(page.locator('.topbar .mobile-only')).toBeVisible();
+  const dialog = await openSidebarSettings(page, 'security');
+  await expect(dialog.getByText(/请用下面已配置的安全地址/)).toBeVisible();
+  for (const url of links)
+    await expect(dialog.getByRole('link', { name: url })).toHaveAttribute('href', url);
+  await expect(dialog.locator('input[type=password]')).toHaveCount(0);
+  await capture(page, info, 'secure-addresses');
+  await dialog.getByRole('button', { name: '网络与访问', exact: true }).click();
+  await expect(settings(page).getByLabel('允许访问地址', { exact: true })).toBeVisible();
+});
+
+test('separates stale non-loopback entries from the current secure address', async ({
+  page,
+}, info) => {
+  await runtime.close();
+  const config = JSON.parse(await readFile(path, 'utf8'));
+  config.publicOrigin.push('http://lan.example.org:8787');
+  await writeFile(path, JSON.stringify(config));
+  await start();
+  await page.goto(origin);
+  const dialog = await openSidebarSettings(page, 'security');
+  await expect(dialog.getByText('http://lan.example.org:8787')).toBeVisible();
+  await expect(dialog.getByText(/当前连接安全/)).toBeVisible();
+  await expect(dialog.locator('input[type=password]')).toHaveCount(0);
+  await capture(page, info, 'stale-address');
+});
+
+test('cookie loss blocks entry and a lost save response is reconciled without resending credentials', async ({
+  page,
+}, info) => {
+  let submits = 0;
+  await page.route(
+    '**/api/settings/password-mode/verify',
+    async (route) => {
+      await page.context().clearCookies();
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.goto(origin);
+  const dialog = await openSidebarSettings(page, 'security');
+  await expect(dialog.getByText(/无法保持登录/)).toBeVisible();
+  await expect(dialog.locator('input[type=password]')).toHaveCount(0);
+  await capture(page, info, 'cookie-failed');
+  const retry = dialog.getByRole('button', { name: '重新检查' });
+  await retry.click();
+  const value = 'isolated browser password';
+  await dialog.getByLabel('新密码', { exact: true }).fill(value);
+  await dialog.getByLabel('确认新密码', { exact: true }).fill(value);
+  await page.route('**/api/settings/password-mode/apply', async (route) => {
+    submits++;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort();
+  });
+  await dialog.getByRole('button', { name: '开启密码登录' }).click();
+  await expect(dialog.getByText(/暂时无法确认是否已保存/)).toBeVisible();
+  await retry.click();
+  await expect(dialog.getByText(/重启后需要登录/)).toBeVisible();
+  expect(submits).toEqual(1);
+  expect(JSON.parse(await readFile(path, 'utf8')).auth.mode).toEqual('password');
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+    value,
+  );
 });

@@ -1,4 +1,4 @@
-import { checkSessionResponse } from './login-session';
+import { checkSessionResponse, passwordMode } from './login-session';
 import { errorMessage } from './error-message';
 import { message, displayMessage } from '../i18n/messages';
 import { localPreviewUrl } from './local-files';
@@ -50,7 +50,7 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
   const response = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin',
-    ...(path.startsWith('/api/auth/')
+    ...(path.startsWith('/api/auth/') || path.startsWith('/api/settings/password-mode/')
       ? ({ cache: 'no-store', mode: 'same-origin', redirect: 'error' } as const)
       : {}),
     headers:
@@ -60,6 +60,13 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: signal ?? AbortSignal.timeout(35_000),
   });
+  // The HTML gate is selected at startup. A confirmed mode change needs a
+  // fresh document, including in other tabs. Never replay the original body.
+  const mode = response.headers.get('X-Covro-Auth-Mode');
+  if ((mode === 'local' && passwordMode) || (mode === 'password' && !passwordMode)) {
+    window.location.reload();
+    throw new DOMException('Access mode changed', 'AbortError');
+  }
   if (!response.headers.get('content-type')?.includes('application/json')) {
     // A gateway timeout page is recoverable. A successful HTML redirect may be a login.
     if (body === undefined && response.status >= 500)

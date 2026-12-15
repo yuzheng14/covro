@@ -10,7 +10,13 @@ import { PasskeySettings } from './PasskeySettings';
 import { PasswordField } from './PasswordField';
 import { useSettingsLeaveGuard } from './SettingsSurface';
 
-export function SecuritySettings({ onClose }: { onClose: () => void }) {
+export function SecuritySettings({
+  onClose,
+  onDisable,
+}: {
+  onClose: () => void;
+  onDisable: () => void;
+}) {
   const [security, setSecurity] = useState<SecurityInfo>();
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -242,6 +248,13 @@ export function SecuritySettings({ onClose }: { onClose: () => void }) {
           );
         })}
       </section>
+      {!editing && security && (
+        <section className="settings-section">
+          <Button variant="secondary" size="sm" disabled={disabled} onClick={onDisable}>
+            {t('auth:disableLogin')}
+          </Button>
+        </section>
+      )}
     </div>
   );
 }

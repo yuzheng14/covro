@@ -592,8 +592,8 @@ export function GatewaySettings({
                                 </SelectContent>
                               </Select>
                               <small>
-                                {form.mode === 'password' || running?.mode === 'password'
-                                  ? t('auth:changeOnHost')
+                                {form.mode !== 'cloudflare-access'
+                                  ? t('auth:changeInSettings')
                                   : t('settings:local_mode_listens_only_on_loopback_addresses_use')}
                               </small>
                               {form.mode !== running?.mode && (

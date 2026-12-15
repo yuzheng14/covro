@@ -4,6 +4,16 @@
 
 Use this mode when one person needs to reach a private Covro instance through an HTTPS reverse proxy. A signed-in browser has the operator's full workspace privileges. Keep the instance private until you have tested the sign-in page. Leave an existing Cloudflare Access deployment in its own mode.
 
+### From Settings
+
+1. In local mode, restrict **every** route to trusted operators before setup. Anyone who can use the workspace can set its first password. Open **Settings → Sign-in & security** from an HTTPS address or loopback. A proxy must preserve the original Host and port. The gateway checks the configured origins and tests a short-lived secure cookie in this browser. It does not contact your other addresses.
+2. Enter your password twice and select **Enable password sign-in**. If a password already exists, enter it to re-enable sign-in. The current access rules stay in effect until restart. The supported CLI service waits for idle. If you see a manual restart notice, restart the instance on its host.
+3. After restart, sign in with the password before adding a passkey. To return to local mode, restrict all routes again, choose **Disable password sign-in** and confirm with the current password. Existing passwords and passkeys are retained. Re-enabling signs out old devices.
+
+If you opened an HTTP link, use one of the suggested HTTPS links or configure HTTPS for that address. All non-loopback entries must use HTTPS. Update older entries under **Service & data → Network and access**, then restart the host service to apply network changes. If a save is interrupted, check the state again before trying to save.
+
+### From the host
+
 1. On the host, run `covro auth init`. Use `covro auth init --config /absolute/path/config.json` for an existing custom instance. Enter 15–256 characters twice at the terminal. The command accepts no password argument. It creates the default config if missing and leaves the active mode unchanged.
 2. Edit the same config on the host. Keep your existing data directory and other settings. Merge in the fields below and replace the domain with the exact HTTPS address, including any nondefault port.
 3. Restart that instance with your usual service manager. Check the configuration before exposing the proxy. A fresh browser should see a login screen and an unauthenticated request to `/api/projects` should return 401. A missing administrator password stops startup in password mode.
@@ -12,6 +22,16 @@ Use this mode when one person needs to reach a private Covro instance through an
 ## 设置单管理员登录
 
 适合一个人通过 HTTPS 反向代理访问自己的 Covro。登录后拥有完整工作区权限。在确认登录页生效前，请勿公开代理入口。已有 Cloudflare Access 部署可以继续沿用原模式。
+
+### 在设置中开启
+
+1. 本机模式下，任何能操作工作区的人都可以设置第一个密码。请先限制所有入口，只允许可信人员访问。从 HTTPS 域名或本机回环地址打开**设置 → 登录与安全**。代理要保留原始 Host 和端口。Covro 会检查已配置的地址，用短期 Cookie 验证当前浏览器，不会主动连接其他地址。
+2. 输入两次新密码，点击**开启密码登录**。以前设过密码时，输入原密码即可。重启前仍沿用当前访问方式。支持预约重启的 CLI 服务会等待任务空闲。若页面提示需手动重启，请在主机上重启该实例。
+3. 重启后先用密码登录，再添加通行密钥。要恢复本机模式，先确认所有入口已限制访问，选择**关闭密码登录**并验证当前密码。原密码和通行密钥会保留，重新开启时旧设备需要重新登录。
+
+如果当前打开的是 HTTP 地址，可以点击页面列出的 HTTPS 地址，或为当前地址配置 HTTPS。所有非回环地址都要使用 HTTPS。旧地址可在**服务与数据 → 网络与访问**中更新，修改网络配置后先在主机上重启。保存时如果断线，请先重新检查状态再操作。
+
+### 在主机上开启
 
 1. 在主机终端运行 `covro auth init`。已有自定义配置时用 `covro auth init --config /绝对路径/config.json`。输入两次 15–256 个字符的密码。命令不接受密码参数。首次运行可创建默认配置，初始化本身不会开启登录。
 2. 在主机上编辑同一份配置。保留原有数据目录及其他设置，合并下方字段。将域名换成实际 HTTPS 地址，使用非默认端口时一并写入。

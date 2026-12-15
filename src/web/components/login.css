@@ -171,3 +171,48 @@
     flex-basis: 135px;
   }
 }
+
+.password-mode {
+  max-width: 520px;
+  overflow-wrap: anywhere;
+}
+.password-mode .security-form {
+  padding-top: 2px;
+  max-width: 100%;
+}
+.password-notice {
+  display: grid;
+  gap: 12px;
+}
+.password-check,
+.password-address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.password-address {
+  justify-content: space-between;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 14px;
+  text-decoration: none;
+}
+.password-address:hover {
+  border-color: var(--accent);
+}
+.password-mode svg {
+  flex: none;
+}
+.password-mode .password-risk {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+.password-mode .button {
+  min-height: 40px;
+}
