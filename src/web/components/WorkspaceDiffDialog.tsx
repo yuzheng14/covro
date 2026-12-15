@@ -1,3 +1,4 @@
+import { GitBranch, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { WorkspaceDiff } from '../../shared/workspace-diff';
 import { t, formatDate } from '../i18n';
@@ -27,8 +28,14 @@ export function WorkspaceDiffDialog({ path, onClose }: { path: string; onClose: 
     return () => controller.abort();
   }, [path, attempt]);
   return (
-    <CommandDialog open title={t('commands:workspaceDiff')} onClose={onClose} wide>
-      <div className="diff-list-toolbar">
+    <CommandDialog
+      className="workspace-changes"
+      open
+      title={t('commands:workspaceDiff')}
+      onClose={onClose}
+      wide
+    >
+      <div className="diff-list-toolbar diff-sections">
         <div role="group" aria-label={t('commands:diffSection')}>
           {(['staged', 'unstaged', 'untracked'] as const).map((kind) => (
             <Button
@@ -42,16 +49,26 @@ export function WorkspaceDiffDialog({ path, onClose }: { path: string; onClose: 
             </Button>
           ))}
         </div>
-        <Button variant="ghost" size="sm" onClick={() => setAttempt((n) => n + 1)}>
-          {t('common:reload')}
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t('common:reload')}
+          disabled={!value && !error}
+          onClick={() => setAttempt((n) => n + 1)}
+        >
+          <RefreshCw size={16} aria-hidden="true" />
         </Button>
       </div>
       {error ? (
-        <p role="alert">{displayMessage(error)}</p>
+        <p className="diff-empty" role="alert">
+          {displayMessage(error)}
+        </p>
       ) : value ? (
         <>
-          <p className="file-preview-path">
-            {value.cwd} ·{' '}
+          <p className="diff-worktree">
+            <GitBranch size={15} aria-hidden="true" />
+            <b>{t('preview:working_tree')}</b>
+            <bdi title={value.cwd}>{value.cwd}</bdi>
             {formatDate(new Date(value.readAt), { dateStyle: 'short', timeStyle: 'medium' })}
           </p>
           {value.truncated && (

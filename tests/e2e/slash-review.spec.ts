@@ -64,6 +64,15 @@ test('invalid targets and cancelled or failed submissions preserve the command d
   });
   expect(invalid.status()).toBe(400);
   await choose(page);
+  await dialog(page).locator('label:has(input[value="commit"])').click();
+  const sha = dialog(page).getByRole('textbox', { name: 'Commit SHA' });
+  await sha.fill('zzbad');
+  await dialog(page).getByRole('button', { name: '开始审查' }).click();
+  await expect(sha).toBeFocused();
+  await dialog(page).locator('label:has(input[value="custom"])').click();
+  await dialog(page).getByRole('textbox').fill('   ');
+  await expect(dialog(page).getByRole('button', { name: '开始审查' })).toBeDisabled();
+  await dialog(page).locator('label:has(input[value="uncommittedChanges"])').click();
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await expect(input(page)).toHaveValue('/review');
   await expect(page.locator('.slash-feedback')).toContainText('已取消审查');
@@ -123,7 +132,7 @@ test('selects branch, commit and custom review targets without changing cwd or s
   ]) {
     const turns = await page.locator('.turn').count();
     await choose(page);
-    await dialog(page).getByRole('combobox').selectOption(target.type);
+    await dialog(page).locator(`label:has(input[value="${target.type}"])`).click();
     if ('branch' in target)
       await page.getByRole('textbox', { name: '基础分支', exact: true }).fill(target.branch!);
     if ('sha' in target)
@@ -162,7 +171,8 @@ test('inline review text is a native custom target, and the chooser fits mobile'
   await input(page).fill('/review');
   await page.getByRole('button', { name: '执行命令', exact: true }).click();
   await expect(dialog(page)).toBeVisible();
-  await dialog(page).getByRole('combobox').selectOption('custom');
+  await dialog(page).getByRole('radio', { name: '自定义要求' }).focus();
+  await page.keyboard.press('Space');
   await page
     .getByRole('textbox', { name: '审查要求', exact: true })
     .fill('检查手机端状态与错误处理');

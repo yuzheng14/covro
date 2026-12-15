@@ -3,7 +3,7 @@ import { t, currentLocale } from '../i18n';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { readableError } from '../lib/utils';
-import { ChevronDown, ChevronUp, FileCode2, WrapText } from 'lucide-react';
+import { ListTree, History, ChevronDown, ChevronUp, FileCode2, WrapText } from 'lucide-react';
 import type { FileChange } from '../../shared/types';
 import { diffCollapseReason, diffKindLabels, parseDiff, type DiffFile } from '../lib/diff';
 import { highlightDiffHunks } from '../lib/diff-inline';
@@ -103,6 +103,7 @@ export function DiffPreview({
       onClose={onClose}
     >
       <p className="diff-scope">
+        <History size={16} aria-hidden="true" />
         {t('preview:a_change_snapshot_from_codex_containing_patches_in')}
       </p>
       {error ? (
@@ -146,6 +147,18 @@ export function DiffContent({
     [target, locale],
   );
   const [wrap, setWrap] = useState(false);
+  const [listing, setListing] = useState(false);
+  const listToggle = useRef<HTMLButtonElement>(null);
+  const fileList = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  function jump(index: number) {
+    const file = fileList.current?.children[index] as HTMLElement | undefined;
+    setListing(false);
+    requestAnimationFrame(() => {
+      file?.scrollIntoView({ block: 'start' });
+      file?.querySelector('button')?.focus({ preventScroll: true });
+    });
+  }
   return (
     <>
       {target.truncated && (
@@ -156,13 +169,56 @@ export function DiffContent({
       {files.length ? (
         <>
           <div className="diff-list-toolbar">
-            <span>{t('preview:new_files_in_this_snapshot', { v0: files.length })}</span>
+            <Button
+              ref={listToggle}
+              size="sm"
+              variant="ghost"
+              aria-expanded={listing}
+              aria-controls={listId}
+              onClick={() => setListing(!listing)}
+            >
+              <ListTree size={16} aria-hidden="true" />
+              <span>
+                {t(showScope ? 'preview:new_files_in_this_snapshot' : 'preview:workspace_files', {
+                  v0: files.length,
+                })}
+              </span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </Button>
             <Button variant="ghost" size="sm" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
               <WrapText size={15} />
               {t('preview:wrap_lines')}
             </Button>
           </div>
-          <div className="diff-files" tabIndex={0} aria-label={t('preview:new_changed_file_list')}>
+          <div
+            id={listId}
+            hidden={!listing}
+            className="diff-jump"
+            role="group"
+            aria-label={t('preview:jump_file')}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                e.preventDefault();
+                setListing(false);
+                listToggle.current?.focus();
+              }
+            }}
+          >
+            {listing &&
+              files.map((file, index) => (
+                <button key={index} type="button" onClick={() => jump(index)}>
+                  <code>{file.path}</code>
+                  <Stats file={file} />
+                </button>
+              ))}
+          </div>
+          <div
+            ref={fileList}
+            className="diff-files"
+            tabIndex={0}
+            aria-label={t('preview:new_changed_file_list')}
+          >
             {files.map((file, index) => (
               <DiffFilePreview
                 key={index}

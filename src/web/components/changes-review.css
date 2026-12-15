@@ -1,0 +1,189 @@
+.command-dialog.review-targets {
+  width: min(34rem, calc(100vw - 24px));
+}
+.review-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  border: 0;
+  min-width: 0;
+  margin: 18px 0 16px;
+  padding: 0;
+}
+.review-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text-secondary);
+  padding: 14px;
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.review-options label span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.review-options label svg {
+  flex: none;
+}
+.review-options label:hover {
+  background: var(--surface-hover);
+}
+.review-options label[data-selected='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.review-options label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.review-targets .project-dialog-actions {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.command-dialog.workspace-changes[open] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  height: min(850px, 92dvh);
+}
+.workspace-changes .project-dialog-heading {
+  padding: 14px 18px 0;
+  margin: 0;
+}
+.workspace-changes .diff-sections {
+  border: 0;
+  flex-wrap: wrap;
+  padding-block: 10px;
+}
+.diff-sections [role='group'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  background: var(--surface-muted);
+  padding: 3px;
+  border-radius: 11px;
+}
+.diff-sections [aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--accent);
+  border-color: var(--border);
+  box-shadow: 0 1px 3px #0001;
+}
+.diff-worktree,
+.diff-scope {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: var(--surface-muted);
+}
+.diff-worktree svg,
+.diff-scope svg {
+  color: var(--accent);
+  flex: none;
+}
+.diff-worktree {
+  margin: 0;
+  padding: 10px 18px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.diff-worktree bdi {
+  flex: 1;
+  direction: rtl;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 50px;
+}
+.diff-jump {
+  flex: none;
+  max-height: min(32dvh, 19rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.diff-jump button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  text-align: start;
+  font-size: 13px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.diff-jump code {
+  overflow-wrap: anywhere;
+}
+.diff-jump button:is(:hover, :focus-visible) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  outline-offset: -2px;
+}
+.diff-list-toolbar {
+  flex-wrap: wrap;
+}
+.diff-list-toolbar .button {
+  white-space: normal;
+}
+.diff-list-toolbar [aria-expanded='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+@media (max-width: 540px) {
+  .review-options {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .review-options label {
+    padding: 11px 12px;
+  }
+  .command-dialog.review-targets .project-field textarea {
+    min-height: 88px;
+    font-size: 16px;
+  }
+  .command-dialog.workspace-changes[open] {
+    width: 100%;
+    max-width: none;
+    max-height: 100dvh;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .diff-sections [role='group'] {
+    flex: 1;
+    min-width: 0;
+    gap: 1px;
+  }
+  .diff-sections [role='group'] .button {
+    flex: 1;
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+  .diff-list-toolbar.diff-sections,
+  .diff-list-toolbar:has([aria-expanded]) {
+    padding: 6px 8px;
+    gap: 3px;
+  }
+  .diff-list-toolbar .button {
+    min-height: 38px;
+    height: auto;
+    padding-inline: 6px;
+  }
+  .diff-jump button {
+    min-height: 42px;
+  }
+}
