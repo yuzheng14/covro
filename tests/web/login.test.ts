@@ -63,3 +63,16 @@ it('rejects malformed login responses and forbids following password redirects',
     }),
   );
 });
+
+it('distinguishes passkey cancellation, duplicate credentials and unavailable domains', () => {
+  expect(loginError(new DOMException('untrusted', 'NotAllowedError'))).toBe(
+    'auth:passkeyCancelled',
+  );
+  expect(loginError(new DOMException('untrusted', 'InvalidStateError'))).toBe('auth:passkeyExists');
+  expect(
+    loginError(new HttpError(400, { code: 'PASSKEY_UNAVAILABLE', message: 'untrusted' })),
+  ).toBe('auth:passkeyDomain');
+  expect(loginError(new HttpError(400, { code: 'PASSKEY_INVALID', message: 'untrusted' }))).toBe(
+    'auth:passkeyInvalid',
+  );
+});

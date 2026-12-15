@@ -43,8 +43,10 @@
 .security-settings [role='alert'] {
   margin-block: 12px;
 }
-.login-panel .button[type='submit'] {
+.login-panel form > .button {
   min-height: 44px;
+}
+.login-panel .button[type='submit'] {
   font-size: 15px;
 }
 .login-remember,
@@ -73,19 +75,24 @@
 .login-language .select-trigger {
   color: inherit;
   border-color: transparent;
+  outline-offset: -1px;
   padding: 6px;
 }
-.project-field.password-field {
+.project-field.password-field,
+.security-form .project-field {
   margin-top: 0;
 }
 .password-field > div {
   position: relative;
 }
-.project-field.password-field input {
-  padding-right: 44px;
+.project-field.password-field input,
+.security-form .project-field input {
   font-size: 16px;
   font-weight: 400;
   border-color: var(--control-border);
+}
+.project-field.password-field input {
+  padding-right: 44px;
 }
 .password-field .button {
   position: absolute;

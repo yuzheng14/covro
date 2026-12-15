@@ -65,7 +65,7 @@ Covro 在后台运行。用 `covro stop` 停止服务，用 `covro --help` 查�
 
 ## 📱 从其他设备访问
 
-默认只有安装 Covro 的电脑能打开网页。可以配置 [Tailscale Serve 或带 Access 的 Cloudflare Tunnel](docs/deployment.md)，也可以在 HTTPS 反向代理后[开启密码登录](docs/login.md)。使用期间，电脑需要保持联网，不能休眠。
+默认只有安装 Covro 的电脑能打开网页。可以配置 [Tailscale Serve 或带 Access 的 Cloudflare Tunnel](docs/deployment.md)，也可以在 HTTPS 反向代理后[开启密码与通行密钥登录](docs/login.md)。使用期间，电脑需要保持联网，不能休眠。
 
 Covro 供单人使用，沿用你电脑上的 Codex 登录和配置。命令在电脑上执行，项目文件和凭据也留在那里。Codex 仍会向你配置的模型服务发送请求。
 

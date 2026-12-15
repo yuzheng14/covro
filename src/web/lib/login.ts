@@ -9,13 +9,25 @@ export interface LoginSession {
   remember: boolean;
 }
 
+export interface PasskeyInfo {
+  id: string;
+  name: string;
+  rpId: string;
+  createdAt: number;
+  lastUsedAt?: number;
+}
+
 export interface SecurityInfo {
+  passkeys: PasskeyInfo[];
+  passkeySupported: boolean;
+  verifiedUntil: number;
   currentId: string;
   sessions: LoginSession[];
 }
 
 export interface LoginStatus {
   authenticated: boolean;
+  passkeys: boolean;
   expiresAt?: number;
 }
 
@@ -27,6 +39,7 @@ export async function loginStatus(signal: AbortSignal) {
   );
   if (
     typeof status?.authenticated !== 'boolean' ||
+    typeof status.passkeys !== 'boolean' ||
     (status.expiresAt !== undefined && !Number.isFinite(status.expiresAt))
   )
     throw new Error('Invalid login status');
@@ -39,12 +52,28 @@ export async function authPost(path: string, body: object) {
 }
 
 export function loginError(error: unknown) {
+  if (error instanceof DOMException) {
+    switch (error.name) {
+      case 'NotAllowedError':
+      case 'AbortError':
+        return 'auth:passkeyCancelled';
+      case 'InvalidStateError':
+        return 'auth:passkeyExists';
+      case 'SecurityError':
+      case 'NotSupportedError':
+        return 'auth:passkeyUnsupported';
+    }
+  }
   if (error instanceof HttpError) {
     switch (error.problem.code) {
       case 'INVALID_CREDENTIALS':
         return 'auth:incorrectPassword';
       case 'AUTH_RATE_LIMITED':
         return 'auth:rateLimited';
+      case 'PASSKEY_INVALID':
+        return 'auth:passkeyInvalid';
+      case 'PASSKEY_UNAVAILABLE':
+        return 'auth:passkeyDomain';
       case 'WEAK_PASSWORD':
         return 'auth:passwordLength';
     }

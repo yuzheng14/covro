@@ -42,6 +42,18 @@ location / {
 }
 ```
 
+### Passkeys
+
+1. Sign in with your password on the HTTPS hostname you plan to keep using. Open **Settings → Sign-in & security → Add passkey**. Give it a name and follow your device’s prompt. After five minutes, Covro asks you to verify your password before adding or removing a key.
+2. On your next visit, choose **Sign in with a passkey** and verify on your device. Covro stores a public key. Your device handles the PIN or biometric check. Use a browser with WebAuthn JSON support. For local testing use `localhost`. IP addresses support password login only.
+3. Remove a lost device’s passkey and sign out its browser session separately. Changing your password in the browser signs out every device and keeps your passkeys.
+
+### 通行密钥
+
+1. 首次用密码登录，使用今后访问 Covro 的固定 HTTPS 域名。在**设置 → 登录与安全**中添加通行密钥，给它取个名字，按设备提示完成验证。上次验证超过 5 分钟时，添加或移除密钥前需要再次输入密码。
+2. 下次访问时选择**使用通行密钥登录**，在设备上完成验证。Covro 保存公钥，PIN 或生物识别由设备处理。浏览器需支持 WebAuthn JSON 接口。本机测试请用 `localhost`，直接访问 IP 地址时只能用密码登录。
+3. 设备丢失时，请移除对应密钥，并单独注销该设备上的登录。在网页修改密码会注销全部设备，已注册的通行密钥会保留。
+
 ### Sessions and recovery · 登录与恢复
 
 - Tabs in the same browser profile share a host-only, Secure, HttpOnly cookie. The session expires after 24 hours, or 30 days if you choose to stay signed in. Browsers can restore session cookies. Sign out on shared computers. Revocation disconnects the browser without interrupting server tasks.
