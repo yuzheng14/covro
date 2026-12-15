@@ -1,4 +1,5 @@
 {
+  "previous_document": "前の文書に戻る",
   "file_path": "ファイルパス",
   "show_file_path": "{{v0}} のパスを表示",
   "copy_path": "パスをコピー",

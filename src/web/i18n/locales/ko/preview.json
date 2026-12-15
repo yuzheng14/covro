@@ -1,4 +1,5 @@
 {
+  "previous_document": "이전 문서로 돌아가기",
   "file_path": "파일 경로",
   "show_file_path": "{{v0}} 경로 보기",
   "copy_path": "경로 복사",

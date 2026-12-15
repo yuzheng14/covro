@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Check, Copy, Folder } from 'lucide-react';
+import { Check, Copy, File, Folder } from 'lucide-react';
 import { useCopyText } from '../hooks/useCopyText';
 import { t } from '../i18n';
 import { audioContentType } from '../../shared/file-preview';
@@ -30,7 +30,8 @@ export function FilePath({
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const hide = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const name = path.split(/[\\/]/).at(-1) || path;
+  const name = path.split(/[\\/]/).filter(Boolean).at(-1) || path;
+  const PathIcon = path.endsWith('/') ? Folder : File;
   const { text, unresolved } = displayFilePath(path, cwd);
   useEffect(() => () => clearTimeout(hide.current), []);
 
@@ -71,7 +72,14 @@ export function FilePath({
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(true)}
       >
-        {children ? <Folder size={15} aria-hidden="true" /> : (label ?? name)}
+        {children ? (
+          <Folder size={15} aria-hidden="true" />
+        ) : (
+          <>
+            <PathIcon size={15} aria-hidden="true" />
+            {label ?? name}
+          </>
+        )}
       </button>
       {open && (
         <PathPopover key={text} id={id} text={text} unresolved={unresolved} onClose={close} />
@@ -91,7 +99,7 @@ export function LocalAttachment({ path, label }: { path: string; label?: string 
           href={localPreviewUrl(threadId, path)}
           onClick={(event) => {
             event.preventDefault();
-            open(path);
+            open(path, event.currentTarget.closest('.file-preview-scroll')?.scrollTop);
           }}
         >
           {label || path.split(/[\\/]/).at(-1)}
@@ -105,7 +113,7 @@ export function FilePathFooter({ path }: { path: string }) {
   const { cwd } = useFilePreview();
   return (
     <footer className="file-preview-path">
-      <FilePath path={path} label={displayFilePath(path, cwd).text} />
+      <FilePath path={path} label={<bdi dir="ltr">{displayFilePath(path, cwd).text}</bdi>} />
     </footer>
   );
 }
@@ -170,6 +178,9 @@ function PathPopover({
     position();
     const observer = new ResizeObserver(position);
     observer.observe(popup);
+    // Workspace breakpoints can reflow the reply after the window resize event.
+    const container = anchor.closest('.conversation-content, .file-preview');
+    if (container) observer.observe(container);
     window.addEventListener('resize', position);
     window.addEventListener('scroll', position, true);
     window.visualViewport?.addEventListener('resize', position);

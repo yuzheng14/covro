@@ -78,6 +78,15 @@ test('a directory link copies its trailing slash without loading or navigating',
   await expect(panel(page)).toHaveCount(0);
   await folder.click();
   await expect(panel(page)).toContainText(directory);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.file-path-toggle').first()).toBeVisible();
+  await expect
+    .poll(async () => {
+      const trigger = (await folder.boundingBox())!;
+      const popup = (await panel(page).boundingBox())!;
+      return Math.abs(trigger.y - (popup.y + popup.height));
+    })
+    .toBeLessThan(16);
   expect(context.pages()).toHaveLength(1);
   expect(reads).toEqual([]);
 });

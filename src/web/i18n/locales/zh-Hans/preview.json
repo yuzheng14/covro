@@ -1,4 +1,5 @@
 {
+  "previous_document": "返回上一份文档",
   "file_path": "文件路径",
   "show_file_path": "查看路径：{{v0}}",
   "copy_path": "复制路径",

@@ -16,6 +16,10 @@ If an audio or video preview says the folder is outside the current session’s 
 
 After restoring access, select **Reload** in the player. For an unavailable message attachment, reopen the original session and retry. Draft previews play directly from the selected file on your device. If playback fails, check the file and its format before selecting it again.
 
+## Reading beside a conversation
+
+At 1180 px and above, the reader docks on the right so you can keep typing. From 761 to 1179 px it overlays the conversation. On smaller screens it fills the screen. Preview and source retain separate reading positions. After following a document link, use the back arrow to reopen the previous document at its saved position. Covro checks access again. Close the reader to return to the conversation.
+
 ## Skill documents
 
 Open a link to `SKILL.md` in the conversation to read it beside your session on desktop or full-screen on mobile. Switch between the rendered document and source, or follow a relative link such as `references/使用%20说明.md`. Each link resolves from the containing document and the server checks the destination again. Reading a document never runs the Skill or its scripts.
