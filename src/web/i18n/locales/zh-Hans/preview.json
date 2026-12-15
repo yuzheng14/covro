@@ -159,5 +159,9 @@
   "audio_error_network": "音频加载失败，请重试。",
   "workspace_files": "共 {{v0}} 个文件",
   "jump_file": "跳转到文件",
-  "working_tree": "当前工作区"
+  "working_tree": "当前工作区",
+  "dev_session": "当前会话的服务",
+  "dev_scope": "所有项目",
+  "dev_stale": "服务状态无法确认，正在重新连接。",
+  "dev_lost": "服务已停止或端口有变，请从列表选择新的运行项。"
 }

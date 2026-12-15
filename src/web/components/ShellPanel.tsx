@@ -1,5 +1,6 @@
 import { displayMessage } from '../i18n/messages';
 import { t, formatList } from '../i18n';
+import { ShieldCheck, FolderOpen, ChevronUp, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Project } from '../../shared/types';
 import { shellActive, type ShellCommand } from '../../shared/shell';
@@ -48,6 +49,7 @@ export function ShellPanel({
 }) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Record<string, string>>({});
+  const reading = useRef<{ id: string; top: number } | undefined>(undefined);
   const output = useRef<HTMLPreElement>(null);
   const heading = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -64,7 +66,9 @@ export function ShellPanel({
   const changeDraft = (value: string) =>
     setDrafts((current) => ({ ...current, [projectId]: value }));
   useEffect(() => {
-    if (output.current) output.current.scrollTop = output.current.scrollHeight;
+    if (output.current && run)
+      output.current.scrollTop =
+        reading.current?.id === run.id ? reading.current.top : output.current.scrollHeight;
   }, [run?.revision, run?.id, collapsed, open]);
   if (!open) return null;
   return (
@@ -76,8 +80,22 @@ export function ShellPanel({
         <div className="shell-heading">
           <Icon name="terminal" size={17} />
           <strong>Shell</strong>
-          <span>{project?.name ?? t('shell:select_a_project')}</span>
-          {active && <span className="shell-running">{statusText[active.status]}</span>}
+          <span className="shell-project" title={project?.name}>
+            {project?.name ?? t('shell:select_a_project')}
+          </span>
+          {!shell.connected ? (
+            <span className="shell-offline">{t('shell:result_unknown')}</span>
+          ) : active ? (
+            <span className="shell-running">{statusText[active.status]}</span>
+          ) : (
+            collapsed &&
+            run && (
+              <span className={`shell-last shell-status-${run.status}`}>
+                {statusText[run.status]}
+              </span>
+            )
+          )}
+          {collapsed && (active ?? run) && <code>{(active ?? run)?.command}</code>}
         </div>
         <div className="shell-actions">
           <Button
@@ -88,7 +106,11 @@ export function ShellPanel({
             aria-controls="shell-body"
             onClick={onCollapse}
           >
-            <Icon name={collapsed ? 'terminal' : 'down'} size={15} />
+            {collapsed ? (
+              <ChevronUp size={16} aria-hidden="true" />
+            ) : (
+              <Icon name="down" size={15} />
+            )}
           </Button>
           <Button
             variant="ghost"
@@ -114,12 +136,17 @@ export function ShellPanel({
       ) : (
         <div id="shell-body" className="shell-body">
           <div className="shell-location">
-            <span>{t('common:working_directory')}</span>
+            <FolderOpen aria-hidden="true" size={15} />
+            <span className="sr-only">{t('common:working_directory')}</span>
             <code>{project?.canonicalRoot ?? '—'}</code>
           </div>
-          <p className="shell-help">
-            {t('shell:commands_use_the_codex_server_sandbox_independently_of')}
-          </p>
+          <details className="shell-help">
+            <summary aria-label={t('shell:command_details')}>
+              <ShieldCheck size={14} aria-hidden="true" />
+              {t('shell:server_sandbox')}
+            </summary>
+            <p>{t('shell:commands_use_the_codex_server_sandbox_independently_of')}</p>
+          </details>
           {elsewhere.length > 0 && (
             <p className="shell-background" role="status">
               {t('shell:still_running_in_other_projects_switch_to_view', {
@@ -176,6 +203,7 @@ export function ShellPanel({
               </label>
               {run && (
                 <Button variant="ghost" size="sm" onClick={() => changeDraft(run.command)}>
+                  <RotateCcw size={14} aria-hidden="true" />
                   {t('shell:reuse_command')}
                 </Button>
               )}
@@ -188,6 +216,12 @@ export function ShellPanel({
                 </div>
                 <pre
                   ref={output}
+                  onScroll={({ currentTarget: el }) => {
+                    reading.current =
+                      el.scrollHeight - el.scrollTop - el.clientHeight > 6
+                        ? { id: run.id, top: el.scrollTop }
+                        : undefined;
+                  }}
                   className="shell-output"
                   aria-label={t('shell:shell_output')}
                   tabIndex={0}
@@ -264,7 +298,11 @@ export function ShellPanel({
               placeholder={t('shell:enter_a_command')}
               disabled={!project?.available}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey))
+                if (
+                  !event.nativeEvent.isComposing &&
+                  event.key === 'Enter' &&
+                  (event.ctrlKey || event.metaKey)
+                )
                   event.currentTarget.form?.requestSubmit();
               }}
             />

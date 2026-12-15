@@ -159,5 +159,9 @@
   "audio_error_network": "音声を読み込めませんでした。もう一度お試しください。",
   "workspace_files": "{{v0}} ファイル",
   "jump_file": "ファイルに移動",
-  "working_tree": "作業ツリー"
+  "working_tree": "作業ツリー",
+  "dev_session": "この会話のサービス",
+  "dev_scope": "すべてのプロジェクト",
+  "dev_stale": "状態を確認できません。再接続しています。",
+  "dev_lost": "サービスが停止したかポートが変更されました。実行中のサービスを選んでください。"
 }

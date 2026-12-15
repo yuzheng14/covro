@@ -54,6 +54,9 @@ test('keeps project ownership through collapse, close, navigation and interrupti
     .fill('echo original-project-draft');
   await panel.getByRole('button', { name: '收起 Shell', exact: true }).click();
   await expect(panel).toContainText('收起不会停止命令');
+  await expect(panel.locator('.shell-heading code')).toContainText('original project');
+  await expect(panel.locator('.shell-running')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('collapsed.png') });
   await panel.getByRole('button', { name: '关闭 Shell 面板', exact: true }).click();
   await expect(page.getByLabel('运行中的 Shell 命令')).toHaveText('1');
   await projectGroup(page, '另一个项目')

@@ -40,5 +40,7 @@
   "still_running_in_other_projects_switch_to_view_other": "Still running in other projects: {{v0}}. Switch to view or interrupt them.",
   "still_running_in_other_projects_switch_to_view_one": "Still running in other project: {{v0}}. Switch to view or interrupt them.",
   "running_in_other_projects_other": " · Running in {{v0}} other projects",
-  "running_in_other_projects_one": " · Running in {{v0}} other project"
+  "running_in_other_projects_one": " · Running in {{v0}} other project",
+  "server_sandbox": "Server sandbox",
+  "command_details": "How commands run"
 }

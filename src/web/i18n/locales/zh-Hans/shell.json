@@ -40,5 +40,7 @@
   "still_running_in_other_projects_switch_to_view_other": "其他项目仍在执行：{{v0}}。切回对应项目可查看或中断。",
   "still_running_in_other_projects_switch_to_view_one": "其他项目仍在执行：{{v0}}。切回对应项目可查看或中断。",
   "running_in_other_projects_other": " · 另有 {{v0}} 个项目正在执行",
-  "running_in_other_projects_one": " · 另有 {{v0}} 个项目正在执行"
+  "running_in_other_projects_one": " · 另有 {{v0}} 个项目正在执行",
+  "server_sandbox": "服务端沙箱",
+  "command_details": "命令执行说明"
 }
