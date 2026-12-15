@@ -10,6 +10,7 @@ import type { ConnectionState } from '../lib/realtime';
 import { Button } from './ui/button';
 import { ControlHint } from './ControlHint';
 import { Icon } from './Icon';
+import { Activity, MessageCircleWarning, ArrowRight } from 'lucide-react';
 import { ThreadId } from './ThreadId';
 
 const connectionLabels: Record<ConnectionState, string> = {
@@ -156,6 +157,15 @@ export function Diagnostics({
     card?.scrollIntoView({ block: 'nearest' });
     card?.focus({ preventScroll: true });
   }, [open, focusedOperationId]);
+  const unknown =
+    thread?.id === selectedId
+      ? (thread?.pendingMessages?.filter(
+          (message) =>
+            message.status === 'unknown' &&
+            !message.item.sessionMessage &&
+            !message.item.questionReplies?.length,
+        ) ?? [])
+      : [];
   const current = operations.filter(
     (entry) =>
       (Boolean(selectedId) && operationThreadId(entry) === selectedId) ||
@@ -220,7 +230,10 @@ export function Diagnostics({
       }}
     >
       <div className="diagnostics-heading">
-        <h3>{t('errors:execution_status')}</h3>
+        <h3>
+          <Activity size={17} aria-hidden="true" />
+          {t('errors:execution_status')}
+        </h3>
         <div className="diagnostics-actions">
           <Button variant="ghost" size="sm" disabled={refreshing} onClick={onRefresh}>
             <Icon name="refresh" size={14} />
@@ -256,7 +269,37 @@ export function Diagnostics({
       </section>
       <section className="operation-section">
         <h3>{t('errors:operations_and_reconciliation')}</h3>
-        {(refreshing || current.length === 0) && (
+        {unknown.map((message) => (
+          <div key={message.id} className="diagnostic-message">
+            <MessageCircleWarning size={16} aria-hidden="true" />
+            <span>
+              {t(
+                message.interrupted
+                  ? 'conversation:submission_interrupted'
+                  : 'conversation:submission_unknown',
+              )}
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                const row = document.querySelector<HTMLElement>(
+                  `article[data-prompt-id="${CSS.escape(message.id)}"]`,
+                );
+                if (!row) return;
+                onDismiss();
+                requestAnimationFrame(() => {
+                  row.scrollIntoView({ block: 'center' });
+                  row.focus({ preventScroll: true });
+                });
+              }}
+            >
+              {t('errors:inspect_message')}
+              <ArrowRight size={14} aria-hidden="true" />
+            </Button>
+          </div>
+        ))}
+        {(refreshing || (current.length === 0 && !unknown.length)) && (
           <p className="subtle" role="status">
             {refreshing
               ? t('errors:checking_session_history_and_submission_receipts')
@@ -273,48 +316,51 @@ export function Diagnostics({
           {other.map(renderCard)}
         </section>
       )}
-      <dl>
-        <dt>{t('errors:browser_connection')}</dt>
-        <dd>{connectionLabels[connection]}</dd>
-        <dt>Codex</dt>
-        <dd>
-          {system?.ready
-            ? t('errors:ready')
-            : system?.connection === 'starting'
-              ? t('errors:starting')
-              : t('errors:unavailable')}
-        </dd>
-        <dt>{t('errors:account_authentication')}</dt>
-        <dd>
-          {system?.authenticated === true
-            ? t('errors:available')
-            : system?.authenticated === false
-              ? t('errors:log_in_to_codex_on_the_server_computer')
-              : t('errors:unconfirmed')}
-        </dd>
-        <dt>{t('common:running_version')}</dt>
-        <dd>{system?.codexVersion ?? t('common:not_detected')}</dd>
-        <dt>{t('common:verified_version')}</dt>
-        <dd>{system?.verifiedVersion ?? t('common:loading')}</dd>
-        <dt>{t('errors:compatibility')}</dt>
-        <dd>
-          {system?.compatibility === 'verified'
-            ? t('errors:version_verified')
-            : system?.compatibility === 'unverified'
-              ? system.compatibilityConfirmation === 'confirmed'
-                ? t('errors:version_unverified_continued_with_consent')
-                : t('errors:version_unverified_confirmation_pending')
-              : t('errors:unavailable')}
-        </dd>
-        <dt>{t('errors:gateway_authentication')}</dt>
-        <dd>
-          {system?.authMode === 'cloudflare-access'
-            ? 'Cloudflare Access'
-            : system?.authMode === 'password'
-              ? t('auth:password')
-              : t('errors:local_mode')}
-        </dd>
-      </dl>
+      <section className="operation-section service-check">
+        <h3>{t('errors:service_details')}</h3>
+        <dl>
+          <dt>{t('errors:browser_connection')}</dt>
+          <dd data-state={connection}>{connectionLabels[connection]}</dd>
+          <dt>Codex</dt>
+          <dd>
+            {system?.ready
+              ? t('errors:ready')
+              : system?.connection === 'starting'
+                ? t('errors:starting')
+                : t('errors:unavailable')}
+          </dd>
+          <dt>{t('errors:account_authentication')}</dt>
+          <dd>
+            {system?.authenticated === true
+              ? t('errors:available')
+              : system?.authenticated === false
+                ? t('errors:log_in_to_codex_on_the_server_computer')
+                : t('errors:unconfirmed')}
+          </dd>
+          <dt>{t('common:running_version')}</dt>
+          <dd>{system?.codexVersion ?? t('common:not_detected')}</dd>
+          <dt>{t('common:verified_version')}</dt>
+          <dd>{system?.verifiedVersion ?? t('common:loading')}</dd>
+          <dt>{t('errors:compatibility')}</dt>
+          <dd>
+            {system?.compatibility === 'verified'
+              ? t('errors:version_verified')
+              : system?.compatibility === 'unverified'
+                ? system.compatibilityConfirmation === 'confirmed'
+                  ? t('errors:version_unverified_continued_with_consent')
+                  : t('errors:version_unverified_confirmation_pending')
+                : t('errors:unavailable')}
+          </dd>
+          <dt>{t('errors:gateway_authentication')}</dt>
+          <dd>
+            {system?.authMode === 'cloudflare-access'
+              ? 'Cloudflare Access'
+              : system?.authMode === 'password'
+                ? t('auth:password')
+                : t('errors:local_mode')}
+          </dd>
+        </dl>
+      </section>
       {system?.error && <p className="inline-error">{displayMessage(system.error)}</p>}
       {system && (
         <details className="raw-details">

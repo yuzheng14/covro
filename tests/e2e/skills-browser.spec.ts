@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { confirmCompatibility, controlRuntime, selectInterfaceLocale } from './helpers';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  confirmCompatibility,
+  controlRuntime,
+  createEmptyThread,
+  selectInterfaceLocale,
+} from './helpers';
 test.beforeEach(async ({ request }) => {
   await controlRuntime(request, { reset: true });
 });
@@ -21,11 +28,11 @@ test('browses and searches duplicate names, raw descriptions and paths on deskto
   await dialog.getByRole('button', { name: '重新加载' }).click();
   await expect(dialog.locator('.skills-list li')).toHaveCount(2);
   await dialog.locator('.skills-list summary').first().click();
-  await page.screenshot({ path: 'test-results/skills-browser-desktop.png' });
+  await page.screenshot({ path: test.info().outputPath('skills-browser-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(dialog).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: 'test-results/skills-browser-mobile.png' });
+  await page.screenshot({ path: test.info().outputPath('skills-browser-mobile.png') });
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
 });
@@ -100,4 +107,50 @@ test('read failures, Codex unavailability and offline catalogs expose accurate r
   await expect(dialog).toContainText('当前离线');
   await context.setOffline(false);
   await expect(dialog.locator('.skills-list li')).toHaveCount(2);
+});
+
+test('opens the selected skill and returns to the search after reading or denial', async ({
+  page,
+  request,
+}, info) => {
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await createEmptyThread(page);
+  const id = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+  const { cwd } = await (await request.get('/api/threads/' + id)).json();
+  await mkdir(join(cwd, 'repo'), { recursive: true });
+  await writeFile(
+    join(cwd, 'repo', 'SKILL.md'),
+    '# 审查改动\n\n先检查范围，再按影响程度列出问题。',
+  );
+  await page.locator('.composer-box textarea').fill('留在输入框的草稿');
+  await page.getByRole('button', { name: '技能', exact: true }).click();
+  const catalog = page.locator('.skills-browser');
+  await catalog.getByRole('searchbox').fill('/repo/');
+  await catalog.locator('.skills-list summary').click();
+  const read = catalog.getByRole('button', { name: '阅读说明' });
+  await expect(read).toBeVisible();
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    await page.screenshot({ path: info.outputPath('catalog-' + width + '.png') });
+    if (width === 320)
+      await page.route('**/api/threads/*/markdown?*', (route) =>
+        route.fulfill({
+          status: 403,
+          json: {
+            error: { code: 'FILE_ACCESS_DENIED', message: '当前会话只能预览授权目录中的文件。' },
+          },
+        }),
+      );
+    await read.click();
+    const panel = page.locator('.file-preview');
+    await expect(panel).toContainText(width === 320 ? '只能预览' : '先检查范围');
+    await page.screenshot({ path: info.outputPath('read-' + width + '.png') });
+    await page.keyboard.press('Escape');
+    await expect(read).toBeFocused();
+    await expect(catalog.getByRole('searchbox')).toHaveValue('/repo/');
+    await expect(catalog.locator('.skills-list details')).toHaveAttribute('open', '');
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.composer-box textarea')).toHaveValue('留在输入框的草稿');
 });

@@ -235,5 +235,7 @@
   "VIDEO_INPUT_UNAVAILABLE": "画像と音声の両方に対応したモデルを選ぶか、動画を外してください。",
   "MEDIA_INPUT_UNVERIFIED": "メディア入力を確認できず送信できませんでした。設定を確認して再試行してください。",
   "VIDEO_TOOL_UNAVAILABLE": "このセッションで Video Understanding を確認できず送信できませんでした。接続を確認するか、動画を外してください。",
-  "FAILED_MESSAGE_CHANGED": "このメッセージは再試行または削除されました。最新の状態に更新してください。"
+  "FAILED_MESSAGE_CHANGED": "このメッセージは再試行または削除されました。最新の状態に更新してください。",
+  "inspect_message": "メッセージを表示",
+  "service_details": "サービスと接続"
 }

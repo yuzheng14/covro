@@ -55,7 +55,8 @@ for (const mobile of [false, true]) {
     );
     const first = await namedThread(request, 'fixture', '整理发布计划');
     const second = await namedThread(request, 'fixture-other', '检查仓库依赖');
-    await page.evaluate(
+    // Seed the new document before boot. The outgoing page may still save live receipts.
+    await page.addInitScript(
       (receipts) =>
         localStorage.setItem(
           'codex-web.operations.v1',
@@ -119,7 +120,7 @@ test('explains and clears a missing approval receipt next to the blocked approva
   const thread = (await (await request.get(`/api/threads/${id}`)).json()) as ThreadView;
   const action = thread.actions.find((entry) => entry.status === 'pending')!;
   const missing = randomUUID();
-  await page.evaluate(
+  await page.addInitScript(
     ({ missing, action }) =>
       localStorage.setItem(
         'codex-web.operations.v1',

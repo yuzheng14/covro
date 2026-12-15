@@ -4,6 +4,10 @@ Open **Skills** in the top toolbar (**More actions → Skills** on mobile) to br
 
 在顶部工具栏打开**技能**（手机上使用**更多操作 → 技能**），浏览 Codex 为当前会话或草稿发现的技能。可搜索名称、原始说明、路径、作用域和插件来源；列表展示简介，展开条目查看完整说明及实际 `SKILL.md` 路径。同名技能分别展示。**重新加载**绕过 Codex 的发现缓存；部分发现错误与有效条目同时显示，禁用项保留上游状态。本界面不安装、创建、编辑或启停技能，也不新增 `/skills`。
 
+In an existing session, expand an entry and select **Read instructions**. Covro opens the original Markdown through that session’s file permissions. Close the reader to return to the same search result. A draft without a session can show the catalog and paths only.
+
+已有会话中，展开技能并选择**阅读说明**，即可按当前会话的文件权限打开原始 Markdown。关闭预览会回到原来的搜索结果。尚未创建会话的草稿可以查看技能目录和路径。
+
 Discovery uses native `skills/list` from Codex 0.164.0. The gateway resolves the real server cwd and never scans the browser's filesystem or accepts a browser-supplied cwd. Unassigned drafts reserve a dedicated server directory reused by first-message creation. Conversation/project/runtime changes invalidate visible results; offline and unavailable reads retain a refresh entry point.
 
 技能发现使用 Codex 0.164.0 原生 `skills/list`。网关解析服务器真实 cwd，不扫描浏览器本机，也不接受浏览器传入任意 cwd。未关联项目的草稿预留独立服务器目录，首条消息创建时沿用。切换会话、项目或运行实例后旧结果立即失效；离线或不可用时保留刷新入口。

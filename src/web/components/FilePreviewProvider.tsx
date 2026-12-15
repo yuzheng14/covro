@@ -14,6 +14,7 @@ import { AttachmentPreview, MediaPreview, type MediaSource } from './MediaPrevie
 import { DiffPreview, type DiffPreviewTarget } from './DiffPreview';
 
 const PreviewContext = createContext<{
+  previewing?: boolean;
   threadId?: string;
   cwd?: string;
   open: (path: string, parentTop?: number) => void;
@@ -65,8 +66,10 @@ export function FilePreviewProvider({
       ),
     [],
   );
+  const previewing = Boolean(target);
   const context = useMemo(
     () => ({
+      previewing,
       threadId,
       cwd,
       open: (path: string, parentTop?: number) => {
@@ -101,7 +104,7 @@ export function FilePreviewProvider({
           });
       },
     }),
-    [threadId, cwd, getHistoryCursor, releaseAttachment],
+    [threadId, cwd, getHistoryCursor, releaseAttachment, previewing],
   );
   const back = useCallback(() => {
     setTarget((current) => {
