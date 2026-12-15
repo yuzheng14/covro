@@ -14,6 +14,6 @@
 
 ## 验证
 
-- 用官方 macOS arm64 CLI、临时 home 和本地 Responses/MCP 测试替身，七组原生探针 103 项通过。覆盖分页与单条历史回读、恢复与权限、原生目标、Bedrock/Vertex AI、审批和 MCP。
-- 158 项相关单元与集成测试通过。生产网页读回 0.178.0，在桌面及窄屏复验跨 provider 历史和模型选择。
+- 用官方 macOS arm64 CLI、临时 home 和本地 Responses/MCP 测试替身，七组原生探针 103 项通过，覆盖分页与单条历史回读、恢复与权限、Bedrock/Vertex AI、审批和 MCP。另用原生 App Server 验证目标读取、设置为暂停及清除。
+- 158 项相关单元与集成测试和 33 项 Chromium 端到端用例通过。生产网页读回 0.178.0，在桌面及窄屏复验跨 provider 历史和模型选择。
 - 在线推理、Cloud TUI 及其他平台原生行为使用各自环境验证。
