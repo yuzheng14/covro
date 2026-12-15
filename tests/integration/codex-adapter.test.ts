@@ -150,6 +150,52 @@ describe('verified protocol adapter with a real subprocess', () => {
       await expect(adapter.createThread('/tmp')).resolves.toHaveProperty('id');
     },
   );
+  it('forwards Persistent unchanged only for the provider advertising it on this model', async () => {
+    const model = 'shared';
+    const { adapter, requests } = await fixture({
+      codexVersion: '0.177.4',
+      modelProvider: 'primary',
+      configModel: model,
+      threadModelProviders: ['limited', 'primary'],
+      providerModels: {
+        primary: [{ id: model, efforts: ['medium', 'persistent'] }],
+        limited: [{ id: model, efforts: ['medium'] }],
+      },
+    });
+    const limited = await adapter.createThread('/tmp');
+    const primary = await adapter.createThread('/tmp');
+    const settings = { model, reasoningEffort: 'persistent' };
+    await expect(adapter.startTurn(limited.id, '/tmp', 'blocked', settings)).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    await expect(
+      adapter.saveModelDefaults({ ...settings, modelProvider: 'limited' }),
+    ).resolves.toEqual({ status: 'threadOnly' });
+    const snapshot = await adapter.readGlobalDefaults();
+    await adapter.saveGlobalDefaults({
+      version: snapshot.version,
+      settings: { ...settings, permissionMode: null },
+    });
+    expect((await adapter.readGlobalDefaults()).settings).toMatchObject(settings);
+    await adapter.startTurn(primary.id, '/tmp', 'allowed', settings);
+    const calls = await requests();
+    // Automatic title generation may already have started a turn on its own thread.
+    const starts = calls.filter((entry) => entry.method === 'turn/start');
+    expect(starts.filter((entry) => entry.params.threadId === limited.id)).toHaveLength(0);
+    expect(starts.filter((entry) => entry.params.threadId === primary.id)).toMatchObject([
+      { params: { effort: 'persistent' } },
+    ]);
+    expect(calls.filter((entry) => entry.method === 'config/batchWrite')).toMatchObject([
+      {
+        params: {
+          edits: [
+            { keyPath: 'model', value: model },
+            { keyPath: 'model_reasoning_effort', value: 'persistent' },
+          ],
+        },
+      },
+    ]);
+  });
   it('keeps a resumed provider catalog on every page and validates effort and Fast against that provider', async () => {
     const { adapter, requests } = await fixture({
       codexVersion: '0.177.4',

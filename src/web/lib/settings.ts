@@ -56,6 +56,46 @@ export function pendingSettings(settings: Settings, current?: RuntimeSettings): 
   );
 }
 
+export function effortLabel(value: string) {
+  return value === 'persistent' ? 'Persistent' : value;
+}
+
+// A legacy startup list cannot confirm Persistent support for a historical session's provider.
+function legacyModels(models: ModelInfo[]) {
+  return models.map((entry) =>
+    entry.reasoningEfforts.includes('persistent')
+      ? {
+          ...entry,
+          reasoningEfforts: entry.reasoningEfforts.filter((value) => value !== 'persistent'),
+        }
+      : entry,
+  );
+}
+
+/** Restored proposals must match this session's catalog, even for identical model IDs. */
+export function modelSelection(
+  settings: Settings,
+  current: RuntimeSettings | undefined,
+  defaultModels: ModelInfo[],
+) {
+  const catalog = current?.modelCatalog;
+  const unavailable =
+    catalog?.unavailable ||
+    Boolean(catalog && current?.modelProvider && catalog.provider !== current.modelProvider);
+  const models = unavailable || !current ? [] : (catalog?.models ?? legacyModels(defaultModels));
+  const model = settings.model ?? current?.model ?? '';
+  const selectedModel = models.find((entry) => entry.id === model);
+  const effort =
+    settings.reasoningEffort ??
+    (settings.model && settings.model !== current?.model ? '' : (current?.reasoningEffort ?? ''));
+  const invalidEffort = Boolean(
+    effort &&
+    (settings.reasoningEffort || effort === 'persistent') &&
+    !selectedModel?.reasoningEfforts.includes(effort),
+  );
+  return { models, model, selectedModel, effort, invalidEffort, unavailable };
+}
+
 export function selectedModelDefaults(
   settings: Settings,
   current: RuntimeSettings | undefined,

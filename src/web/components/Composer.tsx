@@ -24,6 +24,7 @@ import type {
 import { isActive } from './Status';
 import { Button } from './ui/button';
 import { Icon } from './Icon';
+import { modelSelection } from '../lib/settings';
 import { SettingsPanel } from './SettingsPanel';
 import { SlashCommandMenu } from './SlashCommandMenu';
 import {
@@ -613,11 +614,9 @@ export function Composer(props: Props) {
   const external = props.thread && !props.thread.managed && !props.thread.archived;
   const resumeError = external ? props.thread?.resumeError : undefined;
   const occupied = resumeError?.code === 'THREAD_IN_USE';
-  const blocked = mediaBlock(
-    media,
-    props.thread ? props.thread.runtimeSettings : defaults.value,
-    active ? undefined : props.settings.model,
-  );
+  const runtime = props.thread ? props.thread.runtimeSettings : defaults.value;
+  const selection = modelSelection(props.settings, runtime, props.models);
+  const blocked = mediaBlock(media, runtime, active ? undefined : props.settings.model);
   function canSubmit(entry: MessageDraft) {
     return Boolean(
       (entry.text.trim() || entry.images.length || entry.media?.length) &&
@@ -632,6 +631,7 @@ export function Composer(props: Props) {
     !external &&
     canSubmit(draft) &&
     !blocked &&
+    (active || !selection.invalidEffort) &&
     !skillSteeringBlocked &&
     !props.disabled &&
     !props.submitting,
@@ -1114,7 +1114,7 @@ export function Composer(props: Props) {
             </ControlHint>
           }
           settings={props.settings}
-          models={props.models}
+          selection={selection}
           onChange={props.onSettings}
           onLiveSettings={props.onLiveSettings}
           liveSettingsPending={props.liveSettingsPending}
