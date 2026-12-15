@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LoginGateway } from './login/gateway.js';
+import { passwordModeRoutes } from './login/mode.js';
 import { loginRoutes } from './login/routes.js';
 import { saveGlobalDefaultsSchema } from '../shared/global-defaults.js';
 import { randomUUID } from 'node:crypto';
@@ -81,6 +82,7 @@ export function createApp({
   app.use('*', async (c, next) => {
     const requestId = randomUUID();
     c.header('X-Request-Id', requestId);
+    if (c.req.path.startsWith('/api/')) c.header('X-Covro-Auth-Mode', config.auth.mode);
     const started = performance.now();
     await withLogContext({ requestId }, async () => {
       try {
@@ -306,6 +308,11 @@ export function createApp({
     c.json(await service.savePreviewAccess(await c.req.json())),
   );
   const configuration = new ConfigStore(config);
+  if (config.auth.mode !== 'cloudflare-access')
+    app.route(
+      '/api/settings/password-mode',
+      passwordModeRoutes(config, configuration, logger, login, restart),
+    );
   app.get('/api/project-path', (c) => {
     const input = z
       .object({
