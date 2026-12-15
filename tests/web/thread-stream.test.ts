@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Cursor, type ServerMessage, type ThreadView } from '../../src/shared/types';
 import { toThreadSummary } from '../../src/shared/thread-summary';
 import { ThreadStream } from '../../src/web/lib/realtime';
+import { HttpError, workspaceReadTimeout } from '../../src/web/lib/api';
 
 const thread = (id: string): ThreadView => ({
   id,
@@ -388,6 +389,90 @@ describe('HTTP snapshot and incremental replay', () => {
 });
 
 describe('workspace overview transport', () => {
+  it('replaces a stalled handshake once, bounds the replacement and ignores retired sockets', () => {
+    vi.useFakeTimers();
+    const { stream, socket, handlers } = start();
+    socket.close();
+    stream.retry();
+    const stuck = FakeSocket.instances[1]!;
+    stream.reconnect();
+    stream.reconnect();
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('focus'));
+    expect(stuck.close).toHaveBeenCalledOnce();
+    expect(FakeSocket.instances).toHaveLength(3);
+    const replacement = FakeSocket.instances[2]!;
+    stuck.open();
+    stuck.onclose?.({ code: 4401 });
+    expect(handlers.connection).toHaveBeenLastCalledWith('connecting', true);
+    vi.advanceTimersByTime(workspaceReadTimeout);
+    expect(replacement.close).toHaveBeenCalledOnce();
+    expect(handlers.connection).toHaveBeenLastCalledWith('disconnected');
+    vi.advanceTimersToNextTimer();
+    expect(FakeSocket.instances).toHaveLength(4);
+    FakeSocket.instances[3]!.open();
+    vi.advanceTimersByTime(60_000);
+    expect(handlers.connection).toHaveBeenLastCalledWith('connected');
+    expect(FakeSocket.instances).toHaveLength(4);
+  });
+
+  it('expires a silent subscription, advances background visits and rejects late replies', () => {
+    vi.useFakeTimers();
+    const { stream, socket, handlers } = start();
+    for (const id of ['a', 'b', 'c']) {
+      stream.select(id);
+      socket.snapshot(id, 1);
+    }
+    socket.close();
+    stream.retry();
+    const silent = FakeSocket.instances[1]!;
+    silent.open();
+    vi.advanceTimersByTime(workspaceReadTimeout);
+    expect(handlers.readError).toHaveBeenCalledWith(
+      'c',
+      expect.objectContaining({ name: 'TimeoutError' }),
+    );
+    expect(silent.subscriptions().map((entry) => entry.threadId)).toEqual(['c', 'a', 'b']);
+    silent.ready('c', 2);
+    expect(stream.view('c')).toBeUndefined();
+    stream.select('c');
+    stream.select('c');
+    expect(FakeSocket.instances).toHaveLength(3);
+    const next = FakeSocket.instances[2]!;
+    next.open();
+    expect(next.subscription('c').after.seq).toBe(1);
+    next.ready('c', 2, 1);
+    expect(stream.view('c')).toEqual(thread('c'));
+    expect(handlers.readError).toHaveBeenCalledOnce();
+  });
+
+  it.each(['close', 'detail', 'snapshot'])(
+    'stops recovery on an authentication challenge from %s',
+    async (source) => {
+      vi.useFakeTimers();
+      const error = { code: 'AUTH_REQUIRED', message: 'expired' };
+      const { stream, socket, handlers } = start(async () => {
+        throw new HttpError(401, error);
+      });
+      stream.select('a');
+      if (source === 'close') socket.onclose?.({ code: 4401 });
+      if (source === 'detail') socket.detail({ type: 'error', threadId: 'a', status: 403, error });
+      if (source === 'snapshot') {
+        socket.detail({ type: 'resync', threadId: 'a', cursor: { serverEpoch: 'epoch', seq: 1 } });
+        await Promise.resolve();
+      }
+      window.dispatchEvent(new Event('offline'));
+      window.dispatchEvent(new Event('online'));
+      document.dispatchEvent(new Event('resume'));
+      stream.retry();
+      stream.reconnect();
+      vi.advanceTimersByTime(60_000);
+      expect(handlers.connection).toHaveBeenLastCalledWith('authenticationRequired');
+      expect(handlers.refresh).not.toHaveBeenCalled();
+      expect(FakeSocket.instances).toHaveLength(1);
+    },
+  );
+
   it('keeps completion signals independent of replay cursors and rejects malformed endings', () => {
     const { stream, socket, handlers } = start();
     const completion: ServerMessage = {

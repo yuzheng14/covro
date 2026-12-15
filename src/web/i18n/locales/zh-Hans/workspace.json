@@ -99,5 +99,9 @@
   "question_skip_failed": "跳过失败，请重试。",
   "question_skip_unconfirmed": "无法确认跳过结果。请先核对会话状态再重试。",
   "question_history_incomplete": "部分早期问题加载失败。",
-  "question_history_gap": "中间的部分轮次尚未加载。"
+  "question_history_gap": "中间的部分轮次尚未加载。",
+  "offline_retry": "当前离线。联网后将自动重连。",
+  "load_failed": "加载失败，请检查网络后重试。",
+  "load_timeout": "加载超时，请重试。",
+  "retrying": "正在重试…"
 }

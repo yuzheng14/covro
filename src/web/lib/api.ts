@@ -40,6 +40,9 @@ export class HttpError extends Error {
   }
 }
 
+// Bound interactive reads independently of long-running operations.
+export const workspaceReadTimeout = 10_000;
+
 export async function request<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
@@ -52,6 +55,9 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
     signal: signal ?? AbortSignal.timeout(35_000),
   });
   if (!response.headers.get('content-type')?.includes('application/json')) {
+    // A gateway timeout page is recoverable. A successful HTML redirect may be a login.
+    if (body === undefined && response.status >= 500)
+      throw new HttpError(response.status, { code: 'UNAVAILABLE', message: response.statusText });
     throw new HttpError(response.status === 200 ? 401 : response.status, {
       code: 'AUTH_REQUIRED',
       message: message('errors:your_login_expired_or_the_gateway_returned_a'),
@@ -108,12 +114,12 @@ export const api = {
   exportGatewayConfig: () => request<GatewayConfig>('/api/config/export'),
   historyCacheContext: () =>
     request<{ scope: string; preferenceScope?: string }>('/api/history-cache-context'),
-  system: () => request<SystemInfo>('/api/system'),
+  system: (signal?: AbortSignal) => request<SystemInfo>('/api/system', undefined, signal),
   accountUsage: () =>
     request<import('../../shared/account-usage').AccountUsage>('/api/account/usage'),
   runtimeSettings: (projectId: string) =>
     request<RuntimeSettings>(`${scopeApi(projectId)}/runtime-settings`),
-  projects: () => request<ProjectList>('/api/projects'),
+  projects: (signal?: AbortSignal) => request<ProjectList>('/api/projects', undefined, signal),
   reorderProjects: (input: ReorderProjectsInput) =>
     request<ProjectList>('/api/projects/reorder', input),
   addProject: (input: { path: string; name?: string }) => request<Project>('/api/projects', input),

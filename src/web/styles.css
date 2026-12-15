@@ -1395,6 +1395,11 @@ svg {
 .workspace-loading .history-skeleton {
   width: min(100%, 320px);
 }
+.workspace-loading > span {
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
 /* Keep warnings scrollable, including while the keyboard is open. */
 .workspace-notices {
   flex: none;
