@@ -76,11 +76,15 @@ export function ApprovalsDialog({
   onOpenThread: (entry: ApprovalEntry) => void;
 }) {
   const { view, setView, snapshot, failed } = approvals;
+  // Bind the confirmation to the native request, never to its position in the list.
+  const [cancelId, setCancelId] = useState<string>();
   const [feedback, setFeedback] = useState<string>();
   const [retired, setRetired] = useState<string[]>([]);
   const list = useRef<HTMLDivElement>(null);
   const focused = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
+    if (cancelId && !snapshot?.entries.some((entry) => entry.action.actionId === cancelId))
+      setCancelId(undefined);
     // Never move focus onto the next decision when a row vanishes under the keyboard.
     if (
       focused.current &&
@@ -188,6 +192,13 @@ export function ApprovalsDialog({
           const id = action.actionId;
           const posting = busy.includes('resolve:' + id);
           const blocked = operations.find((operation) => blocksTarget(operation, id));
+          const disabled =
+            !connected ||
+            !canOperate ||
+            posting ||
+            Boolean(blocked) ||
+            retired.includes(id) ||
+            action.status !== 'pending';
           return (
             <article key={id} className="approval-entry">
               <button
@@ -209,9 +220,54 @@ export function ApprovalsDialog({
               <ActionCard
                 action={action}
                 sourceSession={name}
-                disabled={!canOperate || posting || Boolean(blocked) || retired.includes(id)}
-                onResolve={(resolution) => void decide(entry, resolution)}
+                disabled={disabled}
+                onResolve={(resolution) => {
+                  if (
+                    'decision' in resolution &&
+                    resolution.decision === 'cancel' &&
+                    ['command', 'network', 'file'].includes(action.kind)
+                  ) {
+                    setCancelId(id);
+                  } else void decide(entry, resolution);
+                }}
               />
+              {cancelId === id && (
+                <CommandDialog
+                  open
+                  portal
+                  title={t('approvals:cancel_source_task')}
+                  className="approval-cancel"
+                  onClose={() => setCancelId(undefined)}
+                >
+                  <p>
+                    {t('approvals:confirm_source_cancel', { project: projectName, title: name })}
+                  </p>
+                  <code>{threadId}</code>
+                  <div className="project-dialog-actions">
+                    <Button
+                      variant="secondary"
+                      onClick={(event) => {
+                        event.currentTarget.closest('dialog')?.close();
+                        setCancelId(undefined);
+                      }}
+                    >
+                      {t('approvals:keep_running')}
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      disabled={
+                        disabled || !action.options.some((option) => option.id === 'cancel')
+                      }
+                      onClick={() => {
+                        setCancelId(undefined);
+                        void decide(entry, { decision: 'cancel' });
+                      }}
+                    >
+                      {t('approvals:cancel_source_task')}
+                    </Button>
+                  </div>
+                </CommandDialog>
+              )}
               {blocked && !posting && (
                 <div className="pending-notice" role="status">
                   <span>{operationReason(blocked)}</span>

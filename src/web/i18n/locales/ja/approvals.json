@@ -130,5 +130,7 @@
   "stale": "処理済みまたは期限切れのため、一覧を更新しています。",
   "submit_failed": "送信できませんでした。リクエストを再確認してください。",
   "allow_source_task": "元のタスクでのみ許可",
-  "cancel_source_task": "元のタスクをキャンセル"
+  "cancel_source_task": "元のタスクをキャンセル",
+  "confirm_source_cancel": "「{{project}} / {{title}}」で実行中のタスクを停止します。完了した操作は取り消されません。",
+  "keep_running": "実行を続ける"
 }

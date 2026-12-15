@@ -191,11 +191,9 @@ for (const allow of [true, false]) {
     const submit = card.getByRole('button', { name: '确认选择', exact: true });
     await submit.click();
     await expect(card.getByRole('alert').last()).toBeVisible();
-    await chooseSelectOption(
-      page,
-      card.getByRole('combobox', { name: '是否允许执行本次操作', exact: true }),
-      allow ? '是' : '否',
-    );
+    const choice = card.getByRole('combobox', { name: '是否允许执行本次操作', exact: true });
+    await expect(choice).toBeFocused();
+    await chooseSelectOption(page, choice, allow ? '是' : '否');
     await card.screenshot({ path: join(labelEvidence, `form-choice-${allow}.png`) });
     const submitted = page.waitForRequest(isResolution);
     await submit.click();
@@ -304,6 +302,7 @@ for (const viewport of viewports) {
     await expect(card).toContainText('截图发布服务');
     await card.getByRole('button', { name: '提交回答', exact: true }).click();
     await expect(card.getByRole('alert').last()).toBeVisible();
+    await expect(card.getByRole('textbox', { name: '项目名称', exact: true })).toBeFocused();
     await assertWaiting(page, threadId);
     await fillForm(page);
     const environment = card.getByRole('combobox', { name: '环境', exact: true });

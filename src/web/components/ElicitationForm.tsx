@@ -126,7 +126,15 @@ export function ElicitationForm({
         event.preventDefault();
         if (disabled || unavailable) return;
         setAttempted(true);
-        if (request.mode === 'form' && Object.keys(errors).length > 0) return;
+        if (request.mode === 'form' && Object.keys(errors).length > 0) {
+          // Follow schema order even for numeric field names. Multi-selects focus the first checkbox.
+          const index = fields.findIndex((field) => errors[field.name]);
+          const first = event.currentTarget.querySelectorAll('.elicitation-field')[index];
+          first
+            ?.querySelector<HTMLElement>('.text-input, [role="combobox"], input[type="checkbox"]')
+            ?.focus();
+          return;
+        }
         onResolve(
           request.mode === 'form' && !request.approval
             ? { decision: 'accept', content }
@@ -134,12 +142,6 @@ export function ElicitationForm({
         );
       }}
     >
-      {!sourceSession && (
-        <p className="elicitation-source">
-          {t('approvals:source')}
-          <strong>{request.serverName}</strong>
-        </p>
-      )}
       {request.approval?.allowSession && (
         <p className="elicitation-scope subtle">
           {sourceSession

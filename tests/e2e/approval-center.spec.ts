@@ -333,3 +333,36 @@ test('drops details on failed or unauthorized reads and retries only the list', 
   await expect(button(page)).toBeDisabled();
   await expect(page.locator('body')).not.toContainText('github.com/yuzheng14/covro/pull/496');
 });
+
+test('confirms cancellation of the named source task and restores focus without replay', async ({
+  page,
+  request,
+}) => {
+  const { threadId } = await start(request, '构建检查', '[human-command]');
+  await expect(button(page)).toHaveText('1');
+  await page.setViewportSize({ width: 320, height: 660 });
+  await button(page).click();
+  const stop = cards(page).getByRole('button', { name: '取消来源任务' });
+  const confirm = page.getByRole('dialog', { name: '取消来源任务' });
+  const posts: string[] = [];
+  page.on('request', (req) => {
+    if (resolveUrl.test(req.url())) posts.push(req.url());
+  });
+  await stop.click();
+  await expect(confirm).toContainText(threadId);
+  await expect(confirm.getByRole('button', { name: '关闭' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(stop).toBeFocused();
+  await stop.click();
+  await confirm.getByRole('button', { name: '保留任务' }).click();
+  await expect(stop).toBeFocused();
+  expect(posts).toHaveLength(0);
+  await stop.click();
+  const posted = page.waitForRequest(resolveUrl);
+  await confirm.getByRole('button', { name: '取消来源任务' }).click();
+  expect((await posted).postDataJSON().resolution).toEqual({ decision: 'cancel' });
+  await expect(cards(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  expect(posts).toHaveLength(1);
+});

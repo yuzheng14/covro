@@ -16,6 +16,7 @@ import {
   shortcutLabel,
 } from '../lib/shortcuts';
 import { MarkdownContent } from './MarkdownContent';
+import './action-card.css';
 
 export interface AsyncQuestionControls {
   disabled: boolean;
@@ -100,12 +101,12 @@ export function AsyncQuestionCard({
     >
       <div className="async-question-heading">
         <span>
-          <Icon name="chat" size={16} />
+          <Icon name="question" size={17} />
           {t(
             available.length ? 'workspace:your_answer_is_needed' : 'workspace:questions_from_codex',
           )}
         </span>
-        <small>
+        <small role="status">
           {skipPending.some(Boolean) && !available.length
             ? null
             : resolved

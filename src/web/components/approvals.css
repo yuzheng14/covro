@@ -38,18 +38,14 @@
 .approvals-dialog[open] {
   display: flex;
   flex-direction: column;
-  width: min(680px, calc(100vw - 24px));
+  width: min(720px, calc(100vw - 24px));
   max-height: min(850px, calc(100dvh - 32px));
   padding: 20px 0 0;
   overflow: hidden;
 }
 .approvals-dialog > :not(.approval-list) {
-  margin-inline: 22px;
+  margin-inline: 24px;
   flex-shrink: 0;
-}
-.approvals-dialog .inline-error,
-.approval-entry .pending-notice {
-  font-size: 12px;
 }
 .approval-filters {
   display: flex;
@@ -67,27 +63,36 @@
 }
 .approval-list {
   border-top: 1px solid var(--border);
-  padding: 2px 22px 22px;
+  padding: 2px 24px 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
 .approval-list > p {
   text-align: center;
-  padding: 32px 0 12px;
-  color: light-dark(#525f6d, var(--dark-text-secondary));
+  padding: 24px 0 8px;
+  color: var(--text-secondary);
   font-size: 14px;
+}
+.approval-entry {
+  padding-block: 8px 20px;
+}
+.approval-entry + .approval-entry {
+  border-top: 1px solid var(--border);
 }
 .approval-source {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 8px;
-  padding: 16px 0 10px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 0;
   border: 0;
   background: none;
-  color: inherit;
-  overflow-wrap: anywhere;
   text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--accent);
   font-size: 14px;
 }
 .approval-source:hover strong {
@@ -95,63 +100,153 @@
 }
 .approval-source > span,
 .approval-source code {
+  color: var(--text-secondary);
   font-size: 12px;
-  color: light-dark(#586578, var(--dark-text-secondary));
 }
 .approval-source > span::after {
   content: '/';
   margin-inline-start: 8px;
 }
 .approval-source svg {
-  color: var(--accent);
+  flex: none;
 }
-.approval-entry .action-card {
-  background: light-dark(#fcfcfa, var(--dark-surface-raised));
-  border-color: var(--border);
+.approval-source strong {
+  font-weight: 600;
 }
-.approval-entry .action-card :is(.action-heading h3, p) {
-  color: light-dark(#535e67, var(--dark-text-secondary));
+.approval-entry .pending-notice,
+.approvals-dialog .inline-error {
+  font-size: 13px;
+  color: var(--destructive) !important;
+}
+.approval-cancel[open] {
+  width: min(440px, calc(100vw - 24px));
+  overflow-wrap: anywhere;
+}
+.approval-cancel p {
+  font-size: 14px;
+  line-height: 1.65;
+  margin: 0 0 8px;
+}
+.approval-cancel code {
+  color: var(--text-secondary);
   font-size: 12px;
 }
-.approval-entry .action-card :is(.action-reason, .action-heading h3) {
-  color: inherit;
-  font-size: 14px;
-  white-space: pre-wrap;
+.approval-cancel .project-dialog-actions {
+  flex-wrap: wrap;
 }
-.approval-entry .action-heading {
-  flex-wrap: nowrap;
-}
-.approval-entry .action-card p.approval-risk {
-  margin-block: 10px 0;
-  color: light-dark(#815210, var(--dark-warning));
-}
-.approval-entry .elicitation-form > p.elicitation-scope {
-  margin: 6px 0 0;
-}
-.approval-entry .action-options .button {
-  min-height: 36px;
+.approval-cancel .button {
   max-width: 100%;
-  text-align: start;
+  white-space: normal;
 }
-@media (max-width: 540px) {
+.pending-questions-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 24px));
+  overflow: hidden;
+}
+.pending-questions-dialog .project-dialog-heading {
+  flex: none;
+}
+.pending-questions-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+  padding: 4px;
+}
+.pending-question-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pending-question-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pending-question-row + .pending-question-row {
+  border-top: 1px solid var(--border);
+}
+.pending-question-row > .button {
+  max-width: 40%;
+  min-height: 40px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pending-question-details {
+  flex: 1;
+  min-width: 0;
+}
+.pending-question-error {
+  margin: 0 8px 8px;
+}
+.pending-question-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  width: 100%;
+  border: 0;
+  padding: 12px 8px;
+  text-align: start;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.pending-question-link:hover {
+  background: var(--surface-muted);
+}
+.pending-question-link[aria-disabled='true'] {
+  cursor: progress;
+}
+.pending-question-arrow {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  color: var(--accent);
+}
+.pending-question-turn {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.pending-question-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
   .approvals-dialog[open] {
     padding-top: 12px;
     max-height: calc(100dvh - 24px);
   }
   .approvals-dialog > :not(.approval-list) {
-    margin-inline: 12px;
+    margin-inline: 16px;
   }
   .approval-list {
-    padding-inline: 12px;
+    padding-inline: 16px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
-  .approvals-dialog .button {
-    min-height: 40px;
+  .approval-filters {
+    gap: 4px;
+    margin-bottom: 8px;
   }
   .approval-filters .button-small {
-    padding-inline: 7px;
-  }
-  .approval-entry .action-options .button {
+    min-width: 0;
     flex: 1 1 auto;
-    min-height: 42px;
+    max-width: calc(50% - 26px);
+    white-space: normal;
+    height: auto;
+    padding: 6px;
+  }
+  .approvals-dialog .button,
+  .approval-cancel .button,
+  .pending-questions-dialog .button {
+    min-height: 44px;
+  }
+  .pending-questions-dialog[open] {
+    padding: 12px;
   }
 }

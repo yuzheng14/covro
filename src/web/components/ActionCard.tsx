@@ -7,6 +7,7 @@ import { Icon } from './Icon';
 import { PermissionDetails } from './PermissionDetails';
 import { ElicitationForm } from './ElicitationForm';
 import { actionStatusLabel } from '../lib/action-status';
+import './action-card.css';
 
 export function ActionCard({
   action,
@@ -23,9 +24,8 @@ export function ActionCard({
   const [other, setOther] = useState<Record<string, string>>({});
   const [skipped, setSkipped] = useState<string[]>([]);
   const pending = action.status === 'pending';
-  // Only the narrowest grant is primary when deciding for another session.
-  const primary = (id: string) =>
-    sourceSession ? id === 'accept' : !/decline|cancel|reject|deny/i.test(id);
+  const asking =
+    action.kind === 'questions' || (action.kind === 'elicitation' && !action.elicitation?.approval);
   const questions = action.questions ?? [];
   const answerFor = (id: string) =>
     answers[id] === '__other__' ? (other[id]?.trim() ?? '') : (answers[id]?.trim() ?? '');
@@ -42,6 +42,7 @@ export function ActionCard({
   return (
     <section
       className={`action-card${action.kind === 'unsupported' ? ' action-card-unsupported' : ''}`}
+      data-request={asking ? 'input' : 'approval'}
       aria-label={actionTitle(action)}
       data-attention-kind={sourceSession ? undefined : 'action'}
       data-attention-id={sourceSession ? undefined : action.actionId}
@@ -50,10 +51,7 @@ export function ActionCard({
     >
       <div className="action-heading">
         <span className="action-icon">
-          <Icon
-            name={sourceSession ? 'shieldPending' : action.kind === 'questions' ? 'chat' : 'alert'}
-            size={17}
-          />
+          <Icon name={asking ? 'question' : 'shieldPending'} size={17} />
         </span>
         <h3>{actionTitle(action)}</h3>
         {!sourceSession && (
@@ -155,7 +153,9 @@ export function ActionCard({
                         <strong>{option.label}</strong>
                         <small>{option.description}</small>
                       </span>
-                      <span className="option-number">{index + 1}</span>
+                      <span className="option-number" aria-hidden="true">
+                        {index + 1}
+                      </span>
                     </label>
                   ))}
                   {question.options.length > 0 && question.isOther && (
@@ -251,7 +251,10 @@ export function ActionCard({
           {action.options.map((option) => (
             <Button
               key={option.id}
-              variant={primary(option.id) ? 'default' : 'secondary'}
+              variant={
+                option.id === 'accept' ? 'default' : option.id === 'cancel' ? 'ghost' : 'secondary'
+              }
+              data-decision={option.id}
               disabled={disabled || !pending}
               onClick={() => onResolve({ decision: option.id })}
             >

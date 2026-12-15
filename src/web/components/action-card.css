@@ -1,0 +1,391 @@
+.pending-actions {
+  max-height: min(42dvh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-bottom: 12px;
+  scroll-padding: 8px;
+}
+.action-recovery-group + .action-recovery-group {
+  margin-top: 12px;
+}
+.action-card,
+.async-question-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.pending-actions .action-card,
+.turn .action-card,
+.async-question-card {
+  padding: 16px;
+  border: 1px solid var(--control-border);
+  border-radius: 16px;
+}
+.action-heading,
+.async-question-heading,
+.async-question-heading > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.action-heading,
+.async-question-heading {
+  margin: 0 0 12px;
+  justify-content: space-between;
+}
+.action-heading h3,
+.async-question-heading > span {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 15px;
+  margin: 0;
+}
+.action-icon,
+.action-state {
+  color: var(--warning);
+}
+.action-icon {
+  display: flex;
+  align-items: center;
+}
+.action-state,
+.async-question-heading small,
+.async-question-footer > span {
+  font-size: 12px;
+  font-weight: 400;
+}
+.action-state,
+.async-question-heading small {
+  max-width: 45%;
+  text-align: end;
+}
+.action-card[data-request='input'] :is(.action-state, .action-icon),
+.async-question-heading svg,
+.async-question-answer {
+  color: var(--accent);
+}
+.action-card-unsupported :is(.action-state, .action-icon) {
+  color: var(--destructive);
+}
+.action-card p {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+.action-card .action-cwd,
+.action-card .elicitation-scope,
+.action-card .field-description,
+.action-card .field-hint,
+.field-necessity,
+.async-question-heading small,
+.async-question-footer > span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.action-card .command,
+.action-card .raw-details pre,
+.permission-details,
+.elicitation-url {
+  min-width: 0;
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.action-card .command {
+  white-space: pre-wrap;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.action-card .raw-details summary {
+  color: var(--text-secondary);
+  font-size: 13px;
+  padding-block: 4px;
+}
+.action-card .approval-risk {
+  color: var(--warning);
+  font-size: 13px;
+}
+.action-options,
+.async-question-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.action-options {
+  margin-top: 12px;
+}
+.action-options .button,
+.async-question-actions .button,
+.async-question-dismiss {
+  min-height: 36px;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.action-options [data-decision='cancel'] {
+  margin-inline-start: auto;
+  color: var(--destructive);
+}
+.action-options .button-ghost:not([data-decision]) {
+  margin-inline-start: auto;
+}
+.action-card fieldset,
+.async-question-card fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.action-card fieldset + fieldset,
+.async-question-card fieldset + fieldset {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.action-card legend,
+.async-question-title {
+  font-weight: 600;
+  padding: 0;
+  min-width: 0;
+}
+.question-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  min-height: 44px;
+  margin: 4px 0;
+  cursor: pointer;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--surface-muted);
+}
+.question-option:hover {
+  background: var(--surface-hover);
+}
+.question-option:has(input:checked) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.question-option input {
+  margin: 4px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.question-option small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.option-number {
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.action-card .text-input,
+.async-question-card .text-input,
+.elicitation-field .select-trigger {
+  min-width: 0;
+  width: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.async-question-card {
+  scroll-margin-block-start: calc(var(--prompt-sticky-height, 40px) + 8px);
+}
+.async-question-item-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.async-question-title {
+  flex: 1;
+  line-height: 1.7;
+}
+.async-question-dismiss {
+  flex: none;
+  margin-top: -6px;
+  max-width: 46%;
+}
+.async-question-card .markdown,
+.user-question-reply .markdown {
+  font-size: inherit;
+  white-space: normal;
+}
+.async-option-content {
+  min-width: 0;
+  flex: 1;
+}
+.async-question-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+.async-question-actions {
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
+.answer-submit-shortcut {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.permission-details,
+.permission-paths,
+.elicitation-fields,
+.elicitation-url {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.permission-network,
+.permission-paths li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.permission-network {
+  flex-wrap: wrap;
+}
+.permission-details h4 {
+  margin: 0 0 8px;
+}
+.permission-paths {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.permission-access {
+  flex: none;
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.permission-access-write {
+  color: var(--warning);
+}
+.permission-access-deny {
+  color: var(--destructive);
+}
+.elicitation-fields {
+  gap: 16px;
+}
+.elicitation-field {
+  min-width: 0;
+}
+.elicitation-field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.elicitation-field-heading label {
+  font-weight: 600;
+}
+.field-necessity {
+  margin-inline-start: 8px;
+}
+.field-unset {
+  flex: none;
+  max-width: 45%;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  padding: 4px;
+}
+.action-card .field-hint,
+.action-card .field-description {
+  margin: 4px 0;
+}
+.elicitation-field [aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+.action-card .elicitation-error {
+  color: var(--destructive);
+  font-size: 13px;
+  margin: 4px 0;
+}
+.elicitation-multi-options {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.elicitation-multi-options .question-option {
+  margin: 0;
+}
+.elicitation-url a {
+  color: var(--accent);
+}
+.elicitation-url p {
+  margin: 0;
+}
+.pending-actions .elicitation-form:has(.elicitation-field) .action-options {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.pending-actions:has(.elicitation-field) {
+  scroll-padding-block-end: 72px;
+}
+@media (max-width: 760px) {
+  .pending-actions .action-card,
+  .turn .action-card,
+  .async-question-card {
+    padding: 12px;
+  }
+  .action-options .button,
+  .async-question-actions .button,
+  .async-question-dismiss,
+  .action-card .text-input,
+  .async-question-card .text-input,
+  .elicitation-field .select-trigger {
+    min-height: 44px;
+  }
+  .action-card .text-input,
+  .async-question-card .text-input,
+  .elicitation-field .select-trigger {
+    font-size: 16px;
+  }
+  .action-options .button,
+  .async-question-actions .button {
+    padding-inline: 10px;
+    flex: 1 1 auto;
+  }
+  .async-question-actions {
+    flex: 1 1 100%;
+  }
+}
+@media (max-height: 530px) {
+  .pending-actions .elicitation-form:has(.elicitation-field) .action-options {
+    position: static;
+  }
+}

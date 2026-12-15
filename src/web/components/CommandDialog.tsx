@@ -37,6 +37,8 @@ export function CommandDialog({
       className={`project-dialog command-dialog${wide ? ' command-dialog-wide' : ''} ${className}`}
       aria-labelledby={id}
       onCancel={(event) => {
+        // A nested modal can dispatch React cancel events through its portal.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         dismiss();
       }}

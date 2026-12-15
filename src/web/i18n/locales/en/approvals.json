@@ -130,5 +130,7 @@
   "stale": "This request was handled or expired. Refreshing approvals.",
   "submit_failed": "Could not submit the decision. Review the request again.",
   "allow_source_task": "Allow for source task only",
-  "cancel_source_task": "Cancel source task"
+  "cancel_source_task": "Cancel source task",
+  "confirm_source_cancel": "Stop the running task in “{{project}} / {{title}}”? Completed actions will remain in effect.",
+  "keep_running": "Keep running"
 }
