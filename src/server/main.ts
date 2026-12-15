@@ -1,3 +1,4 @@
+import { LoginGateway } from './login/gateway.js';
 import { createLogging } from '../logging/logger.js';
 import { loggingOptions } from '../logging/config.js';
 import { monitorCrashes } from '../logging/lifecycle.js';
@@ -57,6 +58,7 @@ export async function startGateway(
   let codex: CodexClient | undefined;
   let mcp: Awaited<ReturnType<typeof startManagedMcp>> | undefined;
   let preview: PreviewProxy | undefined;
+  let login: LoginGateway | undefined;
   const socketServers: WebSocketServer[] = [];
   let backups: BackupController | undefined = overrides.backups;
   const updates =
@@ -68,6 +70,8 @@ export async function startGateway(
       logger.child({ component: 'updates' }),
     );
   try {
+    if (config.auth.mode === 'password')
+      login = new LoginGateway(config.dataDir, logger.child({ component: 'login' }));
     const source = configSource(config);
     const backupStore = source
       ? createBackupStore(source.path, config.dataDir, overrides.migrationsDir)
@@ -115,7 +119,7 @@ export async function startGateway(
       maintenancePending: () => overrides.restart?.isPending?.() || updates.isPending?.() || false,
     });
     gateway = service;
-    const authenticate = createAuthenticator(config);
+    const authenticate = createAuthenticator(config, undefined, login);
     preview = new PreviewProxy(
       new PreviewDiscovery(
         codex,
@@ -145,6 +149,7 @@ export async function startGateway(
       instanceId,
       service,
       authenticate,
+      login,
       preview,
       staticDir: overrides.staticDir ?? fileURLToPath(new URL('../web', import.meta.url)),
       updates,
@@ -188,6 +193,7 @@ export async function startGateway(
           if ('closeAllConnections' in server) server.closeAllConnections();
           await closed;
           try {
+            login?.close();
             db.close();
           } finally {
             await release();
@@ -215,6 +221,7 @@ export async function startGateway(
       await codex?.stop();
     } finally {
       try {
+        login?.close();
         closeDatabase?.();
       } finally {
         await release();

@@ -73,6 +73,7 @@ export const configSchema = z
     auth: z
       .discriminatedUnion('mode', [
         z.object({ mode: z.literal('local') }).strict(),
+        z.object({ mode: z.literal('password') }).strict(),
         z
           .object({
             mode: z.literal('cloudflare-access'),
@@ -134,6 +135,24 @@ export function parseFileConfig(value: unknown): GatewayConfig {
     throw new AppError('INVALID_CONFIG', 'Local mode requires a loopback host');
   if (config.developmentOrigins.some((o) => !isLoopback(new URL(o).hostname)))
     throw new AppError('INVALID_CONFIG', 'Development origins must be loopback');
+  if (config.auth.mode === 'password') {
+    // The gateway itself serves cleartext HTTP. Terminate TLS on a reverse proxy.
+    if (!isLoopback(config.host))
+      throw new AppError(
+        'INVALID_CONFIG',
+        'Password mode requires a loopback listener behind the TLS proxy',
+      );
+    for (const value of config.publicOrigin) {
+      const url = new URL(value);
+      if (url.protocol !== 'https:' && !isLoopback(url.hostname))
+        throw new AppError('INVALID_CONFIG', 'Password mode requires HTTPS outside localhost');
+    }
+    if (
+      new Set(config.publicOrigin.map((value) => new URL(value).host)).size !==
+      config.publicOrigin.length
+    )
+      throw new AppError('INVALID_CONFIG', 'Use only one scheme for each password login host');
+  }
   if (config.auth.mode === 'cloudflare-access') {
     const issuer = new URL(config.auth.issuer);
     if (
