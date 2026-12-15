@@ -58,6 +58,8 @@
   "file_content": "文件内容",
   "source_2": "{{v0}} 原文",
   "close": "关闭{{v0}}",
+  "draft_media": "{{v0}} · 草稿",
+  "session_media": "{{v0}} · 会话附件",
   "open_original_image": "打开原图",
   "retry_loading_image": "重试加载图片",
   "loading_image": "正在加载图片…",

@@ -47,6 +47,14 @@ test('audio-only first message uses its creation owner and replays from authenti
   const upload = await put;
   const metadata = JSON.parse(decodeURIComponent(upload.headers()['x-covro-attachment']!));
   await expect(ready(page)).toContainText('录音.wav');
+  await ready(page).locator('.draft-media-preview').click();
+  await expect(page.locator('.file-preview-title')).toContainText('草稿 · 0:01');
+  await page.screenshot({
+    path: test.info().outputPath('draft-playback.png'),
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  await expect(ready(page).locator('.draft-media-preview')).toBeFocused();
   await expect(page.locator('.turn')).toHaveCount(0);
   const create = page.waitForRequest('**/api/projects/fixture/threads');
   const outgoing = page.waitForRequest('**/api/threads/*/turns');
@@ -69,6 +77,11 @@ test('audio-only first message uses its creation owner and replays from authenti
   );
   await media.click();
   await playback;
+  await expect(page.locator('.file-preview-title')).toContainText('会话附件 · 0:01');
+  await page.screenshot({
+    path: test.info().outputPath('history-playback.png'),
+    animations: 'disabled',
+  });
   const player = page.locator('.media-preview-player audio');
   await player.evaluate(async (el) => (el as HTMLAudioElement).play());
   await expect

@@ -58,6 +58,8 @@
   "file_content": "File content",
   "source_2": "{{v0}} source",
   "close": "Close {{v0}}",
+  "draft_media": "{{v0}} · Draft",
+  "session_media": "{{v0}} · Session attachment",
   "open_original_image": "Open original image",
   "retry_loading_image": "Retry loading image",
   "loading_image": "Loading image…",

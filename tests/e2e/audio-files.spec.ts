@@ -143,6 +143,7 @@ for (const mobile of [false, true]) {
         const player = audio(page);
         const duration = await player.evaluate((el: HTMLAudioElement) => el.duration);
         expect(duration).toBeCloseTo(12, 0);
+        await expect(dialog(page).locator('.file-preview-title')).toContainText('0:12');
         const bounds = (await player.boundingBox())!;
         const toggle = () =>
           mobile
@@ -263,6 +264,7 @@ test('seeks beyond the buffer of an hour-long PCM recording', async ({ page }) =
     ),
   }));
   expect(before.duration).toBeCloseTo(3600, 0);
+  await expect(dialog(page).locator('.file-preview-title')).toContainText('1:00:00');
   const target = 2880;
   expect(before.buffered.some(([start, end]) => target >= start && target <= end)).toBe(false);
   const request = page.waitForResponse(

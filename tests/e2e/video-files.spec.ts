@@ -127,6 +127,7 @@ for (const [width, height] of [
       expect((await response.allHeaders())['cache-control']).toBe('private, no-store');
       const video = preview(page).locator('video[controls][playsinline]');
       await loaded(video);
+      await expect(preview(page).locator('.file-preview-title')).toContainText('0:08');
       await expect(video).toHaveJSProperty('paused', true);
       expect(await preview(page).evaluate((node) => node.matches(':modal'))).toBe(narrow);
       const panel = (await preview(page).boundingBox())!;

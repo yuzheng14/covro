@@ -2,7 +2,7 @@
 
 [简体中文](usage.zh-CN.md#图片输入与预览)
 
-Click a generated image link in a Codex reply to open the image preview. You can open images in subfolders and zoom or fit them to the window.
+Click a generated image link in a Codex reply to open the image preview. Images in subfolders are supported. The viewer shows the image dimensions. Use `+` and `-` to zoom around the center of the visible area and `0` to fit the image. On mobile the viewer fills the screen. If you opened the image from a document, press Esc once to return to that document.
 
 Covro uses the Codex Home reported by the running app-server and checks that it can access the same `generated_images` directory on the host. Use the absolute path from the reply when you have a custom `CODEX_HOME`. A link starting with `~/.codex/generated_images/` works when it points to the active instance's output directory.
 

@@ -2,7 +2,7 @@
 
 [简体中文](usage.zh-CN.md#会话视频预览)
 
-Click a local MP4 or WebM link in a session reply or Markdown preview. The player opens beside the conversation on desktop and fills the screen on narrow layouts. Use the browser’s native controls to play, pause, or scrub. Volume controls depend on the device. Scrubbing to an unbuffered position requests more of the file. Closing the preview or switching files, sessions, or projects stops the previous video.
+Click a local MP4 or WebM link in a session reply or Markdown preview. The player opens beside the conversation on desktop and fills the screen on mobile. The header identifies the file, draft or session attachment and shows the duration when available. Use the browser’s native controls to play, pause, or scrub. Volume controls depend on the device. Scrubbing to an unbuffered position requests more of the file. Closing the preview or switching files, sessions, or projects stops the previous video.
 
 Use a relative path, absolute path, or local `file://` link. Relative links resolve from the session working directory in replies and from the containing file in Markdown previews. Covro applies the instance’s [file preview access](preview-access.md) and checks symbolic link targets. By default, sessions without a project can only preview videos in their own workspace. HTTPS video links open externally.
 
