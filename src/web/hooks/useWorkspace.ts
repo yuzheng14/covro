@@ -1114,6 +1114,8 @@ export function useWorkspace() {
 
   const notifications = useBrowserNotifications({
     navigationReady: projectsLoaded && !restoringSelection,
+    selectedThreadId: selectedId,
+    settledThreadId: threadReadFailure?.id ?? thread?.id,
     projectName: (id) =>
       id === UNASSIGNED_SCOPE
         ? t('common:unassigned')

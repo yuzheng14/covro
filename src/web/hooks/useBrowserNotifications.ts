@@ -31,6 +31,8 @@ type AutomaticAlert = TurnCompletion | AttentionRequest;
 
 interface Options {
   navigationReady: boolean;
+  selectedThreadId?: string;
+  settledThreadId?: string;
   projectName: (projectId: string) => string | undefined;
   openThread: (threadId: string, projectId: string, target?: AttentionTarget) => void;
 }
@@ -48,6 +50,7 @@ export function useBrowserNotifications(options: Options) {
   const [initializing, setInitializing] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<string>();
+  const opening = useRef<string>(undefined);
   const [destination, setDestination] = useState<NotificationDestination>();
   const [agentNotifications, setAgentNotifications] = useState<AgentNotification[]>([]);
 
@@ -103,13 +106,22 @@ export function useBrowserNotifications(options: Options) {
 
   useEffect(() => {
     if (!destination || !options.navigationReady) return;
-    // Keep the deep link while a password session is still loading. A 401 unmounts the workspace.
-    if (passwordMode && parseNotificationURL(window.location.href))
-      history.replaceState(history.state, '', window.location.pathname + window.location.search);
+    if (passwordMode) opening.current = destination.threadId;
     setDestination(undefined);
     if (latest.current.projectName(destination.projectId))
       latest.current.openThread(destination.threadId, destination.projectId, destination.target);
   }, [destination, options.navigationReady]);
+
+  useEffect(() => {
+    // A 401 can unmount the workspace between selecting the thread and reading its content.
+    // Consume the fragment only after that read settles or the user navigates elsewhere.
+    const id = opening.current;
+    if (!id || destination) return;
+    if (options.selectedThreadId === id && options.settledThreadId !== id) return;
+    opening.current = undefined;
+    if (parseNotificationURL(window.location.href)?.threadId === id)
+      history.replaceState(history.state, '', window.location.pathname + window.location.search);
+  }, [destination, options.selectedThreadId, options.settledThreadId]);
 
   useEffect(() => {
     let active = true;

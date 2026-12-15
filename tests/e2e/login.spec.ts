@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { openSidebarSettings } from './helpers';
@@ -181,4 +182,49 @@ test('a rejected write locks the page without replaying it after login', async (
   await openSidebarSettings(page, 'security');
   await expect(dialog.locator('.security-row')).toHaveCount(2);
   expect(writes).toBe(1);
+});
+
+test('locks an open settings form at the absolute session deadline without waiting for the gateway', async ({
+  page,
+  gateway,
+}) => {
+  await page.clock.install({ time: new Date() });
+  await page.goto(gateway.origin);
+  await signIn(page);
+  const dialog = await openSidebarSettings(page, 'security');
+  await expect(dialog.getByText('本设备', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: '修改密码' }).click();
+  await dialog.getByLabel('当前密码', { exact: true }).fill('unsent dummy value');
+  await page.clock.fastForward(86_405_000);
+  await expect(loginField(page)).toBeVisible();
+  await expect(loginField(page)).toHaveValue('');
+  await expect(page.locator('.app-shell')).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('登录已失效');
+});
+test('keeps notification destination until authenticated workspace can read it', async ({
+  page,
+  gateway,
+}) => {
+  const origin = gateway.origin;
+  await page.goto(origin);
+  await signIn(page);
+  await expect(page.locator('.connection-banner')).toHaveCount(0);
+  const response = await page.request.post(origin + '/api/unassigned/threads', {
+    headers: { Origin: origin },
+    data: { clientOperationId: randomUUID() },
+  });
+  expect(response.ok()).toBe(true);
+  const data = await response.json();
+  const destination = { threadId: data.result.threadId, projectId: '@unassigned' };
+  // Same-document hash navigation can arrive while the previous WebSocket is still open.
+  await page.context().clearCookies();
+  const url = origin + '/#notification=' + encodeURIComponent(JSON.stringify(destination));
+  await page.goto(url);
+  await expect(loginField(page)).toBeVisible();
+  await expect(page).toHaveURL(url);
+  await signIn(page);
+  await expect(page).toHaveURL(origin + '/');
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('codex-web.selected:@unassigned')))
+    .toBe(destination.threadId);
 });
