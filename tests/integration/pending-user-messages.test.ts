@@ -357,3 +357,81 @@ it('rejects cross-thread, uncertain and acknowledged operations and rolls back a
   expect(ctx.store.pendingMessages(ctx.id)).toHaveLength(3);
   expect(ctx.store.get(previous)?.state).toBe('failed');
 });
+
+async function interruptedSteer() {
+  const ctx = await setup();
+  const start = ctx.send();
+  await ctx.entered.promise;
+  ctx.gate.resolve(ctx.turn);
+  await start;
+  ctx.echo();
+  const id = operationId();
+  await ctx.service.steer(ctx.id, {
+    clientOperationId: id,
+    text: 'same text',
+    expectedTurnId: ctx.turn.id,
+  });
+  ctx.turn.status = 'interrupted';
+  ctx.codex.threads.get(ctx.id)!.status = 'idle';
+  ctx.codex.emit({ type: 'turn', threadId: ctx.id, turn: structuredClone(ctx.turn) });
+  const replaceInterrupted = { id, turnId: ctx.turn.id, confirmDuplicate: true as const };
+  return {
+    ...ctx,
+    replaceInterrupted,
+    retry: () =>
+      ctx.service.startTurn(ctx.id, {
+        clientOperationId: operationId(),
+        text: 'same text',
+        replaceInterrupted,
+      }),
+  };
+}
+
+it('consumes only the exact interrupted steer, even when two tabs race and the new send fails', async () => {
+  const ctx = await interruptedSteer();
+  const { id } = ctx.replaceInterrupted;
+  await expect(ctx.service.dismissInterruptedMessage(ctx.id, id, 'wrong')).rejects.toMatchObject({
+    status: 409,
+  });
+  expect((await ctx.service.getThread(ctx.id)).pendingMessages).toMatchObject([
+    { id, interrupted: true, status: 'unknown' },
+  ]);
+  ctx.start.mockRejectedValueOnce(new AppError('VIDEO_TOOL_UNAVAILABLE', 'not available', 409));
+  await Promise.allSettled([ctx.retry(), ctx.retry()]);
+  expect(ctx.start).toHaveBeenCalledTimes(2);
+  expect(ctx.store.pendingMessages(ctx.id)).toMatchObject([
+    { status: 'failed', recovery: 'server' },
+  ]);
+  expect(ctx.store.get(id)?.state).toBe('acknowledged');
+});
+it('accepts a late native client ID from older history instead of dispatching twice', async () => {
+  const ctx = await interruptedSteer();
+  const { id } = ctx.replaceInterrupted;
+  ctx.turn.items.push(submittedUserMessage(id, { text: 'same text' }));
+  const history = await ctx.codex.readThread(ctx.id);
+  const readThreadPage = vi.fn(async (_id: string, cursor?: string) =>
+    cursor ? history : { ...history, turns: [], history: { olderCursor: 'older' } },
+  );
+  Object.assign(ctx.codex, { readThreadPage });
+  await expect(ctx.retry()).rejects.toMatchObject({ code: 'INTERRUPTED_MESSAGE_CHANGED' });
+  expect(readThreadPage).toHaveBeenCalledTimes(2);
+  expect(ctx.store.pendingMessages(ctx.id)).toEqual([]);
+  expect(ctx.start).toHaveBeenCalledTimes(1);
+  expect(
+    (await ctx.service.getThread(ctx.id)).turns[0]?.items.some((item) => item.clientId === id),
+  ).toBe(true);
+});
+it('declines unknown outcomes without interruption evidence and never infers identity by text', async () => {
+  const ctx = await interruptedSteer();
+  const { id, turnId } = ctx.replaceInterrupted;
+  ctx.turn.status = 'completed';
+  await expect(ctx.service.dismissInterruptedMessage(ctx.id, id, turnId)).rejects.toMatchObject({
+    code: 'INTERRUPTED_MESSAGE_CHANGED',
+  });
+  ctx.turn.status = 'interrupted';
+  ctx.turn.items.push(submittedUserMessage(operationId(), { text: 'same text' }));
+  await ctx.service.dismissInterruptedMessage(ctx.id, id, turnId);
+  await expect(ctx.retry()).rejects.toMatchObject({ code: 'INTERRUPTED_MESSAGE_CHANGED' });
+  expect(ctx.store.get(id)?.state).toBe('acknowledged');
+  expect(ctx.start).toHaveBeenCalledTimes(1);
+});

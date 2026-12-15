@@ -1579,6 +1579,7 @@ export class GatewayService {
     const started = Date.now();
     logger.debug('question.history_scan_started');
     void (async () => {
+      const waiting = new Set(this.store.pendingMessages(id).map((message) => message.id));
       const pages: { turn: ThreadView['turns'][number]; cursor: string }[][] = [];
       const seen = new Set<string>();
       let next: string | null = cursor;
@@ -1595,6 +1596,11 @@ export class GatewayService {
         if (page.id !== id || page.historyTruncated || !page.history)
           throw new AppError('QUESTION_HISTORY_INCOMPLETE', 'Incomplete question history', 409);
         this.workspaces.assertOwnership(projectId, page.cwd, id);
+        if (waiting.size)
+          for (const turn of page.turns)
+            for (const item of turn.items)
+              if (item.clientId && waiting.has(item.clientId))
+                this.store.confirmMessage(id, turn.id, item);
         const source = next;
         pages.push(page.turns.map((turn) => ({ turn: questionEvidence(turn), cursor: source })));
         next = page.history.olderCursor;
@@ -2184,6 +2190,71 @@ export class GatewayService {
     });
   }
 
+  // A stopped turn is not a delivery receipt. Check native identity again on
+  // each user action, then consume only the pending row in the dispatch transaction.
+  private async verifyInterrupted(threadId: string, id: string, turnId: string) {
+    const owner = this.sessionWorkspace(threadId);
+    const epoch = this.codex.epoch;
+    this.store.requireUnknownSteer(threadId, id, turnId);
+    const changed = () =>
+      new AppError(
+        'INTERRUPTED_MESSAGE_CHANGED',
+        'Message state changed. Refresh the session.',
+        409,
+      );
+    let cursor: string | undefined;
+    const seen = new Set<string>();
+    do {
+      const page = await (this.codex.readThreadPage?.(threadId, cursor, { deferOutput: true }) ??
+        this.codex.readThread(threadId));
+      if (
+        !this.accepting ||
+        this.isInMaintenance() ||
+        !this.codex.ready ||
+        epoch !== this.codex.epoch ||
+        page.id !== threadId ||
+        page.archived ||
+        page.historyTruncated ||
+        this.sessionWorkspace(threadId).workspaceKey !== owner.workspaceKey
+      )
+        throw changed();
+      this.workspaces.assertOwnership(owner.projectId, page.cwd, threadId);
+      const turn = page.turns.find((entry) => entry.id === turnId);
+      if (turn) {
+        const live = this.projection.get(threadId)?.turns.find((entry) => entry.id === turnId);
+        const match = [...turn.items, ...(live?.items ?? [])].find(
+          (item) => item.type === 'userMessage' && item.clientId === id,
+        );
+        if (match) {
+          this.store.confirmMessage(threadId, turnId, match);
+          if (live && !live.items.some((item) => item.clientId === id))
+            this.projection.item(threadId, turnId, match);
+          this.publishThread(threadId);
+          throw changed();
+        }
+        if (turn.status !== 'interrupted' || (live && live.status !== 'interrupted'))
+          throw changed();
+        return;
+      }
+      cursor = page.history?.olderCursor ?? undefined;
+      if (!cursor || !this.codex.readThreadPage || seen.has(cursor) || seen.size >= 1000)
+        throw changed();
+      seen.add(cursor);
+    } while (cursor);
+  }
+
+  async dismissInterruptedMessage(threadId: string, id: string, turnId: string) {
+    await this.verifyInterrupted(threadId, id, turnId);
+    this.store.removeUnknownSteer(threadId, id, turnId);
+    this.logger.info('user_message.discarded', {
+      threadId,
+      turnId,
+      operationId: id,
+      reason: 'interrupted',
+    });
+    this.publishThread(threadId);
+  }
+
   deleteFailedMessage(threadId: string, id: string) {
     if (!this.accepting) throw new AppError('GATEWAY_STOPPING', 'Gateway is stopping', 503);
     if (this.isInMaintenance()) throw this.maintenanceError();
@@ -2196,6 +2267,12 @@ export class GatewayService {
   private claimAttachments(threadId: string, input: StartTurnInput | SteerInput) {
     // Check before changing any file claim. The dispatch transaction rechecks
     // and consumes this ID together with the replacement snapshot.
+    if (input.replaceInterrupted)
+      this.store.requireUnknownSteer(
+        threadId,
+        input.replaceInterrupted.id,
+        input.replaceInterrupted.turnId,
+      );
     if (input.replaceFailedId) this.store.requireFailedMessage(threadId, input.replaceFailedId);
     if (!input.attachmentIds?.length) return;
     if (!this.codex.mediaInput)
@@ -3083,6 +3160,16 @@ export class GatewayService {
                 input.clientOperationId,
               )
           : undefined;
+      if (input.replaceInterrupted) {
+        await this.verifyInterrupted(
+          threadId,
+          input.replaceInterrupted.id,
+          input.replaceInterrupted.turnId,
+        );
+        this.ensureManaged(this.projection.get(threadId) ?? thread);
+        if (isActive(this.projection.get(threadId)?.status ?? thread.status))
+          throw new AppError('THREAD_BUSY', 'Session already has an active task', 409);
+      }
       const attachments = this.claimAttachments(threadId, input);
       this.store.dispatch(
         input.clientOperationId,
@@ -3104,6 +3191,7 @@ export class GatewayService {
           : undefined,
         claimLoop,
         input.replaceFailedId,
+        input.replaceInterrupted,
       );
       if (retry && !this.capacityRetries.owns(retry))
         throw new AppError('TURN_CONFLICT', '容量重试已取消或被替代', 409);
@@ -3464,6 +3552,14 @@ export class GatewayService {
       }
       if (parseQuestionReplies(message))
         await this.claimQuestionReplies(threadId, message, input.clientOperationId);
+      if (input.replaceInterrupted) {
+        await this.verifyInterrupted(
+          threadId,
+          input.replaceInterrupted.id,
+          input.replaceInterrupted.turnId,
+        );
+        await this.requireActiveTurn(threadId, input.expectedTurnId);
+      }
       const attachments = this.claimAttachments(threadId, input);
       this.store.dispatch(
         input.clientOperationId,
@@ -3480,6 +3576,7 @@ export class GatewayService {
         },
         undefined,
         input.replaceFailedId,
+        input.replaceInterrupted,
       );
       this.publishThread(threadId);
       const result = await this.codex.steerTurn(
@@ -4370,7 +4467,16 @@ export class GatewayService {
     const result = copy ? structuredClone(withMessages) : withMessages;
     if (this.threadNotifications.isMuted(thread.id)) result.notificationsMuted = true;
     else delete result.notificationsMuted;
-    const pendingMessages = this.store.pendingMessages(thread.id);
+    const pendingMessages = this.store.pendingMessages(thread.id, (turnId) => {
+      const history = this.questionHistories.get(thread.id);
+      const turn =
+        thread.turns.find((t) => t.id === turnId) ??
+        this.projection.get(thread.id)?.turns.find((t) => t.id === turnId) ??
+        (history?.status === 'ready' && history.epoch === this.codex.epoch
+          ? history.turns.get(turnId)?.turn
+          : undefined);
+      return turn?.status === 'interrupted';
+    });
     if (pendingMessages.length) result.pendingMessages = pendingMessages;
     else delete result.pendingMessages;
     // Most threads have no empty-input continuation, so defer the operation-history lookup.

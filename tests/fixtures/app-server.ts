@@ -3179,6 +3179,19 @@ function receive(request: ClientRequest): void {
         error(request.id, 'Turn no longer active');
         break;
       }
+      // Acknowledged by Codex, but never committed to native history before interruption.
+      if (
+        turn.items.some(
+          (item) =>
+            item.type === 'userMessage' &&
+            item.content.some(
+              (part) => part.type === 'text' && part.text.includes('[hold-steers]'),
+            ),
+        )
+      ) {
+        reply(request.id, { turnId: turn.id });
+        break;
+      }
       const item: ThreadItem = {
         id: randomUUID(),
         type: 'userMessage',

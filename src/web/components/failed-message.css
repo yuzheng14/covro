@@ -92,3 +92,11 @@
     width: 40px;
   }
 }
+
+.user-message[data-submission-state='unknown']
+  .failed-actions
+  :is(.submission-status, [role='alert']) {
+  flex-basis: 100%;
+  color: var(--warning);
+  line-height: 1.55;
+}
