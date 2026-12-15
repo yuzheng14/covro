@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useScrollEdges } from './useScrollEdges';
 import { Button } from './ui/button';
 import { ControlHint } from './ControlHint';
 import { Icon } from './Icon';
@@ -34,6 +35,7 @@ export function MarkdownCodeBlock({
   source: string;
   language?: CodeLanguage;
 }) {
+  const { scroller, left, right } = useScrollEdges<HTMLPreElement>();
   const copying = useRef(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [feedback, setFeedback] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -100,7 +102,13 @@ export function MarkdownCodeBlock({
           </Button>
         </ControlHint>
       </div>
-      <pre tabIndex={0} aria-label={t('preview:code_block')}>
+      <pre
+        ref={scroller}
+        data-left={left || undefined}
+        data-right={right || undefined}
+        tabIndex={0}
+        aria-label={t('preview:code_block')}
+      >
         <code className={className}>{code}</code>
       </pre>
     </div>

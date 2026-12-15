@@ -80,6 +80,8 @@
   "copy_code_block": "코드 블록 복사",
   "code_block": "코드 블록",
   "preview_file": "파일 미리 보기: {{v0}}",
+  "scroll_table_left": "표를 왼쪽으로 스크롤",
+  "scroll_table_right": "표를 오른쪽으로 스크롤",
   "table": "표",
   "modified": "수정",
   "renamed": "이름 변경",

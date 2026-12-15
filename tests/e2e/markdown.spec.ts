@@ -108,7 +108,20 @@ for (const width of [320, 390]) {
         animations: 'disabled',
       });
     }
-    await region.focus();
+    const right = reply(page).getByRole('button', { name: '向右滚动表格' });
+    const left = reply(page).getByRole('button', { name: '向左滚动表格' });
+    await expect(left).toHaveCount(0);
+    await right.press('Enter');
+    await expect(right).toHaveCount(0);
+    await expect(region).toBeFocused();
+    expect(
+      await region.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft),
+    ).toBeLessThanOrEqual(1);
+    const last = await region.getByRole('columnheader').last().boundingBox();
+    const arrow = (await left.boundingBox())!;
+    expect(arrow.x + arrow.width).toBeLessThan(last!.x);
+    await left.press('Space');
+    await expect(left).toHaveCount(0);
     await expect(region).toBeFocused();
     expect(await region.evaluate((element) => element.scrollLeft)).toBe(0);
     await region.press('ArrowRight');

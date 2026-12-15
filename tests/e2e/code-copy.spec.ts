@@ -107,7 +107,13 @@ for (const width of [320, 390]) {
     expect(buttonBounds!.y + buttonBounds!.height).toBeLessThanOrEqual(
       codeBounds!.y + codeBounds!.height,
     );
-    expect(buttonBounds!.x).toBeGreaterThanOrEqual(codeBounds!.x + codeBounds!.width);
+    expect(buttonBounds!.x + buttonBounds!.width).toBeLessThanOrEqual(codeBounds!.x);
+    await expect(code).toHaveAttribute('data-right', 'true');
+    await code.evaluate((el) => (el.scrollLeft = el.scrollWidth - el.clientWidth - 12));
+    await code.press('ArrowRight');
+    await expect(code).not.toHaveAttribute('data-right', 'true');
+    await expect(code).toHaveAttribute('data-left', 'true');
+    expect((await button.boundingBox())!.x).toBe(buttonBounds!.x);
     await button.focus();
     await button.press('Space');
     await expect(block.getByRole('status')).toHaveText('已复制');

@@ -14,6 +14,8 @@ import { useFilePreview } from './FilePreviewProvider';
 import { isImagePath, localImagePath, localImageUrl } from '../lib/local-images';
 import { LocalImage, RemoteImage, useImagePreview } from './ImagePreview';
 import { ControlHint } from './ControlHint';
+import { MarkdownTable } from './MarkdownTable';
+import './markdown-reading.css';
 import { MarkdownCodeBlock } from './MarkdownCodeBlock';
 import { MermaidBlock } from './MermaidBlock';
 import { isClosedCodeFence } from '../lib/markdown-fence';
@@ -163,16 +165,7 @@ const markdownComponents: Components = {
       />
     );
   },
-  table: ({ children }) => (
-    <div
-      className="markdown-table-scroll"
-      role="region"
-      aria-label={t('preview:table')}
-      tabIndex={0}
-    >
-      <table>{children}</table>
-    </div>
-  ),
+  table: ({ children }) => <MarkdownTable>{children}</MarkdownTable>,
 };
 
 const assistantMarkdownComponents: Components = {
