@@ -156,5 +156,8 @@
   "audio_error_missing": "This audio file is missing or has been deleted.",
   "audio_error_access": "You do not have access to this audio file.",
   "audio_error_unsupported": "The file may be damaged, or your browser may not support its format or codec.",
-  "audio_error_network": "The audio could not be loaded. Try again."
+  "audio_error_network": "The audio could not be loaded. Try again.",
+  "workspace_files": "{{v0}} files",
+  "jump_file": "Jump to file",
+  "working_tree": "Working tree"
 }

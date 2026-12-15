@@ -156,5 +156,8 @@
   "audio_error_missing": "音频文件不存在或已被删除。",
   "audio_error_access": "无法访问此音频文件。",
   "audio_error_unsupported": "音频文件可能已损坏，或浏览器不支持此格式或编码。",
-  "audio_error_network": "音频加载失败，请重试。"
+  "audio_error_network": "音频加载失败，请重试。",
+  "workspace_files": "共 {{v0}} 个文件",
+  "jump_file": "跳转到文件",
+  "working_tree": "当前工作区"
 }

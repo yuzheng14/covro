@@ -156,5 +156,8 @@
   "audio_error_missing": "오디오 파일이 없거나 삭제되었습니다.",
   "audio_error_access": "이 오디오 파일에 접근할 수 없습니다.",
   "audio_error_unsupported": "오디오 파일이 손상되었거나 브라우저에서 이 형식 또는 코덱을 지원하지 않을 수 있습니다.",
-  "audio_error_network": "오디오를 불러오지 못했습니다. 다시 시도해 주세요."
+  "audio_error_network": "오디오를 불러오지 못했습니다. 다시 시도해 주세요.",
+  "workspace_files": "파일 {{v0}}개",
+  "jump_file": "파일로 이동",
+  "working_tree": "작업 트리"
 }

@@ -40,6 +40,13 @@ test('desktop lists every snapshot file, preserves inline edits and navigates wi
   await expect(files).toHaveCount(5);
   await expect(preview(page).getByRole('combobox')).toHaveCount(0);
   await expect(preview(page).getByText('此快照共 5 个文件')).toBeVisible();
+  const picker = preview(page).getByRole('button', { name: '此快照共 5 个文件' });
+  await picker.click();
+  await screenshot(page, 'file-jump');
+  await preview(page).locator('.diff-jump button').last().click();
+  await expect(files.last().locator('.diff-file-heading button')).toBeFocused();
+  await picker.click();
+  await preview(page).locator('.diff-jump button').first().click();
   const first = files.first();
   await expect(first.locator('.diff-file-heading')).toContainText('src/预览 workspace.ts');
   await expect(first.locator('.diff-removed .diff-inline-change').first()).toHaveText('terminal');
