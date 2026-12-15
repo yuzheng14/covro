@@ -12,6 +12,10 @@ Anyone who can reach the instance and pass its access checks can use these permi
 
 All modes keep other sessions' dedicated workspaces private. Covro checks the session, resolved path, file type, applicable size limits and file identity. Relative links resolve from the current Markdown document. Each new request, including image revalidation and audio or video byte ranges, uses the current policy. Connected pages refresh local previews on changes. Revocation cannot recall bytes already delivered. If a preview fails, you can still [copy the path](file-references.md).
 
+If an audio or video preview says the folder is outside the current session’s scope, check the path. Open files in a private session folder from the session that owns it. If Covro reports a read failure, check whether the account running Covro can access the parent directories and read the file.
+
+After restoring access, select **Reload** in the player. For an unavailable message attachment, reopen the original session and retry. Draft previews play directly from the selected file on your device. If playback fails, check the file and its format before selecting it again.
+
 ## Skill documents
 
 Open a link to `SKILL.md` in the conversation to read it beside your session on desktop or full-screen on mobile. Switch between the rendered document and source, or follow a relative link such as `references/使用%20说明.md`. Each link resolves from the containing document and the server checks the destination again. Reading a document never runs the Skill or its scripts.

@@ -203,7 +203,7 @@ test('distinguishes missing files, access and unsupported playback, and can retr
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [link, message, name] of [
     ['缺失文件', '视频文件不存在或已被删除', 'missing'],
-    ['受限文件', '无法访问此视频文件', 'restricted'],
+    ['受限文件', '其他会话的专属目录', 'restricted'],
     ['不支持的编码', '浏览器不支持此视频的格式或编码', 'unsupported'],
   ] as const) {
     await clip(page, link).click();
@@ -246,3 +246,58 @@ if (largeFixture)
     expect(await video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeCloseTo(seekTo, 5);
     await close(page).click();
   });
+
+test('shows specific read, login, change and server errors with a safe legacy fallback', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  for (const [status, reason, message] of [
+    [403, 'VIDEO_UNREADABLE', '请检查运行 Covro 的账号是否有读取权限'],
+    [403, '', '无法访问此视频文件'],
+    [403, 'AUDIO_UNREADABLE', '无法访问此视频文件'],
+    [403, 'PRIVATE_DETAIL', '无法访问此视频文件'],
+    [401, '', '登录已失效'],
+    [409, 'PREVIEW_ACCESS_CHANGED', '文件或预览权限已更改'],
+    [409, 'VIDEO_CHANGED', '文件或预览权限已更改'],
+    [503, '', '服务处理预览请求时出错'],
+  ] as const) {
+    await page.route('**/video?**', (route) =>
+      route.fulfill({
+        status,
+        headers:
+          reason && route.request().method() === 'HEAD' ? { 'X-Covro-Media-Error': reason } : {},
+        body: '',
+      }),
+    );
+    await clip(page, 'MP4 录屏').click();
+    await expect(preview(page).getByRole('alert')).toContainText(message);
+    if (reason === 'VIDEO_UNREADABLE') await screenshot(page, 'desktop-unreadable');
+    await close(page).click();
+    await page.unroute('**/video?**');
+  }
+});
+
+test('reports a login redirect without following the probe and retries the player', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  await page.route('**/sign-in', (route) => {
+    requests.push('sign-in');
+    return route.fulfill({ status: 200, body: '' });
+  });
+  await page.route('**/video?**', (route) => {
+    const method = route.request().method();
+    requests.push(method);
+    return route.fulfill(
+      method === 'HEAD'
+        ? { status: 302, headers: { Location: '/sign-in' } }
+        : { status: 403, body: '' },
+    );
+  });
+  await clip(page, 'WebM 录屏').click();
+  await expect(preview(page).getByRole('alert')).toContainText('登录已失效');
+  expect(requests).toEqual(['GET', 'HEAD']);
+  await page.unroute('**/video?**');
+  await preview(page).getByRole('button', { name: '重新加载' }).click();
+  await loaded(preview(page).locator('video'));
+});

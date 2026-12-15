@@ -1,36 +1,58 @@
 import { useCallback, useState } from 'react';
 import { AudioLines, Film, Music } from 'lucide-react';
-import { audioContentType } from '../../shared/file-preview';
+import { audioContentType, mediaErrorHeader, mediaProbeReason } from '../../shared/file-preview';
 import { t } from '../i18n';
+import type { resources } from '../i18n/resources';
 import { localPreviewUrl } from '../lib/local-files';
 import { FilePathFooter } from './FilePath';
 import { FilePreviewPanel } from './FilePreviewPanel';
 import { Button } from './ui/button';
 
-type MediaFailure = 'missing' | 'access' | 'unsupported' | 'network';
+export type MediaSource = { kind: 'audio' | 'video'; url: string; name: string };
+type MediaFailure = Extract<
+  keyof typeof resources.en.preview,
+  `${MediaSource['kind'] | 'media'}_error_${string}`
+>;
 
-async function mediaFailure(url: string, code: number | undefined, signal: AbortSignal) {
-  if (url.startsWith('blob:')) return 'unsupported';
+async function mediaFailure(
+  { kind, url, path }: Pick<MediaSource, 'kind' | 'url'> & { path?: string },
+  code: number | undefined,
+  signal: AbortSignal,
+): Promise<MediaFailure> {
+  if (url.startsWith('blob:')) return 'media_error_draft';
   // MediaError cannot distinguish an HTTP access failure from an unsupported source.
   // Check just the headers after failure; successful playback only uses native media requests.
   try {
     const response = await fetch(url, {
       method: 'HEAD',
+      // A login redirect may point outside the gateway. Never follow it with a probe.
+      redirect: 'manual',
       signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
     });
-    if (response.status === 404) return 'missing';
-    if (response.status === 401 || response.status === 403 || response.redirected) return 'access';
+    if (response.status === 401 || response.type === 'opaqueredirect') return 'media_error_auth';
+    // History uses opaque attachment IDs. A 404 deliberately hides ownership and file state.
+    if (response.status === 404) return path ? `${kind}_error_missing` : 'media_error_attachment';
+    if (path) {
+      const reason = mediaProbeReason(
+        kind,
+        response.status,
+        response.headers.get(mediaErrorHeader),
+      );
+      if (reason) return `media_error_${reason}`;
+    }
+    if (response.status === 403) return `${kind}_error_access`;
+    if (response.status >= 500) return 'media_error_server';
     const undecodable =
       code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED;
     if (
       response.status === 415 ||
       (response.ok && (undecodable || response.headers.get('content-length') === '0'))
     )
-      return 'unsupported';
+      return `${kind}_error_unsupported`;
   } catch {
     // A failed status check leaves the network/read error as the fallback.
   }
-  return 'network';
+  return `${kind}_error_network`;
 }
 
 export function MediaPreview({
@@ -50,8 +72,6 @@ export function MediaPreview({
 
   return <AttachmentPreview kind={kind} url={url} name={name} path={path} onClose={onClose} />;
 }
-
-export type MediaSource = { kind: 'audio' | 'video'; url: string; name: string };
 
 export function AttachmentPreview({
   kind,
@@ -76,7 +96,7 @@ export function AttachmentPreview({
       const onError = () => {
         const code = player.error?.code;
         releaseSource();
-        void mediaFailure(url, code, controller.signal).then((reason) => {
+        void mediaFailure({ kind, url, path }, code, controller.signal).then((reason) => {
           if (!controller.signal.aborted) setError(reason);
         });
       };
@@ -88,7 +108,7 @@ export function AttachmentPreview({
         releaseSource();
       };
     },
-    [url],
+    [kind, url, path],
   );
 
   return (
@@ -104,7 +124,7 @@ export function AttachmentPreview({
         {error ? (
           <div className="file-preview-error" role="alert">
             <h3>{t('preview:cannot_preview_this_file')}</h3>
-            <p>{t(`preview:${kind}_error_${error}`)}</p>
+            <p>{t(`preview:${error}`)}</p>
             <Button variant="secondary" onClick={() => setError(undefined)}>
               {t('common:reload')}
             </Button>

@@ -77,6 +77,39 @@ test('audio-only first message uses its creation owner and replays from authenti
   await page.keyboard.press('Escape');
   await expect(media).toBeFocused();
 });
+test('unavailable history stays private and can be replayed after a retry', async ({ page }) => {
+  await open(page);
+  await file(page).setInputFiles(audio());
+  await expect(ready(page)).toHaveCount(1);
+  await send(page).click();
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  await page.reload();
+  const pattern = '**/api/threads/*/attachments/*';
+  const media = page.locator('.message-media');
+  for (const [status, message] of [
+    [404, '此附件在当前会话中不可用'],
+    [403, '无法访问此音频文件'],
+    [503, '服务处理预览请求时出错'],
+  ] as const) {
+    await page.route(pattern, (route) =>
+      route.fulfill({
+        status,
+        headers: { 'X-Covro-Media-Error': 'AUDIO_OUTSIDE_PROJECT' },
+        body: '',
+      }),
+    );
+    await media.click();
+    await expect(page.locator('.file-preview-error')).toContainText(message);
+    await page.unroute(pattern);
+    if (status !== 503) await page.keyboard.press('Escape');
+  }
+  const playback = page.waitForResponse(
+    (r) => r.url().includes('/attachments/') && r.status() === 206,
+  );
+  await page.getByRole('button', { name: '重新加载' }).click();
+  await playback;
+  await expect(page.locator('.media-preview-player audio')).toHaveJSProperty('duration', 1);
+});
 test('drag and drop keeps valid files, reports rejected files, and isolates pending drafts', async ({
   page,
 }) => {
@@ -166,6 +199,29 @@ const video = {
   mimeType: 'video/webm',
   buffer: Buffer.from('1a45dfa34282847765626d8685565f5650391f43b675565f', 'hex'),
 };
+
+test('an undecodable draft stays local and keeps its upload and text on preview retry', async ({
+  page,
+}) => {
+  await open(page);
+  await input(page).fill('保留文字');
+  await file(page).setInputFiles(video);
+  await expect(ready(page)).toHaveCount(1);
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'HEAD' || request.url().includes('/attachments/'))
+      requests.push(request.method());
+  });
+  await page.locator('.draft-media-preview').click();
+  const error = page.locator('.file-preview-error');
+  await expect(error).toContainText('浏览器无法播放这个本地文件');
+  await error.getByRole('button', { name: '重新加载' }).click();
+  await expect(error).toContainText('浏览器无法播放这个本地文件');
+  await page.keyboard.press('Escape');
+  await expect(input(page)).toHaveValue('保留文字');
+  await expect(ready(page)).toHaveCount(1);
+  expect(requests).toEqual([]);
+});
 
 for (const active of [false, true]) {
   test(`dotted Video Understanding catalog supports ${active ? 'active steer' : 'first video'}`, async ({

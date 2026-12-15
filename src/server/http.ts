@@ -38,6 +38,11 @@ import { startShellSchema } from '../shared/shell.js';
 import type { PreviewProxy } from './preview/proxy.js';
 import { visualizationCsp, visualizationDocument } from './visualization.js';
 import { streamMedia } from './media-files.js';
+import { mediaErrorHeader, mediaProbeReason } from '../shared/file-preview.js';
+
+const mediaKinds = ['video', 'audio'] as const;
+const mediaRoute = (kind: (typeof mediaKinds)[number]) => `/api/threads/:threadId/${kind}` as const;
+
 export interface HttpDependencies {
   logger?: Logger;
   config: AppConfig;
@@ -120,6 +125,11 @@ export function createApp({
       route: c.req.routePath,
       method: c.req.method,
     });
+    if (c.req.method === 'HEAD') {
+      const kind = mediaKinds.find((kind) => c.req.routePath === mediaRoute(kind));
+      if (kind && mediaProbeReason(kind, failure.status, failure.code))
+        c.header(mediaErrorHeader, failure.code);
+    }
     return c.json({ error: failure.toJSON(c.get('operationId')) }, failure.status as 400);
   });
   app.get('/api/health', (c) => c.json({ ok: true }));
@@ -626,8 +636,8 @@ export function createApp({
       'Content-Length': String(image.bytes.length),
     });
   });
-  for (const kind of ['video', 'audio'] as const) {
-    app.get(`/api/threads/:threadId/${kind}`, async (c) => {
+  for (const kind of mediaKinds) {
+    app.get(mediaRoute(kind), async (c) => {
       c.header('Cache-Control', 'private, no-store');
       c.header('X-Content-Type-Options', 'nosniff');
       c.header('Cross-Origin-Resource-Policy', 'same-origin');

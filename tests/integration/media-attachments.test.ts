@@ -301,6 +301,10 @@ it.each(['project', null])(
     ]);
     expect((await remove(id, { threadId })).status).toBe(409);
     expect((await app.request(url(other))).status).toBe(404);
+    const denied = await app.request(url(other), { method: 'HEAD' });
+    expect(denied.status).toBe(404);
+    expect(denied.headers.has('X-Covro-Media-Error')).toBe(false);
+    expect(await denied.text()).toBe('');
     const range = await app.request(url(threadId), { headers: { Range: 'bytes=1-3' } });
     expect(range.status).toBe(206);
     expect(range.headers.get('Content-Range')).toBe('bytes 1-3/64');

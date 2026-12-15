@@ -11,6 +11,18 @@ export const PLAIN_TEXT_EXTENSIONS = [
   'ini',
 ] as const;
 
+// HEAD has no body. Only these path-free codes may be returned by media probes.
+export const mediaErrorHeader = 'X-Covro-Media-Error';
+export function mediaProbeReason(kind: 'audio' | 'video', status: number, code: string | null) {
+  const prefix = kind === 'audio' ? 'AUDIO' : 'VIDEO';
+  if (status === 403) {
+    if (code === `${prefix}_OUTSIDE_PROJECT`) return 'scope';
+    if (code === `${prefix}_UNREADABLE`) return 'unreadable';
+  }
+  if (status === 409 && (code === `${prefix}_CHANGED` || code === 'PREVIEW_ACCESS_CHANGED'))
+    return 'changed';
+}
+
 export function videoContentType(path: string): 'video/mp4' | 'video/webm' | undefined {
   if (/\.mp4$/i.test(path)) return 'video/mp4';
   if (/\.webm$/i.test(path)) return 'video/webm';
