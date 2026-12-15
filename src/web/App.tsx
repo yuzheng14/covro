@@ -1343,6 +1343,7 @@ export function App() {
           </div>
         ) : (
           <Conversation
+            knownPeers={diagnosticThreads}
             thread={history.thread}
             locatedQuestion={location}
             failedMessages={

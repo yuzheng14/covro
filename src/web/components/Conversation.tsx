@@ -12,7 +12,7 @@ import {
 } from '../../shared/turn-errors';
 import { message, displayMessage } from '../i18n/messages';
 import { t, currentLocale } from '../i18n';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AsyncQuestionReply, ItemView, ThreadView, TurnView } from '../../shared/types';
 import { AsyncQuestionCard, type AsyncQuestionControls } from './AsyncQuestionCard';
 import { asyncQuestionId } from '../../shared/async-questions';
@@ -370,6 +370,7 @@ function TurnErrorNotice({ turn, offline }: { turn: TurnView; offline: boolean }
 }
 
 interface ConversationProps {
+  knownPeers?: Pick<ThreadView, 'id' | 'title'>[];
   thread?: ThreadView;
   locatedQuestion?: QuestionLocation;
   offline: boolean;
@@ -408,6 +409,7 @@ export function Conversation(props: ConversationProps) {
 }
 
 function ConversationContent({
+  knownPeers,
   thread,
   locatedQuestion,
   offline,
@@ -438,7 +440,13 @@ function ConversationContent({
       ? located
       : undefined;
   const displayTurns = detached ? [detached, ...turns] : turns;
-  const agentMessageTitles = useAgentMessageTitles(displayTurns, offline);
+  const fetchedTitles = useAgentMessageTitles(displayTurns, offline);
+  const agentMessageTitles = useMemo(() => {
+    // A rename in the live sidebar supersedes a previously fetched title.
+    const titles = new Map(fetchedTitles);
+    for (const peer of knownPeers ?? []) if (peer.title?.trim()) titles.set(peer.id, peer.title);
+    return titles;
+  }, [fetchedTitles, knownPeers]);
   const turnOffset = Math.max(
     0,
     (thread?.pendingQuestions?.turnCount ?? turns.length) - turns.length,

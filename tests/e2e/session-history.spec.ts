@@ -516,3 +516,63 @@ test('reads further cached history without network requests after failure, then 
   await expect(page.locator('.turn')).toHaveCount(36);
   expect(requests.slice(before)).toEqual(['24', '12']);
 });
+
+test('Agent headers keep peer identity and delivery visible with a long opening prompt', async ({
+  page,
+}, info) => {
+  const stream = await mockHistory(page);
+  const peer = '71f2a216-9b86-4519-bf2d-25c80b35f8fa';
+  const title = '\n  核对下一版发布说明  \n' + '检查变更范围、升级路径与移动端布局。'.repeat(18);
+  await page.route('**/api/threads/' + peer + '/metadata', (route) =>
+    route.fulfill({ json: { id: peer, title } }),
+  );
+  await page.route('**/api/threads/peer-out/metadata', (route) =>
+    route.fulfill({ json: { id: 'peer-out', title: '/workspace/' + 'release'.repeat(55) } }),
+  );
+  const view = historyPage(24, 36, '24');
+  const cards = view.turns.at(-1)!;
+  cards.items = (['incoming', 'outgoing'] as const).map((direction) => ({
+    id: direction,
+    type: 'userMessage',
+    text: direction === 'incoming' ? '检查完毕，桌面和手机均已通过。' : '谢谢，请保留回归截图。',
+    sessionMessage: {
+      direction,
+      kind: 'agent',
+      status: 'delivered',
+      sourceThreadId: direction === 'incoming' ? peer : view.id,
+      targetThreadId: direction === 'incoming' ? view.id : 'peer-out',
+    },
+  }));
+  const older = historyPage(12, 24, null);
+  older.turns[0]!.items = cards.items.map((item) => ({ ...item, id: 'old-' + item.id }));
+  await page.route('**/api/threads/*/history?*', (route) => route.fulfill({ json: older }));
+  stream.update(view);
+  const incoming = page.locator('.session-message[data-direction=incoming]').last();
+  const outgoing = page.locator('.session-message[data-direction=outgoing]').last();
+  await expect(incoming).toContainText('核对下一版发布说明');
+  await expect(outgoing).toContainText('/workspace/');
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await incoming.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('agent-' + width + '.png') });
+    await expect(incoming).toHaveAccessibleName(/核对下一版发布说明$/);
+    await expect(incoming).not.toContainText('检查变更范围');
+    await expect(incoming).toContainText(peer);
+    await expect(incoming).toContainText('桌面和手机均已通过');
+    await expect(outgoing).toContainText('已送达');
+    expect(
+      await outgoing
+        .locator('strong')
+        .evaluate((e) => e.clientHeight <= parseFloat(getComputedStyle(e).lineHeight) * 2 + 1),
+    ).toBe(true);
+    expect(await outgoing.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  }
+  await page.locator('.conversation-scroll').evaluate((e) => {
+    e.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -800 }));
+    e.scrollTop = 0;
+  });
+  await expect(page.locator('.session-message[data-direction=incoming]')).toHaveCount(2);
+  await expect(page.locator('.session-message').first()).toHaveAccessibleName(
+    /核对下一版发布说明$/,
+  );
+});
