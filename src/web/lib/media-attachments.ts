@@ -1,3 +1,4 @@
+import { checkSessionResponse } from './login-session';
 import {
   MAX_AUDIO_BYTES,
   MAX_MEDIA_ATTACHMENTS,
@@ -98,6 +99,7 @@ export function uploadMedia(
     xhr.upload.onprogress = (event) =>
       progress(Math.min(100, Math.floor((event.loaded / file.size) * 100)));
     xhr.onload = () => {
+      checkSessionResponse(xhr.status);
       const data = xhr.response;
       if (
         xhr.status === 201 &&
@@ -154,5 +156,6 @@ export async function discardMedia(id: string, owner: AttachmentOwner) {
     body: JSON.stringify({ owner }),
     signal: AbortSignal.timeout(15_000),
   });
+  checkSessionResponse(response.status);
   return response.ok || response.status === 404 || response.status === 410;
 }

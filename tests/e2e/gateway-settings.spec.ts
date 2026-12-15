@@ -204,11 +204,18 @@ test('Access fields and advanced limits validate together without changing the a
   page,
 }, info) => {
   await page.setViewportSize({ width: 1440, height: 1100 });
+  const loginRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/auth/')) loginRequests.push(request.url());
+  });
   await open(page);
+  expect(loginRequests).toEqual([]);
+  await expect(page.locator('[data-settings-category="security"]')).toHaveCount(0);
   const dialog = settings(page);
   const mode = dialog.getByRole('combobox', { name: '认证模式', exact: true });
   await mode.click();
   await expect(page.getByRole('option', { name: 'Cloudflare Access', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: '密码', exact: true })).toHaveCount(0);
   await capture(page, info, 'select-gateway-mode-menu');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();

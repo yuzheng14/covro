@@ -1,3 +1,4 @@
+import { checkSessionResponse } from './login-session';
 import { message } from '../i18n/messages';
 import { localFilePath, localLinkPath } from './local-files';
 import { HttpError } from './api';
@@ -28,6 +29,7 @@ export async function fetchLocalImage(
     headers: { Accept: 'image/png, image/jpeg, image/gif, image/webp, application/json' },
     signal,
   });
+  checkSessionResponse(response.status);
   const type = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
   if (!response.ok) {
     if (type === 'application/json') {

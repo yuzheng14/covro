@@ -229,9 +229,11 @@ export function formConfig(form: ConfigForm, saved: GatewayConfig): GatewayConfi
     publicOrigin: lines(form.publicOrigin),
     developmentOrigins: lines(form.developmentOrigins),
     auth:
-      form.mode === 'local'
-        ? { mode: 'local' }
-        : { mode: form.mode, issuer: form.issuer.trim(), audience: form.audience.trim() },
+      saved.auth.mode === 'password' || form.mode === 'password'
+        ? saved.auth
+        : form.mode === 'local'
+          ? { mode: 'local' }
+          : { mode: form.mode, issuer: form.issuer.trim(), audience: form.audience.trim() },
     codex: {
       binary: form.binary.trim(),
       ...(form.home.trim() ? { home: form.home.trim() } : {}),
@@ -262,7 +264,7 @@ export function configChanges(before: GatewayConfig, after: GatewayConfig) {
     ...configFields
       .filter(
         (field) =>
-          !(['issuer', 'audience'].includes(field.key) && b.mode === 'local') &&
+          !(['issuer', 'audience'].includes(field.key) && b.mode !== 'cloudflare-access') &&
           a[field.key] !== b[field.key],
       )
       .map((field) => ({

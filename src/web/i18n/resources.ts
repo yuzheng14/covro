@@ -1,3 +1,7 @@
+import l3_auth from './locales/ko/auth.json';
+import l2_auth from './locales/ja/auth.json';
+import l1_auth from './locales/zh-Hans/auth.json';
+import l0_auth from './locales/en/auth.json';
 import l3_account from './locales/ko/account.json';
 import l2_account from './locales/ja/account.json';
 import l1_account from './locales/zh-Hans/account.json';
@@ -63,6 +67,7 @@ export const resources = {
   en: {
     account: l0_account,
     approvals: l0_approvals,
+    auth: l0_auth,
     backups: l0_backups,
     commands: l0_commands,
     common: l0_common,
@@ -80,6 +85,7 @@ export const resources = {
   'zh-Hans': {
     account: l1_account,
     approvals: l1_approvals,
+    auth: l1_auth,
     backups: l1_backups,
     commands: l1_commands,
     common: l1_common,
@@ -97,6 +103,7 @@ export const resources = {
   ja: {
     account: l2_account,
     approvals: l2_approvals,
+    auth: l2_auth,
     backups: l2_backups,
     commands: l2_commands,
     common: l2_common,
@@ -114,6 +121,7 @@ export const resources = {
   ko: {
     account: l3_account,
     approvals: l3_approvals,
+    auth: l3_auth,
     backups: l3_backups,
     commands: l3_commands,
     common: l3_common,

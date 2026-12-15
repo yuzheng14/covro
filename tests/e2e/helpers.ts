@@ -34,7 +34,7 @@ export async function openNavigationDrawer(page: Page) {
 }
 export async function openSidebarSettings(
   page: Page,
-  category: 'general' | 'ai' | 'account' | 'service' | 'updates' = 'general',
+  category: 'general' | 'ai' | 'account' | 'security' | 'service' | 'updates' = 'general',
 ) {
   const dialog = page.locator('.sidebar-settings-dialog[open]');
   if (!(await dialog.isVisible())) {

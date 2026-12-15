@@ -1,3 +1,4 @@
+import { passwordMode } from '../lib/login-session';
 import { scopeKey } from '../../shared/workspace-scope';
 import { message } from '../i18n/messages';
 import { t } from '../i18n';
@@ -72,7 +73,7 @@ export function useBrowserNotifications(options: Options) {
       return next;
     };
     const fromURL = () => {
-      if (navigate(window.location.href))
+      if (navigate(window.location.href) && !passwordMode)
         history.replaceState(history.state, '', window.location.pathname + window.location.search);
     };
     const clicked = (event: MessageEvent) => {
@@ -102,6 +103,9 @@ export function useBrowserNotifications(options: Options) {
 
   useEffect(() => {
     if (!destination || !options.navigationReady) return;
+    // Keep the deep link while a password session is still loading. A 401 unmounts the workspace.
+    if (passwordMode && parseNotificationURL(window.location.href))
+      history.replaceState(history.state, '', window.location.pathname + window.location.search);
     setDestination(undefined);
     if (latest.current.projectName(destination.projectId))
       latest.current.openThread(destination.threadId, destination.projectId, destination.target);
