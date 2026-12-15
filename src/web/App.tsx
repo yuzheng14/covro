@@ -633,7 +633,18 @@ export function App() {
     }
     if (steer && !activeTurn) return false;
     const attachmentIds = attachments?.map((item) => item.id);
-    const replaceFailedId = recovery?.recovery === 'server' ? recovery.id : undefined;
+    const replacement =
+      recovery?.recovery !== 'server'
+        ? {}
+        : recovery.interrupted
+          ? {
+              replaceInterrupted: {
+                id: recovery.id,
+                turnId: recovery.turnId,
+                confirmDuplicate: true,
+              },
+            }
+          : { replaceFailedId: recovery.id };
     const operation = await workspace.run(
       steer ? 'steer' : 'send',
       thread.id,
@@ -645,7 +656,7 @@ export function App() {
             skills,
             files,
             attachmentIds,
-            replaceFailedId,
+            ...replacement,
             expectedTurnId: activeTurn!.id,
           }
         : {
@@ -654,7 +665,7 @@ export function App() {
             skills,
             files,
             attachmentIds,
-            replaceFailedId,
+            ...replacement,
             settings,
             ...(taskKind ? { taskKind } : {}),
           },

@@ -224,8 +224,9 @@ export interface ItemView {
   questionReplies?: AsyncQuestionReply[];
 }
 export interface PendingUserMessage {
-  /** Local entries have no server snapshot. Only definite failures can be recovered. */
+  /** Local entries have no server snapshot. Interrupted steers stay unknown even when actionable. */
   recovery?: 'local' | 'server';
+  interrupted?: true;
   id: string;
   threadId: string;
   kind: 'start' | 'steer';
@@ -506,6 +507,7 @@ export interface ResumeThreadInput extends CreateThreadInput {
 export interface TaskMessage {
   /** Replace one definitely failed manual submission in the same thread at dispatch. */
   replaceFailedId?: string;
+  replaceInterrupted?: { id: string; turnId: string; confirmDuplicate: true };
   /** IDs of ready media uploads in this draft, never client paths or encoded media. */
   attachmentIds?: string[];
   files?: import('./file-references.js').FileReference[];

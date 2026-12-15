@@ -102,8 +102,8 @@ export function UserMessage({
       tabIndex={-1}
     >
       <div className="message-content">
-        {status === 'failed' ? (
-          <FailedMessageActions item={item}>
+        {status === 'failed' || status === 'unknown' ? (
+          <FailedMessageActions item={item} unknown={status === 'unknown'}>
             <MessageBody item={item} pending />
           </FailedMessageActions>
         ) : (

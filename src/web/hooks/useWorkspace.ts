@@ -1582,16 +1582,20 @@ export function useWorkspace() {
       });
     },
     deleteFailedMessage: async (failure: PendingUserMessage) => {
-      if (failure.status !== 'failed' || failure.threadId !== selectedRef.current) return false;
+      if (
+        (failure.status !== 'failed' && !failure.interrupted) ||
+        failure.threadId !== selectedRef.current
+      )
+        return false;
       if (failure.recovery === 'local') return true;
       try {
         await request(
           '/api/threads/' +
             encodeURIComponent(failure.threadId) +
-            '/failed-messages/' +
+            (failure.interrupted ? '/interrupted-messages/' : '/failed-messages/') +
             encodeURIComponent(failure.id) +
             '/delete',
-          {},
+          failure.interrupted ? { turnId: failure.turnId } : {},
         );
         return true;
       } catch (error) {

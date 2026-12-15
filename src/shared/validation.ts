@@ -127,6 +127,10 @@ export const resumeThreadSchema = createThreadSchema.extend({
 });
 const taskFields = {
   replaceFailedId: z.uuid().optional(),
+  replaceInterrupted: z
+    .object({ id: z.uuid(), turnId: idSchema, confirmDuplicate: z.literal(true) })
+    .strict()
+    .optional(),
   attachmentIds: z
     .array(z.uuid().toLowerCase())
     .max(MAX_MEDIA_ATTACHMENTS)
@@ -170,11 +174,16 @@ export const startTurnSchema = createThreadSchema
     ...taskFields,
     taskKind: z.literal('init').optional(),
   })
+  .refine(
+    (input) => !input.replaceInterrupted || !input.replaceFailedId,
+    'Only one replacement is allowed',
+  )
   .refine(hasContent, 'Text or an attachment is required')
   .refine(
     (input) =>
       input.taskKind !== 'init' ||
-      (!input.images?.length &&
+      (!input.replaceInterrupted &&
+        !input.images?.length &&
         !input.attachmentIds?.length &&
         !input.skills?.length &&
         !input.files?.length),
@@ -185,6 +194,10 @@ export const steerSchema = operationSchema
     expectedTurnId: idSchema,
     ...taskFields,
   })
+  .refine(
+    (input) => !input.replaceInterrupted || !input.replaceFailedId,
+    'Only one replacement is allowed',
+  )
   .refine(hasContent, 'Text or an attachment is required');
 export const goalMutationSchema = z.discriminatedUnion('action', [
   operationSchema.extend({

@@ -771,6 +771,15 @@ export function createApp({
       ),
     ),
   );
+  app.post('/api/threads/:threadId/interrupted-messages/:messageId/delete', async (c) => {
+    const { turnId } = await parse(c, z.object({ turnId: schemas.idSchema }).strict());
+    await service.dismissInterruptedMessage(
+      id(c.req.param('threadId')),
+      z.uuid().parse(c.req.param('messageId')),
+      turnId,
+    );
+    return c.json({ deleted: true });
+  });
   app.post('/api/threads/:threadId/failed-messages/:messageId/delete', (c) => {
     service.deleteFailedMessage(
       id(c.req.param('threadId')),

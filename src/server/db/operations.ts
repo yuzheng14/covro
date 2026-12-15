@@ -189,12 +189,57 @@ export class OperationStore {
     tx.delete(pendingUserMessages).where(eq(pendingUserMessages.id, id)).run();
   }
 
+  requireUnknownSteer(
+    threadId: string,
+    id: string,
+    turnId: string,
+    db: AppDatabase | AppTransaction = this.database,
+  ) {
+    const row = db
+      .select({ item: pendingUserMessages.item })
+      .from(pendingUserMessages)
+      .innerJoin(operations, eq(operations.clientOperationId, pendingUserMessages.id))
+      .where(
+        and(
+          eq(pendingUserMessages.threadId, threadId),
+          eq(pendingUserMessages.id, id),
+          eq(pendingUserMessages.turnId, turnId),
+          eq(pendingUserMessages.status, 'unknown'),
+          eq(operations.target, threadId),
+          eq(operations.kind, 'turn.steer'),
+          or(eq(operations.state, 'acknowledged'), eq(operations.state, 'unknown')),
+        ),
+      )
+      .get();
+    if (
+      !row ||
+      row.item.type !== 'userMessage' ||
+      row.item.sessionMessage ||
+      row.item.questionReplies?.length
+    )
+      throw new AppError(
+        'INTERRUPTED_MESSAGE_CHANGED',
+        'Message state changed. Refresh the session.',
+        409,
+      );
+  }
+
+  removeUnknownSteer(threadId: string, id: string, turnId: string, tx?: AppTransaction): void {
+    if (!tx)
+      return this.database.transaction((transaction) =>
+        this.removeUnknownSteer(threadId, id, turnId, transaction),
+      );
+    this.requireUnknownSteer(threadId, id, turnId, tx);
+    tx.delete(pendingUserMessages).where(eq(pendingUserMessages.id, id)).run();
+  }
+
   dispatch(
     id: string,
     marker?: { threadId: string; workspaceKey: string; codexEpoch: string },
     message?: Pick<PendingUserMessage, 'threadId' | 'turnId' | 'item'>,
     beforeDispatch?: (tx: AppTransaction) => void,
     replaceFailedId?: string,
+    interrupted?: { id: string; turnId: string },
   ): void {
     this.database.transaction((tx) => {
       if (marker) {
@@ -213,6 +258,8 @@ export class OperationStore {
           );
       }
       beforeDispatch?.(tx);
+      if (message && interrupted)
+        this.removeUnknownSteer(message.threadId, interrupted.id, interrupted.turnId, tx);
       if (message && replaceFailedId)
         this.removeFailedMessage(message.threadId, replaceFailedId, tx);
       const updated = tx
@@ -506,7 +553,10 @@ export class OperationStore {
     if (changed.changes) this.logger.info('execution.finished', { threadId, turnId, codexEpoch });
   }
 
-  pendingMessages(threadId: string): PendingUserMessage[] {
+  pendingMessages(
+    threadId: string,
+    isInterrupted?: (turnId: string) => boolean,
+  ): PendingUserMessage[] {
     return this.database
       .select({
         ...getTableColumns(pendingUserMessages),
@@ -522,6 +572,16 @@ export class OperationStore {
       .all()
       .map(({ turnId, operationKind, operationState, startedTurn, ...message }) => ({
         ...message,
+        ...(message.status === 'unknown' &&
+        turnId &&
+        operationKind === 'turn.steer' &&
+        (operationState === 'acknowledged' || operationState === 'unknown') &&
+        message.item.type === 'userMessage' &&
+        !message.item.sessionMessage &&
+        !message.item.questionReplies?.length &&
+        isInterrupted?.(turnId)
+          ? { recovery: 'server' as const, interrupted: true as const }
+          : {}),
         ...(message.status === 'failed' &&
         operationState === 'failed' &&
         (operationKind === 'turn.start' || operationKind === 'turn.steer') &&

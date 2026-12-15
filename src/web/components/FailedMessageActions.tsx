@@ -17,19 +17,40 @@ export interface FailureControls {
 }
 export const FailedMessages = createContext<FailureControls | undefined>(undefined);
 
-export function FailedMessageActions({ item, children }: { item: ItemView; children: ReactNode }) {
+export function FailedMessageActions({
+  item,
+  children,
+  unknown,
+}: {
+  item: ItemView;
+  children: ReactNode;
+  unknown?: boolean;
+}) {
   const controls = useContext(FailedMessages);
   const failure = controls?.messages.find(
-    (m) => m.id === item.clientId && m.status === 'failed' && m.recovery,
+    (m) =>
+      m.id === item.clientId && (unknown ? m.interrupted : m.status === 'failed') && m.recovery,
   );
   const [edit, setEdit] = useState<ItemView>();
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<'remove' | 'send'>();
+  const resend = useRef<HTMLButtonElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
+  const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const trash = useRef<HTMLButtonElement>(null);
   const status = (
-    <span className="submission-status inline-error" role="status">
-      {t('conversation:submission_failed')}
+    <span
+      className={unknown ? 'submission-status' : 'submission-status inline-error'}
+      role="status"
+    >
+      {t(
+        failure?.interrupted
+          ? 'conversation:submission_interrupted'
+          : unknown
+            ? 'conversation:submission_unknown'
+            : 'conversation:submission_failed',
+      )}
     </span>
   );
   if (!controls || !failure || item.sessionMessage || item.questionReplies?.length)
@@ -47,16 +68,26 @@ export function FailedMessageActions({ item, children }: { item: ItemView; child
     payload.text?.trim() || payload.images?.length || payload.attachments?.length,
   );
   const cancel = () => {
+    if (confirm === 'send') {
+      setConfirm(undefined);
+      requestAnimationFrame(() => (edit ? action : resend).current?.focus({ preventScroll: true }));
+      return;
+    }
     const button = edit ? editButton : trash;
     setEdit(undefined);
-    setConfirm(false);
+    setConfirm(undefined);
     requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
   };
   const perform = async () => {
-    if (busy) return;
+    if (sending.current) return;
+    if (failure.interrupted && !confirm) {
+      setConfirm('send');
+      return;
+    }
+    sending.current = true;
     setBusy(true);
     try {
-      if (confirm) await controls.onDelete(failure);
+      if (confirm === 'remove') await controls.onDelete(failure);
       else
         await controls.onRetry(failure, {
           ...payload,
@@ -65,6 +96,8 @@ export function FailedMessageActions({ item, children }: { item: ItemView; child
           ),
         });
     } finally {
+      sending.current = false;
+      setConfirm(undefined);
       setBusy(false);
     }
   };
@@ -73,7 +106,7 @@ export function FailedMessageActions({ item, children }: { item: ItemView; child
       size="icon"
       variant="ghost"
       aria-label={t('conversation:remove_failed_attachment', { name })}
-      disabled={busy}
+      disabled={busy || !!confirm}
       onClick={onRemove}
     >
       <X size={15} />
@@ -102,7 +135,7 @@ export function FailedMessageActions({ item, children }: { item: ItemView; child
             maxLength={100000}
             aria-label={t('conversation:edit_message')}
             value={edit.text ?? ''}
-            disabled={busy}
+            disabled={busy || !!confirm}
             onChange={(e) => {
               const text = e.target.value;
               const files = editBindings(
@@ -152,22 +185,46 @@ export function FailedMessageActions({ item, children }: { item: ItemView; child
       <div className="failed-actions" aria-busy={busy}>
         {edit || confirm ? (
           <>
-            {confirm && <span role="alert">{t('conversation:confirm_delete_message')}</span>}
-            <Button variant="ghost" size="sm" autoFocus={confirm} onClick={cancel} disabled={busy}>
+            {confirm && (
+              <span role="alert">
+                {t(
+                  confirm === 'send'
+                    ? 'conversation:duplicate_warning'
+                    : failure.interrupted
+                      ? 'conversation:confirm_dismiss'
+                      : 'conversation:confirm_delete_message',
+                )}
+              </span>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              key={confirm ?? 'edit'}
+              autoFocus={!!confirm}
+              onClick={cancel}
+              disabled={busy}
+            >
               {t('common:cancel')}
             </Button>
             <Button
-              variant={confirm ? 'destructive' : 'default'}
+              ref={action}
+              variant={confirm === 'remove' ? 'destructive' : 'default'}
               size="sm"
               onClick={perform}
-              disabled={confirm ? busy : disabled || !canSend}
+              disabled={confirm === 'remove' ? busy : disabled || !canSend}
             >
               {t(
-                confirm
-                  ? 'conversation:delete_failed'
-                  : append
+                confirm === 'send'
+                  ? append
                     ? 'conversation:add_to_current_task'
-                    : 'conversation:resend_message',
+                    : 'conversation:confirm_send'
+                  : confirm === 'remove'
+                    ? failure.interrupted
+                      ? 'conversation:dismiss'
+                      : 'conversation:delete_failed'
+                    : append
+                      ? 'conversation:add_to_current_task'
+                      : 'conversation:resend_message',
               )}
             </Button>
           </>
@@ -177,12 +234,19 @@ export function FailedMessageActions({ item, children }: { item: ItemView; child
             <Button
               variant="ghost"
               size="sm"
+              ref={resend}
               className="failed-retry"
               disabled={disabled}
               onClick={perform}
             >
               <RotateCcw size={14} />
-              {t(append ? 'conversation:add_to_current_task' : 'conversation:retry_message')}
+              {t(
+                append
+                  ? 'conversation:add_to_current_task'
+                  : failure.interrupted
+                    ? 'conversation:send_again'
+                    : 'conversation:retry_message',
+              )}
             </Button>
             <ControlHint content={t('conversation:edit_message')}>
               <Button
@@ -196,14 +260,22 @@ export function FailedMessageActions({ item, children }: { item: ItemView; child
                 <Pencil size={15} />
               </Button>
             </ControlHint>
-            <ControlHint content={t('conversation:delete_message')}>
+            <ControlHint
+              content={t(
+                failure.interrupted ? 'conversation:dismiss_notice' : 'conversation:delete_message',
+              )}
+            >
               <Button
                 ref={trash}
                 variant="ghost"
                 size="icon"
                 disabled={busy}
-                aria-label={t('conversation:delete_message')}
-                onClick={() => setConfirm(true)}
+                aria-label={t(
+                  failure.interrupted
+                    ? 'conversation:dismiss_notice'
+                    : 'conversation:delete_message',
+                )}
+                onClick={() => setConfirm('remove')}
               >
                 <Trash2 size={15} />
               </Button>
