@@ -1,3 +1,4 @@
+import { checkSessionResponse } from './login-session';
 import { errorMessage } from './error-message';
 import { message, displayMessage } from '../i18n/messages';
 import { localPreviewUrl } from './local-files';
@@ -36,6 +37,8 @@ export class HttpError extends Error {
     this.name = 'HttpError';
   }
   get authenticationRequired() {
+    if (this.problem.code === 'INVALID_CREDENTIALS' || this.problem.code === 'REAUTH_REQUIRED')
+      return false;
     return this.status === 401 || this.status === 403 || this.problem.code === 'AUTH_REQUIRED';
   }
 }
@@ -47,6 +50,9 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
   const response = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin',
+    ...(path.startsWith('/api/auth/')
+      ? ({ cache: 'no-store', mode: 'same-origin', redirect: 'error' } as const)
+      : {}),
     headers:
       body === undefined
         ? { Accept: 'application/json' }
@@ -69,6 +75,7 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
       data && typeof data === 'object' && 'error' in data
         ? (data as { error: ApiError }).error
         : undefined;
+    if (path !== '/api/auth/status') checkSessionResponse(response.status, problem?.code);
     throw new HttpError(
       response.status,
       problem ?? {

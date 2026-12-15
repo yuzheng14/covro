@@ -138,3 +138,15 @@ for (const [field, min, max] of [
     for (const value of [min, max]) expect(check(String(value))).toBeUndefined();
   });
 }
+
+it('preserves password mode without Access fields and cannot switch into it from the browser', () => {
+  const saved = { ...defaults, auth: { mode: 'password' as const } };
+  const form = configForm(saved);
+  expect(form.mode).toBe('password');
+  expect(formConfig(form, saved)).toEqual(saved);
+  expect(formConfig({ ...form, mode: 'cloudflare-access', port: '9080' }, saved)).toEqual({
+    ...saved,
+    port: 9080,
+  });
+  expect(formConfig(form, defaults).auth).toEqual(defaults.auth);
+});

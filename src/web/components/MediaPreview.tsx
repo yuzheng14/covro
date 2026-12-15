@@ -1,3 +1,4 @@
+import { checkSessionResponse } from '../lib/login-session';
 import { useCallback, useState } from 'react';
 import './media-player.css';
 import { AudioLines, Film, Music } from 'lucide-react';
@@ -30,6 +31,7 @@ async function mediaFailure(
       redirect: 'manual',
       signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
     });
+    checkSessionResponse(response.status);
     if (response.status === 401 || response.type === 'opaqueredirect') return 'media_error_auth';
     // History uses opaque attachment IDs. A 404 deliberately hides ownership and file state.
     if (response.status === 404) return path ? `${kind}_error_missing` : 'media_error_attachment';

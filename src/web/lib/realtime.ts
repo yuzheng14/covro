@@ -1,3 +1,4 @@
+import { endSession } from './login-session';
 import { t } from '../i18n';
 import { api, HttpError, workspaceReadTimeout } from './api';
 import { applyThreadPatch, type ThreadPatch } from '../../shared/thread-patch';
@@ -689,6 +690,7 @@ export class ThreadStream {
     };
     socket.onclose = (event) => {
       if (this.stopped || this.socket !== socket) return;
+      if (event.code === 4001) endSession('expired');
       if ([4001, 4401, 4403, 1008].includes(event.code)) this.requireLogin();
       else lost();
     };

@@ -1,3 +1,4 @@
+import { checkSessionResponse } from './login-session';
 import { message } from '../i18n/messages';
 import { t } from '../i18n';
 import { HttpError } from './api';
@@ -11,6 +12,7 @@ export async function downloadThreadExport(threadId: string): Promise<{ partial:
     headers: { Accept: 'text/markdown' },
     signal: AbortSignal.timeout(35_000),
   });
+  checkSessionResponse(response.status);
   const contentType = response.headers.get('content-type') ?? '';
   if (!response.ok || !contentType.includes('text/markdown')) {
     if (contentType.includes('application/json')) {

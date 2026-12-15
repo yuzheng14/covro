@@ -308,7 +308,11 @@ export function Diagnostics({
         </dd>
         <dt>{t('errors:gateway_authentication')}</dt>
         <dd>
-          {system?.authMode === 'cloudflare-access' ? 'Cloudflare Access' : t('errors:local_mode')}
+          {system?.authMode === 'cloudflare-access'
+            ? 'Cloudflare Access'
+            : system?.authMode === 'password'
+              ? t('auth:password')
+              : t('errors:local_mode')}
         </dd>
       </dl>
       {system?.error && <p className="inline-error">{displayMessage(system.error)}</p>}

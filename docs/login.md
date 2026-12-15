@@ -1,0 +1,50 @@
+# Sign in to Covro · 登录 Covro
+
+## Set up a single administrator
+
+Use this mode when one person needs to reach a private Covro instance through an HTTPS reverse proxy. A signed-in browser has the operator's full workspace privileges. Keep the instance private until you have tested the sign-in page. Leave an existing Cloudflare Access deployment in its own mode.
+
+1. On the host, run `covro auth init`. Use `covro auth init --config /absolute/path/config.json` for an existing custom instance. Enter 15–256 characters twice at the terminal. The command accepts no password argument. It creates the default config if missing and leaves the active mode unchanged.
+2. Edit the same config on the host. Keep your existing data directory and other settings. Merge in the fields below and replace the domain with the exact HTTPS address, including any nondefault port.
+3. Restart that instance with your usual service manager. Check the configuration before exposing the proxy. A fresh browser should see a login screen and an unauthenticated request to `/api/projects` should return 401. A missing administrator password stops startup in password mode.
+4. Keep the host bound to loopback. Terminate TLS on the same host, preserve the original Host and Origin, and forward WebSocket upgrades. Use a dedicated hostname. HTTP is accepted only for loopback development. Use the production build for login.
+
+## 设置单管理员登录
+
+适合一个人通过 HTTPS 反向代理访问自己的 Covro。登录后拥有完整工作区权限。在确认登录页生效前，请勿公开代理入口。已有 Cloudflare Access 部署可以继续沿用原模式。
+
+1. 在主机终端运行 `covro auth init`。已有自定义配置时用 `covro auth init --config /绝对路径/config.json`。输入两次 15–256 个字符的密码。命令不接受密码参数。首次运行可创建默认配置，初始化本身不会开启登录。
+2. 在主机上编辑同一份配置。保留原有数据目录及其他设置，合并下方字段。将域名换成实际 HTTPS 地址，使用非默认端口时一并写入。
+3. 通过原来的服务管理方式重启该实例。先用新的浏览器确认显示登录页，未登录访问 `/api/projects` 应返回 401，再开放代理。密码模式缺少管理员凭证时，服务会拒绝启动。
+4. Covro 监听回环地址，使用生产构建。请在同一主机使用专用域名终止 TLS，保留原始 Host 和 Origin，转发 WebSocket 升级。仅本机回环地址允许 HTTP。
+
+```json
+{
+  "host": "127.0.0.1",
+  "port": 8787,
+  "publicOrigin": ["https://covro.example.com"],
+  "auth": { "mode": "password" }
+}
+```
+
+### Nginx
+
+Inside the existing HTTPS server block, use this location and keep the browser's Origin header intact. See [Nginx WebSocket proxying](https://nginx.org/en/docs/http/websocket.html).
+在已有的 HTTPS server 块内可使用以下配置。请保留浏览器发来的 Origin。上传较大附件时也要核对代理的请求体大小限制。
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+}
+```
+
+### Sessions and recovery · 登录与恢复
+
+- Tabs in the same browser profile share a host-only, Secure, HttpOnly cookie. The session expires after 24 hours, or 30 days if you choose to stay signed in. Browsers can restore session cookies. Sign out on shared computers. Revocation disconnects the browser without interrupting server tasks.
+- Use `covro auth reset` on the host if you lose access. Select the same config as before. Reset signs out all browsers and removes all passkeys. The private credential database at `dataDir/login/login.sqlite` is separate from application backups. Protect the directory and its backups. Web configuration imports cannot switch password mode on or off.
+- 同一浏览器配置中的标签页共享登录。普通登录最长 24 小时，勾选保持登录后最长 30 天。浏览器可能恢复会话 Cookie，共用电脑请主动退出。撤销登录只断开浏览器连接，后台任务继续。
+- 无法登录时，在主机运行 `covro auth reset`，使用与初始化相同的配置路径。重置会注销全部设备并移除全部通行密钥。凭证库 `dataDir/login/login.sqlite` 独立于应用备份，请单独保护该目录和备份。网页配置导入不能开启或关闭密码模式。

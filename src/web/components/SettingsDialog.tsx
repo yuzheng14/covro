@@ -12,17 +12,19 @@ import {
   Languages,
   Server,
   Settings,
+  ShieldCheck,
   SlidersHorizontal,
   FileText,
   FolderLock,
 } from 'lucide-react';
-import { changeLocale, currentLocale, t } from '../i18n';
-import { localeNames, supportedLocales, type Locale } from '../i18n/locales';
+import { t } from '../i18n';
 import { useTheme, setTheme, type Theme } from '../lib/theme';
 import type { SystemInfo } from '../../shared/types';
 import type { BrowserNotifications } from '../hooks/useBrowserNotifications';
 import { Button } from './ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { LanguageSelect } from './LanguageSelect';
+import { passwordMode } from '../lib/login-session';
+import { SecuritySettings } from './SecuritySettings';
 import { GlobalDefaultsDialog } from './GlobalDefaultsDialog';
 import { GlobalInstructionsEditor } from './GlobalInstructionsEditor';
 import { AccountUsage } from './AccountUsage';
@@ -37,7 +39,7 @@ import type { Updates } from '../hooks/useUpdates';
 import { Icon } from './Icon';
 import { ControlHint } from './ControlHint';
 
-export type SettingsCategory = 'general' | 'ai' | 'account' | 'service' | 'updates';
+export type SettingsCategory = 'general' | 'ai' | 'account' | 'security' | 'service' | 'updates';
 type Detail =
   'instructions' | 'network' | 'paths' | 'advanced' | 'restart' | 'backups' | 'previewAccess';
 export interface SettingsPage {
@@ -49,6 +51,7 @@ const categories = [
   { id: 'general', icon: SlidersHorizontal },
   { id: 'ai', icon: Bot },
   { id: 'account', icon: Gauge },
+  { id: 'security', icon: ShieldCheck },
   { id: 'service', icon: Server },
   { id: 'updates', icon: ArrowUpCircle },
 ] as const;
@@ -221,19 +224,21 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
       </header>
       <div className="settings-layout">
         <nav className="settings-nav" aria-label={t('sidebar:settings_categories')}>
-          {categories.map(({ id, icon: CategoryIcon }) => (
-            <Button
-              key={id}
-              data-settings-category={id}
-              variant="ghost"
-              aria-current={category === id ? 'page' : undefined}
-              onClick={() => navigate({ category: id })}
-            >
-              <CategoryIcon size={18} aria-hidden="true" />
-              <span>{t(`sidebar:settings_category_${id}`)}</span>
-              <ChevronRight className="settings-mobile-chevron" size={16} aria-hidden="true" />
-            </Button>
-          ))}
+          {categories
+            .filter(({ id }) => id !== 'security' || passwordMode)
+            .map(({ id, icon: CategoryIcon }) => (
+              <Button
+                key={id}
+                data-settings-category={id}
+                variant="ghost"
+                aria-current={category === id ? 'page' : undefined}
+                onClick={() => navigate({ category: id })}
+              >
+                <CategoryIcon size={18} aria-hidden="true" />
+                <span>{t(`sidebar:settings_category_${id}`)}</span>
+                <ChevronRight className="settings-mobile-chevron" size={16} aria-hidden="true" />
+              </Button>
+            ))}
         </nav>
         <div className="settings-content" ref={content} tabIndex={-1}>
           {!showIndex && (
@@ -311,21 +316,7 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                   <label className="language-selector">
                     <Languages size={18} aria-hidden="true" />
                     <span>{t('common:language')}</span>
-                    <Select
-                      value={currentLocale()}
-                      onValueChange={(value) => void changeLocale(value as Locale)}
-                    >
-                      <SelectTrigger aria-label={t('common:language')} data-value={currentLocale()}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {supportedLocales.map((locale) => (
-                          <SelectItem key={locale} value={locale} lang={locale}>
-                            {localeNames[locale]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <LanguageSelect />
                   </label>
                 </section>
                 <ShortcutSettings />
@@ -352,6 +343,8 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                   </section>
                 </GlobalDefaultsDialog>
               </>
+            ) : category === 'security' && passwordMode ? (
+              <SecuritySettings onClose={finishNavigation} />
             ) : category === 'account' ? (
               <AccountUsage
                 system={props.system}

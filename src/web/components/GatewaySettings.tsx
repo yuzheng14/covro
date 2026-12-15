@@ -566,7 +566,12 @@ export function GatewaySettings({
                               <span>{t('common:authentication_mode')}</span>
                               <Select
                                 value={form.mode}
-                                disabled={busy || !snapshot.writable}
+                                disabled={
+                                  busy ||
+                                  !snapshot.writable ||
+                                  form.mode === 'password' ||
+                                  running?.mode === 'password'
+                                }
                                 onValueChange={(value) =>
                                   setForm({ ...form, mode: value as ConfigForm['mode'] })
                                 }
@@ -575,6 +580,9 @@ export function GatewaySettings({
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
+                                  {form.mode === 'password' && (
+                                    <SelectItem value="password">{t('auth:password')}</SelectItem>
+                                  )}
                                   <SelectItem value="local">
                                     {t('settings:local_tailscale_local')}
                                   </SelectItem>
@@ -584,7 +592,9 @@ export function GatewaySettings({
                                 </SelectContent>
                               </Select>
                               <small>
-                                {t('settings:local_mode_listens_only_on_loopback_addresses_use')}
+                                {form.mode === 'password' || running?.mode === 'password'
+                                  ? t('auth:changeOnHost')
+                                  : t('settings:local_mode_listens_only_on_loopback_addresses_use')}
                               </small>
                               {form.mode !== running?.mode && (
                                 <small className="gateway-running">
