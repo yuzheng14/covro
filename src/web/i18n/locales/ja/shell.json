@@ -40,5 +40,7 @@
   "still_running_in_other_projects_switch_to_view_other": "他のプロジェクトで実行中：{{v0}}。表示や中断には該当プロジェクトに切り替えてください。",
   "still_running_in_other_projects_switch_to_view_one": "他のプロジェクトで実行中：{{v0}}。表示や中断には該当プロジェクトに切り替えてください。",
   "running_in_other_projects_other": " · 他の {{v0}} プロジェクトで実行中",
-  "running_in_other_projects_one": " · 他の {{v0}} プロジェクトで実行中"
+  "running_in_other_projects_one": " · 他の {{v0}} プロジェクトで実行中",
+  "server_sandbox": "サーバーサンドボックス",
+  "command_details": "コマンドの実行について"
 }

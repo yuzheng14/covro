@@ -173,6 +173,8 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
       await page.reload();
       await select('fixture-other', second);
       await open();
+      await expect(page.locator('.dev-preview-services li')).toHaveCount(1);
+      await expect(page.locator('.dev-preview-running')).toBeVisible();
       await expect(page.locator('.dev-preview-dialog')).not.toContainText('dev_');
       const box = await page.locator('.dev-preview-dialog').boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);
@@ -185,6 +187,7 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
   await open();
   await controlRuntime(page.request, { stopPreview: second });
   await expect(page.locator('.dev-preview-services button')).toBeDisabled();
+  await expect(page.locator('.dev-withdrawn')).toBeVisible();
   await capture('withdrawn');
   await page.keyboard.press('Escape');
   await openSettings();

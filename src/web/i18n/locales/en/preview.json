@@ -159,5 +159,9 @@
   "audio_error_network": "The audio could not be loaded. Try again.",
   "workspace_files": "{{v0}} files",
   "jump_file": "Jump to file",
-  "working_tree": "Working tree"
+  "working_tree": "Working tree",
+  "dev_session": "Services in this session",
+  "dev_scope": "All projects",
+  "dev_stale": "Service status unknown. Reconnecting…",
+  "dev_lost": "This service stopped or changed ports. Select a running service."
 }

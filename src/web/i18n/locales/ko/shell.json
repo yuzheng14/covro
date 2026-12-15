@@ -40,5 +40,7 @@
   "still_running_in_other_projects_switch_to_view_other": "다른 프로젝트에서 실행 중: {{v0}}. 해당 프로젝트로 전환하여 확인하거나 중단하세요.",
   "still_running_in_other_projects_switch_to_view_one": "다른 프로젝트에서 실행 중: {{v0}}. 해당 프로젝트로 전환하여 확인하거나 중단하세요.",
   "running_in_other_projects_other": " · 다른 프로젝트 {{v0}}개에서 실행 중",
-  "running_in_other_projects_one": " · 다른 프로젝트 {{v0}}개에서 실행 중"
+  "running_in_other_projects_one": " · 다른 프로젝트 {{v0}}개에서 실행 중",
+  "server_sandbox": "서버 샌드박스",
+  "command_details": "명령 실행 안내"
 }

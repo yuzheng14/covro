@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ExternalLink, Monitor, MonitorCog } from 'lucide-react';
+import { ExternalLink, Monitor, MonitorCog, Globe2, Terminal, ShieldAlert } from 'lucide-react';
 import type { PreviewSettings, PreviewSnapshot } from '../../shared/dev-preview';
 import { request } from '../lib/api';
 import { t } from '../i18n';
@@ -19,6 +19,7 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
   const [snapshot, setSnapshot] = useState<PreviewSnapshot>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [disconnected, setDisconnected] = useState(false);
   const [changed, setChanged] = useState(false);
   const saving = useRef(false);
   const revision = useRef(0);
@@ -27,6 +28,8 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     setSnapshot(undefined);
+    setError(false);
+    setDisconnected(false);
     const refresh = async () => {
       const started = revision.current;
       try {
@@ -47,10 +50,10 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
             };
         if (!controller.signal.aborted && !saving.current && started === revision.current) {
           setSnapshot(value);
-          setError(false);
+          setDisconnected(false);
         }
       } catch {
-        if (!controller.signal.aborted) setError(true);
+        if (!controller.signal.aborted) setDisconnected(true);
       }
       if (!controller.signal.aborted) timer = setTimeout(() => void refresh(), open ? 1000 : 3000);
     };
@@ -60,7 +63,9 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
       clearTimeout(timer);
     };
   }, [threadId, open, settingsOnly]);
-  const running = snapshot?.services.filter((service) => service.status === 'running').length ?? 0;
+  const running = disconnected
+    ? 0
+    : (snapshot?.services.filter((service) => service.status === 'running').length ?? 0);
   const configure = async (settings: PreviewSettings) => {
     if (saving.current) return;
     revision.current++;
@@ -142,6 +147,15 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
           onClose={() => setOpen(false)}
           className="dev-preview-dialog"
         >
+          <div className="dev-source">
+            <Globe2 size={16} aria-hidden="true" />
+            {t(settingsOnly ? 'preview:dev_scope' : 'preview:dev_session')}
+          </div>
+          {disconnected && (
+            <p className="dev-preview-notice" role="status">
+              {t('preview:dev_stale')}
+            </p>
+          )}
           {settingsOnly && (
             <div className="dev-preview-settings">
               <label htmlFor={enableId}>
@@ -149,7 +163,7 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
                 <Switch
                   id={enableId}
                   checked={snapshot?.settings.enabled ?? false}
-                  disabled={!snapshot}
+                  disabled={!snapshot || disconnected}
                   aria-disabled={busy || undefined}
                   onCheckedChange={(checked) =>
                     void configure({
@@ -165,7 +179,7 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
                   id={fullId}
                   aria-describedby={riskId}
                   checked={snapshot?.settings.fullRequests ?? false}
-                  disabled={!snapshot?.settings.enabled}
+                  disabled={!snapshot?.settings.enabled || disconnected}
                   aria-disabled={busy || undefined}
                   onCheckedChange={(checked) =>
                     void configure({ enabled: true, fullRequests: checked })
@@ -173,6 +187,7 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
                 />
               </label>
               <p className="dev-preview-risk" id={riskId}>
+                <ShieldAlert size={17} aria-hidden="true" />
                 {t('preview:dev_risk')}
               </p>
             </div>
@@ -183,7 +198,10 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
               {t('preview:dev_reopen')}
             </p>
           )}
-          {!settingsOnly && (
+          {!settingsOnly && !snapshot && !disconnected && (
+            <p role="status">{t('common:loading_2')}</p>
+          )}
+          {!settingsOnly && snapshot && (
             <>
               {snapshot?.error && <p role="status">{t('preview:dev_inspection_failed')}</p>}
               {snapshot?.available === false ? (
@@ -195,7 +213,7 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
                   )}
                   <ul className="dev-preview-services">
                     {snapshot.services.map((service) => (
-                      <li key={service.id}>
+                      <li key={service.id} data-state={disconnected ? 'offline' : service.status}>
                         <div className="dev-preview-service">
                           <strong title={service.projectName}>
                             {service.projectId === null
@@ -204,21 +222,37 @@ export function DevPreview({ threadId }: { threadId: string } | { threadId?: nev
                           </strong>
                           <code>:{service.port}</code>
                           <span
-                            className={service.status === 'running' ? 'dev-preview-running' : ''}
+                            className={
+                              !disconnected && service.status === 'running'
+                                ? 'dev-preview-running'
+                                : ''
+                            }
                           >
                             {t(
-                              service.status === 'running'
-                                ? 'preview:dev_running'
-                                : 'preview:dev_withdrawn',
+                              disconnected
+                                ? 'shell:result_unknown'
+                                : service.status === 'running'
+                                  ? 'preview:dev_running'
+                                  : 'preview:dev_withdrawn',
                             )}
                           </span>
                         </div>
-                        <code className="dev-preview-command">{service.command}</code>
+                        <code className="dev-preview-command">
+                          <Terminal size={14} aria-hidden="true" />
+                          {service.command}
+                        </code>
+                        {service.status === 'withdrawn' && (
+                          <span className="dev-withdrawn">{t('preview:dev_lost')}</span>
+                        )}
                         <Button
                           size="sm"
                           variant="secondary"
                           disabled={
-                            !snapshot.settings.enabled || busy || service.status !== 'running'
+                            disconnected ||
+                            !!snapshot.error ||
+                            !snapshot.settings.enabled ||
+                            busy ||
+                            service.status !== 'running'
                           }
                           onClick={() => void launch(service.id)}
                         >

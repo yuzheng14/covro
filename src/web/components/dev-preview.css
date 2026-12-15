@@ -96,3 +96,112 @@
     justify-self: start;
   }
 }
+.dev-source,
+.dev-preview-command,
+.dev-preview-risk,
+.dev-preview-service > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dev-source {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.dev-preview-settings {
+  border: 0;
+  padding: 0;
+  gap: 0;
+}
+.dev-preview-settings label {
+  padding: 12px 0;
+  font-size: 14px;
+  border-top: 1px solid var(--border);
+}
+.dev-preview-risk {
+  padding: 12px;
+  margin: 0;
+  align-items: start;
+  background: var(--destructive-soft);
+  border-radius: 10px;
+}
+.dev-preview-risk svg,
+.dev-preview-command svg {
+  flex: none;
+}
+.dev-preview-services {
+  display: grid;
+  gap: 10px;
+}
+.dev-preview-services li {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+.dev-preview-services li[data-state='running'] {
+  border-color: var(--control-border);
+}
+.dev-preview-service strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dev-preview-service > code {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.dev-preview-service > span {
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+.dev-preview-service > .dev-preview-running {
+  background: var(--accent-soft);
+}
+.dev-preview-service > span::before {
+  content: '';
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dev-preview-command {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.dev-withdrawn {
+  grid-column: 1/-1;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.dev-preview-notice {
+  background: var(--warning-soft);
+  color: var(--warning);
+  padding: 10px;
+  border-radius: 10px;
+}
+.dev-preview-empty {
+  text-align: center;
+  background: var(--surface-muted);
+  padding: 24px 12px;
+  border-radius: 12px;
+}
+@media (max-width: 480px) {
+  .dev-preview-services li > button {
+    width: 100%;
+    min-height: 40px;
+    justify-self: stretch;
+    justify-content: center;
+    grid-row: auto;
+  }
+  .dev-preview-services li {
+    padding: 12px;
+    gap: 12px;
+  }
+  .dev-preview-dialog {
+    padding: 16px;
+  }
+}
