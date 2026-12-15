@@ -2,7 +2,7 @@ import type { SessionLoopTask } from '../../shared/session-loop';
 import { useSessionLoops, type RunLoopOperation } from '../hooks/useSessionLoops';
 import { t } from '../i18n';
 import { displayMessage } from '../i18n/messages';
-import { Icon } from './Icon';
+import { ArrowUpRight } from 'lucide-react';
 import { SessionLoopRow } from './SessionLoopRow';
 
 export function LoopTasks({
@@ -23,7 +23,7 @@ export function LoopTasks({
   return (
     <>
       {error && (
-        <p role="alert" className="inline-error">
+        <p role="alert" className="task-error">
           {displayMessage(error)}
         </p>
       )}
@@ -32,7 +32,7 @@ export function LoopTasks({
           {t('common:loading_2')}
         </p>
       )}
-      {loops?.length === 0 && <p className="subtle">{t('sidebar:loop_tasks_empty')}</p>}
+      {!error && loops?.length === 0 && <p className="subtle">{t('sidebar:loop_tasks_empty')}</p>}
       <div className="session-loop-list" aria-live="polite">
         {loops?.map((loop) => (
           <SessionLoopRow
@@ -48,12 +48,13 @@ export function LoopTasks({
                 onClick={() => onOpenThread(loop)}
               >
                 <span>
-                  <strong className="session-loop-prompt">{loop.prompt}</strong>
-                  <span>
-                    {loop.projectName ?? t('common:unassigned')} · {loop.threadTitle}
+                  <span className="loop-task-source">
+                    {loop.projectName ?? t('common:unassigned')} ·{' '}
+                    {loop.threadTitle || loop.threadId.slice(-8)}
+                    <ArrowUpRight size={15} aria-hidden="true" />
                   </span>
+                  <strong className="session-loop-prompt">{loop.prompt}</strong>
                 </span>
-                <Icon name="chevron" size={14} />
               </button>
             }
           />

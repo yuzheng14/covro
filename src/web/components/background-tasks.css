@@ -1,36 +1,51 @@
+.background-tasks-dialog[open],
+.session-loop-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(700px, calc(100vw - 24px));
+  max-height: min(850px, calc(100dvh - 32px));
+  padding: 20px 24px;
+  overflow: hidden;
+}
+.background-tasks-dialog > :not(.session-loop-list, .background-task-list),
+.session-loop-dialog > :not(.session-loop-list) {
+  flex-shrink: 0;
+}
 .background-task-sections {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
+  margin-bottom: 4px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
-
 .background-task-sections > button[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent);
 }
-
-.background-task-row.loop-task-link {
-  padding: 3px 4px;
-  margin-bottom: 5px;
-  border-radius: 4px;
-}
-
-.loop-task-link span span {
-  color: var(--muted);
+.task-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--destructive);
   overflow-wrap: anywhere;
 }
-
-.background-task-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  max-height: 55dvh;
-  overflow-y: auto;
+.task-error .button {
+  flex: none;
 }
-.background-task-list li + li {
+.background-task-list,
+.session-loop-list {
+  list-style: none;
+  padding: 4px;
+  margin: 0 -4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.background-task-list li + li,
+.session-loop-row + .session-loop-row {
   border-top: 1px solid var(--border);
 }
 .background-task-row {
@@ -38,60 +53,192 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 14px 4px;
+  padding: 14px 6px;
   text-align: start;
-  color: inherit;
+  color: var(--text);
   border: 0;
+  border-radius: 8px;
   background: transparent;
-  cursor: pointer;
+  overflow-wrap: anywhere;
 }
-.background-task-row:hover {
-  background: var(--accent-soft);
+.background-task-list .background-task-row:hover {
+  background: var(--surface-muted);
 }
 .background-task-row > span {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   flex: 1;
   min-width: 0;
 }
 .background-task-row strong {
   font-size: 14px;
-  overflow-wrap: anywhere;
+  font-weight: 600;
 }
 .background-task-row span span {
   font-size: 13px;
 }
 .background-task-row code {
-  font-size: 11px;
-  color: var(--muted);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.background-task-row svg {
+  flex: none;
+}
+.background-task-list li[data-state='cloning'] :is(span span, svg:first-child),
+.background-task-list li[data-state='completed'] svg:first-child {
+  color: var(--accent);
+}
+.background-task-list
+  li:is([data-state='failed'], [data-state='registration-failed'], [data-state='interrupted'])
+  :is(span span, svg:first-child) {
+  color: var(--destructive);
+}
+.session-loop-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
-.background-task-row > svg {
-  flex-shrink: 0;
+.session-loop-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.session-loop-row p {
+  margin: 0;
+}
+.session-loop-summary,
+.session-loop-prompt {
+  white-space: pre-wrap;
+  color: var(--text);
+}
+.session-loop-prompt {
+  font-size: 14px;
+  font-weight: 600;
+}
+.loop-task-link {
+  padding: 0;
+  min-height: 44px;
+}
+.loop-task-source,
+.session-loop-next {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.loop-task-source {
+  color: var(--accent);
+  font-weight: 500;
+}
+.loop-task-link:hover .loop-task-source {
+  text-decoration: underline;
+}
+.session-loop-next svg {
+  flex: none;
+}
+.session-loop-schedule strong {
+  font-weight: 500;
+}
+.session-loop-row[data-state='active'] .session-loop-schedule strong {
+  color: var(--accent);
+}
+.session-loop-reason,
+.session-loop-row[data-state='paused'] .session-loop-schedule strong {
+  color: var(--warning);
+}
+.session-loop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.session-loop-dialog > .button {
+  align-self: flex-end;
+  margin-top: 12px;
+}
+.session-loop-create {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.session-loop-create .project-field {
+  margin: 0;
+  min-width: 0;
+}
+.session-loop-create textarea {
+  max-height: 18dvh;
+}
+.session-loop-dialog .session-loop-list:empty {
+  padding: 0;
+}
+.session-loop-dialog .session-loop-list > p {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.session-loop-dialog:has(.session-loop-create) .session-loop-list:not(:empty) {
+  min-height: 90px;
+}
+.session-loop-dialog[open] {
+  overflow: auto;
 }
 .background-task-notice {
   position: fixed;
   z-index: 40;
-  right: 20px;
+  right: 16px;
   top: 112px;
   max-width: min(500px, calc(100vw - 32px));
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  background: white;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  padding: 8px 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
   box-shadow: 0 4px 22px #0001;
-  font-size: 13px;
+  font-size: 14px;
 }
 .background-task-notice > span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
-  .background-task-notice {
-    top: 110px;
-    right: 16px;
+  .background-tasks-dialog[open],
+  .session-loop-dialog[open] {
+    padding: 12px 16px;
+    max-height: calc(100dvh - 24px);
   }
+  .background-tasks-dialog .button,
+  .session-loop-dialog .button,
+  .background-task-notice .button {
+    min-height: 44px;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .session-loop-create .project-field :is(input, textarea) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .session-loop-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .background-task-sections > button {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.session-loop-create .project-field [aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+.session-loop-create .task-error {
+  color: var(--destructive);
+  margin: -6px 0 0;
 }

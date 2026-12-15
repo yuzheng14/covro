@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { t } from '../i18n';
+import './session-notifications.css';
 
 export function SessionNotifications({
   muted,
@@ -30,7 +31,7 @@ export function SessionNotifications({
     <fieldset
       className="session-notifications"
       data-compact-action=""
-      disabled={disabled}
+      disabled={disabled || saving}
       aria-busy={saving}
     >
       <legend>{t('notifications:session_notifications')}</legend>
