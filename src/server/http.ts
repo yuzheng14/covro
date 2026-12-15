@@ -1,3 +1,7 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { LoginGateway } from './login/gateway.js';
+import { loginRoutes } from './login/routes.js';
 import { saveGlobalDefaultsSchema } from '../shared/global-defaults.js';
 import { randomUUID } from 'node:crypto';
 import { nullLogger, type Logger } from '../logging/logger.js';
@@ -24,6 +28,7 @@ import { attachmentId, attachmentOwner, uploadHeader } from './attachments.js';
 import {
   isAttachmentUpload,
   createAuthenticator,
+  createRequestValidator,
   type Authenticator,
   type Identity,
 } from './auth.js';
@@ -50,6 +55,7 @@ export interface HttpDependencies {
   staticDir: string;
   instanceId?: string;
   authenticate?: Authenticator;
+  login?: LoginGateway;
   updates?: UpdateController;
   backups?: BackupController;
   restart?: RestartController;
@@ -60,7 +66,8 @@ export function createApp({
   service,
   staticDir,
   instanceId,
-  authenticate = createAuthenticator(config),
+  login,
+  authenticate = createAuthenticator(config, undefined, login),
   updates,
   backups,
   restart,
@@ -142,6 +149,21 @@ export function createApp({
     }
     return preview.handle(c.req.raw);
   });
+  const site = staticSite(staticDir, config.auth.mode === 'password');
+  if (config.auth.mode === 'password' && login) {
+    const validate = createRequestValidator(config);
+    app.use('/api/auth/*', async (c, next) => {
+      validate(c.req.raw);
+      await next();
+    });
+    app.route('/api/auth', loginRoutes(login));
+    // Only the static app is public. Never fall through to an API on a miss.
+    app.get('*', (c, next) => {
+      if (/^\/(?:api|ws)(?:\/|$)/.test(c.req.path)) return next();
+      validate(c.req.raw);
+      return site.fetch(c.req.raw);
+    });
+  }
   app.use('*', async (c, next) => {
     c.set('identity', await authenticate(c.req.raw, c.req.path === '/ws'));
     await next();
@@ -185,15 +207,18 @@ export function createApp({
         ...(await preview.discovery.snapshot(schemas.idSchema.parse(c.req.param('id')))),
       }),
     );
-    app.post('/api/preview/services/:id/open', async (c) =>
-      c.json(
-        await preview.open(
-          schemas.idSchema.parse(c.req.param('id')),
-          c.get('identity'),
-          c.req.header('origin'),
-        ),
-      ),
-    );
+    app.post('/api/preview/services/:id/open', async (c) => {
+      const opened = await preview.open(
+        schemas.idSchema.parse(c.req.param('id')),
+        c.get('identity'),
+        c.req.header('origin'),
+      );
+      if (login) {
+        const resource = preview.resourceCookie(opened.url);
+        if (resource) c.header('Set-Cookie', resource);
+      }
+      return c.json(opened);
+    });
   }
   if (backups) {
     app.get('/api/backups', async (c) => c.json(await backups.status()));
@@ -879,7 +904,13 @@ export function createApp({
   app.all('/ws/*', () => {
     throw new AppError('NOT_FOUND', 'WebSocket route not found', 404);
   });
-  app.use('*', async (c, next) => {
+  app.route('/', site);
+  return app;
+}
+
+function staticSite(staticDir: string, password: boolean) {
+  const site = new Hono();
+  site.use('*', async (c, next) => {
     if (!c.req.path.startsWith('/assets/')) c.header('Cache-Control', 'no-store');
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Referrer-Policy', 'same-origin');
@@ -891,12 +922,27 @@ export function createApp({
     );
     await next();
   });
-  app.get('*', serveStatic({ root: staticDir }));
-  app.get('*', async (c, next) => {
+  if (password) {
+    site.get('*', async (c, next) => {
+      const path = c.req.path;
+      if (
+        path !== '/' &&
+        path !== '/index.html' &&
+        (!c.req.header('accept')?.includes('text/html') || /\.[^/]+$/.test(path))
+      )
+        return next();
+      const html = await readFile(join(staticDir, 'index.html'), 'utf8');
+      return c.html(html.replace('<head>', '<head><meta name="covro-auth" content="password">'));
+    });
+  }
+  site.get('*', serveStatic({ root: staticDir }));
+  site.get('*', async (c, next) => {
     if (!c.req.header('accept')?.includes('text/html') || /\.[^/]+$/.test(c.req.path))
       return c.json({ error: { code: 'NOT_FOUND', message: 'Resource not found' } }, 404);
     return serveStatic({ path: `${staticDir}/index.html` })(c, next);
   });
-  app.notFound((c) => c.json({ error: { code: 'NOT_FOUND', message: 'Resource not found' } }, 404));
-  return app;
+  site.notFound((c) =>
+    c.json({ error: { code: 'NOT_FOUND', message: 'Resource not found' } }, 404),
+  );
+  return site;
 }

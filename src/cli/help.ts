@@ -16,6 +16,13 @@ const options = {
   '--data-dir': ['DIR', 'Use the original data directory in place of config.'],
 } as const;
 
+export const authUsage = '用法：covro auth init|reset [--config FILE]，请在终端中输入密码。';
+
+// Never echo a possible password, even for invalid flags such as --password=...
+export function unknownArgument(command: string | undefined, arg: string) {
+  return new Error(command === 'auth' ? authUsage : `Unknown argument: ${arg}`);
+}
+
 type Option = keyof typeof options;
 function isOption(arg: string): arg is Option {
   return Object.hasOwn(options, arg);
@@ -57,6 +64,20 @@ const root: Help = {
     doctor: {
       summary: 'Check the running instance and its GitHub credential access.',
       note: 'Reports diagnostics without printing credentials.',
+    },
+    auth: {
+      summary: 'Manage the administrator password on the Covro host.',
+      usage: '<init|reset> [options]',
+      commands: {
+        init: {
+          summary: 'Set the first administrator password in an interactive terminal.',
+          note: 'To enable login, set auth.mode to "password" in config.json and restart Covro.',
+        },
+        reset: {
+          summary: 'Reset the administrator password in an interactive terminal.',
+          note: 'Reset signs out all devices and removes all registered passkeys.',
+        },
+      },
     },
     logs: {
       summary: 'Read structured logs for the selected instance.',
@@ -179,7 +200,7 @@ export function getHelp(args: string[]) {
   }
   const [command, subcommand] = positional;
   if (!requested && command !== 'help') return;
-  if (unknown) throw new Error(`Unknown argument: ${unknown}`);
+  if (unknown) throw unknownArgument(command, unknown);
   if (!command || command === 'help') {
     if (subcommand) throw new Error('Too many arguments');
     return render(root, []);
@@ -190,6 +211,7 @@ export function getHelp(args: string[]) {
     throw new Error('Too many arguments');
   if (!subcommand) return render(help, [command]);
   const child = subcommandHelp(help, subcommand);
+  if (!child && command === 'auth') throw new Error(authUsage);
   if (!child) throw new Error(`Unknown command: covro ${command} ${subcommand}`);
   return render(child, [command, subcommand]);
 }

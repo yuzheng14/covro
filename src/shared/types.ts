@@ -612,7 +612,7 @@ export interface SystemInfo {
   compatibilityConfirmation: 'not-required' | 'required' | 'confirmed';
   codexEpoch: string;
   authenticated: boolean | null;
-  authMode: 'local' | 'cloudflare-access';
+  authMode: 'local' | 'password' | 'cloudflare-access';
   models: ModelInfo[];
   capabilities: string[];
   error?: string;

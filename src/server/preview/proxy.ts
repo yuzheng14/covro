@@ -56,6 +56,8 @@ interface Grant {
   id: string;
   serviceId: string;
   subject?: string;
+  unwatch?: () => void;
+  previewToken?: string;
   origin: string;
   expires: number;
   stop: Set<() => void>;
@@ -172,11 +174,26 @@ export class PreviewProxy {
       expires: Math.min(Date.now() + 60 * 60_000, identity.expiresAt ?? Infinity),
       stop: new Set(),
     };
+    if (this.config.auth.mode === 'password') {
+      if (!identity.subject || !identity.onRevoked)
+        reject('PREVIEW_IDENTITY', 'Login required', 401);
+      grant.previewToken = randomBytes(32).toString('base64url');
+      grant.unwatch = identity.onRevoked(() => this.revoke(grant));
+    }
     this.grants.set(grant.id, grant);
     this.logger.info('preview.opened', { state: this.settings.fullRequests ? 'full' : 'strict' });
     return { url: `/preview/${grant.id}/`, expiresAt: grant.expires };
   }
+  // Opaque-origin scripts cannot rely on the Lax management cookie. This
+  // grant-specific cookie authorizes only the opened preview, never the API.
+  resourceCookie(url: string) {
+    const grant = this.grants.get(url.split('/')[2] ?? '');
+    if (!grant?.previewToken) return;
+    const age = Math.max(0, Math.floor((grant.expires - Date.now()) / 1000));
+    return `__Secure-covro-preview=${grant.previewToken}; Path=/preview/${grant.id}/; Secure; HttpOnly; SameSite=None; Max-Age=${age}`;
+  }
   private revoke(grant: Grant) {
+    grant.unwatch?.();
     this.logger.debug('preview.revoked', { reason: 'capability_withdrawn' });
     this.grants.delete(grant.id);
     this.adapter.forget?.(`/preview/${grant.id}/`);
@@ -213,15 +230,23 @@ export class PreviewProxy {
       reject('INVALID_ORIGIN', 'Invalid preview request origin');
     // Separate route authorization, after capability lookup. Management authentication
     // remains unchanged and still rejects Origin:null. null is never an identity.
-    const headers = new Headers();
-    for (const name of ['host', 'cf-access-jwt-assertion']) {
-      const value = request.headers.get(name);
-      if (value) headers.set(name, value);
+    const resource =
+      grant.previewToken &&
+      request.headers
+        .get('cookie')
+        ?.split(';')
+        .some((v) => v.trim() === '__Secure-covro-preview=' + grant.previewToken);
+    if (!resource) {
+      const headers = new Headers();
+      for (const name of ['host', 'cf-access-jwt-assertion', 'cookie']) {
+        const value = request.headers.get(name);
+        if (value) headers.set(name, value);
+      }
+      const identity = await this.authenticate(new Request(request.url, { headers }));
+      grant.expires = Math.min(grant.expires, identity.expiresAt ?? Infinity);
+      if (identity.subject !== grant.subject)
+        reject('PREVIEW_IDENTITY', 'Preview belongs to a different identity');
     }
-    const identity = await this.authenticate(new Request(request.url, { headers }));
-    grant.expires = Math.min(grant.expires, identity.expiresAt ?? Infinity);
-    if (identity.subject !== grant.subject)
-      reject('PREVIEW_IDENTITY', 'Preview belongs to a different identity');
     const run = await this.discovery.verify(grant.serviceId);
     this.active(grant);
     const path = match![2]! + url.search;

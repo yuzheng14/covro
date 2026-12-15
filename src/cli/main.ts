@@ -1,5 +1,5 @@
 import { readLogs, parseSince, validateQuery, type LogQuery } from './logs.js';
-import { argumentEntries } from './help.js';
+import { argumentEntries, authUsage, unknownArgument } from './help.js';
 import type { LogLevel } from '../logging/logger.js';
 import { backupCommand } from './backup.js';
 import type { UpdateStatus } from '../shared/updates.js';
@@ -16,6 +16,7 @@ import { loadConfig } from '../server/config.js';
 
 export function parseArguments(args: string[]) {
   const positional: string[] = [];
+  let unknown: string | undefined;
   let configPath: string | undefined;
   let channel: 'stable' | 'beta' | 'dev' | undefined;
   let confirm: string | undefined;
@@ -38,15 +39,18 @@ export function parseArguments(args: string[]) {
     else if (arg === '--data-dir' && value) recoveryDataDir = value;
     else if (arg === '--allow-downgrade') allowDowngrade = true;
     else if (arg === '--allow-unverified-codex') allowUnverifiedCodex = true;
-    else if (arg.startsWith('-') && arg !== '--version')
-      throw new Error(`Unknown argument: ${arg}`);
+    else if (arg.startsWith('-') && arg !== '--version') unknown ??= arg;
     else positional.push(arg);
   }
   const [command = 'start', subcommand, backupId] = positional;
+  if (unknown) throw unknownArgument(command, unknown);
   if (
-    positional.length > (command === 'backup' ? 3 : ['service', 'update'].includes(command) ? 2 : 1)
+    positional.length >
+    (command === 'backup' ? 3 : ['auth', 'service', 'update'].includes(command) ? 2 : 1)
   )
     throw new Error('Too many arguments');
+  if (command === 'auth' && subcommand !== 'init' && subcommand !== 'reset')
+    throw new Error(authUsage);
   if (Object.keys(logQuery).length && command !== 'logs')
     throw new Error('Log options require covro logs');
   validateQuery(logQuery);
@@ -65,6 +69,7 @@ export function parseArguments(args: string[]) {
     allowDowngrade,
     allowUnverifiedCodex,
     logQuery,
+    explicitConfig: configPath !== undefined,
     location: paths(configPath),
   };
 }
@@ -90,13 +95,17 @@ export async function runCommand(args: string[]) {
     allowDowngrade,
     allowUnverifiedCodex,
     location,
+    explicitConfig,
     logQuery,
   } = parseArguments(args);
   if (command === '--version') {
     console.log(packageInfo.version);
     return;
   }
-  if (command === 'backup') {
+  if (command === 'auth') {
+    const { authCommand } = await import('./auth.js');
+    console.log(await authCommand(location, { reset: subcommand === 'reset', explicitConfig }));
+  } else if (command === 'backup') {
     console.log(
       JSON.stringify(
         await backupCommand(location, subcommand, backupId, confirm, recoveryDataDir),

@@ -90,10 +90,19 @@ export class ConfigStore {
   async previewImport(input: unknown) {
     const imported = parseFileConfig(importSchema.parse(input).config);
     const { saved } = await this.read();
-    const preserved = (['dataDir', 'projects'] as const).filter(
-      (key) => !same(imported[key], saved[key]),
-    );
-    return { config: { ...imported, dataDir: saved.dataDir, projects: saved.projects }, preserved };
+    const protectedAuth = saved.auth.mode === 'password' || imported.auth.mode === 'password';
+    const preserved = (
+      ['dataDir', 'projects', ...(protectedAuth ? ['auth' as const] : [])] as const
+    ).filter((key) => !same(imported[key], saved[key]));
+    return {
+      config: {
+        ...imported,
+        ...(protectedAuth ? { auth: saved.auth } : {}),
+        dataDir: saved.dataDir,
+        projects: saved.projects,
+      },
+      preserved,
+    };
   }
 
   async export() {
@@ -120,6 +129,12 @@ export class ConfigStore {
           'CONFIG_CONFLICT',
           '配置文件已被其他页面或程序修改。请重新读取后再保存。',
           409,
+        );
+      if ((config.auth.mode === 'password') !== (current.saved.auth.mode === 'password'))
+        throw new AppError(
+          'CONFIG_PROTECTED',
+          'Change password authentication mode on the host.',
+          400,
         );
       if (
         config.dataDir !== current.saved.dataDir ||

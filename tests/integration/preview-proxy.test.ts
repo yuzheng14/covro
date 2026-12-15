@@ -1,3 +1,6 @@
+import { LoginStore } from '../../src/server/login/store.js';
+import { LoginGateway } from '../../src/server/login/gateway.js';
+import { nullLogger } from '../../src/logging/logger.js';
 import { createServer } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
@@ -18,7 +21,13 @@ afterEach(async () => {
   for (const close of cleanups.splice(0).reverse()) await close();
 });
 async function harness(
-  options: { origin?: string; access?: boolean; key?: CryptoKey; identity?: Identity } = {},
+  options: {
+    origin?: string;
+    password?: boolean;
+    access?: boolean;
+    key?: CryptoKey;
+    identity?: Identity;
+  } = {},
 ) {
   const received: { path: string; method: string; headers: Record<string, unknown> }[] = [];
   const upstream = createServer((req, res) => {
@@ -53,6 +62,7 @@ async function harness(
     {
       dataDir,
       publicOrigin: [origin],
+      ...(options.password ? { auth: { mode: 'password' } } : {}),
       ...(options.access
         ? {
             auth: {
@@ -105,7 +115,15 @@ async function harness(
     }),
     inspector,
   );
-  const authenticate = createAuthenticator(config, options.key);
+  let login: LoginGateway | undefined;
+  if (options.password) {
+    const owner = new LoginStore(dataDir);
+    await owner.setPassword('preview device fixture', false);
+    owner.close();
+    login = new LoginGateway(dataDir, nullLogger);
+    cleanups.push(async () => login?.close());
+  }
+  const authenticate = createAuthenticator(config, options.key, login);
   const proxy = new PreviewProxy(discovery, config, authenticate);
   cleanups.push(async () => proxy.close());
   for (const fn of events)
@@ -124,7 +142,18 @@ async function harness(
   };
   const request = (path: string, init?: RequestInit) =>
     proxy.handle(new Request(`http://${new URL(origin).host}${path}`, init));
-  return { proxy, discovery, authenticate, inspector, received, open, request, run, dataDir };
+  return {
+    proxy,
+    login,
+    discovery,
+    authenticate,
+    inspector,
+    received,
+    open,
+    request,
+    run,
+    dataDir,
+  };
 }
 
 it('defaults closed, requires a server grant, filters each resource response, and rejects writes before forwarding', async () => {
@@ -287,4 +316,34 @@ it('binds opaque-origin resources to a verified Access subject and the authentic
       }),
     ),
   ).rejects.toMatchObject({ code: 'INVALID_ORIGIN' });
+});
+
+it('limits sandbox cookies to one authenticated preview and withdraws them with the device', async () => {
+  const h = await harness({ password: true });
+  const login = h.login!;
+  const { token, session } = await login.store.login('preview device fixture', 'Device', false);
+  const mainCookie = login.cookie(token, session).split(';')[0]!;
+  const identity = await h.authenticate(
+    new Request('http://127.0.0.1:8787/api/system', { headers: { cookie: mainCookie } }),
+  );
+  await h.proxy.configure({ enabled: true, fullRequests: false });
+  const url = (await h.proxy.open(h.run.id, identity)).url;
+  const setCookie = h.proxy.resourceCookie(url)!;
+  expect(setCookie).toContain('Path=' + url + '; Secure; HttpOnly; SameSite=None');
+  const cookie = setCookie.split(';')[0]!;
+  const headers = { cookie, origin: 'null' };
+  expect((await h.request(url, { headers })).status).toBe(200);
+  expect((await h.request(url, { headers: { cookie: mainCookie } })).status).toBe(200);
+  for (const request of h.received) expect(request.headers.cookie).toBeUndefined();
+  const otherUrl = (await h.proxy.open(h.run.id, identity)).url;
+  await expect(h.request(otherUrl, { headers })).rejects.toMatchObject({ status: 401 });
+  await expect(h.request(url, { headers: { origin: 'null' } })).rejects.toMatchObject({
+    status: 401,
+  });
+  await expect(
+    h.authenticate(new Request('http://127.0.0.1:8787/api/system', { headers: { cookie } })),
+  ).rejects.toMatchObject({ status: 401 });
+  login.store.revoke(session.id);
+  login.sweep();
+  await expect(h.request(url, { headers })).rejects.toMatchObject({ status: 410 });
 });

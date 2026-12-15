@@ -12,7 +12,10 @@ export interface GatewayConfig {
     requestTimeoutMs: number;
     maxLineBytes: number;
   };
-  auth: { mode: 'local' } | { mode: 'cloudflare-access'; issuer: string; audience: string };
+  auth:
+    | { mode: 'local' }
+    | { mode: 'password' }
+    | { mode: 'cloudflare-access'; issuer: string; audience: string };
   projects: { id: string; name: string; path: string }[];
   limits: { eventBytes: number; wsBytes: number; itemBytes: number };
 }

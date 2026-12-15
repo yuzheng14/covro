@@ -105,7 +105,19 @@ export function socketHandlers(
   let stopRuntime: (() => void) | undefined;
   let stopOverview: (() => void) | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
+  let unwatch: (() => void) | undefined;
+  let revoked = false;
+  const dispose = () => {
+    clear();
+    stopRuntime?.();
+    stopOverview?.();
+    stopOverview = stopRuntime = undefined;
+    unwatch?.();
+    unwatch = undefined;
+    clearTimeout(expiry);
+  };
   const send = (ws: WSContext<WebSocketLike>, message: ServerMessage) => {
+    if (revoked) return;
     const raw = ws.raw as WebSocket | undefined;
     sendBounded(
       raw ?? {
@@ -121,16 +133,33 @@ export function socketHandlers(
   };
   return {
     onOpen(_event, ws) {
+      const expire = () => {
+        revoked = true;
+        dispose();
+        ws.close(4001, 'Authentication expired');
+      };
+      try {
+        unwatch = identity.onRevoked?.(expire);
+      } catch {
+        expire();
+        return;
+      }
       logger.debug('websocket.connected');
       stopRuntime = service.subscribeRuntime((message) => send(ws, message));
       if (overview) stopOverview = service.subscribeOverview((message) => send(ws, message));
-      if (identity.expiresAt)
-        expiry = setTimeout(
-          () => ws.close(4001, 'Authentication expired'),
-          Math.min(2_147_483_647, Math.max(1, identity.expiresAt - Date.now())),
-        );
+      // Remembered sessions may outlive the maximum delay of a Node timer.
+      const until = identity.expiresAt;
+      if (until) {
+        const check = () => {
+          const remaining = until - Date.now();
+          if (remaining <= 0) expire();
+          else expiry = setTimeout(check, Math.min(2_147_483_647, remaining));
+        };
+        check();
+      }
     },
     async onMessage(event, ws) {
+      if (revoked) return;
       let scoped: { threadId: string; subscriptionId: number } | undefined;
       let key: string | undefined;
       let slot: { stop?: () => void } | undefined;
@@ -187,17 +216,11 @@ export function socketHandlers(
     },
     onClose() {
       logger.debug('websocket.disconnected');
-      clear();
-      stopRuntime?.();
-      stopOverview?.();
-      clearTimeout(expiry);
+      dispose();
     },
     onError() {
       logger.warn('websocket.failed');
-      clear();
-      stopRuntime?.();
-      stopOverview?.();
-      clearTimeout(expiry);
+      dispose();
     },
   };
 }
