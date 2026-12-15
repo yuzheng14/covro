@@ -45,6 +45,8 @@ export interface RestartStatus {
 
 export interface RestartController {
   isPending?(): boolean;
+  // Internal only. Never take a target identity from a general restart request.
+  scheduleLoginChange?(mode: 'local' | 'password'): Promise<string>;
   status(): RestartStatus;
   start(input: RestartRequest): Promise<{ restartId: string }>;
   cancel(id: string): Promise<RestartStatus>;

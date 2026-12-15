@@ -131,6 +131,31 @@ export class LoginStore {
     });
   }
 
+  // Do the expensive part before taking the config lock. The returned check
+  // runs synchronously at the final commit, including against host-side resets.
+  async prepareModeChange(password: string, initialize: boolean, sessionId?: string) {
+    return this.passwordAction('login.mode_verified', async () => {
+      if (initialize) {
+        requirePassword(password);
+        const hash = await newPasswordHash(password);
+        return () =>
+          this.atomic(() => {
+            if (sessionId || this.configured())
+              throw new AppError('AUTH_ALREADY_CONFIGURED', 'Password already configured', 409);
+            this.replacePassword(hash);
+          });
+      }
+      if (sessionId && !this.active(sessionId)) throw unauthenticated();
+      const salt = await this.verify(password);
+      return () =>
+        this.commitVerified(salt, sessionId, () => {
+          // The old login stays valid until a disable takes effect. On re-enable
+          // no device cookie from a previous password period may reopen the app.
+          if (!sessionId) this.db.exec('DELETE FROM sessions');
+        });
+    });
+  }
+
   private replacePassword(hash: { salt: Buffer; scryptV1: Buffer }) {
     this.db.prepare('UPDATE administrator SET salt = @salt, scryptV1 = @scryptV1').run(hash);
     this.db.exec('DELETE FROM sessions; DELETE FROM attempts');

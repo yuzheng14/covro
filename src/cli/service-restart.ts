@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -200,6 +200,23 @@ export class ServiceRestart implements RestartController, ManagedRestartControll
     });
   }
 
+  scheduleLoginChange(mode: 'local' | 'password') {
+    return this.serialize(async () => {
+      if (this.closed || !this.supported || !this.context)
+        throw new AppError('RESTART_UNAVAILABLE', 'Restart is unavailable', 409);
+      if (this.committing || this.isPending())
+        throw new AppError('RESTART_PENDING', 'A restart is already scheduled', 409);
+      const { config } = this.context;
+      if (config.auth.mode === 'cloudflare-access' || mode === config.auth.mode)
+        throw new AppError('RESTART_IDENTITY', 'Unexpected access mode', 409);
+      // Permit exactly the confirmed mode delta for this reservation only.
+      // The normal pre-stop and post-exec identity comparisons both still run.
+      await this.assertConfig(config, this.context.identity);
+      const expected = await instanceIdentity({ ...config, auth: { mode } });
+      return (await this.book(randomUUID(), undefined, expected)).id;
+    });
+  }
+
   async scheduleManaged(id: string, threadId: string, capture: () => RestartContinuation) {
     const record = await this.serialize(async () => {
       if (this.closed) throw new AppError('GATEWAY_STOPPING', 'Covro is stopping', 503);
@@ -239,7 +256,7 @@ export class ServiceRestart implements RestartController, ManagedRestartControll
     return join(this.location.state, 'restart-receipts', `${id}.json`);
   }
 
-  private async book(id: string, source?: RestartContinuation) {
+  private async book(id: string, source?: RestartContinuation, expected?: string) {
     const previous = this.record;
     if (previous?.source && previous.run.id !== id)
       await saveJson(this.receiptFile(previous.run.id), previous);
@@ -250,7 +267,7 @@ export class ServiceRestart implements RestartController, ManagedRestartControll
       threadId: source?.threadId,
       turnId: source?.turnId,
     });
-    this.launch(run);
+    this.launch(run, expected);
     return run;
   }
 
@@ -276,10 +293,12 @@ export class ServiceRestart implements RestartController, ManagedRestartControll
     await this.save({ ...run, phase: 'failed', failure });
   }
 
-  private launch(run: RestartRun) {
+  private launch(run: RestartRun, expected?: string) {
     if (!this.context) return;
     const signal = (this.controller = new AbortController()).signal;
-    this.background(this.perform(run, this.context, signal));
+    this.background(
+      this.perform(run, expected ? { ...this.context, identity: expected } : this.context, signal),
+    );
   }
 
   private background(task: Promise<void>) {

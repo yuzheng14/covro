@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, renameSync } from 'node:fs';
 import { access, lstat, open, readFile, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -111,7 +111,18 @@ export class ConfigStore {
 
   async save(input: unknown): Promise<GatewayConfigSnapshot> {
     const parsed = saveSchema.parse(input);
-    const config = parseFileConfig(parsed.config);
+    return this.write(parsed.revision, parseFileConfig(parsed.config));
+  }
+
+  // Only the login router can supply the credential check. A request cannot
+  // bundle an origin, listener, data directory or other edit with a mode change.
+  async changeLogin(expected: string, mode: 'local' | 'password', authorize: () => void) {
+    const { saved } = await this.read();
+    const config = parseFileConfig({ ...saved, auth: { mode } });
+    return this.write(expected, config, authorize);
+  }
+
+  private async write(expected: string, config: GatewayConfig, authorize?: () => void) {
     const initial = await this.snapshot();
     if (!initial.writable) throw new AppError('CONFIG_READ_ONLY', initial.readOnlyReason!, 409);
     let release: (() => Promise<void>) | undefined;
@@ -124,16 +135,24 @@ export class ConfigStore {
       }
       const current = await this.snapshot();
       if (!current.writable) throw new AppError('CONFIG_READ_ONLY', current.readOnlyReason!, 409);
-      if (current.revision !== parsed.revision)
+      if (current.revision !== expected)
         throw new AppError(
           'CONFIG_CONFLICT',
           '配置文件已被其他页面或程序修改。请重新读取后再保存。',
           409,
         );
-      if ((config.auth.mode === 'password') !== (current.saved.auth.mode === 'password'))
+      if (authorize) {
+        if (
+          current.saved.auth.mode !== this.running.auth.mode ||
+          current.saved.auth.mode === 'cloudflare-access' ||
+          current.saved.auth.mode === config.auth.mode ||
+          current.restartRequired
+        )
+          throw new AppError('CONFIG_CONFLICT', 'Apply pending settings first', 409);
+      } else if ((config.auth.mode === 'password') !== (current.saved.auth.mode === 'password'))
         throw new AppError(
           'CONFIG_PROTECTED',
-          'Change password authentication mode on the host.',
+          'Use Sign-in & security to change password mode.',
           400,
         );
       if (
@@ -160,7 +179,13 @@ export class ConfigStore {
       const latest = await this.snapshot();
       if (latest.revision !== current.revision || !latest.writable)
         throw new AppError('CONFIG_CONFLICT', '配置文件已发生变化，请重新读取后再保存。', 409);
-      await rename(temporary, this.source!.path);
+      if (authorize) {
+        // No await between the final credential check and the swap. If the
+        // swap fails, the previous mode stays active and a newly stored
+        // password must be verified on retry, never overwritten.
+        authorize();
+        renameSync(temporary, this.source!.path);
+      } else await rename(temporary, this.source!.path);
       if (config.workDir) this.running.workDir = config.workDir;
       else delete this.running.workDir;
       return await this.snapshot();
