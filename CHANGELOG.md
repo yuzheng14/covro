@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.25.0](https://github.com/yuzheng14/covro/compare/v0.24.0...v0.25.0) (2026-12-15)
+
+
+### Features
+
+* **activity:** surface live work and clarify automatic reviews ([#554](https://github.com/yuzheng14/covro/issues/554)) ([69e0c61](https://github.com/yuzheng14/covro/commit/69e0c6172bdc6e8c5367dab7073a3123d579056c))
+* **approvals:** clarify source decisions and separate questions from grants ([#555](https://github.com/yuzheng14/covro/issues/555)) ([72ade56](https://github.com/yuzheng14/covro/commit/72ade56a352fb67edd18992bc8b7e84a8e696351))
+* **mcp:** report the running Covro build and Codex status ([#549](https://github.com/yuzheng14/covro/issues/549)) ([3fef0e3](https://github.com/yuzheng14/covro/commit/3fef0e3b7874660aec5dd1afddba899eed731064)), closes [#546](https://github.com/yuzheng14/covro/issues/546)
+* **preview:** center image zoom and show media sources and duration ([#558](https://github.com/yuzheng14/covro/issues/558)) ([743b0b7](https://github.com/yuzheng14/covro/commit/743b0b7bd441b2670c4e3d91b0ae7be3d33bfab8))
+* **preview:** keep document navigation and reading positions in the workspace ([#557](https://github.com/yuzheng14/covro/issues/557)) ([7ab2c9d](https://github.com/yuzheng14/covro/commit/7ab2c9d3288477a20592342fc22acd0193a189df))
+* **reader:** make wide Markdown and diagrams easier to navigate ([#550](https://github.com/yuzheng14/covro/issues/550)) ([c5a6796](https://github.com/yuzheng14/covro/commit/c5a67968c636906a3c574b264a41eb28f227b6d0))
+* **settings:** support Persistent reasoning effort from provider catalogs ([#556](https://github.com/yuzheng14/covro/issues/556)) ([973f446](https://github.com/yuzheng14/covro/commit/973f446f1571adab31fd69135ae826048a415339)), closes [#536](https://github.com/yuzheng14/covro/issues/536)
+* **tasks:** show loop schedules and link notifications to their source ([#559](https://github.com/yuzheng14/covro/issues/559)) ([9cd089e](https://github.com/yuzheng14/covro/commit/9cd089e7166a0fe8dfab1dfda297ff6a653c3a54))
+
+
+### Bug Fixes
+
+* **preview:** explain why audio and video files cannot open ([#541](https://github.com/yuzheng14/covro/issues/541)) ([e00a219](https://github.com/yuzheng14/covro/commit/e00a2191d70dffeb4a6f56cdca373abeef721dad))
+* **web:** recover workspace and session loading after connection loss ([#551](https://github.com/yuzheng14/covro/issues/551)) ([832d58f](https://github.com/yuzheng14/covro/commit/832d58f76f2ff908cce9d7c9c52949ff13534835)), closes [#547](https://github.com/yuzheng14/covro/issues/547)
+
 ## [0.24.0](https://github.com/yuzheng14/covro/compare/v0.23.0...v0.24.0) (2026-12-14)
 
 
