@@ -153,7 +153,7 @@ export type {
 export { CodexError } from './transport.js';
 
 export const VERIFIED_CODEX_VERSION = CODEX_COMPATIBILITY.recommended;
-const VERIFIED_ADAPTER_CODEX_VERSION = '0.177.4';
+const VERIFIED_ADAPTER_CODEX_VERSION = '0.178.0';
 const CAPABILITIES = [
   'command/exec',
   'command/exec/terminate',
@@ -187,7 +187,7 @@ const CAPABILITIES = [
   'account/read',
   'account/rateLimits/read',
 ];
-// The pinned stable bindings omit these experimental 0.177.4 fields and method.
+// The pinned stable bindings omit these experimental 0.178.0 fields and method.
 type DeferredThreadItem = ThreadItemsListResponse['data'][number] & { outputDeferred?: boolean };
 type AdapterRequest =
   | ClientRequest
