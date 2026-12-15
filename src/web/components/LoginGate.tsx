@@ -1,15 +1,17 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Languages } from 'lucide-react';
+import { Fingerprint, Languages } from 'lucide-react';
 import { t, useInterfaceLocale } from '../i18n';
 import { authPost, loginError, loginStatus } from '../lib/login';
 import { watchSession, type SessionEnd } from '../lib/login-session';
+import { signInWithPasskey, supportsPasskeys } from '../lib/passkeys';
 import { Button } from './ui/button';
 import { LanguageSelect } from './LanguageSelect';
 import { PasswordField } from './PasswordField';
 import './login.css';
 
 type State =
-  | { kind: 'checking' | 'failed' | 'locked'; notice?: string }
+  | { kind: 'checking' | 'failed'; notice?: string }
+  | { kind: 'locked'; notice?: string; passkeys: boolean }
   | { kind: 'active'; expiresAt?: number };
 
 function checkAfter(reason: SessionEnd): State {
@@ -32,12 +34,12 @@ export function LoginGate({ children }: { children: ReactNode }) {
     if (state.kind === 'checking') {
       const controller = new AbortController();
       void loginStatus(controller.signal).then(
-        ({ authenticated, expiresAt }) => {
+        ({ authenticated, expiresAt, passkeys }) => {
           if (controller.signal.aborted) return;
           if (authenticated && (expiresAt === undefined || expiresAt > Date.now())) {
             setState({ kind: 'active', expiresAt });
           } else {
-            setState({ kind: 'locked', notice: state.notice });
+            setState({ kind: 'locked', notice: state.notice, passkeys });
           }
         },
         () => {
@@ -95,12 +97,14 @@ function LoginScreen({
   useInterfaceLocale();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  async function signIn(data: FormData) {
+  async function signIn(data: FormData, passkey = false) {
     if (busy) return;
     setBusy(true);
     setError(undefined);
     try {
-      await authPost('login', { password: data.get('password'), remember: data.has('remember') });
+      const remember = data.has('remember');
+      if (passkey) await signInWithPasskey(remember);
+      else await authPost('login', { password: data.get('password'), remember });
       // A successful POST alone does not establish that this browser accepted the cookie.
       onCheck('auth:cookieRequired');
     } catch (failure) {
@@ -143,6 +147,20 @@ function LoginScreen({
             <Button type="submit" disabled={busy}>
               {busy ? t('common:submitting') : t('auth:signIn')}
             </Button>
+            {state.kind === 'locked' &&
+              state.passkeys &&
+              (supportsPasskeys() ? (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={(event) => void signIn(new FormData(event.currentTarget.form!), true)}
+                >
+                  <Fingerprint size={18} aria-hidden />
+                  {t('auth:usePasskey')}
+                </Button>
+              ) : (
+                <p>{t('auth:passkeyUnsupported')}</p>
+              ))}
           </form>
         )}
         <div className="login-language">

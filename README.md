@@ -65,7 +65,7 @@ Covro runs in the background. Run `covro stop` to shut it down or `covro --help`
 
 ## 📱 Access from another device
 
-By default, only the host computer can reach Covro. Use [Tailscale Serve or Cloudflare Tunnel with Access](docs/deployment.md), or enable [password login behind an HTTPS proxy](docs/login.md). Keep the host awake and online.
+By default, only the host computer can reach Covro. Use [Tailscale Serve or Cloudflare Tunnel with Access](docs/deployment.md), or enable [password and passkey login behind an HTTPS proxy](docs/login.md). Keep the host awake and online.
 
 Covro is for one person and uses your existing Codex login and settings. Commands run on the host, where your files and credentials stay. Codex still sends requests to your configured model provider.
 
