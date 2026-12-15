@@ -81,5 +81,7 @@
   "rejected_file": "未添加 {{v0}}。{{v1}}",
   "remove_rejected": "忽略未添加的文件",
   "cleanup_pending": "已从草稿移除，未能确认主机清理。未发送文件会自动过期。",
-  "media_notice": "发送后，提供方或分析工具可能接收文件。"
+  "media_notice": "发送后，提供方或分析工具可能接收文件。",
+  "skills_read": "阅读说明",
+  "skills_results": "匹配 {{v0}} 项"
 }

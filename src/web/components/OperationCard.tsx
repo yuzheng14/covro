@@ -10,6 +10,7 @@ import {
 } from '../lib/operations';
 import { formatTime } from '../lib/utils';
 import { CommandDialog } from './CommandDialog';
+import { TechnicalCopy } from './CopyableTechnicalDetails';
 import { ThreadId } from './ThreadId';
 import { isActive, runStatusLabels } from './Status';
 import { Button } from './ui/button';
@@ -176,6 +177,20 @@ export function OperationCard({
       )}
       <details className="raw-details">
         <summary>{t('common:technical_details')}</summary>
+        <TechnicalCopy
+          key={entry.clientOperationId}
+          text={JSON.stringify(
+            {
+              operationId: entry.clientOperationId,
+              kind: entry.kind,
+              threadId,
+              status: entry.operation?.status,
+              missingReceipt: entry.lookupError?.missing,
+            },
+            null,
+            2,
+          )}
+        />
         <dl>
           <dt>{t('errors:operation')}</dt>
           <dd>{entry.kind}</dd>

@@ -81,5 +81,7 @@
   "rejected_file": "Could not add {{v0}}. {{v1}}",
   "remove_rejected": "Continue without these files",
   "cleanup_pending": "Removed from draft. Host cleanup is unconfirmed. Unsent uploads expire automatically.",
-  "media_notice": "The provider or analysis tool may receive files when you send."
+  "media_notice": "The provider or analysis tool may receive files when you send.",
+  "skills_read": "Read instructions",
+  "skills_results": "{{v0}} matches"
 }

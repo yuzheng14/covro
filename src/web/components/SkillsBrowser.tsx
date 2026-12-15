@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { BookOpen } from 'lucide-react';
+import { useFilePreview } from './FilePreviewProvider';
+import './tools-catalog.css';
+import { useEffect, useRef, useState } from 'react';
 import { filterSkills } from '../../shared/skills';
 import type { useSkills } from '../lib/skills';
 import { t } from '../i18n';
@@ -17,10 +20,26 @@ export function SkillsBrowser({
   onClose: () => void;
 }) {
   const [search, setSearch] = useState('');
+  const preview = useFilePreview();
+  const [reading, setReading] = useState(false);
+  const origin = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const top = useRef(0);
+  // Keep the catalog mounted so the query, disclosures and scroll anchor survive the reader.
+  useEffect(() => {
+    if (reading && !preview.previewing) setReading(false);
+  }, [reading, preview.previewing]);
+  // Restore only after CommandDialog has reopened and run its initial focus step.
+  useEffect(() => {
+    if (reading || !origin.current) return;
+    if (list.current) list.current.scrollTop = top.current;
+    origin.current.focus({ preventScroll: true });
+    origin.current = null;
+  }, [reading]);
   const matches = filterSkills(skills.catalog?.skills ?? [], search);
   return (
     <CommandDialog
-      open
+      open={!reading}
       title={t('composer:skills_title')}
       onClose={onClose}
       className="skills-browser"
@@ -92,7 +111,12 @@ export function SkillsBrowser({
                 )}
               </p>
             )}
-            <ul className="skills-list">
+            {!!matches.length && (
+              <div className="skill-count">
+                {t('composer:skills_results', { v0: matches.length })}
+              </div>
+            )}
+            <ul ref={list} className="skills-list">
               {matches.map((skill) => (
                 <li key={JSON.stringify([skill.name, skill.path])} data-enabled={skill.enabled}>
                   <details>
@@ -119,6 +143,21 @@ export function SkillsBrowser({
                     </summary>
                     <div className="skills-source">
                       <p className="skills-path">{skill.path}</p>
+                      {preview.threadId && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={(event) => {
+                            origin.current = event.currentTarget;
+                            top.current = list.current?.scrollTop ?? 0;
+                            setReading(true);
+                            preview.open(skill.path);
+                          }}
+                        >
+                          <BookOpen size={15} aria-hidden="true" />
+                          {t('composer:skills_read')}
+                        </Button>
+                      )}
                       {skill.pluginId && <p className="skills-path">{skill.pluginId}</p>}
                     </div>
                   </details>

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { confirmCompatibility, controlRuntime } from './helpers';
+import { confirmCompatibility, controlRuntime, openDiagnostics } from './helpers';
 
 for (const width of [1280, 390, 320]) {
   test(`interrupted steers remain independent at ${width}px`, async ({ page, context }, info) => {
@@ -29,6 +29,12 @@ for (const width of [1280, 390, 320]) {
     await pending.last().scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath('interrupted-' + width + '.png') });
     await expect(pending.first()).toContainText('执行已中断');
+    await openDiagnostics(page);
+    const diagnostics = page.locator('.diagnostics-panel');
+    await expect(diagnostics.locator('.diagnostic-message')).toHaveCount(2);
+    await page.screenshot({ path: info.outputPath('diagnose-' + width + '.png') });
+    await diagnostics.getByRole('button', { name: '查看消息' }).last().click();
+    await expect(pending.last()).toBeFocused();
     const other = await context.newPage();
     await other.goto('/');
     const remote = other.locator('.user-message[data-submission-state=unknown]');

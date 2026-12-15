@@ -150,7 +150,7 @@ for (const mobile of [false, true]) {
         },
       });
     });
-    await page.evaluate((receipt) => {
+    await page.addInitScript((receipt) => {
       localStorage.setItem(
         'codex-web.operations.v1',
         JSON.stringify([
@@ -182,6 +182,24 @@ for (const mobile of [false, true]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    const details = panel(page).locator('.operation-card .raw-details').first();
+    await details.locator('summary').click();
+    if (mobile)
+      await page.evaluate(() =>
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: () => Promise.reject(new Error('denied')) },
+        }),
+      );
+    else await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    await details.getByRole('button', { name: '复制详情' }).click();
+    await expect(details.locator('.technical-details-copy [role=status]')).toContainText(
+      mobile ? '复制失败' : '已复制',
+    );
+    if (!mobile)
+      expect(
+        JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).operationId,
+      ).toBe(operation.clientOperationId);
+    await details.locator('summary').click();
     await reconcile.click();
     const recovery = page.getByRole('dialog', { name: '恢复此会话的操作' });
     await expect(recovery).toContainText('不会停止任务或重新发送');
