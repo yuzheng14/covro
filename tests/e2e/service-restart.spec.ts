@@ -294,3 +294,64 @@ test('shows the restart entry in every interface language at narrow and desktop 
     await instance.close();
   }
 });
+
+test('confirms password mode on the current origin and switches the HTML gate after each idle restart', async ({
+  page,
+  request,
+}, info) => {
+  test.setTimeout(90000);
+  const instance = await isolatedService();
+  const password = 'isolated browser test password';
+  const shot = async (name: string) =>
+    page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
+  const gate = page.locator('.login-panel');
+  try {
+    const http = api(request, instance.origin);
+    await expect
+      .poll(async () => (await http.get<SystemInfo>('/api/system').catch(() => undefined))?.ready)
+      .toBe(true);
+    await page.goto(instance.origin);
+    const settings = await openSidebarSettings(page, 'security');
+    const submit = settings.getByRole('button', { name: '开启密码登录', exact: true });
+    await expect(submit).toBeEnabled();
+    await shot('setup-desktop');
+    expect(
+      (await page.context().cookies()).filter((c) => c.name.startsWith('__Host-covro-test-')),
+    ).toHaveLength(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await shot('setup-mobile');
+    await settings.getByLabel('新密码', { exact: true }).fill(password);
+    await settings.getByLabel('确认新密码', { exact: true }).fill('different password');
+    await submit.click();
+    await expect(settings.getByRole('alert')).toContainText('不一致');
+    await settings.getByLabel('确认新密码', { exact: true }).fill(password);
+    await submit.click();
+    await expect(gate).toBeVisible({ timeout: 25000 });
+    expect((await request.get(instance.origin + '/api/projects')).status()).toBe(401);
+    await gate.locator('input[name=password]').fill(password);
+    await gate.getByRole('button', { name: '登录', exact: true }).click();
+    await expect(page.locator('.topbar .mobile-only')).toBeVisible();
+    await openSidebarSettings(page, 'security');
+    await settings.getByRole('button', { name: '关闭密码登录' }).click();
+    const current = settings.getByLabel('当前密码', { exact: true });
+    await expect(current).toBeVisible();
+    await shot('disable-mobile');
+    await current.fill(password);
+    await settings.getByRole('button', { name: '确认关闭' }).click();
+    await expect(page.locator('meta[name=covro-auth]')).toHaveCount(0, { timeout: 25000 });
+    await expect(page.locator('.app-shell')).toBeVisible();
+    expect((await request.get(instance.origin + '/api/projects')).status()).toBe(200);
+    await openSidebarSettings(page, 'security');
+    await expect(current).toBeVisible();
+    await expect(settings.getByLabel('新密码', { exact: true })).toHaveCount(0);
+    await shot('reenable');
+    await current.fill(password);
+    await submit.click();
+    await expect(gate).toBeVisible({ timeout: 25000 });
+    expect(await readFile(instance.configFile, 'utf8')).not.toContain(password);
+    expect(instance.output()).not.toContain(password);
+  } finally {
+    await instance.close();
+  }
+});

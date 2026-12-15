@@ -24,7 +24,7 @@ import type { BrowserNotifications } from '../hooks/useBrowserNotifications';
 import { Button } from './ui/button';
 import { LanguageSelect } from './LanguageSelect';
 import { passwordMode } from '../lib/login-session';
-import { SecuritySettings } from './SecuritySettings';
+import { SignInSettings } from './PasswordMode';
 import { GlobalDefaultsDialog } from './GlobalDefaultsDialog';
 import { GlobalInstructionsEditor } from './GlobalInstructionsEditor';
 import { AccountUsage } from './AccountUsage';
@@ -225,7 +225,9 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
       <div className="settings-layout">
         <nav className="settings-nav" aria-label={t('sidebar:settings_categories')}>
           {categories
-            .filter(({ id }) => id !== 'security' || passwordMode)
+            .filter(
+              ({ id }) => id !== 'security' || passwordMode || props.system?.authMode === 'local',
+            )
             .map(({ id, icon: CategoryIcon }) => (
               <Button
                 key={id}
@@ -343,8 +345,13 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                   </section>
                 </GlobalDefaultsDialog>
               </>
-            ) : category === 'security' && passwordMode ? (
-              <SecuritySettings onClose={finishNavigation} />
+            ) : category === 'security' ? (
+              <SignInSettings
+                onClose={finishNavigation}
+                network={() =>
+                  navigate({ category: 'service', detail: 'network', returnTo: 'security' })
+                }
+              />
             ) : category === 'account' ? (
               <AccountUsage
                 system={props.system}

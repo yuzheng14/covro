@@ -43,8 +43,11 @@ export async function openSidebarSettings(
     await expect(dialog).toBeVisible();
   }
   const categoryButton = dialog.locator(`[data-settings-category="${category}"]`);
-  if (!(await categoryButton.isVisible())) await dialog.locator('.settings-back').click();
-  if (!(await categoryButton.isVisible())) await dialog.locator('.settings-back').click();
+  // Dynamic categories can arrive with the first system snapshot. Only
+  // navigate back on narrow screens that actually display a back button.
+  const back = dialog.locator('.settings-back');
+  for (let i = 0; i < 2 && !(await categoryButton.isVisible()) && (await back.isVisible()); i++)
+    await back.click();
   await categoryButton.click();
   return dialog;
 }
