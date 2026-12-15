@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { packageInfo } from '../../src/cli/paths.js';
 import { ManagedMcpCalls, type ManagedSessionTool } from '../../src/codex/managed-mcp.js';
 import type { ThreadItem } from '../../src/codex/generated/v2/ThreadItem.js';
 import type { Operation, ServerMessage } from '../../src/shared/types.js';
@@ -33,6 +34,7 @@ async function setup(
   cleanup.push(ctx.close);
   const mcp = await startManagedMcp({
     service: () => ctx.service,
+    instance: { build: packageInfo, updates: {}, diagnostics: () => ctx.codex.diagnostics() },
     publicOrigin: 'http://127.0.0.1:8787',
     logger,
     restart,
@@ -358,6 +360,7 @@ it('does not allow a tool to bypass compatibility confirmation or maintenance', 
 it('rejects calls before the gateway is bound and closes the listener idempotently', async () => {
   const mcp = await startManagedMcp({
     service: () => undefined,
+    instance: { build: packageInfo, updates: {}, diagnostics: () => undefined },
     publicOrigin: 'http://127.0.0.1:8787',
   });
   cleanup.push(mcp.close);
@@ -559,6 +562,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
   expect((await managed.listTools()).tools.map((tool) => tool.name)).toEqual([
     'list_projects',
     'create_session',
+    'get_instance_info',
     'list_sessions',
     'send_session_message',
     'notify_user',

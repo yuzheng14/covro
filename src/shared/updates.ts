@@ -99,6 +99,8 @@ export const automaticUpdateWaiting = (run?: UpdateRun) =>
 export const updateCanCheck = (run?: UpdateRun) =>
   !updateActive(run) || automaticUpdateWaiting(run);
 export interface UpdateController {
+  /** In-memory subscription only. Reading status also consults the update journal. */
+  readonly subscribedChannel?: ReleaseChannel;
   isPending?(): boolean;
   status(): Promise<UpdateStatus>;
   check(channel?: ReleaseChannel): Promise<UpdateStatus>;

@@ -36,6 +36,38 @@ configuration, compatibility confirmation, execution markers, approvals, history
 visibility, and browser updates use the same services as the UI. The tool returns
 after submission is acknowledged; it does not wait for the new task to finish.
 
+## Running instance
+
+Call `get_instance_info` with `{}` in a managed session to identify a tested build
+or verify an upgrade after reconnecting. The instance handling the call reports
+its running package, even if the files on disk, the main branch or npm tags have
+moved on. For example, a dev build can still be running after you subscribe to beta.
+
+| Field                                              | Meaning                                                                                              |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `covro.version`, `covro.commit`                    | Running Covro version and full 40-character source commit SHA.                                       |
+| `covro.package_channel`                            | Channel recorded in the running package (`stable`, `beta` or `dev`).                                 |
+| `covro.subscription_channel`                       | Current update subscription, independent of the package channel.                                     |
+| `codex.ready`, `codex.version`                     | Whether Codex is ready and the CLI version of the current connection.                                |
+| `codex.compatibility`, `codex.recommended_version` | Running package's verdict (`verified`, `unverified`, `unsupported` or `unknown`) and recommendation. |
+
+Missing fields return `null`. A source checkout can lack a commit or package
+channel. When Codex is offline, readiness is `false`, the CLI version is `null`
+and compatibility is `unknown`. The instance's managed bearer credential is
+required even when no turn is active. The tool reads only in-memory metadata
+and accepts no address or session ID. It never contacts a registry or GitHub,
+checks for updates, upgrades or restarts.
+
+## 核对运行实例
+
+在受管会话中用空对象 `{}` 调用 `get_instance_info`，可以核对已验收的构建，也可以在升级重连后确认新版本。结果来自处理调用的实例。即使磁盘上的安装包、主分支或 npm 标签已更新，仍会返回当前进程启动时的包信息。
+
+- `covro.version` 和 `covro.commit` 是运行版本和完整的 40 位源码提交 SHA。
+- `covro.package_channel` 是包内记录的渠道（`stable`、`beta` 或 `dev`），`covro.subscription_channel` 是当前更新订阅。例如，从开发版改订预览版后，运行包仍是 `dev`，订阅变为 `beta`。
+- `codex.ready` 和 `codex.version` 表示当前连接的就绪状态和 CLI 版本。`codex.compatibility` 是运行包对该版本的判定（`verified` 已验证、`unverified` 未验证、`unsupported` 不支持、`unknown` 未知），`codex.recommended_version` 是推荐版本。
+
+缺失字段返回 `null`，例如源码启动时可能缺少提交号或包渠道。Codex 离线时就绪状态为 `false`，版本为 `null`，兼容性为 `unknown`。查询无需正在执行的轮次，但需要本实例注入的受管凭据。工具只读取内存元数据，不接受地址或会话 ID，不访问 npm 或 GitHub，也不会触发检查更新、升级或重启。
+
 ## Current-session loops
 
 | Tool          | Input                                                                                                          | Result                                                                 |

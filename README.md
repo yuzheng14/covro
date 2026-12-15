@@ -59,7 +59,7 @@ Covro runs in the background. Run `covro stop` to shut it down or `covro --help`
 - ⏳ **Close the tab while Codex works.** Reopen the session later to read the result or send a follow-up.
 - 🛡️ **Review requests in one place.** Approve or reject commands across sessions without leaving your conversation. For alerts, enable browser notifications and keep the page online.
 - 📖 **Read files alongside the chat.** Open code, diagrams, and [documents](docs/preview-access.md) side by side on desktop or full screen on mobile.
-- 🤝 **Split the work across sessions.** Your [release agent](docs/managed-mcp.md) can ask another session to run the regression suite and report back with a summary of failures.
+- 🤝 **Split the work across sessions.** Your [release agent](docs/managed-mcp.md) can [check the running build](docs/managed-mcp.md#running-instance) and ask another session to run regression tests and report any failures.
 
 <a id="access-from-another-device"></a>
 
