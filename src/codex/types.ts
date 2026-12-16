@@ -66,6 +66,8 @@ export interface HistoryReadOptions {
 }
 
 export interface ForkHistoryOptions extends HistoryReadOptions {
+  /** Cross-project forks resolve target policy first, then revalidate and mark dispatch synchronously. */
+  beforeProjectFork?: () => void;
   recentOnly?: boolean;
 }
 

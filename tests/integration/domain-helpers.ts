@@ -143,7 +143,13 @@ export class DomainCodex implements CodexClient {
     this.resumes++;
     return this.readThread(id);
   }
-  async forkThread(id: string, cwd: string, _settings?: Settings) {
+  async forkThread(
+    id: string,
+    cwd: string,
+    _settings?: Settings,
+    options?: import('../../src/codex/types.js').ForkHistoryOptions,
+  ) {
+    options?.beforeProjectFork?.();
     this.forks++;
     const source = await this.readThread(id);
     const fork: ThreadView = {

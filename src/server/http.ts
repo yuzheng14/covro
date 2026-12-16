@@ -749,6 +749,13 @@ export function createApp({
     );
     return c.json(op, status(op));
   });
+  app.post('/api/threads/:threadId/continue-in-project', async (c) => {
+    const op = await service.continueInProject(
+      id(c.req.param('threadId')),
+      await parse(c, schemas.continueInProjectSchema),
+    );
+    return c.json(op, status(op));
+  });
   app.post('/api/threads/:threadId/rename', async (c) => {
     const op = await service.renameThread(
       id(c.req.param('threadId')),

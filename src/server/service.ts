@@ -69,6 +69,7 @@ import type {
   CreateSessionInput,
   Cursor,
   ForkThreadInput,
+  ContinueInProjectInput,
   InterruptInput,
   ItemView,
   Operation,
@@ -2160,6 +2161,91 @@ export class GatewayService {
       }
       return { result: { threadId } };
     });
+  }
+
+  async continueInProject(threadId: string, input: ContinueInProjectInput): Promise<Operation> {
+    const { clientOperationId, targetProjectId } = input;
+    return withLogContext({ sourceThreadId: threadId }, () =>
+      this.perform('thread.continue', threadId, input, async () => {
+        this.ensureReady();
+        this.ensureCompatibilityConfirmed();
+        const epoch = this.codex.epoch;
+        const cwd = this.projects.get(targetProjectId).canonicalRoot;
+        this.workspaces.assertProjectDirectory(cwd);
+        this.store.associateProject(clientOperationId, targetProjectId);
+
+        // Read saved history without acquiring the source writer, linking an external
+        // session or reconciling its active execution. An empty draft has nothing to copy.
+        const source = await (this.codex.readThreadPage?.(threadId, undefined, {
+          deferOutput: true,
+        }) ?? this.codex.readThread(threadId));
+        if (source.id !== threadId || !source.turns.length)
+          throw new AppError('VALIDATION_FAILED', '没有可继续的已保存历史', 409);
+        const verifyDirectories = () => {
+          this.ensureReady();
+          if (epoch !== this.codex.epoch)
+            throw new AppError('CODEX_UNAVAILABLE', 'Codex 已重启', 503);
+          const link = this.store.getThreadLink(threadId);
+          const owner = link
+            ? this.workspaces.assertOwnership(link.projectId, source.cwd, threadId)
+            : this.workspaces.findOwner(source.cwd, threadId);
+          if (
+            owner.projectId === targetProjectId ||
+            owner.canonicalRoot === cwd ||
+            owner.cwd === cwd
+          )
+            throw new AppError('PROJECT_OWNERSHIP', '请选择其他项目', 409);
+          if (this.projects.get(targetProjectId).canonicalRoot !== cwd)
+            throw new AppError('PROJECT_UNAVAILABLE', '目标项目目录已改变', 409);
+          this.workspaces.assertProjectDirectory(cwd);
+        };
+        verifyDirectories();
+        const sequence = this.runtimeSettingsSequence;
+        const forked = await this.codex.forkThread(threadId, cwd, undefined, {
+          recentOnly: true,
+          deferOutput: true,
+          beforeProjectFork: () => {
+            verifyDirectories();
+            this.store.dispatch(clientOperationId);
+            this.pendingThreadCreations.set(clientOperationId, cwd);
+          },
+        });
+        try {
+          verifyDirectories();
+          if (
+            !forked.id ||
+            forked.id === threadId ||
+            forked.forkedFromId !== threadId ||
+            forked.cwd !== cwd ||
+            forked.archived ||
+            !forked.turns.length ||
+            forked.title !== source.title ||
+            this.store.getThreadLink(forked.id)?.managedEpoch
+          )
+            throw new Error('Invalid project continuation');
+          const normalized = this.normalize(forked, targetProjectId, true);
+          this.projection.thread(
+            normalized,
+            this.projection.get(forked.id) !== undefined,
+            (this.runtimeSettingsUpdates.get(forked.id) ?? 0) > sequence,
+          );
+          this.publishThread(forked.id);
+        } catch (cause) {
+          // After the write even a directory error is uncertain: never issue a second fork.
+          throw new Error('无法确认目标项目的新会话，请核对历史', { cause });
+        }
+        return {
+          result: { threadId: forked.id, forkedFromId: threadId, projectId: targetProjectId },
+          onAcknowledged: () =>
+            this.logger.info('thread.continued', {
+              operationId: clientOperationId,
+              sourceThreadId: threadId,
+              threadId: forked.id,
+              codexEpoch: epoch,
+            }),
+        };
+      }),
+    );
   }
 
   async forkThread(threadId: string, input: ForkThreadInput): Promise<Operation> {

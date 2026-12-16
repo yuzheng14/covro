@@ -497,6 +497,9 @@ export interface CreateSessionInput extends OperationInput {
   notifications?: boolean;
 }
 export type ForkThreadInput = CreateThreadInput;
+export interface ContinueInProjectInput extends OperationInput {
+  targetProjectId: string;
+}
 export interface RenameThreadInput extends OperationInput {
   name: string;
 }

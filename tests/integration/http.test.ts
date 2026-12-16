@@ -1168,3 +1168,51 @@ it('correlates HTTP, operations, RPC and background naming without recording req
   expect(serialized).not.toContain('SECRET_LOGGING_PROMPT');
   expect(serialized).not.toContain('Codex 配置继承与运行设置');
 });
+
+it('continues an awaiting-approval session under the target policy and rejects client overrides', async () => {
+  const { post, origin, logs } = await setup({ multipleProjects: true });
+  const created = await (
+    await post('/api/projects/test/threads', {
+      clientOperationId: randomUUID(),
+      settings: { sandbox: 'workspace-write', approvalPolicy: 'untrusted' },
+    })
+  ).json();
+  const id = created.result.threadId;
+  const read = async (thread: string) =>
+    (await (await fetch(origin + '/api/threads/' + thread)).json()) as ThreadView;
+  await post('/api/threads/' + id + '/turns', {
+    clientOperationId: randomUUID(),
+    text: '[approval] private-history',
+  });
+  await expect.poll(async () => (await read(id)).actions.length).toBe(1);
+  await expect.poll(async () => (await read(id)).title).toBe('Codex 配置继承与运行设置');
+  const before = await read(id);
+  const path = '/api/threads/' + id + '/continue-in-project';
+  const input = { clientOperationId: randomUUID(), targetProjectId: 'second' };
+  for (const override of [
+    { cwd: '/invalid' },
+    { settings: { permissionMode: 'full-access' } },
+    { targetProjectId: null },
+    { targetProjectId: '' },
+  ]) {
+    expect((await post(path, { ...input, ...override })).status).toBe(400);
+  }
+  const response = await post(path, input);
+  expect(response.status).toBe(200);
+  const receipt = await response.json();
+  expect(await (await post(path, input)).json()).toEqual(receipt);
+  expect(await read(receipt.result.threadId)).toMatchObject({
+    projectId: 'second',
+    title: before.title,
+    actions: [],
+    runtimeSettings: {
+      sandbox: 'read-only',
+      approvalPolicy: 'on-request',
+      approvalReviewer: 'user',
+    },
+  });
+  expect(await read(id)).toEqual(before);
+  expect(JSON.stringify(logs.records)).not.toMatch(
+    /private-history|private-test-key|private instructions|配置继承/,
+  );
+});

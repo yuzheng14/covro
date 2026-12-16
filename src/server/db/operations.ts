@@ -129,6 +129,7 @@ export class OperationStore {
             'thread.create',
             'thread.resume',
             'thread.fork',
+            'thread.continue',
             'thread.archive',
             'thread.rename',
           ].includes(operation.kind)
