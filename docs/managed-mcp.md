@@ -231,6 +231,15 @@ payload with separate source ID and message fields. The session histories show
 incoming and outgoing messages using Covro's stored metadata and native item
 identifiers, including after refresh, reconnect, and restart.
 
+Each message starts collapsed in its original position. Incoming messages
+appear on the left with ↙ and outgoing messages on the right with ↗. When a
+session name is unavailable, the preview shows the last six characters of
+its ID. Failed and unconfirmed deliveries stay visible in the preview.
+
+Tap the row or focus it and press Enter or Space to see the delivery status,
+check the full session ID when names match, and select or copy the original
+text. Use the same row to collapse the message.
+
 - **Delivered** means Codex accepted a new turn in an idle target or that the
   input was observed in the target's native history.
 - **Queued** means Codex accepted the input for the verified active target turn

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page, type WebSocketRoute, type TestInfo } from '@playwright/test';
 import { confirmCompatibility, controlRuntime } from './helpers';
-import type { SubscribeMessage, ThreadView } from '../../src/shared/types';
+import type { ItemView, SubscribeMessage, ThreadView } from '../../src/shared/types';
 import { diffPreviewChanges } from '../fixtures/diff-preview';
 
 async function recordMetrics(testInfo: TestInfo, name: string, value: unknown) {
@@ -544,6 +544,12 @@ test('Agent headers keep peer identity and delivery visible with a long opening 
       targetThreadId: direction === 'incoming' ? view.id : 'peer-out',
     },
   }));
+  cards.items.splice(
+    1,
+    0,
+    { id: 'tool', type: 'commandExecution', command: 'node --test', status: 'completed' },
+    { id: 'reply', type: 'agentMessage', text: '桌面和手机均可继续编辑。' },
+  );
   const older = historyPage(12, 24, null);
   older.turns[0]!.items = cards.items.map((item) => ({ ...item, id: 'old-' + item.id }));
   await page.route('**/api/threads/*/history?*', (route) => route.fulfill({ json: older }));
@@ -552,22 +558,42 @@ test('Agent headers keep peer identity and delivery visible with a long opening 
   const outgoing = page.locator('.session-message[data-direction=outgoing]').last();
   await expect(incoming).toContainText('核对下一版发布说明');
   await expect(outgoing).toContainText('/workspace/');
+  await expect(incoming.locator('.lucide-move-down-left')).toBeVisible();
+  await expect(outgoing.locator('.lucide-move-up-right')).toBeVisible();
+  await expect(
+    page.locator('.session-message + .activity-group + .assistant-message + .session-message'),
+  ).toHaveCount(1);
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await incoming.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath('agent-' + width + '.png') });
     await expect(incoming).toHaveAccessibleName(/核对下一版发布说明$/);
     await expect(incoming).not.toContainText('检查变更范围');
-    await expect(incoming).toContainText(peer);
+    await expect(incoming).not.toContainText(peer);
     await expect(incoming).toContainText('桌面和手机均已通过');
-    await expect(outgoing).toContainText('已送达');
-    expect(
-      await outgoing
-        .locator('strong')
-        .evaluate((e) => e.clientHeight <= parseFloat(getComputedStyle(e).lineHeight) * 2 + 1),
-    ).toBe(true);
-    expect(await outgoing.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await expect(outgoing.locator('.session-message-status')).toBeHidden();
+    const [left, right] = await page.locator('.session-message summary').evaluateAll((headers) =>
+      headers.map((header) => ({
+        x: header.getBoundingClientRect().left,
+        height: header.clientHeight,
+        overflow: header.scrollWidth - header.clientWidth,
+      })),
+    );
+    expect(right!.x - left!.x).toBeGreaterThan(30);
+    for (const row of [left!, right!]) {
+      expect(row.height).toBeLessThanOrEqual(width === 1280 ? 40 : 48);
+      expect(row.overflow).toBe(0);
+    }
   }
+  const toggle = incoming.locator('summary');
+  await expect(toggle).toHaveAccessibleName(/展开 来自其他 Agent · 核对下一版发布说明/);
+  await expect(outgoing.locator('summary')).toHaveAccessibleName(/发给其他 Agent/);
+  await toggle.press('Enter');
+  await expect(incoming.locator('code')).toHaveText(peer);
+  await expect(incoming.locator('.session-message-status')).toBeVisible();
+  await toggle.press('Space');
+  await expect(toggle).toBeFocused();
+  await expect(incoming.locator('code')).toHaveCount(0);
   await page.locator('.conversation-scroll').evaluate((e) => {
     e.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -800 }));
     e.scrollTop = 0;
@@ -576,4 +602,177 @@ test('Agent headers keep peer identity and delivery visible with a long opening 
   await expect(page.locator('.session-message').first()).toHaveAccessibleName(
     /核对下一版发布说明$/,
   );
+  await expect(page.locator('.session-message details[open]')).toHaveCount(0);
+  await expect(page.locator('.session-message')).toHaveCount(4);
+});
+
+test('Agent details preserve the original text, focus and reading position across delivery updates', async ({
+  page,
+}) => {
+  const stream = await mockHistory(page);
+  const view = historyPage(24, 36, null);
+  const turn = view.turns[7]!;
+  const text = '  测试记录\n\n  ' + '/workspace/' + 'long-path/'.repeat(380) + '  \n';
+  const message: ItemView = {
+    id: 'first',
+    type: 'userMessage',
+    text,
+    sessionMessage: {
+      direction: 'outgoing',
+      kind: 'agent',
+      status: 'pending',
+      sourceThreadId: view.id,
+      targetThreadId: 'test-peer-123abc',
+    },
+  };
+  turn.items = [message];
+  await page.route('**/api/threads/history-one/snapshot', (route) =>
+    route.fulfill({ json: historySnapshot(view) }),
+  );
+  stream.update(view);
+  const cards = page.locator('.session-message');
+  const first = cards.first();
+  const header = first.locator('summary');
+  await expect(header).toContainText('123abc');
+  await expect(first.locator('.user-text')).toHaveCount(0);
+  await header.scrollIntoViewIfNeeded();
+  await header.press('Enter');
+  const body = first.locator('.user-text');
+  expect(await body.textContent()).toBe(text);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (value: string) => Reflect.set(window, 'copied', value) },
+    });
+  });
+  await first.getByRole('button', { name: '复制原文' }).click();
+  await expect(first.getByRole('status')).toHaveText('已复制');
+  expect(await page.evaluate(() => Reflect.get(window, 'copied'))).toBe(text);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  });
+  await first.getByRole('button').click();
+  await expect(first.getByRole('status')).toContainText('复制失败');
+  expect(
+    await body.evaluate((element) => {
+      window.getSelection()!.selectAllChildren(element);
+      // Chromium omits a trailing newline when serializing the rendered selection.
+      return window.getSelection()!.getRangeAt(0).toString();
+    }),
+  ).toBe(text);
+  await header.focus();
+  const scroll = page.locator('.conversation-scroll');
+  await scroll.evaluate(
+    (box) =>
+      new Promise<void>((resolve) => {
+        box.addEventListener('scroll', () => resolve(), { once: true });
+        box.scrollTop += 650;
+      }),
+  );
+  await expect(header).toBeInViewport();
+  const position = await body.evaluate((element) => element.getBoundingClientRect().top);
+  message.sessionMessage!.status = 'queued';
+  view.turns.at(-1)!.items.push({
+    id: 'second',
+    type: 'userMessage',
+    text: '新的投递',
+    sessionMessage: {
+      kind: 'agent',
+      direction: 'incoming',
+      status: 'delivered',
+      sourceThreadId: 'other-peer',
+      targetThreadId: view.id,
+    },
+  });
+  stream.update(view);
+  await expect(cards).toHaveCount(2);
+  await expect(header).toContainText('已排队');
+  await expect(header).toBeFocused();
+  await expect(body).toBeVisible();
+  expect(
+    Math.abs((await body.evaluate((e) => e.getBoundingClientRect().top)) - position),
+  ).toBeLessThan(2);
+  await header.press('Space');
+  await expect(body).toHaveCount(0);
+  await expect(header).toBeInViewport();
+  await expect(header).toBeFocused();
+  message.sessionMessage!.status = 'unknown';
+  stream.update(view);
+  await expect(header).toContainText('投递结果待核对');
+  await expect(cards.locator('details[open]')).toHaveCount(0);
+  await page.reload();
+  await expect(cards).toHaveCount(2);
+  await expect(header).toContainText('投递结果待核对');
+  await expect(cards.locator('details[open]')).toHaveCount(0);
+});
+
+test.describe('Agent delivery on narrow touch screens', () => {
+  test.use({ hasTouch: true });
+
+  test('Agent direction, peer and exceptions remain distinct in all four locales', async ({
+    page,
+  }) => {
+    const stream = await mockHistory(page);
+    const view = historyPage(24, 36, null);
+    const sameName = ['peer-123abc', 'peer-456def'];
+    for (const id of sameName) {
+      await page.route('**/api/threads/' + id + '/metadata', (route) =>
+        route.fulfill({ json: { id, title: '测试验收' } }),
+      );
+    }
+    const turn = view.turns.at(-1)!;
+    turn.items = (['pending', 'queued', 'delivered', 'failed', 'unknown'] as const).flatMap(
+      (status) =>
+        (['incoming', 'outgoing'] as const).map((direction) => ({
+          id: direction + status,
+          type: 'userMessage',
+          text: '/workspace/' + 'release'.repeat(350),
+          sessionMessage: {
+            direction,
+            status,
+            kind: 'agent' as const,
+            sourceThreadId: direction === 'incoming' ? sameName[0]! : view.id,
+            targetThreadId: direction === 'outgoing' ? sameName[1]! : view.id,
+          },
+        })),
+    );
+    stream.update(view);
+    await page.setViewportSize({ width: 320, height: 900 });
+    const cards = page.locator('.session-message');
+    await expect(cards).toHaveCount(10);
+    await expect(cards.locator('strong')).toHaveText(Array(10).fill('测试验收'));
+    for (const locale of ['en', 'ja', 'ko', 'zh-Hans']) {
+      await page.evaluate(
+        (newValue) => dispatchEvent(new StorageEvent('storage', { key: 'covro.locale', newValue })),
+        locale,
+      );
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      for (const colorScheme of ['dark', 'light'] as const) {
+        await page.emulateMedia({ colorScheme });
+        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+        await expect(cards.locator('.session-message-status:visible')).toHaveCount(8);
+        await expect(cards.locator('.session-message-status svg:visible')).toHaveCount(4);
+        expect(
+          await cards.locator('summary').evaluateAll((headers) =>
+            headers.every((header) => {
+              const title = header.querySelector('strong')!;
+              return (
+                header.clientHeight <= 48 &&
+                header.scrollWidth <= header.clientWidth &&
+                title.scrollWidth <= title.clientWidth
+              );
+            }),
+          ),
+        ).toBe(true);
+      }
+    }
+    for (const [i, id] of sameName.entries()) {
+      const card = cards.nth(8 + i);
+      await card.locator('summary').tap();
+      await expect(card.locator('code')).toHaveText(id);
+      expect(await card.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+      await card.locator('summary').tap();
+      await expect(card.locator('code')).toHaveCount(0);
+    }
+  });
 });
