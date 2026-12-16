@@ -52,7 +52,13 @@ export function FilePreviewPanel({
     const escape = (event: KeyboardEvent) => {
       if (
         event.key === 'Escape' &&
+        !event.isComposing &&
         !event.defaultPrevented &&
+        // Leave Escape to the browser while a native menu is above the side panel.
+        !(
+          typeof HTMLElement.prototype.showPopover === 'function' &&
+          document.querySelector('[popover="auto"]:popover-open')
+        ) &&
         !document.querySelector('dialog[open]:modal:not(.file-preview)')
       ) {
         event.preventDefault();
