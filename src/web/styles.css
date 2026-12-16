@@ -4439,7 +4439,12 @@ dd {
   margin-top: 0;
 }
 .backup-notice {
+  flex-wrap: nowrap;
+  gap: 6px;
   font-size: 13px;
+}
+.backup-notice svg {
+  flex-shrink: 0;
 }
 
 .backup-technical-details pre {

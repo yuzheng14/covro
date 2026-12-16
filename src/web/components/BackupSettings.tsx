@@ -1,6 +1,7 @@
 import { SettingsSurface } from './SettingsSurface';
 import { useEffect, useRef, useState } from 'react';
 import { DatabaseBackup, RefreshCw, ShieldCheck } from 'lucide-react';
+import { backupRestoreCommand } from '../../shared/backup-command';
 import type { BackupStatus } from '../../shared/backups';
 import { t, formatNumber, formatDate } from '../i18n';
 import { displayMessage, message, messageDetails } from '../i18n/messages';
@@ -39,7 +40,7 @@ export function BackupSettings({ onClose: onDismiss }: { onClose: () => void }) 
   const [error, setError] = useState<string>();
   const [loadError, setLoadError] = useState<string>();
   const generation = useRef(0);
-  const [notice, setNotice] = useState<string>();
+  const [verifiedId, setVerifiedId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const pendingId = useRef<string | undefined>(undefined);
   const mounted = useRef(true);
@@ -73,16 +74,16 @@ export function BackupSettings({ onClose: onDismiss }: { onClose: () => void }) 
       element?.close();
     };
   }, []);
-  async function act(path: string, body: object, success?: string) {
+  async function act(path: string, body: object, verifyId?: string) {
     generation.current++;
     setBusy(true);
     setError(undefined);
-    setNotice(undefined);
+    setVerifiedId(undefined);
     try {
       const next = await request<BackupStatus>(path, body);
       if (mounted.current) {
         setStatus(next);
-        setNotice(success);
+        setVerifiedId(verifyId);
         pendingId.current = undefined;
       }
     } catch (failure) {
@@ -171,12 +172,6 @@ export function BackupSettings({ onClose: onDismiss }: { onClose: () => void }) 
           <TechnicalDetails value={messageDetails(error ?? loadError)} />
         </div>
       )}
-      {notice && (
-        <p className="backup-notice" role="status">
-          <ShieldCheck size={16} aria-hidden="true" />
-          {displayMessage(notice)}
-        </p>
-      )}
       {status?.unsupportedReason && (
         <div className="inline-error">
           <p>{t('backups:unavailable')}</p>
@@ -202,14 +197,21 @@ export function BackupSettings({ onClose: onDismiss }: { onClose: () => void }) 
                 {size(record.manifest.files.reduce((sum, file) => sum + file.size, 0))}
               </p>
             )}
-            <p
-              className="backup-record-message"
-              role={
-                ['failed', 'corrupt', 'interrupted'].includes(record.phase) ? 'alert' : undefined
-              }
-            >
-              {t(`backups:description_${record.phase}`)}
-            </p>
+            {record.phase === 'succeeded' && record.id === verifiedId ? (
+              <p className="backup-notice" role="status">
+                <ShieldCheck size={16} aria-hidden="true" />
+                {t('backups:verified')}
+              </p>
+            ) : (
+              <p
+                className="backup-record-message"
+                role={
+                  ['failed', 'corrupt', 'interrupted'].includes(record.phase) ? 'alert' : undefined
+                }
+              >
+                {t(`backups:description_${record.phase}`)}
+              </p>
+            )}
             <TechnicalDetails value={record.message} />
             {record.manifest?.protectedBy && <p className="subtle">{t('backups:protected')}</p>}
             <code className="backup-path">{record.path}</code>
@@ -219,24 +221,19 @@ export function BackupSettings({ onClose: onDismiss }: { onClose: () => void }) 
                 variant="secondary"
                 disabled={busy || Boolean(active)}
                 onClick={() =>
-                  void act(
-                    `/api/backups/${encodeURIComponent(record.id)}/verify`,
-                    {},
-                    message('backups:verified'),
-                  )
+                  void act(`/api/backups/${encodeURIComponent(record.id)}/verify`, {}, record.id)
                 }
               >
                 <RefreshCw size={13} aria-hidden="true" />
                 {t('backups:verify')}
               </Button>
             )}
-            {record.phase === 'succeeded' && (
+            {record.phase === 'succeeded' && record.manifest && (
               <details className="backup-restore">
                 <summary>{t('backups:recovery')}</summary>
                 <p>{t('backups:recoveryWarning')}</p>
                 <code>
-                  covro backup restore {record.id} --config{' '}
-                  {JSON.stringify(record.manifest?.configPath)}
+                  {backupRestoreCommand(record.id, record.manifest.configPath, 'preview')}
                 </code>
                 <p>{t('backups:recoveryPreview')}</p>
               </details>

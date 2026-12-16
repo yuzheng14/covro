@@ -169,3 +169,31 @@ for (const locale of supportedLocales) {
     });
   }
 }
+
+test('verification follows its own snapshot and clears if a later check finds corruption', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const manager = runtime.backups as BackupManager;
+  const id = randomUUID();
+  await manager.store.create({ id, trigger: 'preUpgrade', protectedBy: 'test-update' });
+  await manager.store.create({ id: randomUUID(), trigger: 'manual' });
+  await page.goto(origin);
+  const settings = await openSidebarSettings(page, 'service');
+  await settings.getByRole('button', { name: '备份与恢复', exact: true }).click();
+  const record = dialog(page).locator('.backup-record').filter({ hasText: id });
+  await expect(record).toContainText('升级修复保留');
+  await record.getByRole('button', { name: '重新验证' }).click();
+  await expect(record.getByRole('status')).toContainText('备份已重新验证');
+  await record.getByText('恢复方式').click();
+  const command = record.locator('.backup-restore code');
+  await expect(command).toContainText('covro backup restore ' + id);
+  await expect(command).not.toContainText('--confirm');
+  await writeFile(join(manager.store.path(id), 'config.json'), 'damaged fixture');
+  await expect(manager.verify(id)).rejects.toMatchObject({ code: 'BACKUP_INVALID' });
+  await expect(record).toHaveAttribute('data-phase', 'corrupt');
+  await expect(record.getByRole('alert')).toContainText('不能恢复');
+  await expect(command).toHaveCount(0);
+  await expect(dialog(page)).not.toContainText('备份已重新验证');
+  await expect(dialog(page).locator('.backup-record[data-phase="succeeded"]')).toHaveCount(1);
+});

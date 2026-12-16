@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { backupRestoreCommand } from '../../src/shared/backup-command.js';
 import { createRequire } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile, copyFile } from 'node:fs/promises';
@@ -20,12 +22,12 @@ const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
   for (const action of cleanup.splice(0).reverse()) await action();
 });
-async function setup(version = 5) {
+async function setup(version = 5, filename = 'config.json') {
   const root = await mkdtemp(join(tmpdir(), 'covro-restore-'));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
   const dataDir = join(root, 'data');
   await mkdir(dataDir);
-  const config = join(root, 'config.json');
+  const config = join(root, filename);
   await writeFile(config, '{"dataDir":"./data","port":8787}');
   const sqlite = new Database(join(dataDir, 'app.sqlite'));
   const migrations = readMigrations(defaultMigrationsFolder);
@@ -188,3 +190,29 @@ it('fails closed when the durable restore journal is malformed', async () => {
   await writeFile(join(store.options.directory, 'restore.json'), 'null');
   await expect(assertNoPendingRestore(store.options.directory)).rejects.toThrow();
 });
+
+it.skipIf(process.platform === 'win32')(
+  'quotes the same literal host path in the preview and confirmation commands',
+  async () => {
+    const { store, config } = await setup(5, "Studio's $TEAM.json");
+    const id = 'path-test';
+    await store.create({ id, trigger: 'manual' });
+    const preview = await restoreBackup(store, id);
+    if (preview.restored) throw new Error('Expected preview only');
+    // Capture argv without running the CLI or applying the restoration.
+    const args = (command: string) =>
+      execFileSync('/bin/sh', ['-c', `set -- ${command}; printf '%s\\0' "$@"`], {
+        env: { TEAM: 'other' },
+        encoding: 'utf8',
+      })
+        .split('\0')
+        .slice(0, -1);
+    const prefix = ['covro', 'backup', 'restore', id];
+    expect(args(backupRestoreCommand(id, config, 'preview'))).toEqual([
+      ...prefix,
+      '--config',
+      config,
+    ]);
+    expect(args(preview.confirmation)).toEqual([...prefix, '--confirm', id, '--config', config]);
+  },
+);
