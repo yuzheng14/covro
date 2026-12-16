@@ -1,3 +1,4 @@
+import { validRememberDays } from '../../shared/remember-days';
 import { HttpError, request, workspaceReadTimeout } from './api';
 
 export interface LoginSession {
@@ -18,6 +19,7 @@ export interface PasskeyInfo {
 }
 
 export interface SecurityInfo {
+  rememberDays: number;
   passkeys: PasskeyInfo[];
   passkeySupported: boolean;
   verifiedUntil: number;
@@ -26,6 +28,7 @@ export interface SecurityInfo {
 }
 
 export interface LoginStatus {
+  rememberDays: number;
   authenticated: boolean;
   passkeys: boolean;
   expiresAt?: number;
@@ -40,6 +43,7 @@ export async function loginStatus(signal: AbortSignal) {
   if (
     typeof status?.authenticated !== 'boolean' ||
     typeof status.passkeys !== 'boolean' ||
+    !validRememberDays(status.rememberDays) ||
     (status.expiresAt !== undefined && !Number.isFinite(status.expiresAt))
   )
     throw new Error('Invalid login status');
@@ -66,6 +70,8 @@ export function loginError(error: unknown) {
   }
   if (error instanceof HttpError) {
     switch (error.problem.code) {
+      case 'REMEMBER_DAYS_CHANGED':
+        return 'auth:durationChanged';
       case 'INVALID_CREDENTIALS':
         return 'auth:incorrectPassword';
       case 'AUTH_RATE_LIMITED':

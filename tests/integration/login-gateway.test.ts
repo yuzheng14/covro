@@ -118,6 +118,7 @@ it('serves the sign-in UI while protecting business APIs, media, sockets and cre
   }
   expect(await (await request('/api/auth/status')).json()).toEqual({
     authenticated: false,
+    rememberDays: 30,
     passkeys: false,
   });
   for (const path of [
@@ -203,3 +204,42 @@ it('requires the old password, revokes old sessions, and observes a CLI reset fr
   expect((await closed)[0]).toBe(4001);
   expect((await request('/api/system', cookie)).status).toBe(401);
 }, 15000);
+
+it('keeps the duration on the server and only issues the advertised remembered cookie', async () => {
+  const { start, request, login, store } = await fixture();
+  await store.setPassword(password, false);
+  await start();
+  const path = '/api/auth/remember-days';
+  const change = { days: 7, previous: 30 };
+  expect((await request(path, '', change)).status).toBe(401);
+  const cookie = await login();
+  for (const days of [0, -1, 1.5, 366, '7', null, undefined]) {
+    expect((await request(path, cookie, { ...change, days })).status).toBe(400);
+  }
+  expect((await request(path, cookie, change)).status).toBe(200);
+  expect((await request(path, cookie, { ...change, days: 365 })).status).toBe(409);
+  expect(await (await request('/api/auth/security', cookie)).json()).toMatchObject({
+    rememberDays: 7,
+  });
+  expect(await (await request('/api/auth/status')).json()).toEqual({
+    authenticated: false,
+    passkeys: false,
+    rememberDays: 7,
+  });
+  const stale = await request('/api/auth/login', '', {
+    password,
+    remember: true,
+    expectedDays: 30,
+  });
+  expect(stale.status).toBe(409);
+  expect(stale.headers.has('set-cookie')).toBe(false);
+  const result = await request('/api/auth/login', '', {
+    password,
+    remember: true,
+    expectedDays: 7,
+  });
+  const age = Number(result.headers.get('set-cookie')?.match(/Max-Age=(\d+)/)?.[1]);
+  expect(age).toBeGreaterThanOrEqual(7 * 86400 - 2);
+  expect(age).toBeLessThanOrEqual(7 * 86400);
+  await login(false);
+});

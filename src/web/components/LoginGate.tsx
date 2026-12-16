@@ -10,8 +10,9 @@ import { PasswordField } from './PasswordField';
 import './login.css';
 
 type State =
-  | { kind: 'checking' | 'failed'; notice?: string }
-  | { kind: 'locked'; notice?: string; passkeys: boolean }
+  | { kind: 'checking'; notice?: string }
+  | { kind: 'failed'; notice?: string }
+  | { kind: 'locked'; notice?: string; passkeys: boolean; rememberDays: number }
   | { kind: 'active'; expiresAt?: number };
 
 function checkAfter(reason: SessionEnd): State {
@@ -34,12 +35,12 @@ export function LoginGate({ children }: { children: ReactNode }) {
     if (state.kind === 'checking') {
       const controller = new AbortController();
       void loginStatus(controller.signal).then(
-        ({ authenticated, expiresAt, passkeys }) => {
+        ({ authenticated, expiresAt, passkeys, rememberDays }) => {
           if (controller.signal.aborted) return;
           if (authenticated && (expiresAt === undefined || expiresAt > Date.now())) {
             setState({ kind: 'active', expiresAt });
           } else {
-            setState({ kind: 'locked', notice: state.notice, passkeys });
+            setState({ kind: 'locked', notice: state.notice, passkeys, rememberDays });
           }
         },
         () => {
@@ -98,17 +99,20 @@ function LoginScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   async function signIn(data: FormData, passkey = false) {
-    if (busy) return;
+    if (busy || state.kind !== 'locked') return;
     setBusy(true);
     setError(undefined);
     try {
       const remember = data.has('remember');
-      if (passkey) await signInWithPasskey(remember);
-      else await authPost('login', { password: data.get('password'), remember });
+      const expectedDays = remember ? state.rememberDays : undefined;
+      if (passkey) await signInWithPasskey(remember, expectedDays);
+      else await authPost('login', { password: data.get('password'), remember, expectedDays });
       // A successful POST alone does not establish that this browser accepted the cookie.
       onCheck('auth:cookieRequired');
     } catch (failure) {
-      setError(loginError(failure));
+      const reason = loginError(failure);
+      if (reason === 'auth:durationChanged') onCheck(reason);
+      else setError(reason);
     } finally {
       setBusy(false);
     }
@@ -141,14 +145,13 @@ function LoginScreen({
             <PasswordField name="password" label={t('auth:password')} disabled={busy} />
             <label className="login-remember">
               <input type="checkbox" name="remember" disabled={busy} />
-              {t('auth:remember')}
+              {t('auth:remember', { count: state.rememberDays })}
             </label>
             {error && <p role="alert">{t(error)}</p>}
             <Button type="submit" disabled={busy}>
               {busy ? t('common:submitting') : t('auth:signIn')}
             </Button>
-            {state.kind === 'locked' &&
-              state.passkeys &&
+            {state.passkeys &&
               (supportsPasskeys() ? (
                 <Button
                   variant="secondary"

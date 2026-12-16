@@ -216,3 +216,29 @@
 .password-mode .button {
   min-height: 40px;
 }
+
+.security-duration {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.security-duration input {
+  width: 74px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.security-duration input[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+.duration-actions {
+  margin-top: 10px;
+}

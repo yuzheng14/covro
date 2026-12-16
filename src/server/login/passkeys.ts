@@ -143,6 +143,7 @@ export class Passkeys {
     device: string,
     remember: boolean,
     response: AuthenticationResponseJSON,
+    expectedDays?: number,
   ) {
     const expected = this.consume(request, requestId);
     const key = this.store
@@ -159,6 +160,12 @@ export class Passkeys {
       },
     }).catch(invalid);
     if (!result.verified) invalid();
-    return this.store.loginWithPasskey(key, result.authenticationInfo.newCounter, device, remember);
+    return this.store.loginWithPasskey(
+      key,
+      result.authenticationInfo.newCounter,
+      device,
+      remember,
+      expectedDays,
+    );
   }
 }

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { errorFields } from '../../logging/fields.js';
 import { nullLogger, type Logger } from '../../logging/logger.js';
+import { defaultRememberDays, validRememberDays } from '../../shared/remember-days.js';
 import { AppError } from '../../shared/errors.js';
 import { openLoginDatabase } from './database.js';
 import {
@@ -215,10 +216,40 @@ export class LoginStore {
     });
   }
 
-  async login(password: string, device: string, remember: boolean) {
+  rememberDays(): number {
+    return this.run(
+      () =>
+        this.db
+          .prepare<[], number>('SELECT rememberDays FROM login_settings WHERE id = 1')
+          .pluck()
+          .get() ?? defaultRememberDays,
+    );
+  }
+
+  setRememberDays(id: string, days: number, previous: number) {
+    const changed = this.atomic(() => {
+      if (!this.active(id)) throw unauthenticated();
+      if (!validRememberDays(days)) throw new AppError('INVALID_REMEMBER_DAYS', 'Invalid duration');
+      const current = this.rememberDays();
+      if (days === current) return false;
+      if (current !== previous)
+        throw new AppError('REMEMBER_DAYS_CHANGED', 'Sign-in duration changed', 409);
+      this.db
+        .prepare(
+          'INSERT INTO login_settings (id, rememberDays) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET rememberDays = excluded.rememberDays',
+        )
+        .run(days);
+      return true;
+    });
+    if (changed) this.logger.info('login.duration_changed');
+  }
+
+  async login(password: string, device: string, remember: boolean, expectedDays?: number) {
     return this.passwordAction('login.password', async () => {
       const salt = await this.verify(password);
-      return this.commitVerified(salt, undefined, (now) => this.issue(device, remember, now));
+      return this.commitVerified(salt, undefined, (now) =>
+        this.issue(device, remember, now, expectedDays),
+      );
     });
   }
 
@@ -242,7 +273,11 @@ export class LoginStore {
     });
   }
 
-  private issue(device: string, remember: boolean, now: number) {
+  private issue(device: string, remember: boolean, now: number, expectedDays?: number) {
+    // Check the duration displayed on the form in the same transaction as issuing the session.
+    const days = remember ? this.rememberDays() : 1;
+    if (remember && expectedDays !== undefined && days !== expectedDays)
+      throw new AppError('REMEMBER_DAYS_CHANGED', 'Sign-in duration changed', 409);
     const token = randomBytes(32).toString('base64url');
     const session: LoginSession = {
       id: randomUUID(),
@@ -250,7 +285,7 @@ export class LoginStore {
       createdAt: now,
       lastSeenAt: now,
       verifiedAt: now,
-      expiresAt: now + (remember ? 30 : 1) * day,
+      expiresAt: now + days * day,
       remember,
     };
     this.db.prepare('DELETE FROM sessions WHERE expiresAt <= ?').run(now);
@@ -388,7 +423,13 @@ export class LoginStore {
     if (changes) this.logger.info('login.passkey_removed');
   }
 
-  loginWithPasskey(key: PasskeyCredential, newCounter: number, device: string, remember: boolean) {
+  loginWithPasskey(
+    key: PasskeyCredential,
+    newCounter: number,
+    device: string,
+    remember: boolean,
+    expectedDays?: number,
+  ) {
     const result = this.passkeyAction('login', () => {
       const now = Date.now();
       // Authenticators without a signature counter can report zero on every use.
@@ -402,7 +443,7 @@ export class LoginStore {
         )
         .run(newCounter, now, key.id, key.rpId, key.publicKey, key.counter, key.createdAt);
       if (!changes) throw invalidPasskey();
-      return this.issue(device, remember, now);
+      return this.issue(device, remember, now, expectedDays);
     });
     this.logger.info('login.passkey');
     return result;

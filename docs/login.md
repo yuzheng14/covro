@@ -76,7 +76,7 @@ location / {
 
 ### Sessions and recovery · 登录与恢复
 
-- Tabs in the same browser profile share a host-only, Secure, HttpOnly cookie. The session expires after 24 hours, or 30 days if you choose to stay signed in. Browsers can restore session cookies. Sign out on shared computers. Revocation disconnects the browser without interrupting server tasks.
+- Tabs in the same browser profile share a host-only, Secure, HttpOnly cookie. A regular session lasts at most 24 hours. In **Settings → Sign-in & security**, set the number of days to stay signed in (1–365, default 30). Save the new value or restore 30 days and save. Only future password and passkey sign-ins with the checkbox selected use the new duration. Devices already signed in keep their expiry dates. Browsers can restore session cookies. Sign out on shared computers. Revocation disconnects the browser without interrupting server tasks.
 - Use `covro auth reset` on the host if you lose access. Select the same config as before. Reset signs out all browsers and removes all passkeys. The private credential database at `dataDir/login/login.sqlite` is separate from application backups. Protect the directory and its backups. Web configuration imports cannot switch password mode on or off.
-- 同一浏览器配置中的标签页共享登录。普通登录最长 24 小时，勾选保持登录后最长 30 天。浏览器可能恢复会话 Cookie，共用电脑请主动退出。撤销登录只断开浏览器连接，后台任务继续。
+- 同一浏览器配置中的标签页共享登录。普通登录最长 24 小时。在「设置 → 登录与安全」中可将保持登录时长设为 1 至 365 天，也可恢复默认的 30 天。保存后，只有之后勾选保持登录的密码或通行密钥登录才会使用新时长。已登录设备的到期时间不变。浏览器可能恢复会话 Cookie，共用电脑请主动退出。撤销登录只断开浏览器连接，后台任务继续。
 - 无法登录时，在主机运行 `covro auth reset`，使用与初始化相同的配置路径。重置会注销全部设备并移除全部通行密钥。凭证库 `dataDir/login/login.sqlite` 独立于应用备份，请单独保护该目录和备份。网页配置导入不能开启或关闭密码模式。
