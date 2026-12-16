@@ -3,6 +3,7 @@ import { errorMessage } from './error-message';
 import { message, displayMessage } from '../i18n/messages';
 import { localPreviewUrl } from './local-files';
 import { scopeApi } from '../../shared/workspace-scope';
+import type { McpReloadRequest, McpReloadResult } from '../../shared/mcp-reload';
 import type {
   ApiError,
   ApprovalSnapshot,
@@ -50,7 +51,9 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
   const response = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin',
-    ...(path.startsWith('/api/auth/') || path.startsWith('/api/settings/password-mode/')
+    ...(path.startsWith('/api/auth/') ||
+    path.startsWith('/api/settings/password-mode/') ||
+    path === '/api/settings/mcp/reload'
       ? ({ cache: 'no-store', mode: 'same-origin', redirect: 'error' } as const)
       : {}),
     headers:
@@ -120,6 +123,8 @@ export const api = {
     request<{ workDir?: string; path: string }>(
       `/api/project-path?${new URLSearchParams({ path, ...(directory === undefined ? {} : { directory }) })}`,
     ),
+  reloadMcp: (threadId?: string) =>
+    request<McpReloadResult>('/api/settings/mcp/reload', { threadId } satisfies McpReloadRequest),
   gatewayConfig: () => request<GatewayConfigSnapshot>('/api/config'),
   saveGatewayConfig: (revision: string, config: GatewayConfig) =>
     request<GatewayConfigSnapshot>('/api/config', { revision, config }),

@@ -1774,6 +1774,7 @@ export function App() {
         }}
       />
       <SettingsDialog
+        threadId={workspace.selectedId}
         page={settingsPage}
         onPageChange={setSettingsPage}
         system={system}
