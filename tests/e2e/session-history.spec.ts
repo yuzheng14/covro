@@ -225,6 +225,7 @@ test('retries a failed page and ignores a late response after switching sessions
     box.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -1000 }));
     box.scrollTop = 0;
   });
+  await expect(page.locator('.history-pagination span')).toHaveText('服务暂时不可用，请稍后重试。');
   await expect(page.getByRole('button', { name: '重试加载', exact: true })).toBeVisible();
   await expect(page.locator('.turn')).toHaveCount(12);
   await page.screenshot({ path: testInfo.outputPath('history-error.png') });
