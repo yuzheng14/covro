@@ -7,17 +7,17 @@
 
 * **mcp:** expose manual configuration reload to managed sessions ([#595](https://github.com/yuzheng14/covro/issues/595)) ([6764765](https://github.com/yuzheng14/covro/commit/67647657a3f1d071dd66103a964cd22382edf463)), closes [#593](https://github.com/yuzheng14/covro/issues/593)
 * **mcp:** reload instance configuration and verify loaded sessions ([#594](https://github.com/yuzheng14/covro/issues/594)) ([a940523](https://github.com/yuzheng14/covro/commit/a940523f54c31e6ad06ee5921de851906f4b2e28)), closes [#593](https://github.com/yuzheng14/covro/issues/593)
-* **server:** continue saved conversations in another registered project ([#597](https://github.com/yuzheng14/covro/issues/597)) ([b9cc9fe](https://github.com/yuzheng14/covro/commit/b9cc9fed0c1fc351be458131e7b2ff73b07dfeee)), closes [#444](https://github.com/yuzheng14/covro/issues/444)
+* **server:** continue saved conversations in another registered project ([#597](https://github.com/yuzheng14/covro/issues/597)) ([b9cc9fe](https://github.com/yuzheng14/covro/commit/b9cc9fed0c1fc351be458131e7b2ff73b07dfeee)), refs [#444](https://github.com/yuzheng14/covro/issues/444)
 * **settings:** reload MCP and plugin configuration on demand ([#596](https://github.com/yuzheng14/covro/issues/596)) ([c1cd7d1](https://github.com/yuzheng14/covro/commit/c1cd7d12874c2a14198735dd665296a829b9611d)), closes [#593](https://github.com/yuzheng14/covro/issues/593)
-* **web:** continue a session in another project from the sidebar ([#599](https://github.com/yuzheng14/covro/issues/599)) ([7abfea4](https://github.com/yuzheng14/covro/commit/7abfea4d56577212e8c90b45eb588ec059d22fe1)), closes [#444](https://github.com/yuzheng14/covro/issues/444)
+* **web:** continue a session in another project from the sidebar ([#599](https://github.com/yuzheng14/covro/issues/599)) ([7abfea4](https://github.com/yuzheng14/covro/commit/7abfea4d56577212e8c90b45eb588ec059d22fe1)), refs [#444](https://github.com/yuzheng14/covro/issues/444)
 
 
 ### Bug Fixes
 
-* **web:** dismiss native menus before closing the file preview ([#600](https://github.com/yuzheng14/covro/issues/600)) ([bc81392](https://github.com/yuzheng14/covro/commit/bc81392dfef5eb59b4a84348a6cd2665af203510)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
-* **web:** keep session recovery actions readable on small screens ([#602](https://github.com/yuzheng14/covro/issues/602)) ([76f8d56](https://github.com/yuzheng14/covro/commit/76f8d560abd69752241e2d39a4c57ec75a19c040)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
-* **web:** restore approval focus after checking a missing receipt ([#601](https://github.com/yuzheng14/covro/issues/601)) ([07c8ad1](https://github.com/yuzheng14/covro/commit/07c8ad13123a30ef922d4ed2164b2d208be92cd1)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
-* **web:** translate failures when loading earlier messages ([#603](https://github.com/yuzheng14/covro/issues/603)) ([020d0cd](https://github.com/yuzheng14/covro/commit/020d0cd541ae4ff48613cb1058e9795d1583624e)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
+* **web:** dismiss native menus before closing the file preview ([#600](https://github.com/yuzheng14/covro/issues/600)) ([bc81392](https://github.com/yuzheng14/covro/commit/bc81392dfef5eb59b4a84348a6cd2665af203510)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+* **web:** keep session recovery actions readable on small screens ([#602](https://github.com/yuzheng14/covro/issues/602)) ([76f8d56](https://github.com/yuzheng14/covro/commit/76f8d560abd69752241e2d39a4c57ec75a19c040)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+* **web:** restore approval focus after checking a missing receipt ([#601](https://github.com/yuzheng14/covro/issues/601)) ([07c8ad1](https://github.com/yuzheng14/covro/commit/07c8ad13123a30ef922d4ed2164b2d208be92cd1)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+* **web:** translate failures when loading earlier messages ([#603](https://github.com/yuzheng14/covro/issues/603)) ([020d0cd](https://github.com/yuzheng14/covro/commit/020d0cd541ae4ff48613cb1058e9795d1583624e)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
 
 ## [0.27.0](https://github.com/yuzheng14/covro/compare/v0.26.0...v0.27.0) (2026-12-16)
 
