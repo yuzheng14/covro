@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.26.0](https://github.com/yuzheng14/covro/compare/v0.25.0...v0.26.0) (2026-12-16)
+
+
+### Features
+
+* **auth:** protect Covro with host-managed credentials and revocable sessions ([#563](https://github.com/yuzheng14/covro/issues/563)) ([6de8038](https://github.com/yuzheng14/covro/commit/6de8038cd92ee1d23fb46a2ac7fb82cc52477292))
+* **auth:** sign in with WebAuthn passkeys ([#565](https://github.com/yuzheng14/covro/issues/565)) ([af39d49](https://github.com/yuzheng14/covro/commit/af39d495d98a498df41d56a005ff059f1410b6cb))
+* **auth:** verify password mode changes and restart when idle ([#574](https://github.com/yuzheng14/covro/issues/574)) ([19f5779](https://github.com/yuzheng14/covro/commit/19f5779738d2eaf0715835ad42b4f4a51c70565b))
+* **conversation:** recover interrupted messages with unconfirmed delivery ([#567](https://github.com/yuzheng14/covro/issues/567)) ([a4c9cb7](https://github.com/yuzheng14/covro/commit/a4c9cb777649696a2dce3e145e4e0fcff0a0ac78)), closes [#561](https://github.com/yuzheng14/covro/issues/561)
+* **settings:** manage password sign-in from the browser ([#575](https://github.com/yuzheng14/covro/issues/575)) ([e9fa595](https://github.com/yuzheng14/covro/commit/e9fa5956154c49b9b62d15f946a737baf5de791b))
+* **web:** navigate changed files and choose review scope in place ([#569](https://github.com/yuzheng14/covro/issues/569)) ([f526102](https://github.com/yuzheng14/covro/commit/f526102b43ba356dedf5f8142ed05807759c6b99))
+* **web:** return to skill search and locate unresolved messages ([#571](https://github.com/yuzheng14/covro/issues/571)) ([fcdbf91](https://github.com/yuzheng14/covro/commit/fcdbf9136eb395ee3f74e93139d535879f1adbe0))
+* **web:** show project commands and development service status ([#570](https://github.com/yuzheng14/covro/issues/570)) ([47fbc7e](https://github.com/yuzheng14/covro/commit/47fbc7e758a18b1c488decffb45e46521a1a1b11))
+* **web:** sign in with a password and manage connected devices ([#564](https://github.com/yuzheng14/covro/issues/564)) ([67e545a](https://github.com/yuzheng14/covro/commit/67e545a514410230c796237033f37c4329e88111)), closes [#560](https://github.com/yuzheng14/covro/issues/560)
+
+
+### Bug Fixes
+
+* **codex:** validate Codex CLI 0.178.0 compatibility ([#578](https://github.com/yuzheng14/covro/issues/578)) ([f3d2456](https://github.com/yuzheng14/covro/commit/f3d245673cb036e7299fcdfd13cb1e8ec122224b))
+* **conversation:** keep agent names within two lines ([#568](https://github.com/yuzheng14/covro/issues/568)) ([307ff8f](https://github.com/yuzheng14/covro/commit/307ff8fc8d8879e0bb9316efb31589723877ff94)), closes [#553](https://github.com/yuzheng14/covro/issues/553)
+
 ## [0.25.0](https://github.com/yuzheng14/covro/compare/v0.24.0...v0.25.0) (2026-12-15)
 
 
