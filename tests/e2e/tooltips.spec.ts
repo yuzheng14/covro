@@ -26,7 +26,7 @@ async function conversation(request: APIRequestContext, text: string) {
   return id;
 }
 
-test('archive hints cover adjacent icons, stay hoverable, dismiss with Escape and fit narrow screens', async ({
+test('archive hints keep the next action clear, stay hoverable, dismiss with Escape and fit narrow screens', async ({
   page,
   request,
 }) => {
@@ -62,7 +62,10 @@ test('archive hints cover adjacent icons, stay hoverable, dismiss with Escape an
     expect(hint.x).toBeGreaterThanOrEqual(0);
     expect(hint.x + hint.width).toBeLessThanOrEqual(width);
     expect(hint.y + hint.height).toBeLessThanOrEqual(844);
-    const adjacent = (await row.locator('.thread-details dl').boundingBox())!;
+    // The next row is actionable. Float over the title and keep the action reachable.
+    const nextAction = (await row.locator('.thread-continue').boundingBox())!;
+    expect(hint.y + hint.height).toBeLessThanOrEqual(nextAction.y);
+    const adjacent = (await row.locator('.thread-details h3').boundingBox())!;
     const x = Math.max(hint.x, adjacent.x) + 2;
     const y = Math.max(hint.y, adjacent.y) + 2;
     expect(x).toBeLessThan(Math.min(hint.x + hint.width, adjacent.x + adjacent.width));

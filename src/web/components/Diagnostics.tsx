@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Project, SystemInfo, ThreadSummary, ThreadView } from '../../shared/types';
 import type { SavedOperation } from '../lib/operations';
-import { operationThreadId } from '../lib/operations';
+import { continuationTarget, operationThreadId } from '../lib/operations';
 import { api } from '../lib/api';
 import { OperationCard } from './OperationCard';
 import type { ConnectionState } from '../lib/realtime';
@@ -178,7 +178,13 @@ export function Diagnostics({
       thread?.id === id
         ? thread
         : (threads.find((row) => row.id === id) ?? (id ? metadata[id] : undefined));
-    const projectId = owner ? owner.projectId : (entry.context?.projectId ?? entry.projectId);
+    const source = owner ?? entry.context;
+    const projectId = source ? source.projectId : entry.projectId;
+    const targetId = continuationTarget(entry);
+    const destination = targetId
+      ? (projects.find((row) => row.id === targetId)?.name ??
+        t('errors:recovery_project_unavailable'))
+      : undefined;
     const project = projects.find(
       (row) =>
         row.id === projectId ||
@@ -189,6 +195,7 @@ export function Diagnostics({
         key={entry.clientOperationId}
         entry={entry}
         owner={owner}
+        destination={destination}
         projectName={
           project?.name ??
           (projectId === null ? t('common:unassigned') : t('errors:recovery_project_unavailable'))

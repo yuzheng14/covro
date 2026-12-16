@@ -25,9 +25,10 @@ interface Props {
   onArchiveView: (archived: boolean) => void;
   onArchive: (id: string, archived: boolean) => void;
   archiveDisabledReason: (thread: ThreadSummary) => string | undefined;
+  onContinue: (thread: ThreadSummary) => void;
   onFork: (thread: ThreadSummary) => void;
   forkDisabledReason: (thread: ThreadSummary) => string | undefined;
-  forking: (id: string) => boolean;
+  forkActivity: (id: string) => 'fork' | 'continue' | undefined;
   projects: Project[];
   unassignedIndex?: number;
   projectsLoaded: boolean;
@@ -413,9 +414,10 @@ export function Sidebar(props: Props) {
                         offline={props.offline}
                         onArchive={() => props.onArchive(entry.id, !entry.archived)}
                         archiveDisabledReason={props.archiveDisabledReason(entry)}
+                        onContinue={() => props.onContinue(entry)}
                         onFork={() => props.onFork(entry)}
                         forkDisabledReason={props.forkDisabledReason(entry)}
-                        forking={props.forking(entry.id)}
+                        forkActivity={props.forkActivity(entry.id)}
                         onSelect={() => {
                           props.onThread(entry.id, project.id);
                           props.onClose();

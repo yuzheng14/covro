@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Clock, Ellipsis, LoaderCircle } from 'lucide-react';
+import { Clock, Ellipsis, FolderInput, LoaderCircle } from 'lucide-react';
 import type { RunStatus, ThreadSummary } from '../../shared/types';
 import { threadOrigin } from '../lib/thread-origin';
 import { formatTime, cn } from '../lib/utils';
@@ -66,8 +66,9 @@ export function ThreadLink({
   onArchive,
   archiveDisabledReason,
   onFork,
+  onContinue,
   forkDisabledReason,
-  forking,
+  forkActivity,
 }: {
   thread: ThreadSummary;
   selected: boolean;
@@ -77,9 +78,12 @@ export function ThreadLink({
   onArchive: () => void;
   archiveDisabledReason?: string;
   onFork: () => void;
+  onContinue: () => void;
   forkDisabledReason?: string;
-  forking: boolean;
+  forkActivity?: 'fork' | 'continue';
 }) {
+  const forking = forkActivity === 'fork';
+  const continuing = forkActivity === 'continue';
   const tooltipId = useId();
   const detailsId = useId();
   const forkHintId = useId();
@@ -258,7 +262,6 @@ export function ThreadLink({
               id={tooltipId}
               className="thread-archive"
               content={archiveDisabledReason ?? archiveLabel}
-              side="bottom"
             >
               <Button
                 variant="ghost"
@@ -274,6 +277,23 @@ export function ThreadLink({
                 <span>{archiveLabel}</span>
               </Button>
             </ControlHint>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="thread-continue"
+              aria-busy={continuing}
+              disabled={Boolean(forkDisabledReason)}
+              onClick={onContinue}
+            >
+              {continuing ? (
+                <LoaderCircle size={15} className="thread-status-spinning" aria-hidden />
+              ) : (
+                <FolderInput size={15} aria-hidden />
+              )}
+              <span>
+                {continuing ? t('sidebar:continue_pending') : t('sidebar:continue_in_project')}
+              </span>
+            </Button>
           </div>
           <dl>
             <div className="thread-id-row">

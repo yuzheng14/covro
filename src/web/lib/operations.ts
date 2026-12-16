@@ -1,3 +1,4 @@
+import { scopeKey } from '../../shared/workspace-scope';
 import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import type { Operation } from '../../shared/types';
@@ -37,6 +38,16 @@ export interface SavedOperation {
   navigationSource?: { projectId: string; threadId: string | null };
   /** Human-readable ownership only; never store the submitted message or approval answer. */
   context?: { threadId: string; projectId: string | null; title: string };
+}
+
+// The submission belongs to the source session, while recovery opens the copy
+// under its destination. Both identities survive a reload.
+export function continuationTarget(entry: SavedOperation) {
+  return entry.kind === 'fork' &&
+    entry.context &&
+    entry.projectId !== scopeKey(entry.context.projectId)
+    ? entry.projectId
+    : undefined;
 }
 
 function readQuestionSkipIds(kind: string, value: unknown): string[] | undefined {

@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { displayMessage } from '../i18n/messages';
 import {
   canDiscardMissingOperation,
+  continuationTarget,
   needsReconciliation,
   operationThreadId,
   type SavedOperation,
@@ -15,7 +16,9 @@ import { ThreadId } from './ThreadId';
 import { isActive, runStatusLabels } from './Status';
 import { Button } from './ui/button';
 
-export function operationName(kind: string) {
+export function operationName(entry: SavedOperation) {
+  if (continuationTarget(entry)) return t('sidebar:continue_in_project');
+  const { kind } = entry;
   if (kind === 'dismissQuestions') return t('workspace:end_question_tracking');
   const key: Record<string, string> = {
     send: 'send',
@@ -45,6 +48,7 @@ export function operationReason(entry: SavedOperation) {
 export function OperationCard({
   entry,
   owner,
+  destination,
   projectName,
   thread,
   selectedId,
@@ -57,6 +61,7 @@ export function OperationCard({
   focused,
 }: {
   entry: SavedOperation;
+  destination?: string;
   owner?: Pick<ThreadView, 'id' | 'title' | 'projectId' | 'status'> & { lastTurnId?: string };
   projectName: string;
   thread?: ThreadView;
@@ -73,6 +78,8 @@ export function OperationCard({
   const threadId = operationThreadId(entry);
   const execution = entry.operation?.execution;
   const current = Boolean(threadId && threadId === selectedId && thread?.id === threadId);
+  const route = destination ? `${projectName} → ${destination}` : projectName;
+  const label = operationName(entry);
   const fork = entry.kind === 'fork';
   const responding =
     current &&
@@ -119,15 +126,15 @@ export function OperationCard({
     <article
       className={`operation-card${focused ? ' operation-card-focused' : ''}`}
       data-operation-id={entry.clientOperationId}
-      aria-label={`${operationName(entry.kind)} · ${title}`}
+      aria-label={`${label} · ${title}`}
       tabIndex={-1}
     >
       <div className="operation-title">
-        <strong>{operationName(entry.kind)}</strong>
+        <strong>{label}</strong>
         <span>{formatTime(entry.createdAt)}</span>
       </div>
       <div className="operation-owner">
-        <span>{projectName}</span>
+        <span>{route}</span>
         <strong>{title}</strong>
       </div>
       <p className="operation-explanation">
@@ -222,7 +229,7 @@ export function OperationCard({
       {confirming && (
         <CommandDialog open title={recoverLabel} onClose={() => setConfirming(false)}>
           <p className="recovery-dialog-owner">
-            {projectName} · {title}
+            {route} · {title}
           </p>
           <p>
             {discard

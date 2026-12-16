@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   blocksTarget,
   canDiscardMissingOperation,
+  continuationTarget,
   operationLookupError,
   operationThreadId,
   isSettled,
@@ -312,3 +313,34 @@ it('removes a terminal execution from pending work while leaving its original re
   expect(blocksTarget(entry, 'thread')).toBe(false);
   expect(entry.operation!.status).toBe('unknown');
 });
+
+it.each([null, 'project-a'])(
+  'preserves source %s and destination separately for read-only receipt recovery',
+  (projectId) => {
+    const entry: SavedOperation = {
+      kind: 'fork',
+      clientOperationId: 'operation',
+      target: 'source',
+      createdAt: 10,
+      status: 'dispatching',
+      context: { projectId, threadId: 'source', title: 'Discussion' },
+      projectId: 'project-b',
+      navigateToResult: true,
+      navigationSource: { projectId: 'project-c', threadId: 'selected' },
+    };
+    let json = '';
+    saveOperations([entry], {
+      setItem: (_key, value) => {
+        json = value;
+      },
+    });
+    const restored = readOperations({ getItem: () => json })[0]!;
+    expect(restored).toMatchObject({ ...entry, status: 'unknown' });
+    expect(continuationTarget(restored)).toBe('project-b');
+    expect(operationThreadId(restored)).toBe('source');
+    expect(blocksTarget(restored, 'source')).toBe(true);
+    expect(
+      continuationTarget({ ...restored, projectId: projectId ?? '@unassigned' }),
+    ).toBeUndefined();
+  },
+);
