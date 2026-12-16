@@ -46,7 +46,7 @@ import { isActive, Status } from './components/Status';
 import { Icon } from './components/Icon';
 import { Button } from './components/ui/button';
 import { ControlHint } from './components/ControlHint';
-import { blocksTarget, type SavedOperation } from './lib/operations';
+import { blocksTarget, continuationTarget, type SavedOperation } from './lib/operations';
 import { operationName, operationReason } from './components/OperationCard';
 import { createSlashCommands, type SlashCommandContext } from './lib/slash-commands';
 import { downloadThreadExport } from './lib/thread-export';
@@ -56,6 +56,7 @@ import { CompatibilityNotice } from './components/CompatibilityNotice';
 import { AgentNotifications } from './components/AgentNotifications';
 import { BackgroundTasks } from './components/BackgroundTasks';
 import { useBackgroundTasks } from './hooks/useBackgroundTasks';
+import { ContinueInProjectDialog } from './components/ContinueInProjectDialog';
 import { ProjectDialog } from './components/ProjectDialog';
 import {
   SettingsDialog,
@@ -152,8 +153,12 @@ export function App() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const statusCheck = useRef(false);
+  const [continuation, setContinuation] = useState<ThreadSummary>();
+  // A live receipt can open the copy before the HTTP response arrives.
+  useEffect(() => setContinuation(undefined), [workspace.selectedId, workspace.projectId]);
   const [projectDialog, setProjectDialog] = useState<
-    { kind: 'add'; cloneId?: string } | { kind: 'manage'; id: string }
+    | { kind: 'add'; cloneId?: string; onRegistered?: (id: string) => void }
+    | { kind: 'manage'; id: string }
   >();
   const [checkingCompatibility, setCheckingCompatibility] = useState(false);
   const [compatibilityDialogOpen, setCompatibilityDialogOpen] = useState(false);
@@ -402,18 +407,21 @@ export function App() {
     const key = `${system?.codexEpoch}:${thread.id}`;
     if (resumeAttempt.current !== key) resumeThread();
   }, [thread, system?.ready, system?.codexEpoch, resumeBlocked, resumeThread]);
-  const pendingFork = Boolean(
-    thread &&
-    workspace.operations.some((entry) => entry.kind === 'fork' && blocksTarget(entry, thread.id)),
-  );
+  const pendingForkFor = (id: string) =>
+    workspace.operations.find((entry) => entry.kind === 'fork' && blocksTarget(entry, id));
+  const pendingFork = thread && pendingForkFor(thread.id);
   const supportsFork = system?.capabilities.includes('thread/fork') ?? false;
-  const isForking = (id: string) =>
-    busyFor('fork', id) ||
-    workspace.operations.some((entry) => entry.kind === 'fork' && blocksTarget(entry, id));
+  const forkActivity = (id: string) => {
+    const pending = pendingForkFor(id);
+    if (pending && continuationTarget(pending)) return 'continue';
+    if (pending || busyFor('fork', id)) return 'fork';
+  };
   const forkDisabledReason = (
     entry: Pick<ThreadSummary, 'id' | 'projectId' | 'historyVisible'>,
   ) => {
-    if (isForking(entry.id)) return t('workspace:confirming_the_fork_wait_for_the_receipt_before');
+    const activity = forkActivity(entry.id);
+    if (activity === 'continue') return t('sidebar:continue_pending');
+    if (activity === 'fork') return t('workspace:confirming_the_fork_wait_for_the_receipt_before');
     if (!supportsFork) return t('workspace:this_codex_version_does_not_support_session_forks');
     if (!canControl) return t('workspace:you_can_fork_once_the_connection_recovers_and');
     if (
@@ -427,7 +435,7 @@ export function App() {
       return t('workspace:send_the_first_message_to_enable_forking_saved');
     return undefined;
   };
-  const forking = Boolean(thread && isForking(thread.id));
+  const forking = Boolean(thread && forkActivity(thread.id));
   const canFork = Boolean(thread?.turns.length && !forkDisabledReason(thread));
   const forkConversation = async (
     entry: Pick<ThreadSummary, 'id' | 'projectId' | 'historyVisible'>,
@@ -517,7 +525,7 @@ export function App() {
       <div className="pending-notice recovery-notice" role="status">
         <Icon name="alert" size={15} />
         <span>
-          <strong>{operationName(entry.kind)}</strong> · {operationReason(entry)}
+          <strong>{operationName(entry)}</strong> · {operationReason(entry)}
         </span>
         <Button variant="ghost" size="sm" onClick={() => openRecovery(entry)}>
           {t('errors:recovery_handle_submission')}
@@ -774,13 +782,14 @@ export function App() {
       onArchive={(id, archived) => {
         void workspace.archiveThread(id, archived);
       }}
+      onContinue={setContinuation}
       onFork={(entry) => {
         void forkConversation(entry).then((operation) => {
           if (operation?.status === 'acknowledged') setSidebarOpen(false);
         });
       }}
       forkDisabledReason={forkDisabledReason}
-      forking={isForking}
+      forkActivity={forkActivity}
       archiveDisabledReason={(entry) => {
         if (busyFor('archive', entry.id)) return t('common:saving');
         if (!entry.archived && entry.hasActiveLoops) return t('errors:THREAD_ACTIVE_LOOPS');
@@ -1423,6 +1432,7 @@ export function App() {
             readingEnabled={
               !sidebarOpen &&
               !projectDialog &&
+              !continuation &&
               !diagnosticsOpen &&
               !settingsOpen &&
               !questionsOpen &&
@@ -1494,7 +1504,7 @@ export function App() {
                 <span>
                   {blockingOperation ? (
                     <>
-                      <strong>{operationName(blockingOperation.kind)}</strong> ·{' '}
+                      <strong>{operationName(blockingOperation)}</strong> ·{' '}
                       {operationReason(blockingOperation)}
                     </>
                   ) : !thread ? (
@@ -1721,6 +1731,37 @@ export function App() {
           }}
         />
       </main>
+      {continuation && (
+        <ContinueInProjectDialog
+          source={continuation}
+          projects={workspace.projects}
+          disabledReason={forkDisabledReason(continuation)}
+          onAdd={(onRegistered) => setProjectDialog({ kind: 'add', onRegistered })}
+          onClose={() =>
+            setContinuation((current) => (current === continuation ? undefined : current))
+          }
+          onContinue={async (targetProjectId) => {
+            const op = await workspace.run(
+              'fork',
+              continuation.id,
+              `/api/threads/${encode(continuation.id)}/continue-in-project`,
+              { targetProjectId },
+              undefined,
+              {
+                throwOnError: true,
+                forkProjectId: targetProjectId,
+                actionContext: {
+                  threadId: continuation.id,
+                  projectId: continuation.projectId,
+                  title: continuation.title,
+                },
+              },
+            );
+            if (op?.status === 'acknowledged') setSidebarOpen(false);
+            return op;
+          }}
+        />
+      )}
       {projectDialog && (projectDialog.kind === 'add' || managedProject) && (
         <ProjectDialog
           key={projectDialog.kind === 'add' ? (projectDialog.cloneId ?? 'add') : projectDialog.id}
@@ -1728,8 +1769,18 @@ export function App() {
           cloneId={projectDialog.kind === 'add' ? projectDialog.cloneId : undefined}
           project={managedProject}
           disabled={workspace.authRequired}
-          onAdd={workspace.addProject}
-          onImported={workspace.openImportedProject}
+          onAdd={(input) =>
+            workspace.addProject(
+              input,
+              projectDialog.kind === 'add' ? projectDialog.onRegistered : undefined,
+            )
+          }
+          onImported={(id) =>
+            workspace.openImportedProject(
+              id,
+              projectDialog.kind === 'add' ? projectDialog.onRegistered : undefined,
+            )
+          }
           onRename={workspace.renameProject}
           onRemove={workspace.removeProject}
           onClose={() =>

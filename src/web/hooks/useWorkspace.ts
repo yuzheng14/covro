@@ -1284,6 +1284,7 @@ export function useWorkspace() {
       draft?: DraftSubmission,
       options?: {
         throwOnError?: boolean;
+        forkProjectId?: string;
         questionSkip?: QuestionSkip;
         actionContext?: SavedOperation['context'];
       },
@@ -1427,7 +1428,9 @@ export function useWorkspace() {
                 projectId:
                   kind === 'create'
                     ? target
-                    : (projectStore.current.findProject(target) ?? projectRef.current),
+                    : (options?.forkProjectId ??
+                      projectStore.current.findProject(target) ??
+                      projectRef.current),
                 navigateToResult: true,
                 ...(kind === 'fork'
                   ? {
@@ -1494,6 +1497,7 @@ export function useWorkspace() {
         try {
           const recovered = await api.operation(clientOperationId);
           applyOperation(recovered);
+          if (options?.forkProjectId && recovered.status === 'failed') return recovered;
           if (recovered.status === 'acknowledged') {
             setError((previous) => (previous === readableError(problem) ? undefined : previous));
             return recovered;
@@ -1642,19 +1646,24 @@ export function useWorkspace() {
         throw problem;
       }
     },
-    openImportedProject: async (id: string) => {
+    openImportedProject: async (id: string, onRegistered?: (id: string) => void) => {
       projectRevision.current++;
       await refreshProjects();
+      if (onRegistered) return onRegistered(id);
       if (projectsRef.current.some((entry) => entry.id === id)) {
         cancelResultNavigation();
         selectProject(id);
       }
     },
-    addProject: async (input: { path: string; name?: string }) => {
+    addProject: async (
+      input: { path: string; name?: string },
+      onRegistered?: (id: string) => void,
+    ) => {
       projectRevision.current++;
       try {
         const added = await api.addProject(input);
         await refreshProjects();
+        if (onRegistered) return onRegistered(added.id);
         if (projectsRef.current.some((entry) => entry.id === added.id)) {
           cancelResultNavigation();
           selectProject(added.id);
