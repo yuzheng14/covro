@@ -1,3 +1,4 @@
+import { checkMcpStartup, McpReloadObservation, type McpReloadReceipt } from './mcp-reload.js';
 import type { GlobalDefaultsSnapshot, SaveGlobalDefaultsInput } from '../shared/global-defaults.js';
 import type { ConfigEdit } from './generated/v2/ConfigEdit.js';
 import { HISTORY_PAGE_SIZE, historyCursor } from './history-cursor.js';
@@ -210,6 +211,7 @@ type Responses = {
   fuzzyFileSearch: import('./generated/FuzzyFileSearchResponse.js').FuzzyFileSearchResponse;
   'config/read': ConfigReadResponse;
   'config/batchWrite': ConfigWriteResponse;
+  'config/mcpServer/reload': Record<string, never>;
   'configRequirements/read': ConfigRequirementsReadResponse;
   'experimentalFeature/list': ExperimentalFeatureListResponse;
   'thread/list': ThreadListResponse;
@@ -735,12 +737,14 @@ export class CodexAdapter implements CodexClient {
         false,
         -32601,
       );
+    const rpc = this.rpc;
     try {
-      return await this.rpc.request<Responses[M]>(method, params, undefined, timeoutMs);
+      return await rpc.request<Responses[M]>(method, params, undefined, timeoutMs);
     } catch (error) {
       // Codex also uses -32601 for unsupported operations on an individual thread store.
       if (
         !initializing &&
+        this.rpc === rpc &&
         error instanceof CodexError &&
         error.rpcCode === -32601 &&
         !error.message.endsWith(' is not supported yet')
@@ -930,14 +934,88 @@ export class CodexAdapter implements CodexClient {
     };
   }
 
-  private async *loadedThreadIds() {
+  async reloadMcpConfig(): Promise<McpReloadReceipt> {
+    // Empty edits invalidate the plugin cache only on the probed CLI. The reload
+    // RPC alone can leave both loaded and future sessions on the old plugin.
+    if (this.state.codexVersion !== VERIFIED_ADAPTER_CODEX_VERSION)
+      throw new CodexError('PROTOCOL_INCOMPATIBLE', 'MCP reload has not been verified');
+    const rpc = this.rpc;
+    if (!rpc || !this.ready) throw new CodexError('CODEX_UNAVAILABLE', 'Codex is not ready');
+    const epoch = this.epoch;
+    const deadline = () => {
+      const end = performance.now() + Math.min(this.options.requestTimeoutMs ?? 5000, 5000);
+      return () => {
+        if (!this.ready || this.rpc !== rpc || this.epoch !== epoch)
+          throw new CodexError('CODEX_UNAVAILABLE', 'Codex changed during MCP reload', true);
+        const remaining = Math.ceil(end - performance.now());
+        if (remaining <= 0) throw new CodexError('RESULT_UNKNOWN', 'MCP reload timed out', true);
+        return remaining;
+      };
+    };
+    const remaining = deadline();
+    const batch = await this.call(
+      'config/batchWrite',
+      { edits: [], reloadUserConfig: false },
+      false,
+      remaining(),
+    );
+    if (batch?.status !== 'ok')
+      throw new CodexError('PROTOCOL_ERROR', 'MCP cache refresh was not confirmed');
+
+    const observation = new McpReloadObservation();
+    rpc.on('notification', observation.observe);
+    const close = () => {
+      rpc.off('notification', observation.observe);
+    };
+    try {
+      const receipt = await this.call('config/mcpServer/reload', undefined, false, remaining());
+      remaining();
+      if (!isRecord(receipt) || Object.keys(receipt).length)
+        throw new CodexError('PROTOCOL_ERROR', 'Invalid MCP reload receipt', true);
+      return {
+        close,
+        verify: async (threadId) => {
+          const check = deadline();
+          return checkMcpStartup(async () => {
+            for await (const loaded of this.loadedThreadIds(check)) {
+              if (loaded !== threadId) continue;
+              const result = await observation.read(
+                threadId,
+                this.options.managedMcp?.name,
+                (cursor) =>
+                  this.call(
+                    'mcpServerStatus/list',
+                    { threadId, cursor, limit: 50, detail: 'toolsAndAuthOnly' },
+                    false,
+                    check(),
+                  ),
+              );
+              check();
+              return result;
+            }
+            return { status: 'unverified', servers: [] };
+          });
+        },
+      };
+    } catch (error) {
+      close();
+      throw error;
+    }
+  }
+
+  private async *loadedThreadIds(remaining?: () => number) {
     let cursor: string | null = null;
     const seen = new Set<string>();
     do {
-      const page: ThreadLoadedListResponse = await this.call('thread/loaded/list', {
-        cursor,
-        limit: 100,
-      });
+      const page: ThreadLoadedListResponse = await this.call(
+        'thread/loaded/list',
+        {
+          cursor,
+          limit: 100,
+        },
+        false,
+        remaining?.(),
+      );
       yield* page.data;
       cursor = page.nextCursor;
       if (cursor && (seen.has(cursor) || seen.size >= 1000))

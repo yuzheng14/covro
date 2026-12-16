@@ -2332,3 +2332,55 @@ describe('global session defaults', () => {
     ]);
   });
 });
+
+describe('MCP configuration reload', () => {
+  it('invalidates plugin caches first and only verifies loaded sessions', async () => {
+    const { adapter, requests, dir } = await fixture({ videoTool: true });
+    const thread = await adapter.createThread(dir);
+    const start = (await requests()).length;
+    const receipt = await adapter.reloadMcpConfig();
+    expect(await receipt.verify('unloaded')).toEqual({ status: 'unverified', servers: [] });
+    expect(await receipt.verify(thread.id)).toEqual({
+      status: 'reloaded',
+      servers: [{ name: 'codex_apps', status: 'connected' }],
+    });
+    receipt.close();
+    const calls = (await requests()).slice(start).filter((r) => !r.method?.startsWith('account/'));
+    expect(calls.map((r) => r.method)).toEqual([
+      'config/batchWrite',
+      'config/mcpServer/reload',
+      'thread/loaded/list',
+      'thread/loaded/list',
+      'mcpServerStatus/list',
+    ]);
+    expect(calls[0]?.params).toEqual({ edits: [], reloadUserConfig: false });
+    expect(calls[1]).not.toHaveProperty('params');
+    expect(calls.at(-1)?.params).toEqual({
+      threadId: thread.id,
+      detail: 'toolsAndAuthOnly',
+      cursor: null,
+      limit: 50,
+    });
+  });
+  it('does not depend on the cache side effect for another CLI version', async () => {
+    const { adapter, requests } = await fixture({ codexVersion: '9.9.9' });
+    await expect(adapter.reloadMcpConfig()).rejects.toMatchObject({
+      code: 'PROTOCOL_INCOMPATIBLE',
+    });
+    expect((await requests()).filter((r) => r.method?.startsWith('config/'))).toEqual([]);
+  });
+  it('stops after an unacknowledged cache refresh', async () => {
+    const { adapter, requests } = await fixture({ configWriteFailure: true });
+    await expect(adapter.reloadMcpConfig()).rejects.toBeInstanceOf(Error);
+    expect((await requests()).filter((r) => r.method === 'config/mcpServer/reload')).toEqual([]);
+  });
+  it('never sends an old verification to a replacement app-server', async () => {
+    const { adapter, requests } = await fixture();
+    const receipt = await adapter.reloadMcpConfig();
+    await adapter.stop();
+    await adapter.start();
+    await expect(receipt.verify('old')).rejects.toMatchObject({ code: 'CODEX_UNAVAILABLE' });
+    receipt.close();
+    expect((await requests()).filter((r) => r.method === 'thread/loaded/list')).toEqual([]);
+  });
+});

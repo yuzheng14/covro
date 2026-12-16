@@ -2127,6 +2127,9 @@ function receive(request: ClientRequest): void {
           : null,
       });
       break;
+    case 'config/mcpServer/reload':
+      reply(request.id, {});
+      break;
     case 'config/batchWrite': {
       if (options.configWriteFailure) {
         error(request.id, 'Fixture configuration is not writable');
@@ -2137,6 +2140,15 @@ function receive(request: ClientRequest): void {
         request.params.expectedVersion !== String(globalConfigVersion)
       ) {
         error(request.id, 'Configuration version conflict');
+        break;
+      }
+      if (!request.params.edits.length && request.params.reloadUserConfig === false) {
+        reply(request.id, {
+          status: 'ok',
+          version: String(globalConfigVersion),
+          filePath: join(tmpdir(), 'fixture-user-config.toml'),
+          overriddenMetadata: null,
+        });
         break;
       }
       const selectedModel = request.params.edits.find((edit) => edit.keyPath === 'model')?.value;

@@ -1,3 +1,5 @@
+import { McpReloadService } from './mcp-reload.js';
+import type { McpReloadRequest, McpReloadResult } from '../shared/mcp-reload.js';
 import type { SaveGlobalDefaultsInput } from '../shared/global-defaults.js';
 import {
   globalInstructionsHome,
@@ -227,6 +229,7 @@ export class GatewayService {
   private readonly projectGithubRepositories: ProjectGithubRepositories;
   private readonly workspaces: WorkspaceRegistry;
   private readonly codex: CodexClient;
+  private readonly mcpReload: McpReloadService;
   private readonly removeListener: () => void;
   private readonly fileTemporaryRoots = temporaryFileRoots();
   private accepting = true;
@@ -297,6 +300,10 @@ export class GatewayService {
       new BackgroundTasks(this.store.database, 'git-clone'),
     );
     this.codex = options.codex;
+    this.mcpReload = new McpReloadService(
+      this.codex,
+      this.logger.child({ component: 'mcp_reload' }),
+    );
     this.shell = new ShellService(this.codex);
     this.events = new EventHub(options.limits?.eventBytes);
     this.projection = new Projection(options.limits?.itemBytes);
@@ -484,6 +491,7 @@ export class GatewayService {
     if (
       this.instructionWrites.size ||
       this.defaultWrites.size ||
+      this.mcpReload.pending.size ||
       this.inFlightOperations.size ||
       this.resumes.size ||
       this.pendingThreadCreations.size
@@ -1039,6 +1047,23 @@ export class GatewayService {
         ? this.workspaces.defaultsDirectory()
         : this.projects.get(projectId).canonicalRoot;
     return this.codex.readRuntimeSettings(cwd);
+  }
+
+  async reloadMcpConfig({ threadId }: McpReloadRequest): Promise<McpReloadResult> {
+    if (!this.accepting) throw new AppError('CODEX_UNAVAILABLE', '服务正在关闭', 503);
+    if (this.maintenance) throw this.maintenanceError();
+    this.ensureCompatibilityConfirmed();
+    // Never load or resume a conversation to check a caller-provided selector.
+    const epoch = this.codex.epoch;
+    if (!threadId || this.store.getThreadLink(threadId)?.managedEpoch !== epoch)
+      return this.mcpReload.reload();
+    this.sessionWorkspace(threadId);
+    const result = await this.mcpReload.reload(threadId);
+    if (!result.servers.length) return result;
+    if (this.codex.epoch !== epoch || this.store.getThreadLink(threadId)?.managedEpoch !== epoch)
+      return { status: 'unverified', servers: [] };
+    this.sessionWorkspace(threadId);
+    return result;
   }
 
   async readGlobalDefaults() {
@@ -3927,7 +3952,11 @@ export class GatewayService {
     this.attachmentStore?.close();
     this.projectGithubRepositories.close();
     this.stopLoopScheduler();
-    await Promise.allSettled([...this.instructionWrites, ...this.defaultWrites]);
+    await Promise.allSettled([
+      ...this.instructionWrites,
+      ...this.defaultWrites,
+      ...this.mcpReload.pending,
+    ]);
     this.capacityRetries.clearAll();
     this.questionHistories.clear();
     await this.projectClones.close();
