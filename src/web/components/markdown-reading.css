@@ -9,6 +9,37 @@
 .markdown p:last-child {
   margin-bottom: 0;
 }
+.formula-inline,
+.formula-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  white-space: pre;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+  outline-offset: -2px;
+}
+.formula-inline {
+  display: inline-block;
+  vertical-align: middle;
+}
+.formula-display {
+  display: block;
+  margin-block: 0.75em;
+}
+.formula-display > span,
+.formula-inline > span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+.formula-display .katex-display {
+  margin: 0;
+  padding-block: 0.2em;
+}
+.formula-inline .katex {
+  font-size: 1.1em;
+}
 .browser-completion {
   display: flex;
   align-items: flex-start;
@@ -235,6 +266,8 @@
   display: block;
   width: max-content;
 }
+.formula-display,
+.formula-inline,
 .markdown-code-block pre,
 .markdown-table-scroll {
   mask-image: linear-gradient(
@@ -245,10 +278,14 @@
     var(--end, black)
   );
 }
+.formula-display[data-left],
+.formula-inline[data-left],
 .markdown-code-block pre[data-left],
 .markdown-table[data-left] {
   --start: transparent;
 }
+.formula-display[data-right],
+.formula-inline[data-right],
 .markdown-code-block pre[data-right],
 .markdown-table[data-right] {
   --end: transparent;

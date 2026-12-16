@@ -220,6 +220,9 @@ importers:
       jose:
         specifier: 6.2.12
         version: 6.2.12
+      katex:
+        specifier: ^0.18.10
+        version: 0.18.10
       lucide-react:
         specifier: 1.55.0
         version: 1.55.0(@types/react@19.3.0)(react@19.3.0)
@@ -308,6 +311,12 @@ importers:
       eslint:
         specifier: 10.12.0
         version: 10.12.0(supports-color@10.2.2)
+      mdast-util-from-markdown:
+        specifier: ^2.1.0
+        version: 2.1.0(supports-color@10.2.2)
+      micromark-util-types:
+        specifier: ^2.0.3
+        version: 2.0.3
       prettier:
         specifier: 3.9.10
         version: 3.9.10

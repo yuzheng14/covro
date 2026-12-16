@@ -3,6 +3,8 @@ import { Children, createContext, isValidElement, useContext } from 'react';
 import { Globe } from 'lucide-react';
 import Markdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { remarkFormulas } from '../lib/markdown-math';
+import { MarkdownFormula } from './MarkdownFormula';
 import {
   localLinkPath,
   localPreviewPath,
@@ -49,6 +51,12 @@ function browserCompletionTitle(source: string) {
 
 // Stable renderer identities preserve table focus and image state while streaming.
 const markdownComponents: Components = {
+  span: ({ className, children }) =>
+    className === 'markdown-formula' && typeof children === 'string' ? (
+      <MarkdownFormula key={children} source={children} />
+    ) : (
+      <span className={className}>{children}</span>
+    ),
   pre: function CodeBlock({ children, node }) {
     const { text, streaming } = useContext(SourceContext);
     const code = Children.toArray(children)[0];
@@ -226,7 +234,7 @@ export function MarkdownContent({
         <div className="markdown">
           <Markdown
             skipHtml
-            remarkPlugins={[remarkGfm]}
+            remarkPlugins={[remarkGfm, remarkFormulas]}
             components={assistantMessage ? assistantMarkdownComponents : markdownComponents}
             urlTransform={
               externalBaseUrl
