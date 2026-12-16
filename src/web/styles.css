@@ -2914,24 +2914,41 @@ input[type='radio'] {
   border-width: 0;
 }
 .session-resume-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   border: 1px solid light-dark(#eadfc6, var(--dark-border));
   background: light-dark(#fdfbf5, var(--dark-surface));
-  padding: 15px;
+  padding: 14px;
   border-radius: 8px;
   margin-bottom: 14px;
-  font-size: 12px;
-  color: light-dark(#917b4e, var(--dark-warning));
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.session-resume-notice > :is(strong, p, details) {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .session-resume-notice strong {
-  color: light-dark(#8a7446, var(--dark-warning));
-  font-weight: 550;
+  color: var(--warning);
+  font-weight: 600;
 }
-.session-resume-notice p {
-  font-size: 11px;
-  margin: 9px 0;
-}
-.session-resume-notice button + button {
-  margin-left: 8px;
+@media (max-width: 760px) {
+  /* A failure banner and expanded details can share a short viewport with the draft. */
+  :where(.main-panel:has(.session-resume-notice)) .conversation-area {
+    min-height: 48px;
+  }
+  .bottom-region:has(.session-resume-notice) {
+    flex-shrink: 1;
+  }
+  .session-resume-notice > .button {
+    flex-grow: 1;
+    min-height: 44px;
+    white-space: normal;
+  }
 }
 .pending-notice {
   display: flex;

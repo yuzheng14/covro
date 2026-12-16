@@ -50,7 +50,7 @@ test('free history resumes once automatically and survives reload without confir
   await input(page).fill('刷新后继续');
   await expect(send(page)).toBeEnabled();
   expect(resumes).toBe(1);
-  await page.screenshot({ path: '/tmp/codex-occupancy-free.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('occupancy-free.png'), fullPage: true });
   await send(page).click();
   await expect(page.locator('.turn')).toHaveCount(2);
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
@@ -75,7 +75,7 @@ test('only a real conflict shows Fork; Enter stays blocked and release + retry p
   await input(page).fill('释放后保留这份草稿');
   await expect(send(page)).toBeDisabled();
   await input(page).press('Enter');
-  await page.screenshot({ path: '/tmp/codex-occupancy-blocked.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('occupancy-blocked.png'), fullPage: true });
   expect(turns).toBe(0);
   expect(resumes).toBe(1);
   await controlRuntime(request, { releaseThreadId: id });
@@ -95,7 +95,7 @@ test('occupied history can fork on mobile without stopping or retrying the origi
   await page.setViewportSize({ width: 390, height: 844 });
   const id = await openExternal(page, request, 'occupied');
   await expect(notice(page)).toBeVisible();
-  await page.screenshot({ path: '/tmp/codex-occupancy-mobile.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('occupancy-mobile.png'), fullPage: true });
   const posts: string[] = [];
   page.on('request', (req) => {
     if (req.method() === 'POST') posts.push(req.url());
@@ -121,12 +121,16 @@ test('ordinary resume errors show their actual cause and can be retried', async 
   page,
   request,
 }) => {
+  await page.setViewportSize({ width: 320, height: 668 });
   await openExternal(page, request, 'error');
   await expect(notice(page)).toContainText('无法恢复会话');
   await expect(notice(page)).toContainText('测试历史格式无法恢复');
   await expect(notice(page).getByText('此会话正被其他进程使用')).toHaveCount(0);
   await expect(notice(page).getByRole('button', { name: 'Fork 为新会话' })).toHaveCount(0);
   await expect(notice(page).getByRole('button', { name: '重试恢复' })).toBeEnabled();
+  await expect(send(page)).toBeInViewport({ ratio: 1 });
+  await notice(page).locator('summary').click();
+  await expect(page.locator('.bottom-region')).toBeInViewport({ ratio: 1 });
 });
 
 test('switching during automatic resume cannot replace the newly selected thread or its draft', async ({
@@ -195,7 +199,7 @@ test('after explicitly resolving a lost resume receipt, recovery can be retried 
   await expect(input(page)).toHaveValue('核对后继续');
 });
 
-test('expanded technical error details are readable in both themes and narrow layouts', async ({
+test('resume messages and technical details are readable in both themes and narrow layouts', async ({
   page,
   request,
 }, info) => {
@@ -205,10 +209,10 @@ test('expanded technical error details are readable in both themes and narrow la
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    for (const width of [1440, 390]) {
+    for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       await expect(details).toBeVisible();
-      const metrics = await details.evaluate((element) => {
+      const measure = (element: Element) => {
         const rgba = (value: string) => {
           const parts = value.match(/[\d.]+/g)?.map(Number);
           if (!parts || parts.length < 3 || parts.some((part) => !Number.isFinite(part)))
@@ -241,14 +245,41 @@ test('expanded technical error details are readable in both themes and narrow la
           fontSize: parseFloat(style.fontSize),
           overflow: document.documentElement.scrollWidth > innerWidth,
         };
-      });
-      expect(metrics.contrast).toBeGreaterThanOrEqual(4.5);
-      expect(metrics.fontSize).toBeGreaterThanOrEqual(12);
-      expect(metrics.overflow).toBe(false);
+      };
+      for (const text of [notice(page).locator('strong'), notice(page).locator('p'), details]) {
+        const metrics = await text.evaluate(measure);
+        expect(metrics.contrast).toBeGreaterThanOrEqual(4.5);
+        expect(metrics.fontSize).toBeGreaterThanOrEqual(12);
+        expect(metrics.overflow).toBe(false);
+      }
       await expect(notice(page).getByRole('button', { name: '重试恢复' })).toBeEnabled();
       const path = info.outputPath(`error-details-${theme}-${width}.png`);
       await notice(page).screenshot({ path });
       await info.attach(`error-details-${theme}-${width}`, { path, contentType: 'image/png' });
     }
   }
+});
+
+test('wrapped resume actions stay separated and reachable on a small phone', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 320, height: 668 });
+  await page.addInitScript(() => localStorage.setItem('covro.locale', 'en'));
+  const { externalThreadId } = await controlRuntime(request, { external: 'occupied' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Confirm and continue', exact: true }).click();
+  await page.locator('.compatibility-dialog').waitFor({ state: 'hidden' });
+  await page.locator('.topbar .mobile-only').click();
+  await page.locator(`[data-thread-id="${externalThreadId}"]`).click();
+  const buttons = notice(page).getByRole('button');
+  await expect(buttons).toHaveCount(2);
+  const fork = (await buttons.first().boundingBox())!;
+  const retry = (await buttons.last().boundingBox())!;
+  expect(fork.height).toBeGreaterThanOrEqual(44);
+  expect(retry.height).toBeGreaterThanOrEqual(44);
+  expect(
+    Math.max(retry.y - fork.y - fork.height, retry.x - fork.x - fork.width),
+  ).toBeGreaterThanOrEqual(8);
+  await expect(buttons.last()).toBeInViewport();
 });
