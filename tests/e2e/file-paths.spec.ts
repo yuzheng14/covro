@@ -318,3 +318,44 @@ test('older webviews without Popover support can still copy, select, dismiss and
   await expect(panel(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('Escape dismisses the selector, model menu and file reader in order without losing the draft', async ({
+  page,
+}) => {
+  await send(page);
+  const draft = page.getByRole('textbox', { name: '任务内容', exact: true });
+  await draft.fill('继续核对说明');
+  const source = link(page, '使用说明');
+  await source.press('Enter');
+  const reader = page.getByRole('dialog', { name: 'Markdown 文件预览' });
+  await expect(reader.getByRole('heading', { name: '使用说明' })).toBeVisible();
+  const trigger = page.getByRole('button', { name: '模型设置', exact: true });
+  await trigger.press('Enter');
+  const menu = page.getByRole('dialog', { name: '模型设置' });
+  const model = menu.getByRole('combobox', { name: '模型', exact: true });
+  await model.press('Enter');
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(model).toBeFocused();
+  await expect(menu).toBeVisible();
+  await expect(reader).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(reader).toBeVisible();
+
+  // A composing editor can share the desktop with a path shown on hover.
+  await draft.focus();
+  await reader.locator('.file-preview-path button').hover();
+  await expect(panel(page)).toBeVisible();
+  await draft.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toBeHidden();
+  await draft.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+  await expect(reader).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(reader).toBeHidden();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue('继续核对说明');
+});

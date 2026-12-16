@@ -166,7 +166,7 @@ function PathPopover({
     }
     // Escape dismisses this layer first, including inside a modal file reader.
     function escape(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
       if (popup.contains(document.activeElement)) {
