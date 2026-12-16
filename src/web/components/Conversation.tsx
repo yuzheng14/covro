@@ -717,7 +717,7 @@ function ConversationContent({
                 aria-busy={history?.loading}
               >
                 <span>
-                  {history?.error ??
+                  {displayMessage(history?.error) ??
                     (history?.loading
                       ? t('conversation:loading_earlier_messages')
                       : t('conversation:scroll_up_to_load_earlier_messages'))}
