@@ -113,6 +113,7 @@ export const createSessionSchema = operationSchema.extend({
     .refine((value) => Boolean(value.trim()), 'Prompt is required'),
 });
 export const forkThreadSchema = createThreadSchema;
+export const continueInProjectSchema = operationSchema.extend({ targetProjectId: idSchema });
 export const renameThreadSchema = operationSchema.extend({
   name: z
     .string()

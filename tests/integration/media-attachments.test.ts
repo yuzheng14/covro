@@ -482,3 +482,29 @@ it('keeps an expired media failure editable and only replaces it after dispatch'
   ).toBe(409);
   expect(start).toHaveBeenCalledTimes(2);
 });
+
+it('keeps the audio grant on the original session after continuing in a project', async () => {
+  const { put, send, create, service, codex } = setup();
+  const creationId = operationId();
+  const id = operationId();
+  expect((await put(id, wav(), { owner: { projectId: null, creationId } })).status).toBe(201);
+  const source = await create(creationId, null);
+  expect(
+    (
+      await send('/api/threads/' + source + '/turns', 'POST', {
+        clientOperationId: operationId(),
+        text: 'audio',
+        attachmentIds: [id],
+      })
+    ).status,
+  ).toBe(200);
+  codex.complete(source, 'turn-1');
+  await service.continueInProject(source, {
+    clientOperationId: operationId(),
+    targetProjectId: 'project',
+  });
+  expect((await service.getThread('fork-1')).turns[0]?.items[0]?.attachments).toBeUndefined();
+  await expect(service.attachments.open('fork-1', id)).rejects.toMatchObject({ status: 404 });
+  const original = await service.attachments.open(source, id);
+  await original.file.close();
+});

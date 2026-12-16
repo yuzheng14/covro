@@ -33,6 +33,7 @@ import {
   type ManagedSessionTool,
 } from './managed-mcp.js';
 import { randomUUID } from 'node:crypto';
+import { projectForkPolicy } from './project-fork.js';
 import { readGoal } from './thread-goals.js';
 import { GuardianDenials } from './guardian-denials.js';
 import type { ThreadGoal, GoalMutation } from '../shared/thread-goal.js';
@@ -1798,10 +1799,14 @@ export class CodexAdapter implements CodexClient {
     );
     await this.validatePermissionSettings(cwd, settings, id);
     const titles = this.titles;
+    const policy = options?.beforeProjectFork
+      ? projectForkPolicy((await this.call('config/read', { cwd, includeLayers: false })).config)
+      : undefined;
+    options?.beforeProjectFork?.();
     const result = await this.call('thread/fork', {
       threadId: id,
       cwd,
-      ...threadSettings(settings),
+      ...(policy?.params ?? threadSettings(settings)),
       // Omitting lastTurnId copies the persisted history, including an active turn's
       // interruption marker in the fork. The source is never resumed or interrupted.
       excludeTurns: true,
@@ -1814,6 +1819,14 @@ export class CodexAdapter implements CodexClient {
       if (metadata.id === id)
         throw new CodexError('PROTOCOL_INCOMPATIBLE', 'Codex fork returned the source thread ID');
       forkedId = metadata.id;
+      if (
+        policy &&
+        (result.cwd !== cwd ||
+          metadata.cwd !== cwd ||
+          metadata.forkedFromId !== id ||
+          !policy.matches(result))
+      )
+        throw new CodexError('PROTOCOL_INCOMPATIBLE', 'Unexpected project fork receipt');
       const thread = await (options?.recentOnly
         ? this.readThreadPage(forkedId, undefined, options)
         : this.readThread(forkedId));

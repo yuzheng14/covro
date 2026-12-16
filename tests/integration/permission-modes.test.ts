@@ -251,3 +251,60 @@ it('never enables automatic review from a project override when managed feature 
   });
   expect((await requests()).some((request) => request.method === 'thread/start')).toBe(false);
 });
+
+const targetPolicies: {
+  config: SimulatorOptions['configOverrides'];
+  boundary: Record<string, string>;
+}[] = [
+  {
+    config: { sandbox_mode: null, approval_policy: null, approvals_reviewer: null },
+    boundary: { sandbox: 'read-only' },
+  },
+  {
+    config: { sandbox_mode: null, default_permissions: ':workspace' },
+    boundary: { permissions: ':workspace' },
+  },
+  { config: { sandbox_mode: 'workspace-write' }, boundary: { sandbox: 'workspace-write' } },
+];
+it.each(targetPolicies)(
+  'sends only the target authorization for a project fork with $config',
+  async ({ config, boundary }) => {
+    const { adapter, dir, requests } = await fixture({ configOverrides: config });
+    const source = await adapter.createThread(dir, {
+      sandbox: 'danger-full-access',
+      approvalPolicy: 'never',
+    });
+    const cwd = join(dir, 'other-project');
+    await adapter.forkThread(source.id, cwd, undefined, { beforeProjectFork() {} });
+    const rpc = await requests();
+    expect(rpc.filter((r) => r.method === 'config/read').at(-1)?.params.cwd).toBe(cwd);
+    expect(rpc.find((r) => r.method === 'thread/fork')?.params).toEqual({
+      threadId: source.id,
+      cwd,
+      excludeTurns: true,
+      ...boundary,
+      approvalPolicy: 'on-request',
+      approvalsReviewer: 'user',
+    });
+  },
+);
+
+it('refuses ambiguous configuration before dispatch and mismatched permission receipts after it', async () => {
+  const mixed = await fixture({ configOverrides: { default_permissions: ':workspace' } });
+  const before = () => {
+    throw new Error('unexpected dispatch');
+  };
+  await expect(
+    mixed.adapter.forkThread('source', mixed.dir, undefined, { beforeProjectFork: before }),
+  ).rejects.toMatchObject({ code: 'PERMISSION_MODE_UNAVAILABLE' });
+  const { adapter, dir } = await fixture({
+    ignorePermissions: true,
+    configOverrides: { sandbox_mode: null, default_permissions: ':workspace' },
+  });
+  const source = await adapter.createThread(dir);
+  await expect(
+    adapter.forkThread(source.id, join(dir, 'other-project'), undefined, {
+      beforeProjectFork() {},
+    }),
+  ).rejects.toMatchObject({ uncertain: true });
+});
