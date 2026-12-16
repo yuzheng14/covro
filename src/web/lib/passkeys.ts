@@ -41,7 +41,7 @@ export async function registerPasskey(name: string, signal: AbortSignal) {
   });
 }
 
-export async function signInWithPasskey(remember: boolean) {
+export async function signInWithPasskey(remember: boolean, expectedDays?: number) {
   const { requestId, options } = await request<Challenge<PublicKeyCredentialRequestOptionsJSON>>(
     '/api/auth/passkeys/login/options',
     {},
@@ -53,5 +53,6 @@ export async function signInWithPasskey(remember: boolean) {
     requestId,
     credential: serialize(credential),
     remember,
+    expectedDays,
   });
 }

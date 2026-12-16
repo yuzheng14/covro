@@ -43,21 +43,31 @@ test('registers two authenticators, signs in with a discoverable credential and 
   await create.click();
   await expect(keys).toHaveCount(2);
   await capture(page, 'passkeys-desktop');
+  const duration = settings.locator('#remember-days');
+  await duration.fill('14');
+  await settings.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(duration).toBeEnabled();
+  await expect(settings.getByRole('button', { name: '保存', exact: true })).toHaveCount(0);
 
   await settings.getByRole('button', { name: '退出本设备' }).click();
   await expect(login).toBeVisible();
   await capture(page, 'passkey-login-desktop');
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('checkbox')).toHaveAccessibleName('在此设备上保持登录 14 天');
   await capture(page, 'passkey-login-mobile');
   await page.getByRole('checkbox').check();
   await login.click();
   await expect(page.locator('.app-shell')).toBeVisible();
   await expect(page.locator('.connection-banner')).toHaveCount(0);
-  expect(
-    (await page.context().cookies()).some(
-      (c) => c.httpOnly && c.expires > Date.now() / 1000 + 29 * 86400,
-    ),
-  ).toBe(true);
+  const expires = (await page.context().cookies()).find((c) => c.httpOnly)!.expires;
+  expect(expires - Date.now() / 1000).toBeGreaterThan(14 * 86400 - 10);
+  expect(expires - Date.now() / 1000).toBeLessThanOrEqual(14 * 86400);
+  await openSidebarSettings(page, 'security');
+  await settings.getByRole('button', { name: '退出本设备' }).click();
+  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  await login.click();
+  await expect(page.locator('.app-shell')).toBeVisible();
+  expect((await page.context().cookies()).find((c) => c.httpOnly)?.expires).toBe(-1);
   await openSidebarSettings(page, 'security');
   await expect(keys.filter({ hasText: '工作电脑' })).toContainText('上次使用');
   await capture(page, 'passkeys-mobile');

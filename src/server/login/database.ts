@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { chmodSync, lstatSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import { maxRememberDays } from '../../shared/remember-days.js';
 
 // Keep credentials and SQLite sidecars out of app.sqlite and its backups.
 export function openLoginDatabase(dataDir: string) {
@@ -25,6 +26,10 @@ export function openLoginDatabase(dataDir: string) {
           salt BLOB,
           scryptV1 BLOB,
           CHECK ((salt IS NULL) = (scryptV1 IS NULL))
+        ) STRICT;
+        CREATE TABLE IF NOT EXISTS login_settings (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          rememberDays INTEGER NOT NULL CHECK (rememberDays BETWEEN 1 AND ${maxRememberDays})
         ) STRICT;
         CREATE TABLE IF NOT EXISTS attempts (
           id TEXT PRIMARY KEY,

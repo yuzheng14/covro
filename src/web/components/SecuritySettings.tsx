@@ -6,6 +6,7 @@ import { authPost, loginError, passwordError, type SecurityInfo } from '../lib/l
 import { endSession } from '../lib/login-session';
 import { formatTime } from '../lib/utils';
 import { Button } from './ui/button';
+import { RememberDuration } from './RememberDuration';
 import { PasskeySettings } from './PasskeySettings';
 import { PasswordField } from './PasswordField';
 import { useSettingsLeaveGuard } from './SettingsSurface';
@@ -209,6 +210,15 @@ export function SecuritySettings({
       {error && <p role="alert">{t(error)}</p>}
       {security && !editing && (
         <PasskeySettings security={security} disabled={disabled} run={run} refresh={refresh} />
+      )}
+      {security && !editing && (
+        <RememberDuration
+          days={security.rememberDays}
+          disabled={disabled}
+          run={run}
+          refresh={refresh}
+          onSaved={(rememberDays) => setSecurity({ ...security, rememberDays })}
+        />
       )}
       <section className="settings-section" aria-labelledby="devices-heading">
         <div className="security-heading">

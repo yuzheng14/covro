@@ -2,6 +2,7 @@ import { Passkeys, rpFor } from './passkeys.js';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
+import { maxRememberDays } from '../../shared/remember-days.js';
 import { AppError } from '../../shared/errors.js';
 import type { LoginGateway } from './gateway.js';
 
@@ -21,10 +22,12 @@ const registration = z
     }),
   })
   .strict();
+const days = z.int().min(1).max(maxRememberDays);
+const rememberFields = { remember: z.boolean(), expectedDays: days.optional() };
 const assertion = z
   .object({
     requestId: z.uuid(),
-    remember: z.boolean(),
+    ...rememberFields,
     credential: credential.extend({
       response: z.object({
         clientDataJSON: z.base64url(),
@@ -37,7 +40,7 @@ const assertion = z
   .strict();
 const empty = z.object({}).strict();
 const id = z.object({ id: z.string().min(1).max(128) }).strict();
-const credentials = z.object({ password, remember: z.boolean() }).strict();
+const credentials = z.object({ password, ...rememberFields }).strict();
 
 export function deviceName(request: Request) {
   // These labels are hints for the owner, never proof of device identity.
@@ -88,13 +91,14 @@ export function loginRoutes(gateway: LoginGateway) {
     const session = gateway.lookup(c.req.raw);
     return c.json({
       authenticated: !!session,
+      rememberDays: store.rememberDays(),
       expiresAt: session?.expiresAt,
       passkeys: store.passkeys().some((key) => key.rpId === rpFor(c.req.raw)),
     });
   });
   router.post('/login', async (c) => {
-    const { password, remember } = credentials.parse(await c.req.json());
-    const result = await store.login(password, deviceName(c.req.raw), remember);
+    const { password, remember, expectedDays } = credentials.parse(await c.req.json());
+    const result = await store.login(password, deviceName(c.req.raw), remember, expectedDays);
     c.header('Set-Cookie', gateway.cookie(result.token, result.session));
     return c.json({ ok: true });
   });
@@ -110,6 +114,7 @@ export function loginRoutes(gateway: LoginGateway) {
       deviceName(c.req.raw),
       input.remember,
       input.credential,
+      input.expectedDays,
     );
     c.header('Set-Cookie', gateway.cookie(result.token, result.session));
     return c.json({ ok: true });
@@ -152,6 +157,7 @@ export function loginRoutes(gateway: LoginGateway) {
     const session = gateway.require(c.req.raw);
     return c.json({
       currentId: session.id,
+      rememberDays: store.rememberDays(),
       sessions: store.sessions(),
       passkeys: store.passkeys().map(({ id, name, rpId, createdAt, lastUsedAt }) => ({
         id,
@@ -163,6 +169,14 @@ export function loginRoutes(gateway: LoginGateway) {
       passkeySupported: Boolean(rpFor(c.req.raw)),
       verifiedUntil: session.verifiedAt + 300_000,
     });
+  });
+  router.post('/remember-days', async (c) => {
+    const input = z
+      .object({ days, previous: days })
+      .strict()
+      .parse(await c.req.json());
+    store.setRememberDays(gateway.require(c.req.raw).id, input.days, input.previous);
+    return c.json({ ok: true });
   });
   router.post('/reauth', async (c) => {
     const { password: input } = z

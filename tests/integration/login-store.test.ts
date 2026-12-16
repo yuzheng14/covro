@@ -337,3 +337,47 @@ it.skipIf(process.platform === 'win32')(
     }
   },
 );
+
+it('applies saved durations only to future remembered sessions across connections and restarts', async () => {
+  const admin = await signIn();
+  const id = admin.session.id;
+  expect(gateway.rememberDays()).toBe(30);
+  const old = await gateway.login(password, 'Private device', true);
+  gateway.addPasskey(id, key);
+  for (const days of [0, 366, NaN, 4.2])
+    expect(() => gateway.setRememberDays(id, days, 30)).toThrow(
+      expect.objectContaining({ code: 'INVALID_REMEMBER_DAYS' }),
+    );
+  gateway.setRememberDays(id, 365, 30);
+  gateway.setRememberDays(id, 365, 30);
+  expect(logs.records.filter((r) => r.event === 'login.duration_changed')).toHaveLength(1);
+  expect(cli.rememberDays()).toBe(365);
+  expect(gateway.session(old.token)?.expiresAt).toBe(old.session.createdAt + 30 * day);
+  expect(gateway.session(admin.token)?.expiresAt).toBe(admin.session.createdAt + day);
+  expect(() => gateway.loginWithPasskey(key, 1, 'Private device', true, 30)).toThrow(
+    expect.objectContaining({ code: 'REMEMBER_DAYS_CHANGED' }),
+  );
+  const annual = gateway.loginWithPasskey(key, 1, 'Private device', true, 365);
+  expect(annual.session.expiresAt).toBe(annual.session.createdAt + 365 * day);
+  const temporary = gateway.loginWithPasskey({ ...key, counter: 1 }, 2, 'Private device', false);
+  expect(temporary.session.expiresAt).toBe(temporary.session.createdAt + day);
+  const fresh = new LoginStore(root);
+  try {
+    expect(fresh.rememberDays()).toBe(365);
+    fresh.setRememberDays(id, 1, 365);
+    const single = await fresh.login(password, 'Private device', true, 1);
+    expect(single.session.expiresAt).toBe(single.session.createdAt + day);
+    fresh.setRememberDays(id, 30, 1);
+    expect(gateway.rememberDays()).toBe(30);
+    vi.spyOn(Date, 'now').mockReturnValue(single.session.expiresAt);
+    expect(fresh.session(single.token)).toBeUndefined();
+    expect(fresh.session(annual.token)?.expiresAt).toBe(annual.session.expiresAt);
+    expect(() => fresh.setRememberDays(id, 10, 30)).toThrow(
+      expect.objectContaining({ status: 401 }),
+    );
+  } finally {
+    fresh.close();
+  }
+  for (const secret of [password, old.token, key.id, 'Private device'])
+    expect(JSON.stringify(logs.records)).not.toContain(secret);
+});
