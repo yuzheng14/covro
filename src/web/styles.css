@@ -2071,6 +2071,7 @@ svg {
   flex-shrink: 0;
 }
 .turn-diff {
+  position: relative;
   display: flex;
   max-width: 100%;
   gap: 8px;

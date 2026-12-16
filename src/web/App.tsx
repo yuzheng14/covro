@@ -1,3 +1,4 @@
+import { focusConversationItem } from './lib/conversation-focus';
 import { scopeKey, UNASSIGNED_SCOPE } from '../shared/workspace-scope';
 import { displayMessage, messageDetails } from './i18n/messages';
 import { t, useInterfaceLocale } from './i18n';
@@ -241,10 +242,7 @@ export function App() {
       (entry) => entry.dataset.questionId === question.id,
     );
     const focus = field?.querySelector<HTMLElement>('[tabindex="-1"]');
-    if (!focus) return false;
-    focus.focus({ preventScroll: true });
-    focus.scrollIntoView({ block: 'center', inline: 'nearest' });
-    return true;
+    return !!focus && focusConversationItem(focus);
   };
   useLayoutEffect(() => {
     if (questionsOpen || !questionReturn.current) return;
@@ -313,8 +311,7 @@ export function App() {
         element.dataset.attentionKind === target.kind && element.dataset.attentionId === target.id,
     );
     if (card) {
-      card.focus({ preventScroll: true });
-      card.scrollIntoView({ block: 'start' });
+      focusConversationItem(card, 'start');
     } else if (
       target.kind === 'question' &&
       history.thread.history?.olderCursor &&

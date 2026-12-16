@@ -1,3 +1,4 @@
+import { focusConversationItem } from '../lib/conversation-focus';
 import { t } from '../i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ThreadView } from '../../shared/types';
@@ -77,7 +78,7 @@ export function StickyPrompt({ thread, onJump }: { thread?: ThreadView; onJump: 
             variant="ghost"
             className="sticky-prompt"
             aria-label={t('conversation:back_to_original_prompt')}
-            onClick={(event) => {
+            onClick={() => {
               const scroll = slotRef.current?.parentElement?.querySelector('.conversation-scroll');
               const prompt = [
                 ...(scroll?.querySelectorAll<HTMLElement>('[data-prompt-id]') ?? []),
@@ -86,15 +87,8 @@ export function StickyPrompt({ thread, onJump }: { thread?: ThreadView; onJump: 
                   element.dataset.promptId === (activePrompt.clientId ?? activePrompt.id),
               );
               if (!scroll || !prompt) return;
-              // An earlier prompt may remain pinned after jumping back to a later one.
-              const offset = event.currentTarget.getBoundingClientRect().height + 8;
               onJump();
-              prompt.focus({ preventScroll: true });
-              scroll.scrollTop +=
-                prompt.getBoundingClientRect().top -
-                scroll.getBoundingClientRect().top -
-                scroll.clientTop -
-                offset;
+              focusConversationItem(prompt, 'start');
             }}
           >
             <span className="sticky-prompt-label">{t('conversation:your_instructions')}</span>
