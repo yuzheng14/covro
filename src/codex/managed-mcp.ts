@@ -12,6 +12,7 @@ export const managedSessionToolNames = [
   'notify_user',
   'archive_session',
   'unarchive_session',
+  'reload_mcp_config',
   'schedule_restart',
 ] as const;
 export type ManagedSessionTool = (typeof managedSessionToolNames)[number];

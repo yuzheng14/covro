@@ -68,6 +68,48 @@ checks for updates, upgrades or restarts.
 
 缺失字段返回 `null`，例如源码启动时可能缺少提交号或包渠道。Codex 离线时就绪状态为 `false`，版本为 `null`，兼容性为 `unknown`。查询无需正在执行的轮次，但需要本实例注入的受管凭据。工具只读取内存元数据，不接受地址或会话 ID，不访问 npm 或 GitHub，也不会触发检查更新、升级或重启。
 
+## Reload MCP and plugin configuration
+
+After correcting the host configuration, explicitly ask a running Covro Agent
+to reload MCP and plugins. The Agent calls `reload_mcp_config` with `{}` under
+the usual tool approval policy. You can decline the request. The tool accepts
+no session selector, server name, file path, command, environment, configuration
+override or retry key.
+
+One request refreshes the current instance's loaded sessions, including busy
+ones. Overlapping requests share the refresh. Each caller sees only its own
+session's `servers` with displayable names and connection states. The gateway
+omits its own generated server name. An existing tool call can finish with its
+old settings. Check subsequent calls separately.
+
+| `status`              | What to check                                                                                                                                                                |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reloaded`            | At least one active server is connected and all reported active servers are connected. Verify desktop access and application sign-in separately, especially for Browser Use. |
+| `unverified`          | Codex accepted the reload. Evidence may be missing, incomplete or empty. Check for `starting`, `notStarted`, `disabled` or `unknown`.                                        |
+| `partial`             | Codex accepted the reload, but at least one server needs authentication, failed or was cancelled. Check the affected server on the host.                                     |
+| `failed` or `timeout` | Check the current state before deciding on another attempt. Some sessions may already have changed.                                                                          |
+| `unsupported`         | Verify the CLI version with `get_instance_info`. Plugin cache invalidation requires a verified adapter.                                                                      |
+
+For `authenticationRequired`, sign in on the host. If the running process lacks
+a required environment variable, set it in the service environment and arrange
+an [idle restart](service-restart.md). Reloading keeps Covro and its Codex
+app-server running. Individual MCP servers can reconnect or restart. Covro
+does not edit the files, monitor them for changes, retry the reload or replay
+failed tool calls automatically.
+
+## 手动重载 MCP 与插件配置
+
+修正主机上的配置后，明确请正在运行的 Covro Agent 重载 MCP 和插件。Agent 用空对象 `{}` 调用 `reload_mcp_config`，按当前审批策略确认或拒绝。工具不接受会话、服务名、路径、命令、环境变量、配置覆盖或重试键。
+
+重载影响当前实例的所有已加载会话，包括正在工作的会话。重叠请求共用一次刷新。每个调用方只收到自身会话可展示的服务名与连接状态，受管服务的随机标识会被省略。执行中的调用可能仍按旧配置结束。
+
+- `reloaded` 表示核对到活动服务已连接。Browser Use 的桌面桥接和应用登录仍需单独检查。
+- `unverified` 表示已受理，可能还在启动、尚未启动、已禁用或缺少可靠状态。空列表不能证明恢复。
+- `partial` 表示已受理，但有服务需要认证、失败或已取消。遇到 `authenticationRequired` 请在主机上登录。
+- `failed` 或 `timeout` 时，部分会话可能已更新，先核对现状。遇到 `unsupported` 可用 `get_instance_info` 核对 CLI 版本。
+
+若运行进程缺少环境变量，请先补齐服务环境，再安排[空闲重启](service-restart.md)。重载时 Covro 和 Codex app-server 进程继续运行，个别 MCP 服务可能重新连接或启动。Covro 不改写或监听配置文件，不自动重试重载或重放工具调用。
+
 ## Current-session loops
 
 | Tool          | Input                                                                                                          | Result                                                                 |
@@ -125,7 +167,7 @@ entry. Neither global nor project Codex/MCP configuration is written. Independen
 app-server processes do not automatically obtain this entry, including when they
 resume a conversation created in Covro.
 
-The loop, session discovery, archive, messaging, and notification tools are advertised only when the
+The reload, loop, session discovery, archive, messaging, and notification tools are advertised only when the
 request carries the bearer credential injected into the managed app-server process
 environment. Before each operation,
 Covro matches the request's thread ID and call ID, tool name, and arguments to a

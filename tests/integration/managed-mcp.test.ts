@@ -568,6 +568,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
     'notify_user',
     'archive_session',
     'unarchive_session',
+    'reload_mcp_config',
     'list_loops',
     'create_loop',
     'update_loop',
@@ -1337,4 +1338,162 @@ it('publishes one live agent notification per request key and keeps the managed 
     kind: 'agentNotification',
     payload: { projectId: null, projectName: null },
   });
+});
+
+it('requires an authenticated, live reload_mcp_config call and accepts no selectors or overrides', async () => {
+  const { client, managed, mcp, codex, other, session, observe, service, records } =
+    await setupLoops();
+  const name = 'reload_mcp_config';
+  const callId = operationId();
+  const request = { name, _meta: { threadId: session.threadId, callId } };
+  const verify = vi.fn(async () => ({ status: 'unverified', servers: [] }));
+  const reload = vi.fn(async () => ({ verify, close: vi.fn() }));
+  Object.assign(codex, { reloadMcpConfig: reload });
+  observe(session, callId, name, {});
+  expect((await managed.listTools()).tools.find((t) => t.name === name)).toMatchObject({
+    inputSchema: { properties: {}, additionalProperties: false },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
+  });
+  expect((await client.listTools()).tools.map((t) => t.name)).not.toContain(name);
+  expect(await client.callTool(request)).toMatchObject({ isError: true });
+  for (const field of [
+    'threadId',
+    'project_id',
+    'server',
+    'command',
+    'path',
+    'env',
+    'request_key',
+    'private-key',
+  ]) {
+    const result = await managed.callTool({ ...request, arguments: { [field]: 'private-value' } });
+    expect(result).toMatchObject({ isError: true });
+    expect(JSON.stringify(result)).not.toMatch(/private-value|private-key/);
+  }
+  for (const forbidden of await Promise.all([
+    managed.callTool({ name }),
+    managed.callTool({ ...request, _meta: { threadId: other.threadId, callId } }),
+    managed.callTool({ ...request, _meta: { threadId: session.threadId, callId: operationId() } }),
+    callWrongServer(),
+    callWithDifferentInput(),
+  ]))
+    expect(forbidden).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: 'MCP_SESSION_REQUIRED' } },
+    });
+  function callWrongServer() {
+    const id = operationId();
+    observe(session, id, name, {}, { server: 'wrong' });
+    return managed.callTool({ name, _meta: { threadId: session.threadId, callId: id } });
+  }
+  function callWithDifferentInput() {
+    const id = operationId();
+    observe(session, id, name, { path: 'private-value' });
+    return managed.callTool({ name, _meta: { threadId: session.threadId, callId: id } });
+  }
+  service.setMaintenance(true, 'backup');
+  expect(await managed.callTool(request)).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'BACKUP_MAINTENANCE' } },
+  });
+  service.setMaintenance(false, 'backup');
+  codex.compatibility = 'unverified';
+  expect(await managed.callTool(request)).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'COMPATIBILITY_CONFIRMATION_REQUIRED' } },
+  });
+  expect(reload).not.toHaveBeenCalled();
+  codex.compatibility = 'verified';
+  const reply = await managed.callTool({
+    ...request,
+    _meta: { ...request._meta, turnId: other.turnId },
+  });
+  expect(reply.structuredContent).toEqual({ status: 'unverified', servers: [] });
+  expect(reply.isError).toBeFalsy();
+  expect(verify).toHaveBeenCalledWith(session.threadId);
+  expect(reload).toHaveBeenCalledOnce();
+  expect(JSON.stringify(records)).not.toContain(mcp.token);
+  expect(JSON.stringify(records)).not.toContain('private-value');
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      event: 'mcp_reload.completed',
+      threadId: session.threadId,
+      turnId: session.turnId,
+      codexEpoch: codex.epoch,
+      requestId: expect.any(String),
+      operationId: expect.any(String),
+      outcome: 'unverified',
+    }),
+  );
+});
+
+it('shares reload_mcp_config with Web and a second active session while preserving each receipt', async () => {
+  const { call, session, other, service, codex, records } = await setupLoops();
+  const connected = { status: 'reloaded', servers: [{ name: 'docs', status: 'connected' }] };
+  const partial = { status: 'partial', servers: [{ name: 'browser', status: 'failed' }] };
+  const gate = deferred<void>();
+  const verify = vi.fn(async (threadId: string) =>
+    threadId === session.threadId ? connected : partial,
+  );
+  const close = vi.fn();
+  const reload = vi.fn(async () => {
+    await gate.promise;
+    return { verify, close };
+  });
+  Object.assign(codex, { reloadMcpConfig: reload });
+  const first = call('reload_mcp_config');
+  const second = call('reload_mcp_config', {}, other);
+  await vi.waitFor(() => expect(records.some((r) => r.event === 'mcp_reload.joined')).toBe(true));
+  const web = service.reloadMcpConfig({ threadId: other.threadId });
+  gate.resolve();
+  const a = await first,
+    b = await second;
+  expect(a.structuredContent).toEqual(connected);
+  expect(b.structuredContent).toEqual(partial);
+  expect(b.isError).toBeFalsy();
+  expect(b.content).toEqual([{ type: 'text', text: JSON.stringify(partial) }]);
+  expect(await web).toEqual(partial);
+  expect(reload).toHaveBeenCalledOnce();
+  expect(verify).toHaveBeenCalledTimes(2);
+  expect(close).toHaveBeenCalledOnce();
+  expect(codex.stops + codex.interrupts).toBe(0);
+  expect(JSON.stringify(records)).not.toContain('browser');
+});
+
+it('never repeats reload_mcp_config on timeout or exposes raw failures or expired caller results', async () => {
+  const { codex, call, session, observe, records } = await setupLoops();
+  const pending = deferred<void>();
+  const verify = vi.fn(async () => {
+    await pending.promise;
+    return { status: 'reloaded', servers: [{ name: 'private', status: 'connected' }] };
+  });
+  const reload = vi
+    .fn(async () => ({ verify, close: vi.fn() }))
+    .mockRejectedValueOnce(new CodexError('RESULT_UNKNOWN', 'private-error', true))
+    .mockRejectedValueOnce(new CodexError('RPC_ERROR', 'private-error'))
+    .mockRejectedValueOnce(new CodexError('PROTOCOL_INCOMPATIBLE', 'private-error'));
+  Object.assign(codex, { reloadMcpConfig: reload });
+  for (const status of ['timeout', 'failed', 'unsupported']) {
+    const result = await call('reload_mcp_config');
+    expect(result).toMatchObject({ isError: true, structuredContent: { status, servers: [] } });
+    expect(JSON.stringify(result)).not.toContain('private-error');
+  }
+  const callId = operationId();
+  const running = call('reload_mcp_config', {}, session, callId);
+  await vi.waitFor(() => expect(verify).toHaveBeenCalledOnce());
+  observe(session, callId, 'reload_mcp_config', {}, { started: false });
+  pending.resolve();
+  const result = await running;
+  expect(result).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'MCP_SESSION_REQUIRED' } },
+  });
+  expect(JSON.stringify(result)).not.toContain('private');
+  expect(reload).toHaveBeenCalledTimes(4);
+  expect(JSON.stringify(records)).not.toContain('private-error');
 });

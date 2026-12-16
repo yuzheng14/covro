@@ -7,6 +7,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { GatewayService } from '../service.js';
 import type { ManagedRestartController } from '../restart-continuation.js';
+import { reloadManagedMcp, reloadMcpInput } from './reload-tool.js';
 import { scheduleManagedRestart, scheduleRestartInput } from './restart-tool.js';
 import {
   SessionLoopTools,
@@ -121,6 +122,21 @@ function protocolServer(
           changeSessionArchive(service, logger, name, input, extra._meta, extra.signal),
       );
     }
+    server.registerTool(
+      'reload_mcp_config',
+      {
+        description:
+          'Only when the user explicitly requests it, reload the existing MCP and plugin configuration for all loaded sessions on this Covro instance. Takes no arguments. Reports connection states for the calling session only. A connection does not establish desktop access or authentication. A failure or timeout may leave some sessions updated. Never automatically retry the reload or replay a previous tool call.',
+        inputSchema: reloadMcpInput,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+          openWorldHint: true,
+        },
+      },
+      (input, extra) => reloadManagedMcp(service, logger, input, extra._meta, extra.signal),
+    );
     if (restart) {
       server.registerTool(
         'schedule_restart',
