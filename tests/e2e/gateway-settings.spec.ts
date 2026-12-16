@@ -484,6 +484,75 @@ test('path shortcut focuses the executable and returns to updates', async ({ pag
   await expect(shortcut).toBeVisible();
 });
 
+test('reload keeps imported edits, takes unrelated file changes and requires fresh review', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await open(page);
+  const region = settings(page);
+  const base = JSON.parse(await readFile(path, 'utf8'));
+  const draft = {
+    ...base,
+    dataDir: './ignored',
+    codex: { requestTimeoutMs: 18000 },
+    workDir: root,
+  };
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url() === origin + '/api/config')
+      writes.push(r.postDataJSON().revision);
+  });
+  await region.getByLabel('选择配置文件').setInputFiles({
+    name: 'import.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(draft)),
+  });
+  const preview = region.getByRole('region', { name: '导入配置预览' });
+  await expect(preview).toContainText('dataDir');
+  await expect(preview).toContainText('保存后立即生效');
+  await expect(preview).toContainText('重启后生效');
+  await preview.getByRole('button', { name: '应用到表单' }).click();
+  const check = region.getByRole('button', { name: '检查更改' });
+  const save = region.getByRole('button', { name: '确认保存' });
+  await check.click();
+  await expect(save).toBeEnabled();
+  const external = { ...base, codex: { binary: 'other-codex', requestTimeoutMs: 22000 } };
+  await writeFile(path, JSON.stringify(external));
+  await save.click();
+  await expect(region.getByRole('alert')).toBeFocused();
+  await expect(save).toBeDisabled();
+  const keep = region.getByRole('button', { name: '保留草稿并重新读取' });
+  await page.route('**/api/config', (route) => route.abort(), { times: 1 });
+  await keep.click();
+  await expect(region.getByRole('alert')).toBeFocused();
+  await expect(save).toBeDisabled();
+  await expect(region.locator('.gateway-review')).toContainText('18000');
+  await keep.press('Enter');
+  await expect(region.locator('.gateway-notice')).toBeFocused();
+  await expect(save).toHaveCount(0);
+  await tab(page, '路径');
+  await expect(region.locator('#gateway-binary')).toHaveValue('other-codex');
+  await expect(region.locator('#gateway-workDir')).toHaveValue(root);
+  await check.click();
+  const review = region.locator('.gateway-review');
+  await expect(review.locator('h3')).toBeFocused();
+  await expect(review.locator('.gateway-changes')).toHaveCount(2);
+  await expect(review).toContainText('已保存：22000');
+  await expect(review).toContainText('更改为：18000');
+  await expect(review.locator('.gateway-changes > div')).toHaveCount(2);
+  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(external);
+  expect(writes).toHaveLength(1);
+  await save.click();
+  await expect(region.getByText('已保存，待重启生效')).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).not.toBe(writes[1]);
+  expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({
+    dataDir: './data',
+    workDir: root,
+    codex: { binary: 'other-codex', requestTimeoutMs: 18000 },
+  });
+});
+
 test('a lost save response requires readback before another write', async ({ page }) => {
   await open(page);
   const region = settings(page);
@@ -500,7 +569,8 @@ test('a lost save response requires readback before another write', async ({ pag
   await confirm.click();
   await expect(region.getByRole('alert')).toContainText('保存结果尚未确认');
   await expect(confirm).toBeDisabled();
-  await region.getByRole('button', { name: '丢弃编辑并重新读取' }).click();
+  await region.getByRole('button', { name: '保留草稿并重新读取' }).click();
+  await expect(region.locator('.gateway-notice')).toContainText('无需再次保存');
   await expect(region.locator('#gateway-port')).toHaveValue('9123');
   await expect(region.getByRole('button', { name: '检查更改' })).toBeDisabled();
   expect(writes).toBe(1);

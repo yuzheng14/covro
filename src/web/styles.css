@@ -728,7 +728,6 @@ svg {
 .gateway-intro,
 .gateway-help,
 .gateway-review > p,
-.gateway-conflict p,
 .notification-background {
   color: light-dark(#66786c, var(--dark-text-secondary));
   font-size: 13px;
@@ -799,6 +798,17 @@ svg {
 .service-restart .gateway-status[data-failed='true'] {
   color: var(--destructive);
   background: color-mix(in srgb, var(--destructive) 8%, transparent);
+}
+.gateway-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.gateway-conflict .button {
+  white-space: normal;
+  height: auto;
+  min-height: 38px;
 }
 .gateway-tools {
   display: flex;

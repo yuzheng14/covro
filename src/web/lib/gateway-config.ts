@@ -275,3 +275,24 @@ export function configChanges(before: GatewayConfig, after: GatewayConfig) {
       })),
   ];
 }
+
+// Carry only local edits across a revision change. Keep the raw input (including
+// invalid edits made after a conflict), but compare normalized values so that
+// whitespace or a different spelling of a number cannot undo a concurrent edit.
+export function reapplyConfigEdits(base: GatewayConfig, draft: ConfigForm, latest: GatewayConfig) {
+  const next = configForm(latest);
+  const edits = configChanges(base, formConfig(draft, base));
+  for (const { key } of edits) {
+    if (key === 'mode' || key === 'issuer' || key === 'audience') {
+      // Never resurrect a removed Access mode or cross a password-mode change.
+      if (latest.auth.mode !== base.auth.mode && latest.auth.mode !== draft.mode)
+        throw new Error(t('settings:authConflict'));
+      if (key === 'mode') {
+        next.mode = draft.mode;
+        continue;
+      }
+    }
+    next[key] = draft[key];
+  }
+  return next;
+}
