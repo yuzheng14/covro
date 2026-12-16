@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { databaseCompatibilitySchema } from '../src/shared/database.js';
 import { readMigrations } from '../src/server/db/history.js';
+import { readmeLocales } from './readme-locales.js';
 
 export function verifyDatabaseContract(root = '.') {
   const metadata = JSON.parse(readFileSync(`${root}/package.json`, 'utf8')) as {
@@ -10,7 +11,7 @@ export function verifyDatabaseContract(root = '.') {
   const contract = databaseCompatibilitySchema.parse(metadata.covroDatabase);
   if (readMigrations(`${root}/drizzle`).length !== contract.schemaVersion)
     throw new Error('DB Schema version must match the committed migration count');
-  for (const name of ['README.md', 'README.zh-CN.md']) {
+  for (const name of Object.keys(readmeLocales)) {
     if (
       !readFileSync(`${root}/${name}`, 'utf8').includes(`DB Schema **${contract.schemaVersion}**`)
     )
