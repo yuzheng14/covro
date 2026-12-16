@@ -288,6 +288,14 @@ test('blocks a decision with a missing receipt across refresh and reload; does n
   await screenshot(page, info, 'phone-unknown');
   await panel(page).getByRole('button', { name: '刷新状态' }).click();
   await expect(accept).toBeDisabled();
+  await panel(page).getByRole('button', { name: '查看处理方式' }).press('Enter');
+  const operation = page.locator('.operation-card-focused');
+  await expect(operation).toBeFocused();
+  await expect(operation).toContainText('截图核对');
+  await page.keyboard.press('Escape');
+  await expect(button(page)).toBeFocused();
+  await button(page).press('Enter');
+  await expect(accept).toBeDisabled();
   await page.reload();
   await button(page).click();
   await expect(accept).toBeDisabled();
