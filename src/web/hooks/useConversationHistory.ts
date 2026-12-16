@@ -8,9 +8,12 @@ import { readableError } from '../lib/utils';
 export function useConversationHistory(
   thread: ThreadView | undefined,
   selectedId: string | undefined,
-  options: { projectId: string; scope?: string; forbidden?: boolean },
+  options: { projectId: string; scope?: string; forbidden?: boolean; locatingNotice?: boolean },
 ) {
   const { projectId, scope, forbidden } = options;
+  // A notification link must not reveal unverified pages while waiting for authorization.
+  const locatingNotice = useRef(options.locatingNotice);
+  locatingNotice.current = options.locatingNotice;
   const cache = useMemo(() => (scope ? new HistoryCache(scope) : undefined), [scope]);
   const windowRef = useRef<HistoryWindow | undefined>(undefined);
   const pending = useRef<AbortController | undefined>(undefined);
@@ -26,6 +29,7 @@ export function useConversationHistory(
     loading: boolean;
     cached: boolean;
     cacheExhausted?: boolean;
+    denied?: boolean;
     error?: string;
   }>({ loading: false, cached: false });
   const publish = useCallback(
@@ -55,7 +59,7 @@ export function useConversationHistory(
     let active = true;
     if (selectedId && !forbidden)
       void cache?.read(projectId, selectedId).then((saved) => {
-        if (!active || !saved || windowRef.current) return;
+        if (!active || !saved || windowRef.current || locatingNotice.current) return;
         windowRef.current = new HistoryWindow(saved);
         latestCached.current = true;
         publish();
@@ -94,9 +98,11 @@ export function useConversationHistory(
     errorRef.current = undefined;
     publish(true);
     try {
-      const saved = await cache?.read(projectId, window.latest.id, cursor);
+      const saved = locatingNotice.current
+        ? undefined
+        : await cache?.read(projectId, window.latest.id, cursor);
       if (controller.signal.aborted || windowRef.current !== window) return;
-      if (saved && window.cursor === cursor) {
+      if (saved && !locatingNotice.current && window.cursor === cursor) {
         window.append(cursor, saved);
         unverified.current.add(cursor);
         publish(true);
@@ -125,13 +131,22 @@ export function useConversationHistory(
         if (problem instanceof HttpError && [401, 403, 404].includes(problem.status)) {
           void cache?.remove(projectId, window.latest.id);
           windowRef.current = undefined;
+          setState({
+            id: window.latest.id,
+            scope,
+            loading: false,
+            cached: false,
+            error: errorRef.current,
+            denied: true,
+          });
+          return;
         }
         publish();
       }
     } finally {
       if (pending.current === controller) pending.current = undefined;
     }
-  }, [publish, cache, projectId, forbidden]);
+  }, [publish, cache, projectId, forbidden, scope]);
   const loadCachedOlder = useCallback(async () => {
     const window = windowRef.current;
     const cursor = window?.cursor;
@@ -158,13 +173,15 @@ export function useConversationHistory(
   const valid = !forbidden && state.id === selectedId && state.scope === scope;
   return {
     ...state,
+    denied: valid && state.denied,
     cached: valid && state.cached,
     loading: valid && state.loading,
     error: valid ? state.error : undefined,
     // Render the current projection on the same commit as a selection change.
-    thread: forbidden
-      ? undefined
-      : ((valid ? state.thread : undefined) ?? (thread?.id === selectedId ? thread : undefined)),
+    thread:
+      forbidden || (valid && state.denied)
+        ? undefined
+        : ((valid ? state.thread : undefined) ?? (thread?.id === selectedId ? thread : undefined)),
     loadOlder,
     loadCachedOlder,
     getHistoryCursor,

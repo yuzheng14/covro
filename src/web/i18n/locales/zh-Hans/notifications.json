@@ -46,5 +46,10 @@
   "delivery_error_permission": "通知权限已被撤销，请在浏览器站点设置中重新允许通知。",
   "delivery_error_delivery": "通知发送失败，请检查浏览器与系统通知设置后重试。页内状态与未读提示仍然可用。",
   "test_submitted": "通知已提交给浏览器，请查看系统通知栏。",
+  "agent_notice": "Agent 主动通知",
+  "locating": "正在查找通知…",
+  "notice_missing": "未找到这条通知，可继续查看会话记录。",
+  "notice_failed": "通知记录加载失败，请重试。",
+  "notice_unavailable": "已无法访问这条通知。",
   "open_source_session": "打开来源会话"
 }

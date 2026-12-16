@@ -24,6 +24,28 @@ const review = (id: string, status: AutoReviewView['status']): ItemView => ({
 });
 
 describe('conversation activity grouping', () => {
+  it('only lifts verified notices out of folded tool activity, even with identical content', () => {
+    const raw = {
+      ...item('retry', 'mcpToolCall'),
+      details: { tool: 'notify_user', arguments: { title: 'same', message: 'same' } },
+    };
+    const notice = (id: string) => ({
+      ...raw,
+      id,
+      agentNotification: { id, title: 'same', message: 'same' },
+    });
+    const one = notice('one'),
+      two = notice('two');
+    const groups = groupConversationItems([item('setup'), one, raw, two]);
+    expect(
+      groups.map((group) =>
+        group.kind === 'activity'
+          ? group.items.map((entry) => entry.id)
+          : group.item.agentNotification?.id,
+      ),
+    ).toEqual([['setup'], 'one', ['retry'], 'two']);
+  });
+
   it('preserves the original order and splits at every user or assistant message', () => {
     const input = [
       item('u', 'userMessage'),

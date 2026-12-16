@@ -46,5 +46,10 @@
   "delivery_error_permission": "通知の許可が取り消されました。ブラウザーのサイト設定で通知を再度許可してください。",
   "delivery_error_delivery": "通知を送信できませんでした。ブラウザーとシステムの通知設定を確認し、再試行してください。ページ内の状態と未読表示は引き続き利用できます。",
   "test_submitted": "ブラウザーに通知を送信しました。システムの通知一覧を確認してください。",
+  "agent_notice": "Agent からの通知",
+  "locating": "通知を検索中…",
+  "notice_missing": "この通知は見つかりませんでした。会話の履歴は引き続き確認できます。",
+  "notice_failed": "通知の履歴を読み込めませんでした。再試行してください。",
+  "notice_unavailable": "この通知にはアクセスできません。",
   "open_source_session": "セッションを開く"
 }

@@ -46,5 +46,10 @@
   "delivery_error_permission": "Notification permission was revoked. Allow notifications again in the browser’s site settings.",
   "delivery_error_delivery": "Could not send the notification. Check browser and system notification settings, then retry. In-page status and unread indicators remain available.",
   "test_submitted": "Notification submitted to the browser. Check your system notification center.",
+  "agent_notice": "Agent notification",
+  "locating": "Finding the notification…",
+  "notice_missing": "Could not find this notification. You can still read the conversation.",
+  "notice_failed": "Could not load the notification history. Try again.",
+  "notice_unavailable": "This notification is no longer accessible.",
   "open_source_session": "Open session"
 }

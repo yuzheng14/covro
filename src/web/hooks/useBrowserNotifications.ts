@@ -3,12 +3,7 @@ import { scopeKey } from '../../shared/workspace-scope';
 import { message } from '../i18n/messages';
 import { t } from '../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  AgentNotification,
-  AttentionRequest,
-  AttentionTarget,
-  TurnCompletion,
-} from '../../shared/types';
+import type { AgentNotification, AttentionRequest, TurnCompletion } from '../../shared/types';
 import { attentionKey } from '../../shared/thread-attention';
 import { api } from '../lib/api';
 import {
@@ -16,7 +11,13 @@ import {
   prepareNotificationDelivery,
   showBrowserNotification,
 } from '../lib/notification-delivery';
-import { parseNotificationURL, type NotificationDestination } from '../lib/notification-navigation';
+import {
+  agentDestination,
+  notificationURL,
+  parseNotificationURL,
+  type NotificationTarget,
+  type NotificationDestination,
+} from '../lib/notification-navigation';
 import {
   claimCompletion,
   claimNotification,
@@ -34,7 +35,8 @@ interface Options {
   selectedThreadId?: string;
   settledThreadId?: string;
   projectName: (projectId: string) => string | undefined;
-  openThread: (threadId: string, projectId: string, target?: AttentionTarget) => void;
+  locatingAgent: boolean;
+  openThread: (threadId: string, projectId: string, target?: NotificationTarget) => void;
 }
 
 export function useBrowserNotifications(options: Options) {
@@ -76,7 +78,8 @@ export function useBrowserNotifications(options: Options) {
       return next;
     };
     const fromURL = () => {
-      if (navigate(window.location.href) && !passwordMode)
+      const next = navigate(window.location.href);
+      if (next && !passwordMode && next.target?.kind !== 'agent')
         history.replaceState(history.state, '', window.location.pathname + window.location.search);
     };
     const clicked = (event: MessageEvent) => {
@@ -106,9 +109,17 @@ export function useBrowserNotifications(options: Options) {
 
   useEffect(() => {
     if (!destination || !options.navigationReady) return;
-    if (passwordMode) opening.current = destination.threadId;
+    // Keep only the identifiers until paging finishes, including across a login or reload.
+    const { target } = destination;
+    const agent = target?.kind === 'agent';
+    if (agent) {
+      const id = target.id;
+      setAgentNotifications((current) => current.filter((notice) => notice.id !== id));
+      history.replaceState(history.state, '', notificationURL(destination));
+    }
+    if (passwordMode || agent) opening.current = destination.threadId;
     setDestination(undefined);
-    if (latest.current.projectName(destination.projectId))
+    if (agent || latest.current.projectName(destination.projectId))
       latest.current.openThread(destination.threadId, destination.projectId, destination.target);
   }, [destination, options.navigationReady]);
 
@@ -116,12 +127,18 @@ export function useBrowserNotifications(options: Options) {
     // A 401 can unmount the workspace between selecting the thread and reading its content.
     // Consume the fragment only after that read settles or the user navigates elsewhere.
     const id = opening.current;
-    if (!id || destination) return;
-    if (options.selectedThreadId === id && options.settledThreadId !== id) return;
+    if (!id || destination || options.locatingAgent) return;
+    const link = parseNotificationURL(window.location.href);
+    if (
+      link?.target?.kind !== 'agent' &&
+      options.selectedThreadId === id &&
+      options.settledThreadId !== id
+    )
+      return;
     opening.current = undefined;
-    if (parseNotificationURL(window.location.href)?.threadId === id)
+    if (link?.threadId === id)
       history.replaceState(history.state, '', window.location.pathname + window.location.search);
-  }, [destination, options.selectedThreadId, options.settledThreadId]);
+  }, [destination, options.selectedThreadId, options.settledThreadId, options.locatingAgent]);
 
   useEffect(() => {
     let active = true;
@@ -212,12 +229,7 @@ export function useBrowserNotifications(options: Options) {
         options,
         destination,
         () => {
-          if (destination)
-            latest.current.openThread(
-              destination.threadId,
-              destination.projectId,
-              destination.target,
-            );
+          if (destination) setDestination(destination);
         },
         deliveryError,
         () =>
@@ -311,7 +323,7 @@ export function useBrowserNotifications(options: Options) {
         await show(
           notification.title,
           { body: `${source}\n${notification.message}`, tag },
-          { threadId: notification.threadId, projectId: scopeKey(notification.projectId) },
+          agentDestination(notification),
           'agent',
         );
       } catch (problem) {
@@ -329,15 +341,14 @@ export function useBrowserNotifications(options: Options) {
     setAgentNotifications((current) => current.filter((notification) => notification.id !== id));
 
   const openAgentNotification = (notification: AgentNotification) => {
-    dismissAgentNotification(notification.id);
-    setDestination({
-      threadId: notification.threadId,
-      projectId: scopeKey(notification.projectId),
-    });
+    setDestination(agentDestination(notification));
   };
 
   return {
     pendingDestination: destination,
+    navigate: setDestination,
+    dismissThreadNotices: (id: string) =>
+      setAgentNotifications((current) => current.filter((notice) => notice.threadId !== id)),
     enabled,
     access,
     requesting,

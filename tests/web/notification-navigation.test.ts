@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { afterEach, expect, it, vi } from 'vitest';
-import { notificationURL, parseNotificationURL } from '../../src/web/lib/notification-navigation';
+import {
+  agentDestination,
+  notificationURL,
+  parseNotificationURL,
+} from '../../src/web/lib/notification-navigation';
 
 afterEach(() => vi.unstubAllGlobals());
 const origin = 'https://covro.example';
@@ -35,6 +39,44 @@ it('rejects external navigation, unrelated paths and malformed identifiers', () 
       ),
   ])
     expect(parseNotificationURL(input)).toBeUndefined();
+});
+
+it('keeps only the original notice identifiers across worker delivery and login', () => {
+  vi.stubGlobal('window', { location: { origin } });
+  const notice = {
+    threadId: 'session',
+    projectId: null,
+    projectName: null,
+    threadTitle: 'private session',
+    title: 'private title',
+    message: 'private body',
+    id: 'accepted',
+    turnId: 'turn',
+    itemId: 'call',
+  };
+  const destination = agentDestination(notice);
+  const withExtras = {
+    ...destination,
+    notice,
+    target: { ...destination.target!, message: notice.message },
+  };
+  const url = notificationURL(withExtras);
+  expect(decodeURIComponent(url)).not.toContain('private');
+  expect(parseNotificationURL(url)).toEqual({
+    threadId: 'session',
+    projectId: '@unassigned',
+    target: { kind: 'agent', id: 'accepted', turnId: 'turn', itemId: 'call' },
+  });
+  for (const invalid of [{ id: '' }, { turnId: 42 }, { itemId: {} }]) {
+    expect(
+      parseNotificationURL(
+        '/#notification=' +
+          encodeURIComponent(
+            JSON.stringify({ ...destination, target: { ...destination.target, ...invalid } }),
+          ),
+      ),
+    ).toBeUndefined();
+  }
 });
 
 function clickWorker(url: string, pages: object[] = []) {

@@ -297,9 +297,14 @@ displayed it. Keep the returned key and use it with the same title and message t
 another alert. Different content with that key returns `OPERATION_CONFLICT`. Use a fresh key
 for a separate alert within the same turn. Covro derives a key from the native call when omitted.
 
-Connected Covro pages receive an in-page alert with a link to the source session. With
+Connected Covro pages receive an in-page alert. With
 browser notifications enabled and permission granted, Covro also submits a system notification.
 Tabs in the same browser profile on the same origin coordinate via site storage.
+Opening either alert rechecks access, loads earlier pages as needed and focuses the matching
+notification in the conversation. Each card remains readable with tool activity collapsed or
+system notifications disabled. Links contain only identifiers. If the record is missing,
+Covro reports that it could not locate the notification and never guesses from the text.
+
 Keep a Covro page connected to receive live alerts. Reading history never triggers another
 alert. Covro links a new notice to the first accepted call in the original session and turn.
 A retry with the same key does not create another link. The receipt records identifiers and
