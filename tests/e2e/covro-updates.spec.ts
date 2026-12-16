@@ -162,6 +162,42 @@ async function openUpdateFailure(page: Page, mobile = false) {
   return dialog.locator('.copyable-technical-details');
 }
 
+test('shows the last rollback before a different candidate and separates the reported version', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const fixture = await updatesFixture(page);
+  fixture.state.run = {
+    ...failedRun,
+    from: '0.24.0',
+    target: '0.25.0',
+    phase: 'rolledBack',
+  };
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const dialog = await openSidebarSettings(page, 'updates');
+  const result = dialog.locator('.update-last');
+  await expect(result).toBeInViewport({ ratio: 1 });
+  await expect(result.getByRole('status')).toContainText('0.24.0 → 0.25.0 · 已恢复上一版本');
+  await expect(result).toContainText('服务最近报告的版本为 Covro ' + currentVersion);
+  const check = dialog.getByRole('button', { name: '检查更新', exact: true });
+  await check.press('Enter');
+  await expect(dialog.locator('.update-available')).toContainText(nextVersion);
+  await expect(result).toBeInViewport({ ratio: 1 });
+  await expect(result).not.toContainText(nextVersion);
+  await expect(result.locator('summary')).toBeInViewport();
+  fixture.state.run = { ...failedRun, message: 'Recovery incomplete' };
+  fixture.state.version = 'unknown';
+  await check.press('Enter');
+  await expect(result).toHaveAttribute('data-phase', 'failed');
+  await expect(result.getByRole('status')).toContainText(nextVersion + ' · 升级失败');
+  await expect(result).toContainText('未识别');
+  await expect(result).not.toContainText('已恢复上一版本');
+  await result.locator('summary').press('Enter');
+  await expect(result.locator('pre')).toContainText('Recovery incomplete');
+  expect(fixture.requests.filter((r) => /\/(run|settings|cancel)$/.test(r.path))).toHaveLength(0);
+});
+
 test('copies exactly the displayed upgrade diagnostics and pastes them into the composer', async ({
   page,
   context,
@@ -1507,25 +1543,70 @@ test('changing an unlocked plan requires a separate subscription save', async ({
   expect(f.requests.filter((r) => r.path.endsWith('/run'))).toHaveLength(0);
 });
 
+const developmentRelease = (n: number, cli: string) => ({
+  version: `${nextVersion}-dev.${n}`,
+  requestedChannel: 'dev' as const,
+  channel: 'dev' as const,
+  commit: String(n).repeat(40),
+  downgrade: false,
+  codex: assessCodexCompatibility(
+    { recommended: cli, verified: [cli], unsupported: [] },
+    '0.177.1',
+    'restart',
+  ),
+});
+
+for (const width of [320, 390]) {
+  test(`a past failure keeps the unverified action visible and the automatic target distinct at ${width}px`, async ({
+    page,
+  }) => {
+    const f = await updatesFixture(page);
+    f.state.settings = { channel: 'dev', automatic: true };
+    const automatic = developmentRelease(2, '0.177.1');
+    const manual = developmentRelease(3, '0.177.3');
+    f.state.available = manual;
+    f.state.checkedAt = Date.now();
+    f.state.automaticTarget = automatic;
+    f.state.codex = automatic.codex;
+    f.state.run = { ...failedRun, from: '0.25.0', target: '0.25.1' };
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' });
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const dialog = await openSidebarSettings(page, 'updates');
+    const history = dialog.locator('.update-last');
+    await expect(history).toContainText('0.25.0 → 0.25.1 · 升级失败');
+    await expect(history).toBeInViewport({ ratio: 1 });
+    await expect(history.locator('details')).not.toHaveAttribute('open');
+    const target = dialog.locator('.update-available');
+    await expect(target).toContainText(manual.version);
+    await expect(target).toHaveAttribute('data-state', 'unverified');
+    await expect(target).toBeInViewport({ ratio: 1 });
+    await expect(dialog.locator('.update-warning')).toBeInViewport({ ratio: 1 });
+    await expect(dialog.locator('.update-codex-consent')).toBeInViewport({ ratio: 1 });
+    const install = dialog.getByRole('button', { name: '升级并重启', exact: true });
+    await expect(install).toBeDisabled();
+    await expect(install).toBeInViewport({ ratio: 1 });
+    const content = dialog.locator('.settings-content');
+    expect(
+      await content.evaluate((el) => el.scrollTop === 0 && el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    const subscription = dialog.locator('#update-automatic-description');
+    await subscription.scrollIntoViewIfNeeded();
+    await expect(subscription).toContainText('自动升级目标 · ' + automatic.version);
+    await expect(subscription).not.toContainText(manual.version);
+    await expect(subscription).toBeInViewport({ ratio: 1 });
+    expect(f.requests.some((r) => r.path.endsWith('/run'))).toBe(false);
+  });
+}
+
 for (const width of [1440, 390]) {
   test(`compatible automatic target and manual latest at ${width}px`, async ({ page }) => {
     const f = await updatesFixture(page);
     const requested = await serveReleaseNotes(page);
     f.state.settings = { channel: 'dev', automatic: true };
-    const release = (n: number, cli: string) => ({
-      version: `${nextVersion}-dev.${n}`,
-      requestedChannel: 'dev' as const,
-      channel: 'dev' as const,
-      commit: String(n).repeat(40),
-      downgrade: false,
-      codex: assessCodexCompatibility(
-        { recommended: cli, verified: [cli], unsupported: [] },
-        '0.177.1',
-        'restart',
-      ),
-    });
-    const target = release(2, '0.177.1');
-    const latest = release(3, '0.177.3');
+    const target = developmentRelease(2, '0.177.1');
+    const latest = developmentRelease(3, '0.177.3');
     f.state.available = latest;
     f.state.checkedAt = Date.now();
     f.state.automaticTarget = target;

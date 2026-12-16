@@ -112,7 +112,9 @@ The Covro service runs GitHub CLI using its own account and environment. If `gh`
 
 后台工作进程不依赖浏览器连接，升级进度与最终结果在重启后可读取。使用了登录自启的实例由原系统服务重新启动，普通后台实例由升级进程启动。若进程异常失联，等待陈旧锁释放后使用 `covro update repair`；备份不会被失败重试自动删除。数据库历史不兼容时拒绝降级，改用兼容版本或独立测试配置，不重建数据库。
 
-升级失败或回滚后，在更新面板展开「技术详情」并点击「复制详情」，即可把当前升级记录的阶段、版本、错误文本和已有输出片段作为纯文本粘贴到 Agent 输入框。浏览器无法写入剪贴板时，可直接选中详情并手动复制。实例与升级日志仍可按需在宿主机查看。
+上次升级失败或回滚后，更新面板会在新候选版本上方显示当时的起始版本和目标版本。重试前请核对服务最近报告的版本，升级失败本身不表示恢复成功。展开「技术详情」并点击「复制详情」，即可把当前升级记录的阶段、版本、错误文本和已有输出片段作为纯文本粘贴到 Agent 输入框。浏览器无法写入剪贴板时，可直接选中详情并手动复制。实例与升级日志仍可按需在宿主机查看。
+
+If the last update failed or rolled back, **Settings → Updates** shows its original and target versions above the next candidate. Check the version last reported by the service and expand **Technical details** before retrying. A failed attempt alone does not confirm that recovery succeeded.
 
 ### 切换默认 Node 环境
 

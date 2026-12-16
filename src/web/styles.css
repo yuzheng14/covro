@@ -3758,6 +3758,10 @@ dd {
   gap: 5px;
   padding: 14px 0;
 }
+.update-last:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
 .update-last strong {
   font-weight: 500;
 }
