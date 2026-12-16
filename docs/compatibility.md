@@ -87,7 +87,7 @@ WebUI 将结构化问题显示在所属助手消息中，每组支持一次回�
 
 ## 发行版兼容声明
 
-`package.json.covroCodex` 是当前发行版的兼容信息来源：`recommended` 对应生成协议的基线，`verified` 只包含实际验证过的确切版本，`unsupported` 记录明确不支持的确切版本及原因。不会从版本大小或范围推断未验证版本兼容。更新声明后执行 `pnpm compat:sync` 同步英中 README 和本文顶部；CI 验证文档与生成协议来源一致。适配新的 Codex 版本时仍须完成协议审查、行为验证及 Issue #69 的 Slash Command 支持核对。
+`package.json.covroCodex` 是当前发行版的兼容信息来源：`recommended` 对应生成协议的基线，`verified` 只包含实际验证过的确切版本，`unsupported` 记录明确不支持的确切版本及原因。不会从版本大小或范围推断未验证版本兼容。更新声明后执行 `pnpm compat:sync` 同步四份 README 和本文顶部；CI 验证文档与生成协议来源一致。适配新的 Codex 版本时仍须完成协议审查、行为验证及 Issue #69 的 Slash Command 支持核对。
 
 npm 包保留这份声明，GitHub Release 从其确切标签读取相同信息。升级检查会返回当前运行 Codex 与候选 Covro 的组合状态；自动安装只接受 verified。unverified 可以由用户对当前 Codex 和确切目标版本明确确认后尝试，确认不持久化为允许其他版本升级，也不把运行时状态改成 verified。声明缺失/无效、Codex 版本未知或明确 unsupported 时禁止受管升级。原有运行时未验证版本确认继续独立生效。
 

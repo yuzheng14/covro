@@ -1,4 +1,11 @@
 <p align="center">
+  <a href="README.md">English</a> ·
+  <strong>简体中文</strong> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a>
+</p>
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/covro-logo-dark.svg" />
     <img src="docs/assets/covro-logo.svg" alt="Covro" width="266" height="64" />
@@ -16,8 +23,7 @@
   <a href="#开始使用">🚀 快速开始</a> ·
   <a href="#你可以做什么">✨ 功能亮点</a> ·
   <a href="#从其他设备访问">📱 手机访问</a> ·
-  <a href="docs/README.md#中文指南">📚 使用指南</a> ·
-  <a href="README.md">English</a>
+  <a href="docs/README.md#中文指南">📚 使用指南</a>
 </p>
 
 ![Covro 上的同一次排查。电脑端并排查看代码和测试计划，手机端接着对话。](docs/assets/workspace.zh-CN.png)

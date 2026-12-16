@@ -1,4 +1,11 @@
 <p align="center">
+  <strong>English</strong> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a>
+</p>
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/covro-logo-dark.svg" />
     <img src="docs/assets/covro-logo.svg" alt="Covro" width="266" height="64" />
@@ -16,8 +23,7 @@
   <a href="#get-started">🚀 Quick start</a> ·
   <a href="#what-you-can-do">✨ Features</a> ·
   <a href="#access-from-another-device">📱 Phone setup</a> ·
-  <a href="docs/README.md">📚 Guides</a> ·
-  <a href="README.zh-CN.md">简体中文</a>
+  <a href="docs/README.md">📚 Guides</a>
 </p>
 
 ![The same Covro session on desktop and phone, with code alongside a checkout test plan](docs/assets/workspace.png)

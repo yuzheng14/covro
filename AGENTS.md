@@ -11,13 +11,13 @@
 - 字段边界位于 `src/logging/fields.ts`；新增字段必须审查其来源并补隐私测试。白名单只限制字段名和标量格式，不会把任意字符串自动变安全；`reason`、`state` 等标签应取受控值，禁止把敏感文本塞入允许的字段。
 - 使用 `tests/fixtures/logging.ts` 的 `captureLogger()` 验证关键成功/失败/不确定分支、关联 ID 和最终 outcome，并断言敏感内容未进入日志。诊断时使用 `covro logs --thread THREAD_ID --since 1h` 或 `--event EVENT --json`；`covro status` / `covro doctor` 可查看写入降级和丢弃计数。
 
-## 双语 README
+## 四语 README
 
-- `README.md` 为面向公众的英文入口，`README.zh-CN.md` 为简体中文版本；两份文档必须互相提供语言切换链接。
-- 修改功能介绍、安装与启动步骤、环境要求、渠道或平台支持、截图、重要限制和文档导航时，在同一个 PR 中同步更新两个语言版本，保持事实和操作步骤一致。
+- `README.md` 为默认英文入口，`README.zh-CN.md`、`README.ja.md` 和 `README.ko.md` 分别为简体中文、日语和韩语版本。每份顶部按 English、简体中文、日本語、한국어 的顺序标明当前语言，直接链接到其他三份。
+- 修改功能介绍、安装与启动步骤、环境要求、渠道或平台支持、截图、重要限制和文档导航时，在同一个 PR 中同步更新四份 README。各语言沿用对应界面术语，保持事实和操作步骤一致，命令、参数、配置键和包名保留原文。
 - README 保持面向使用者，详细实现与完整操作规则放在 `docs/`；不得把尚未发布的安装路径写成已经可用。
 - Features 保持 3–5 个使用场景，每项 1–2 句；不要在列表后逐次追加新功能的操作段落。具体命令、参数、快捷键、重试时序及完整支持范围写入对应的 `docs/` 指南，README 只调整现有场景摘要、必要限制或导航。
-- README 不作为功能更新日志。精简时保留 npm 优先的安装路径、运行环境、自动同步的 Codex 兼容性区块及当前 `DB Schema` 声明，并执行对应校验脚本。
+- README 不作为功能更新日志。精简时保留 npm 优先的安装路径、运行环境、自动同步的 Codex 兼容性区块及当前 `DB Schema` 声明，并执行 `node --import tsx scripts/sync-compatibility.ts --check` 和 `node --import tsx scripts/verify-database-contract.ts`。在 GitHub 分支上逐份核对渲染、语言切换、截图及文档链接。
 
 ## 提交与发布说明语言
 
