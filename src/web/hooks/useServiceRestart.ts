@@ -13,10 +13,11 @@ const endpoint = '/api/service-restart';
 export function useServiceRestart() {
   const [status, setStatus] = useState<RestartStatus>();
   const [connection, setConnection] = useState<'offline' | 'unreachable'>();
-  const [error, setError] = useState<'failed' | 'unknown'>();
+  const [error, setError] = useState<'failed' | 'unknown' | 'cancel'>();
   const [busy, setBusy] = useState(false);
   const pending = useRef<RestartRequest>(undefined);
   const submitting = useRef(false);
+  const generation = useRef(0);
   const active = restartActive(status?.run);
 
   useEffect(() => {
@@ -24,14 +25,17 @@ export function useServiceRestart() {
     let lostAt: number | undefined;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
+      const revision = generation.current;
       try {
         const next = await request<RestartStatus>(
           endpoint,
           undefined,
           AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
         );
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || revision !== generation.current) return;
         setStatus(next);
+        if (next.run?.phase !== 'waiting')
+          setError((current) => (current === 'cancel' ? undefined : current));
         lostAt = undefined;
         setConnection(undefined);
         if (pending.current && next.run && pending.current.afterId !== next.run.id) {
@@ -39,7 +43,7 @@ export function useServiceRestart() {
           setError(undefined);
         }
       } catch {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || revision !== generation.current) return;
         lostAt ??= Date.now();
         setConnection(Date.now() - lostAt >= restartRecoveryMs ? 'unreachable' : 'offline');
       } finally {
@@ -62,7 +66,10 @@ export function useServiceRestart() {
     setError(undefined);
     try {
       if (cancel && run) {
-        setStatus(await request<RestartStatus>(`${endpoint}/cancel`, { id: run.id }));
+        const next = await request<RestartStatus>(`${endpoint}/cancel`, { id: run.id });
+        // A poll started before cancellation can still return the old waiting state.
+        generation.current++;
+        setStatus(next);
       } else {
         const input = (pending.current ??= {
           clientOperationId: crypto.randomUUID(),
@@ -77,7 +84,7 @@ export function useServiceRestart() {
         if (pending.current) setError('unknown');
       } else {
         if (!cancel) pending.current = undefined;
-        setError('failed');
+        setError(cancel ? 'cancel' : 'failed');
       }
     } finally {
       submitting.current = false;

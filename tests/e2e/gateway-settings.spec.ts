@@ -86,6 +86,35 @@ test('edit, review, save and restart distinguish file settings from running valu
   await expect(settings(page).getByLabel('请求超时（毫秒）', { exact: true })).toHaveValue('18000');
 });
 
+test('import and save reviews separate restored running values from pending changes', async ({
+  page,
+}) => {
+  const original = JSON.parse(await readFile(path, 'utf8'));
+  await writeFile(path, JSON.stringify({ ...original, codex: { requestTimeoutMs: 18000 } }));
+  await open(page);
+  const dialog = settings(page);
+  await dialog.getByLabel('选择配置文件').setInputFiles({
+    name: 'restore.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...original, codex: { binary: 'other-codex' } })),
+  });
+  const review = dialog.locator('.gateway-review');
+  for (const action of ['应用到表单', '确认保存']) {
+    const section = review.locator('section').filter({ hasText: '恢复当前运行值' });
+    await expect(section).toContainText('已保存：18000');
+    await expect(section).toContainText('更改为：30000');
+    const restart = review.locator('section').filter({ hasText: '重启后生效' });
+    await expect(restart).toContainText('other-codex');
+    await expect(restart).not.toContainText('请求超时');
+    await review.getByRole('button', { name: action }).click();
+    if (action === '应用到表单') await dialog.getByRole('button', { name: '检查更改' }).click();
+  }
+  await dialog.getByText('待重启的更改').click();
+  const pending = dialog.locator('.gateway-status');
+  await expect(pending).toContainText('other-codex');
+  await expect(pending).not.toContainText('请求超时');
+});
+
 test('mobile import previews JSON, preserves local data, and exports saved values', async ({
   page,
 }, info) => {
