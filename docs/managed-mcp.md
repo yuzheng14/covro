@@ -300,7 +300,11 @@ for a separate alert within the same turn. Covro derives a key from the native c
 Connected Covro pages receive an in-page alert with a link to the source session. With
 browser notifications enabled and permission granted, Covro also submits a system notification.
 Tabs in the same browser profile on the same origin coordinate via site storage.
-Alerts are live only. Keep a Covro page connected to receive them.
+Keep a Covro page connected to receive live alerts. Reading history never triggers another
+alert. Covro links a new notice to the first accepted call in the original session and turn.
+A retry with the same key does not create another link. The receipt records identifiers and
+a digest. The title and message come from the original call in authorized history. Older
+receipts without a call ID remain ordinary tool activity.
 
 ## Session archive
 

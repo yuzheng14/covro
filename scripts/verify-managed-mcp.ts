@@ -365,6 +365,17 @@ try {
   checks.push('Covro continues the MCP-created conversation without writer conflict');
   const completions: string[] = [];
   const notices: string[] = [];
+  const anchors: unknown[] = [];
+  const readAnchors = async (threadId: string) => {
+    const thread = await runtime!.service.getThread(threadId);
+    return thread.turns.flatMap((turn) =>
+      turn.items.flatMap((item) =>
+        item.agentNotification
+          ? [{ id: item.agentNotification.id, turnId: turn.id, itemId: item.id }]
+          : [],
+      ),
+    );
+  };
   const stopObserving = runtime.service.subscribeOverview((event) => {
     if (event.type !== 'event' || !event.threadId) return;
     if (
@@ -373,7 +384,12 @@ try {
       event.payload.notificationsMuted
     )
       completions.push(event.threadId);
-    if (event.kind === 'agentNotification') notices.push(event.threadId);
+    if (event.kind === 'agentNotification') {
+      notices.push(event.threadId);
+      const { id, turnId, itemId } =
+        event.payload as import('../src/shared/types.js').AgentNotification;
+      anchors.push({ id, turnId, itemId });
+    }
   });
   await gatewayTurn(parentId, 'covro-probe-unassigned');
   const unassigned = (await runtime.service.listThreads(null)).data;
@@ -403,6 +419,7 @@ try {
   stopObserving();
   assert.deepEqual(completions, [unassignedId, unassignedId]);
   assert.deepEqual(notices, [unassignedId]);
+  assert.deepEqual(await readAnchors(unassignedId), anchors);
   assert(outputs.some((output) => output.includes('alert-replayed')));
   checks.push(
     'The unassigned session is muted from its first completion and repeated native notify_user calls deliver one live notice',
@@ -544,6 +561,10 @@ try {
   assert.deepEqual(await sides(), seen);
   checks.push('Both directions and the original bodies survive a full Covro and Codex restart');
   assert.equal((await runtime.service.getThread(unassignedId)).notificationsMuted, true);
+  assert.deepEqual(await readAnchors(unassignedId), anchors);
+  checks.push(
+    'Live and cold history anchor a repeated alert only to its first accepted native call',
+  );
   assert.equal((await runtime.service.getThread(childId)).notificationsMuted, true);
   assert(!(await runtime.service.getThread(parentId)).notificationsMuted);
   checks.push(
