@@ -56,9 +56,19 @@ function Changes({ items }: { items: Change[] }) {
   );
 }
 
-function ReviewChanges({ changes }: { changes: Change[] }) {
+function ReviewChanges({
+  changes,
+  running,
+  preview,
+}: {
+  changes: Change[];
+  running: GatewayConfig;
+  preview: GatewayConfig;
+}) {
+  const differs = new Set(configChanges(running, preview).map(({ key }) => key));
   const immediate = changes.filter((item) => item.key === 'workDir');
-  const restart = changes.filter((item) => item.key !== 'workDir');
+  const restart = changes.filter((item) => item.key !== 'workDir' && differs.has(item.key));
+  const restored = changes.filter((item) => item.key !== 'workDir' && !differs.has(item.key));
   const access = restart.some((item) =>
     ['host', 'port', 'publicOrigin', 'mode', 'issuer', 'audience'].includes(item.key),
   );
@@ -70,6 +80,12 @@ function ReviewChanges({ changes }: { changes: Change[] }) {
           <h4>{t('settings:afterSave')}</h4>
           <Changes items={immediate} />
           <p>{t(immediate[0]?.after ? 'settings:workApplied' : 'settings:workCleared')}</p>
+        </section>
+      )}
+      {restored.length > 0 && (
+        <section>
+          <h4>{t('settings:keepRunningValue')}</h4>
+          <Changes items={restored} />
         </section>
       )}
       {restart.length > 0 && (
@@ -108,6 +124,8 @@ export function GatewaySettings({
   const fileInput = useRef<HTMLInputElement>(null);
   const restartOnly = initialSection === 'restart';
   const [section, setSection] = useState<Group>(restartOnly ? 'network' : initialSection);
+  const [settledRestart, setSettledRestart] = useState<string>();
+  const [readAttempt, setReadAttempt] = useState(0);
   const errorSummary = useRef<HTMLDivElement>(null);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   const editor = useRef<HTMLDivElement>(null);
@@ -131,6 +149,14 @@ export function GatewaySettings({
 
   useEffect(() => {
     dialog.current?.showModal();
+    return () => dialog.current?.close();
+  }, []);
+  useEffect(() => {
+    // A terminal restart may have replaced the runtime while this page stayed open.
+    // Never present the previous snapshot as the outcome of the new attempt.
+    setSnapshot(undefined);
+    setBusy(true);
+    setError('');
     const controller = new AbortController();
     void api
       .gatewayConfig()
@@ -146,11 +172,8 @@ export function GatewaySettings({
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
       });
-    return () => {
-      controller.abort();
-      dialog.current?.close();
-    };
-  }, []);
+    return () => controller.abort();
+  }, [settledRestart, readAttempt]);
   useEffect(() => {
     const prevent = (event: BeforeUnloadEvent) => {
       if (dirty || imported) event.preventDefault();
@@ -376,7 +399,9 @@ export function GatewaySettings({
         {t('common:service_settings')}
       </h2>
       <div ref={editor}>
-        {restartOnly && <ServiceRestartControl connected={connected} editing={false} />}
+        {restartOnly && (
+          <ServiceRestartControl connected={connected} onSettled={setSettledRestart} />
+        )}
         {error && (
           <div className="gateway-error" role="alert" ref={errorSummary} tabIndex={-1}>
             <p>{displayMessage(error)}</p>
@@ -389,7 +414,11 @@ export function GatewaySettings({
           </div>
         )}
         {!snapshot && (
-          <Button variant="secondary" disabled={busy} onClick={() => void reload()}>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => setReadAttempt((value) => value + 1)}
+          >
             {busy ? t('settings:loading_configuration') : t('settings:reload_configuration')}
           </Button>
         )}
@@ -477,7 +506,7 @@ export function GatewaySettings({
                         })}
                       </p>
                     )}
-                    <ReviewChanges changes={changes} />
+                    <ReviewChanges changes={changes} running={snapshot.running} preview={preview} />
                     <details className="gateway-json">
                       <summary>{t('settings:view_full_json')}</summary>
                       <pre>{JSON.stringify(preview, null, 2)}</pre>

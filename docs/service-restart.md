@@ -4,7 +4,7 @@
 
 On macOS or Linux, open **Settings → Service & data → Restart Covro** and select **Restart when idle**. This works with the same release and independently of update availability. Review and save configuration changes first. The restart loads the saved Covro and Codex configuration from disk. Existing conversations keep their saved settings where Codex gives those settings precedence.
 
-Covro shows what is keeping it busy. Running sessions, approvals, input requests, Git clones, shell commands, model capacity retries, unconfirmed operations, and service maintenance can delay the restart. Resolve approvals and input, and reconcile old operations where needed. You can close Settings or the browser while waiting. Reopen **Restart Covro** to see the same request or cancel it before shutdown starts. Covro checks for idle again before closing admission to new work. A request expires after 30 minutes of waiting.
+Before scheduling, Covro shows what would delay a restart. Running sessions, approvals, input requests, Git clones, shell commands, model capacity retries, unconfirmed operations, and service maintenance can delay the restart. Resolve approvals and input, and reconcile old operations where needed. You can close Settings or the browser while waiting. Reopen **Restart Covro** to see the same request or cancel it before shutdown starts. If a cancellation is unconfirmed, check the latest status. Retry cancellation only while the request is still waiting. When the restart finishes, check the refreshed comparison between saved and running settings. Covro checks for idle again before closing admission to new work. A request expires after 30 minutes of waiting.
 
 Keep the workspace tab open while Covro reconnects. The workspace resumes its existing live subscription to the selected conversation and keeps the composer and unsent attachments in memory. Covro reads existing operation receipts and history on reconnect. Sending the draft still requires pressing Send. **Restart Covro** shows the same restart when opened in another tab. Each tab keeps its selected conversation and draft.
 
@@ -27,7 +27,7 @@ The Agent can reuse the receipt's `request_key` from the same session to check t
 
 在 macOS 或 Linux 上打开 **设置 → 服务与数据 → 重启 Covro**，选择 **空闲后重启**。同一版本和没有可用更新时也可以使用。先保存服务配置中的编辑，重启会从磁盘读取已保存的 Covro 和 Codex 配置。已有会话仍遵循 Codex 对会话设置的优先级。
 
-等待期间会显示执行中的会话、待处理的审批或输入、Git 克隆、Shell 命令、模型容量重试、待核对的操作或服务维护。可以关闭设置或浏览器，之后回到「重启 Covro」查看同一笔请求，或在开始关闭服务前取消。Covro 在阻止新操作前再次确认空闲，等待超过 30 分钟时请求过期。
+预约前和等待期间会显示执行中的会话、待处理的审批或输入、Git 克隆、Shell 命令、模型容量重试、待核对的操作或服务维护。可以关闭设置或浏览器，之后回到「重启 Covro」查看同一笔请求，或在开始关闭服务前取消。若取消结果尚未确认，先核对最新状态，仅在仍等待时重试取消。重启结束后，页面会重新核对已保存和当前运行的配置。Covro 在阻止新操作前再次确认空闲，等待超过 30 分钟时请求过期。
 
 重启时保留工作区标签页，恢复后会自动重新订阅原会话并读取历史和操作回执。编辑器中的未发送文字和附件仍保留在标签页内，发送草稿需要再次由用户操作。其他标签页打开「重启 Covro」后会显示同一笔重启，各自保留会话和草稿。
 

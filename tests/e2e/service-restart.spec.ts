@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import type { RestartStatus } from '../../src/shared/service-restart';
 import type { Operation, SystemInfo, ThreadView } from '../../src/shared/types';
 import { gitCloneFixture } from '../helpers/git-clone';
+import { deferred } from '../integration/domain-helpers';
 import { openSidebarSettings, projectGroup, selectInterfaceLocale } from './helpers';
 
 test.skip(!['darwin', 'linux'].includes(process.platform), 'Requires the POSIX Covro CLI');
@@ -162,7 +163,15 @@ test('queues a single restart and restores the selected conversation and unsent 
         outgoingTurns.push(outgoing.url());
     });
 
+    const nextConfig = {
+      ...instance.config,
+      codex: { ...instance.config.codex, requestTimeoutMs: 18000 },
+    };
+    await writeFile(instance.configFile, JSON.stringify(nextConfig));
     const control = await openRestart(page);
+    await expect(control).toContainText('待处理的审批');
+    const settings = page.locator('.gateway-dialog');
+    await expect(settings).toContainText('待重启生效');
     await control.screenshot({ path: info.outputPath('01-entry.png') });
     const restartRequest = page.waitForResponse(
       (response) =>
@@ -210,6 +219,12 @@ test('queues a single restart and restores the selected conversation and unsent 
       timeout: 25_000,
     });
     expect(await phase()).toBe('succeeded');
+    await expect(settings).toContainText('已保存配置与当前运行配置一致');
+    await expect(settings).not.toContainText('待重启生效');
+    expect(await http.get('/api/config')).toMatchObject({
+      restartRequired: false,
+      running: { codex: { requestTimeoutMs: 18000 } },
+    });
     expect((await http.get<SystemInfo>('/api/system')).codexEpoch).not.toBe(before.codexEpoch);
     expect((await http.get<{ status: string }>(`/api/project-clones/${clone.id}`)).status).toBe(
       'completed',
@@ -241,6 +256,9 @@ test('queues a single restart and restores the selected conversation and unsent 
     await failure.getByRole('button', { name: '空闲后重启' }).click();
     await expect(failure.getByRole('status')).toContainText('重启失败');
     await expect(failure.getByRole('status')).toContainText('监听地址');
+    await failure.getByText('技术详情').click();
+    const failed = await http.get<RestartStatus>('/api/service-restart');
+    await expect(failure.locator('code')).toHaveText(failed.run!.id);
     await failure.screenshot({ path: info.outputPath('05-failed.png') });
     await expect
       .poll(async () => {
@@ -259,6 +277,72 @@ test('queues a single restart and restores the selected conversation and unsent 
     if (logs) await info.attach('isolated-daemon-logs', { body: logs, contentType: 'text/plain' });
     throw error;
   } finally {
+    await instance.close();
+  }
+});
+
+test('a missed cancellation is actionable and late polls cannot undo a confirmed cancellation', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const instance = await isolatedService();
+  const http = api(request, instance.origin);
+  const stale = deferred<void>();
+  try {
+    await expect
+      .poll(async () => (await http.get<SystemInfo>('/api/system').catch(() => undefined))?.ready)
+      .toBe(true);
+    const before = await http.get<SystemInfo>('/api/system');
+    const created = await http.post<Operation>('/api/projects/fixture/threads', {
+      clientOperationId: randomUUID(),
+    });
+    const { threadId } = created.result as { threadId: string };
+    await http.post<Operation>(`/api/threads/${threadId}/turns`, {
+      clientOperationId: randomUUID(),
+      text: '[approval] Cancel restart',
+    });
+    await page.goto(instance.origin);
+    const control = await openRestart(page);
+    await expect(control).toContainText('待处理的审批');
+    await control.getByRole('button', { name: '空闲后重启' }).click();
+    const cancel = control.getByRole('button', { name: '取消计划重启' });
+    await expect(cancel).toBeEnabled();
+    await page.route('**/api/service-restart/cancel', (route) => route.abort(), { times: 1 });
+    await cancel.click();
+    await expect(control.getByRole('alert')).toContainText('尚未确认取消');
+    const captured = deferred<void>();
+    await page.route(
+      '**/api/service-restart',
+      async (route) => {
+        const response = await route.fetch();
+        captured.resolve();
+        await stale.promise;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    await captured.promise;
+    await cancel.click();
+    await expect(control.getByRole('status')).toContainText('已取消重启');
+    await expect(control.getByRole('alert')).toHaveCount(0);
+    // Observe the UI after processing the stale poll, before a fresh one can correct it.
+    const observed = deferred<string | null>();
+    await page.route(
+      '**/api/service-restart',
+      async (route) => {
+        observed.resolve(await control.getByRole('status').textContent());
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    stale.resolve();
+    expect(await observed.promise).toContain('已取消重启');
+    await expect(control.getByRole('button', { name: '空闲后重启' })).toBeEnabled();
+    expect((await http.get<RestartStatus>('/api/service-restart')).run?.phase).toBe('cancelled');
+    expect((await http.get<SystemInfo>('/api/system')).codexEpoch).toBe(before.codexEpoch);
+  } finally {
+    stale.resolve();
     await instance.close();
   }
 });

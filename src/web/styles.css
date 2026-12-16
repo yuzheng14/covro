@@ -782,6 +782,7 @@ svg {
   overflow-wrap: anywhere;
 }
 .gateway-status {
+  overflow-wrap: anywhere;
   display: grid;
   gap: 6px;
   margin: 14px 0;
