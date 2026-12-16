@@ -271,7 +271,15 @@ export function ApprovalsDialog({
               {blocked && !posting && (
                 <div className="pending-notice" role="status">
                   <span>{operationReason(blocked)}</span>
-                  <Button variant="ghost" size="sm" onClick={() => onRecover(blocked)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(event) => {
+                      // Restore the approvals trigger before diagnostics captures its return focus.
+                      event.currentTarget.closest('dialog')?.close();
+                      onRecover(blocked);
+                    }}
+                  >
                     {t('errors:recovery_handle_submission')}
                   </Button>
                 </div>
