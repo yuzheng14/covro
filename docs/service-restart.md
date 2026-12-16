@@ -1,5 +1,14 @@
 # Restarting the Covro service · 重启 Covro 服务
 
+## Reload MCP and plugin configuration while tasks run
+
+After correcting MCP settings or a plugin's `.mcp.json` on the host, select the session whose tools you want to check. Open **Settings → Service & data → Reload MCP and plugin configuration** and choose **Reload**. An authorized managed Agent can also call `reload_mcp_config`. Both actions reload all loaded sessions on this instance without waiting for idle, restarting the service, editing configuration files or replaying failed tool calls. Covro does not scan for changes or prompt you to reload.
+
+The timestamped result lists MCP servers for the selected session only. An accepted request can leave connections unverified, including when no session is selected or loaded. Check the tools in the target session. **Connected** confirms an MCP connection only. Verify the Browser Use desktop connection and authorization separately.
+
+- For **Authentication required**, sign in to the affected service. For **Startup failed**, check the host command, dependencies and credentials. A reload cannot supply missing process environment variables. Correct the launch environment and restart using the original service controls if necessary.
+- After a partial reload, failure, timeout or lost reply, some sessions may already have changed. Check their tools before retrying. Reconnecting does not resubmit the request. If the Codex version does not support reload, consider the idle restart below.
+
 ## Use the web control
 
 On macOS or Linux, open **Settings → Service & data → Restart Covro** and select **Restart when idle**. This works with the same release and independently of update availability. Review and save configuration changes first. The restart loads the saved Covro and Codex configuration from disk. Existing conversations keep their saved settings where Codex gives those settings precedence.
@@ -24,6 +33,8 @@ The Agent can reuse the receipt's `request_key` from the same session to check t
 - Pending approvals, tasks that need reconciliation, or maintenance that needs repair require their normal controls. The web restart does not offer an option to interrupt them.
 
 ## 网页操作
+
+如果只改了 MCP 或插件配置，可以在其他会话运行时[手动重新加载](usage.zh-CN.md#重新加载-mcp-与插件配置)。
 
 在 macOS 或 Linux 上打开 **设置 → 服务与数据 → 重启 Covro**，选择 **空闲后重启**。同一版本和没有可用更新时也可以使用。先保存服务配置中的编辑，重启会从磁盘读取已保存的 Covro 和 Codex 配置。已有会话仍遵循 Codex 对会话设置的优先级。
 

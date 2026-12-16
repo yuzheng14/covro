@@ -1,0 +1,60 @@
+.mcp-reload {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.mcp-reload .button {
+  min-height: 44px;
+}
+.mcp-reload .button[aria-disabled='true'] {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.mcp-reload [role='status']:not(:empty) {
+  margin-top: 20px;
+}
+.mcp-reload time {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mcp-reload h4 {
+  margin: 20px 0 4px;
+}
+.mcp-reload dl {
+  display: block;
+  margin: 0 0 12px;
+  font-size: inherit;
+}
+.mcp-reload dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(60%);
+  align-items: baseline;
+  gap: 12px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.mcp-reload dt {
+  color: var(--text);
+}
+.mcp-reload dd {
+  margin: 0;
+  text-align: right;
+  color: var(--muted);
+}
+.mcp-reload [data-attention='true'] {
+  color: var(--warning);
+}
+.mcp-reload dd[data-state='connected'] {
+  color: var(--accent);
+}
+.mcp-reload dd[data-state='failed'] {
+  color: var(--destructive);
+}
+.mcp-reload dd[data-state='authenticationRequired'] {
+  color: var(--warning);
+}
+.mcp-reload dl + p {
+  color: var(--muted);
+  font-size: 13px;
+}

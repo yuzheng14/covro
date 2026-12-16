@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Folder,
   Network,
+  Plug,
   RotateCw,
   ArrowUpCircle,
   Bot,
@@ -31,6 +32,7 @@ import { AccountUsage } from './AccountUsage';
 import { ShortcutSettings } from './ShortcutSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { GatewaySettings } from './GatewaySettings';
+import { McpReload } from './McpReload';
 import { PreviewAccessEditor } from './PreviewAccessEditor';
 import { BackupSettings } from './BackupSettings';
 import { SettingsNavigationContext, SettingsSurface } from './SettingsSurface';
@@ -40,8 +42,17 @@ import { Icon } from './Icon';
 import { ControlHint } from './ControlHint';
 
 export type SettingsCategory = 'general' | 'ai' | 'account' | 'security' | 'service' | 'updates';
-type Detail =
-  'instructions' | 'network' | 'paths' | 'advanced' | 'restart' | 'backups' | 'previewAccess';
+const detailTitles = {
+  instructions: 'sidebar:instructions_edit',
+  network: 'common:service_settings',
+  paths: 'common:service_settings',
+  advanced: 'common:service_settings',
+  restart: 'settings:restart_title',
+  mcp: 'settings:mcp_title',
+  backups: 'backups:title',
+  previewAccess: 'settings:previewAccess',
+};
+type Detail = keyof typeof detailTitles;
 export interface SettingsPage {
   category?: SettingsCategory;
   detail?: Detail;
@@ -57,6 +68,7 @@ const categories = [
 ] as const;
 interface Props {
   system?: SystemInfo;
+  threadId?: string;
   offline?: boolean;
   notifications: BrowserNotifications;
 
@@ -96,20 +108,10 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 640px)').matches);
   const showIndex = compact && mobileIndex && !detail;
   const showUpdates = open && !showIndex && category === 'updates' && !detail;
+  const showReload = open && detail === 'mcp';
   const content = useRef<HTMLDivElement>(null);
   const theme = useTheme();
-  const title =
-    detail === 'previewAccess'
-      ? t('settings:previewAccess')
-      : detail === 'instructions'
-        ? t('sidebar:instructions_edit')
-        : detail === 'backups'
-          ? t('backups:title')
-          : detail === 'restart'
-            ? t('settings:restart_title')
-            : detail
-              ? t('common:service_settings')
-              : t(`sidebar:settings_category_${category}`);
+  const title = t(detail ? detailTitles[detail] : `sidebar:settings_category_${category}`);
   const backLabel = detail
     ? t(`sidebar:settings_category_${page?.returnTo ?? category}`)
     : t('sidebar:settings_categories');
@@ -271,7 +273,13 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                 }
               />
             )}
-            {!open || showIndex || showUpdates ? null : detail === 'instructions' ? (
+            <McpReload
+              visible={showReload}
+              threadId={props.threadId}
+              system={props.system}
+              offline={props.offline}
+            />
+            {!open || showIndex || showUpdates || showReload ? null : detail === 'instructions' ? (
               <GlobalInstructionsEditor
                 disabled={props.offline ?? false}
                 onClose={finishNavigation}
@@ -384,6 +392,7 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                 </section>
                 <section className="settings-section" aria-labelledby="settings-data-title">
                   <h4 id="settings-data-title">{t('settings:maintenance')}</h4>
+                  {entry(t('settings:mcp_title'), t('settings:mcp_hint'), 'mcp', Plug)}
                   {entry(
                     t('settings:restart_title'),
                     t('settings:restart_description'),
