@@ -130,6 +130,7 @@ export function GatewaySettings({
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   const editor = useRef<HTMLDivElement>(null);
   const reloadNotice = useRef<HTMLParagraphElement>(null);
+  const focusReloadNotice = useRef(false);
   const inFlight = useRef(false);
   const [saved, setSaved] = useState(false);
   const [snapshot, setSnapshot] = useState<GatewayConfigSnapshot>();
@@ -190,6 +191,13 @@ export function GatewaySettings({
     if (error) errorSummary.current?.focus();
   }, [error]);
   useEffect(() => {
+    // A frame can run before React mounts the notice, or be suspended in a background tab.
+    if (notice && focusReloadNotice.current) {
+      focusReloadNotice.current = false;
+      reloadNotice.current?.focus();
+    }
+  }, [notice]);
+  useEffect(() => {
     if (review || imported) reviewTitle.current?.focus({ preventScroll: true });
     editor.current?.closest('.settings-content')?.scrollTo(0, 0);
   }, [review, imported, section]);
@@ -245,8 +253,8 @@ export function GatewaySettings({
       setForm(draft);
       if (keepDraft) {
         const matches = !configChanges(next.saved, formConfig(draft, next.saved)).length;
+        focusReloadNotice.current = true;
         setNotice(message(matches ? 'settings:draftMatches' : 'settings:draftReapplied'));
-        requestAnimationFrame(() => reloadNotice.current?.focus());
       }
       setFieldErrors({});
       setReview(undefined);
