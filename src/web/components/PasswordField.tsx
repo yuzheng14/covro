@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { CircleAlert, Eye, EyeOff } from 'lucide-react';
 import { t } from '../i18n';
 import { Button } from './ui/button';
 
@@ -8,11 +8,13 @@ export function PasswordField({
   label,
   disabled,
   help,
+  error,
 }: {
   name: 'password' | 'currentPassword' | 'newPassword' | 'confirmation';
   label: string;
   disabled: boolean;
   help?: string;
+  error?: string;
 }) {
   const id = useId();
   const [visible, setVisible] = useState(false);
@@ -32,7 +34,8 @@ export function PasswordField({
           spellCheck={false}
           required
           disabled={disabled}
-          aria-describedby={help ? id + '-help' : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error || help ? id + '-help' : undefined}
         />
         <Button
           variant="ghost"
@@ -45,7 +48,12 @@ export function PasswordField({
           <Toggle size={17} aria-hidden />
         </Button>
       </div>
-      {help && <small id={id + '-help'}>{help}</small>}
+      {(error || help) && (
+        <small id={id + '-help'} role={error ? 'alert' : undefined}>
+          {error && <CircleAlert size={14} aria-hidden />}
+          {error ?? help}
+        </small>
+      )}
     </div>
   );
 }

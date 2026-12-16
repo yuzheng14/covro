@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { KeyRound, MonitorSmartphone, RefreshCw } from 'lucide-react';
 import { t } from '../i18n';
 import { request, workspaceReadTimeout } from '../lib/api';
-import { authPost, loginError, passwordError, type SecurityInfo } from '../lib/login';
+import { authPost, loginError, type SecurityInfo } from '../lib/login';
 import { endSession } from '../lib/login-session';
 import { formatTime } from '../lib/utils';
 import { Button } from './ui/button';
 import { RememberDuration } from './RememberDuration';
 import { PasskeySettings } from './PasskeySettings';
-import { PasswordField } from './PasswordField';
+import { PasswordForm } from './PasswordForm';
 import { useSettingsLeaveGuard } from './SettingsSurface';
 
 export function SecuritySettings({
@@ -56,30 +56,26 @@ export function SecuritySettings({
   }, [revision]);
 
   const refresh = () => setRevision((current) => current + 1);
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, report: (key: string) => void = setError) {
     if (busy) return;
     setBusy(true);
     setError(undefined);
     try {
       await action();
     } catch (failure) {
-      setError(loginError(failure));
+      report(loginError(failure));
     } finally {
       setBusy(false);
     }
   }
-  function changePassword(data: FormData) {
-    const currentPassword = String(data.get('currentPassword'));
-    const newPassword = String(data.get('newPassword'));
-    const problem = passwordError(newPassword, String(data.get('confirmation')));
-    if (problem) {
-      setError(problem);
-      return;
-    }
+  function changePassword(data: FormData, report: (key: string) => void) {
     void run(async () => {
-      await authPost('password', { currentPassword, newPassword });
+      await authPost('password', {
+        currentPassword: data.get('currentPassword'),
+        newPassword: data.get('newPassword'),
+      });
       endSession('passwordChanged');
-    });
+    }, report);
   }
 
   function revoke(target: 'others' | { id: string }) {
@@ -168,26 +164,7 @@ export function SecuritySettings({
           )}
         </div>
         {editing && (
-          <form
-            className="security-form"
-            method="post"
-            onSubmit={(event) => {
-              event.preventDefault();
-              changePassword(new FormData(event.currentTarget));
-            }}
-          >
-            <PasswordField
-              name="currentPassword"
-              label={t('auth:currentPassword')}
-              disabled={busy}
-            />
-            <PasswordField
-              name="newPassword"
-              label={t('auth:newPassword')}
-              help={t('auth:passwordLength')}
-              disabled={busy}
-            />
-            <PasswordField name="confirmation" label={t('auth:confirmation')} disabled={busy} />
+          <PasswordForm action="change" disabled={busy} onSave={changePassword}>
             <p>{t('auth:signOutWarning')}</p>
             <div className="security-actions">
               <Button
@@ -204,7 +181,7 @@ export function SecuritySettings({
                 {t('auth:changePassword')}
               </Button>
             </div>
-          </form>
+          </PasswordForm>
         )}
       </section>
       {error && <p role="alert">{t(error)}</p>}
