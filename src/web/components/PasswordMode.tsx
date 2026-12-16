@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, CheckCircle2, ShieldCheck, ShieldOff } from 'lucide-react';
-import type { LoginCheck, LoginSaved } from '../../shared/password-mode';
+import type { LoginChange, LoginCheck, LoginSaved } from '../../shared/password-mode';
 import { t } from '../i18n';
 import { HttpError, request, workspaceReadTimeout } from '../lib/api';
-import { loginError, passwordError } from '../lib/login';
+import { loginError } from '../lib/login';
 import { passwordMode } from '../lib/login-session';
 import { supportsPasskeys } from '../lib/passkeys';
 import { Button } from './ui/button';
-import { PasswordField } from './PasswordField';
+import { PasswordForm } from './PasswordForm';
 import { SecuritySettings } from './SecuritySettings';
 import { useSettingsLeaveGuard } from './SettingsSurface';
 
@@ -61,7 +61,7 @@ function failureKey(error: unknown, submitted = false) {
 
 function PasswordMode({ onClose, network, cancel }: Props & { cancel?: () => void }) {
   const [result, setResult] = useState<Result>();
-  const [revision, setRevision] = useState(0);
+  const [check, setCheck] = useState<'initial' | LoginChange | undefined>('initial');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   useSettingsLeaveGuard(() => {
@@ -70,21 +70,30 @@ function PasswordMode({ onClose, network, cancel }: Props & { cancel?: () => voi
   const retry = () => {
     setResult(undefined);
     setError(undefined);
-    setRevision((n) => n + 1);
+    setCheck('initial');
   };
   useEffect(() => {
+    if (!check) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]);
     void inspect(signal).then(
       (next) => {
-        if (!controller.signal.aborted) setResult(next);
+        if (controller.signal.aborted) return;
+        setCheck(undefined);
+        if (check !== 'initial' && next.state === 'ready' && next.action !== check) {
+          setResult(undefined);
+          setError('auth:checkChanged');
+        } else setResult(next);
       },
       (failure) => {
-        if (!controller.signal.aborted) setError(failureKey(failure));
+        if (controller.signal.aborted) return;
+        setCheck(undefined);
+        setResult(undefined);
+        setError(failureKey(failure));
       },
     );
     return () => controller.abort();
-  }, [revision]);
+  }, [check]);
 
   useEffect(() => {
     if (result?.state !== 'waiting') return;
@@ -114,18 +123,10 @@ function PasswordMode({ onClose, network, cancel }: Props & { cancel?: () => voi
     };
   }, [result]);
 
-  async function submit(form: HTMLFormElement) {
-    if (busy || result?.state !== 'ready') return;
+  async function submit(data: FormData, report: (key: string) => void) {
+    if (busy || check || result?.state !== 'ready') return;
     const { action, proof } = result;
-    const data = new FormData(form);
-    const password = String(data.get(action === 'initialize' ? 'newPassword' : 'currentPassword'));
-    if (action === 'initialize') {
-      const issue = passwordError(password, String(data.get('confirmation')));
-      if (issue) {
-        setError(issue);
-        return;
-      }
-    }
+    const password = data.get(action === 'initialize' ? 'newPassword' : 'currentPassword');
     setBusy(true);
     setError(undefined);
     try {
@@ -139,10 +140,18 @@ function PasswordMode({ onClose, network, cancel }: Props & { cancel?: () => voi
         throw new Error('Unconfirmed change');
       setResult(saved);
     } catch (failure) {
-      setResult(undefined);
-      setError(failureKey(failure, true));
+      const key = failureKey(failure, true);
+      const fieldError = action === 'initialize' ? 'auth:passwordLength' : 'auth:incorrectPassword';
+      if (key === fieldError) {
+        // The server consumed the proof. Allow edits while checking again, but
+        // never replay the password or reuse it for a different action.
+        report(key);
+        setCheck(action);
+      } else {
+        setResult(undefined);
+        setError(key);
+      }
     } finally {
-      form.reset();
       setBusy(false);
     }
   }
@@ -159,45 +168,28 @@ function PasswordMode({ onClose, network, cancel }: Props & { cancel?: () => voi
           </h4>
         </div>
         {result?.state === 'ready' ? (
-          <form
-            method="post"
-            className="security-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit(event.currentTarget);
-            }}
+          <PasswordForm
+            action={result.action}
+            disabled={busy}
+            onSave={submit}
+            intro={
+              disable ? (
+                <p className="password-risk">{t('auth:disableWarning')}</p>
+              ) : (
+                <>
+                  <p>
+                    {t(
+                      result.action === 'initialize' ? 'auth:protectWorkspace' : 'auth:resumeLogin',
+                    )}
+                  </p>
+                  <div className="password-check">
+                    {!check && <CheckCircle2 size={16} aria-hidden />}
+                    {t(check ? 'auth:checkingMode' : 'auth:browserChecked')}
+                  </div>
+                </>
+              )
+            }
           >
-            {disable ? (
-              <p className="password-risk">{t('auth:disableWarning')}</p>
-            ) : (
-              <>
-                <p>
-                  {t(result.action === 'initialize' ? 'auth:protectWorkspace' : 'auth:resumeLogin')}
-                </p>
-                <div className="password-check">
-                  <CheckCircle2 size={16} aria-hidden />
-                  {t('auth:browserChecked')}
-                </div>
-              </>
-            )}
-            {result.action === 'initialize' ? (
-              <>
-                <PasswordField
-                  name="newPassword"
-                  label={t('auth:newPassword')}
-                  help={t('auth:passwordLength')}
-                  disabled={busy}
-                />
-                <PasswordField name="confirmation" label={t('auth:confirmation')} disabled={busy} />
-              </>
-            ) : (
-              <PasswordField
-                name="currentPassword"
-                label={t('auth:currentPassword')}
-                disabled={busy}
-              />
-            )}
-            {error && <p role="alert">{t(error)}</p>}
             {!disable && (
               <p>
                 {t(
@@ -216,11 +208,15 @@ function PasswordMode({ onClose, network, cancel }: Props & { cancel?: () => voi
                   {t('common:cancel')}
                 </Button>
               )}
-              <Button type="submit" variant={disable ? 'destructive' : 'default'} disabled={busy}>
+              <Button
+                type="submit"
+                variant={disable ? 'destructive' : 'default'}
+                disabled={busy || !!check}
+              >
                 {t(busy ? 'auth:savingMode' : disable ? 'auth:confirmDisable' : 'auth:enableLogin')}
               </Button>
             </div>
-          </form>
+          </PasswordForm>
         ) : submitted ? (
           <div className="password-notice" role="status">
             <strong>{t(result.enabled ? 'auth:enablePending' : 'auth:disablePending')}</strong>

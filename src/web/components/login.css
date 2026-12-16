@@ -94,6 +94,21 @@
 .project-field.password-field input {
   padding-right: 44px;
 }
+.password-field input[aria-invalid='true'] {
+  border-color: var(--destructive);
+  outline-color: var(--destructive);
+}
+.password-field small[role='alert'] {
+  display: flex;
+  gap: 5px;
+  margin: 0;
+  color: var(--destructive);
+  font-weight: 550;
+}
+.password-field small svg {
+  flex: none;
+  margin-top: 3px;
+}
 .password-field .button {
   position: absolute;
   right: 4px;

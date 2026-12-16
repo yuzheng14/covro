@@ -10,6 +10,8 @@ Use this mode when one person needs to reach a private Covro instance through an
 2. Enter your password twice and select **Enable password sign-in**. If a password already exists, enter it to re-enable sign-in. The current access rules stay in effect until restart. The supported CLI service waits for idle. If you see a manual restart notice, restart the instance on its host.
 3. After restart, sign in with the password before adding a passkey. To return to local mode, restrict all routes again, choose **Disable password sign-in** and confirm with the current password. Existing passwords and passkeys are retained. Re-enabling signs out old devices.
 
+When setting or changing a password, use 15–256 characters. Spaces count. If a field needs attention, Covro focuses it and shows the error below it. Correct the entry and submit again.
+
 If you opened an HTTP link, use one of the suggested HTTPS links or configure HTTPS for that address. All non-loopback entries must use HTTPS. Update older entries under **Service & data → Network and access**, then restart the host service to apply network changes. If a save is interrupted, check the state again before trying to save.
 
 ### From the host
@@ -28,6 +30,8 @@ If you opened an HTTP link, use one of the suggested HTTPS links or configure HT
 1. 本机模式下，任何能操作工作区的人都可以设置第一个密码。请先限制所有入口，只允许可信人员访问。从 HTTPS 域名或本机回环地址打开**设置 → 登录与安全**。代理要保留原始 Host 和端口。Covro 会检查已配置的地址，用短期 Cookie 验证当前浏览器，不会主动连接其他地址。
 2. 输入两次新密码，点击**开启密码登录**。以前设过密码时，输入原密码即可。重启前仍沿用当前访问方式。支持预约重启的 CLI 服务会等待任务空闲。若页面提示需手动重启，请在主机上重启该实例。
 3. 重启后先用密码登录，再添加通行密钥。要恢复本机模式，先确认所有入口已限制访问，选择**关闭密码登录**并验证当前密码。原密码和通行密钥会保留，重新开启时旧设备需要重新登录。
+
+首次设置和修改密码时，新密码都需要 15 至 256 个字符，空格也计入长度。提交后若有输入错误，焦点会移到对应输入框，错误提示显示在下方。修正后请重新提交。
 
 如果当前打开的是 HTTP 地址，可以点击页面列出的 HTTPS 地址，或为当前地址配置 HTTPS。所有非回环地址都要使用 HTTPS。旧地址可在**服务与数据 → 网络与访问**中更新，修改网络配置后先在主机上重启。保存时如果断线，请先重新检查状态再操作。
 
