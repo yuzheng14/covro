@@ -517,6 +517,7 @@ test('reload keeps imported edits, takes unrelated file changes and requires fre
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 740 });
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await open(page);
   const region = settings(page);
   const base = JSON.parse(await readFile(path, 'utf8'));
@@ -556,8 +557,11 @@ test('reload keeps imported edits, takes unrelated file changes and requires fre
   await expect(region.getByRole('alert')).toBeFocused();
   await expect(save).toBeDisabled();
   await expect(region.locator('.gateway-review')).toContainText('18000');
+  // Restoring focus must not depend on another animation frame after the button disappears.
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await keep.press('Enter');
   await expect(region.locator('.gateway-notice')).toBeFocused();
+  await page.clock.resume();
   await expect(save).toHaveCount(0);
   await tab(page, '路径');
   await expect(region.locator('#gateway-binary')).toHaveValue('other-codex');
