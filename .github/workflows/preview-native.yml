@@ -1,6 +1,7 @@
 name: preview-native
 on:
   pull_request:
+    types: [opened, synchronize, reopened, stacked, ready_for_review]
   workflow_dispatch:
   push:
     branches: [main]
@@ -10,11 +11,32 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      os: ${{ steps.plan.outputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/plan-preview-native.ts
   ownership:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-2022, windows-2025]
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
