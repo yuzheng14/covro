@@ -131,6 +131,7 @@ export interface CodexClient {
     turnId: string,
     settings: import('../shared/types.js').LiveSettings,
   ): Promise<Partial<Omit<import('../shared/types.js').LiveSettingsState, 'turnId'>>>;
+  reloadMcpConfig?(): Promise<import('./mcp-reload.js').McpReloadReceipt>;
   readGlobalDefaults?(): Promise<GlobalDefaultsSnapshot>;
   saveGlobalDefaults?(input: SaveGlobalDefaultsInput): Promise<ModelDefaultsResult>;
   saveModelDefaults(settings: ModelDefaults): Promise<ModelDefaultsResult>;

@@ -475,6 +475,12 @@ export function createApp({
   app.post('/api/projects/reorder', async (c) =>
     c.json(service.reorderProjects(await parse(c, schemas.reorderProjectsSchema))),
   );
+  app.post('/api/settings/mcp/reload', async (c) => {
+    const input = z
+      .strictObject({ threadId: schemas.idSchema.regex(/^[a-zA-Z0-9_-]+$/).optional() })
+      .parse(await c.req.json());
+    return c.json(await service.reloadMcpConfig(input));
+  });
   app.get('/api/settings/defaults', async (c) => c.json(await service.readGlobalDefaults()));
   app.post('/api/settings/defaults', async (c) => {
     return c.json(await service.saveGlobalDefaults(await parse(c, saveGlobalDefaultsSchema)));
