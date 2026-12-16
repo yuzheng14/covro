@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { chmod, lstat, mkdir, readFile, rename, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
+import { backupRestoreCommand } from '../shared/backup-command.js';
 import { AppError } from '../shared/errors.js';
 import { acquireInstanceLock } from '../server/instance-lock.js';
 import { parseConfig } from '../server/config.js';
@@ -91,7 +92,7 @@ export async function previewRestore(store: BackupStore, id: string) {
     overwrite: [store.options.config, join(store.options.dataDir, 'app.sqlite')],
     warning:
       '将覆盖服务配置及 Covro 应用数据，丢弃备份之后的应用数据；Codex 历史与项目文件不参与恢复。',
-    confirmation: `covro backup restore ${id} --confirm ${id} --config ${JSON.stringify(store.options.config)}`,
+    confirmation: backupRestoreCommand(id, store.options.config, 'confirm'),
   };
 }
 /** Offline only: gateway startup, explicit migrations and restore all share the instance lock. */
