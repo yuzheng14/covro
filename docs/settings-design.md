@@ -9,6 +9,10 @@ This specification covers theme-sensitive reasoning controls and navigation arou
 - Keep the existing typography, spacing, fixed control width, accessible descriptions, keyboard selection, and reduced-motion behavior. Theme changes must not introduce horizontal overflow at 320 px or shift controls when ignition animations finish.
 - The settings dialog overlays the current navigation state. Closing it returns to the still-open mobile sidebar. Opening a sidebar that is already expanded must not require clicking its covered background trigger. Tests inspect the current state before opening it; no forced clicks or application navigation changes are required.
 
+## Service settings
+
+Network, paths and advanced limits share one draft. Import previews the file before replacing editable fields. If another editor saves first or the save response is lost, choose **Reload and keep edits**. Untouched fields use the latest file values. For fields changed on both sides, compare your draft against the newly saved values in **Review changes** before confirming. Reloading does not submit the draft. If the values already match, no further save is needed.
+
 ## Regression acceptance
 
 `tests/e2e/reasoning-visuals.spec.ts` verifies both system themes and explicit overrides at 1280 px and 320 px. It checks normal and highlighted colors and contrast, selection and undo, geometry, accessible descriptions, and reduced motion. Screenshots use Playwright's per-test output directory.

@@ -6,6 +6,7 @@ import {
   configForm,
   configFormErrors,
   formConfig,
+  reapplyConfigEdits,
 } from '../../src/web/lib/gateway-config';
 
 const MIB = 1024 * 1024;
@@ -149,4 +150,47 @@ it('preserves password mode without Access fields and cannot switch into it from
     port: 9080,
   });
   expect(formConfig(form, defaults).auth).toEqual(defaults.auth);
+});
+
+it('reapplies edits across sections without carrying stale or equivalent fields forward', () => {
+  const base = parseFileConfig({ workDir: '/old' });
+  const latest = parseFileConfig({
+    port: 9123,
+    codex: { binary: 'new-codex' },
+    limits: { eventBytes: 2 * MIB },
+  });
+  const draft = {
+    ...configForm(base),
+    workDir: '',
+    port: '0' + base.port,
+    binary: ' codex ',
+    requestTimeoutMs: '18000',
+    eventBytes: '16.0',
+    itemBytes: 'invalid',
+  };
+  expect(reapplyConfigEdits(base, draft, latest)).toEqual({
+    ...configForm(latest),
+    workDir: '',
+    requestTimeoutMs: '18000',
+    itemBytes: 'invalid',
+  });
+});
+
+it('keeps the latest authentication mode and refuses to replay incompatible Access edits', () => {
+  const access = parseFileConfig({
+    publicOrigin: ['https://covro.example.test'],
+    auth: {
+      mode: 'cloudflare-access',
+      issuer: 'https://team.cloudflareaccess.com',
+      audience: 'first',
+    },
+  });
+  const password = { ...defaults, auth: { mode: 'password' as const } };
+  const draft = { ...configForm(access), port: '9123' };
+  expect(reapplyConfigEdits(access, draft, password)).toEqual({
+    ...configForm(password),
+    port: '9123',
+  });
+  for (const latest of [defaults, password])
+    expect(() => reapplyConfigEdits(access, { ...draft, audience: 'second' }, latest)).toThrow();
 });

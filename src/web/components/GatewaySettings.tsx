@@ -17,6 +17,7 @@ import {
   configFormErrors,
   configForm,
   formConfig,
+  reapplyConfigEdits,
   type ConfigField,
   type ConfigForm,
   type ConfigFormErrors,
@@ -110,7 +111,7 @@ export function GatewaySettings({
   const errorSummary = useRef<HTMLDivElement>(null);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   const editor = useRef<HTMLDivElement>(null);
-  const [uncertain, setUncertain] = useState(false);
+  const reloadNotice = useRef<HTMLParagraphElement>(null);
   const inFlight = useRef(false);
   const [saved, setSaved] = useState(false);
   const [snapshot, setSnapshot] = useState<GatewayConfigSnapshot>();
@@ -195,27 +196,39 @@ export function GatewaySettings({
       await action();
     } catch (failure) {
       if (saving && (!(failure instanceof HttpError) || failure.status >= 500)) {
-        setUncertain(true);
         setConflict(true);
         setError(message('settings:readBack'));
       } else setError(describeFailure(failure));
-      if (failure instanceof HttpError && failure.problem.code === 'CONFIG_CONFLICT')
+      if (
+        saving &&
+        failure instanceof HttpError &&
+        ['CONFIG_CONFLICT', 'CONFIG_READ_ONLY'].includes(failure.problem.code)
+      )
         setConflict(true);
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
   }
-  async function reload() {
+  async function reload(keepDraft = false) {
     await run(async () => {
       const next = await api.gatewayConfig();
+      const draft =
+        keepDraft && snapshot && form
+          ? reapplyConfigEdits(snapshot.saved, form, next.saved)
+          : configForm(next.saved);
+      if (keepDraft && !next.writable) throw new Error(t('errors:CONFIG_READ_ONLY'));
       setSnapshot(next);
-      setForm(configForm(next.saved));
+      setForm(draft);
+      if (keepDraft) {
+        const matches = !configChanges(next.saved, formConfig(draft, next.saved)).length;
+        setNotice(message(matches ? 'settings:draftMatches' : 'settings:draftReapplied'));
+        requestAnimationFrame(() => reloadNotice.current?.focus());
+      }
       setFieldErrors({});
       setReview(undefined);
       setImported(undefined);
       setConflict(false);
-      setUncertain(false);
       setSaved(false);
     });
   }
@@ -413,13 +426,15 @@ export function GatewaySettings({
               <>
                 {!snapshot.writable && <p className="gateway-error">{snapshot.readOnlyReason}</p>}
                 {notice && (
-                  <p className="gateway-notice" role="status">
+                  <p className="gateway-notice" role="status" tabIndex={-1} ref={reloadNotice}>
                     {displayMessage(notice)}
                   </p>
                 )}
                 {conflict && (
                   <div className="gateway-conflict">
-                    <p>{t('settings:reloading_discards_current_edits_and_loads_the_latest')}</p>
+                    <Button disabled={busy} onClick={() => void reload(true)}>
+                      {t('settings:keepDraftReload')}
+                    </Button>
                     <Button variant="secondary" disabled={busy} onClick={() => void reload()}>
                       {t('settings:discard_edits_and_reload')}
                     </Button>
@@ -502,7 +517,7 @@ export function GatewaySettings({
                         </Button>
                       ) : (
                         <Button
-                          disabled={busy || conflict || uncertain || !changes.length}
+                          disabled={busy || conflict || !changes.length}
                           onClick={() =>
                             void run(async () => {
                               const next = await api.saveGatewayConfig(snapshot.revision, preview);
@@ -643,7 +658,7 @@ export function GatewaySettings({
                         <Button
                           variant="secondary"
                           size="sm"
-                          disabled={busy || !snapshot.writable}
+                          disabled={busy || !snapshot.writable || conflict}
                           onClick={() => fileInput.current?.click()}
                         >
                           <Upload size={15} aria-hidden="true" />
