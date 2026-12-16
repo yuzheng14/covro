@@ -6,9 +6,11 @@ import { Icon } from './Icon';
 export function ContextCompaction({
   item,
   offline = false,
+  compact = false,
 }: {
   item: ItemView;
   offline?: boolean;
+  compact?: boolean;
 }) {
   const status = item.status ?? 'unknown';
   const running = status === 'inProgress';
@@ -28,7 +30,7 @@ export function ContextCompaction({
         : undefined);
   return (
     <div
-      className={`context-compaction context-compaction-${status}`}
+      className={`context-compaction context-compaction-${status}${running ? ' context-compaction-pinned status' : ''}`}
       data-testid="context-compaction"
       data-state={status}
       role={status === 'failed' ? 'alert' : 'status'}
@@ -43,9 +45,9 @@ export function ContextCompaction({
       <div>
         <strong>
           {running && offline && t('common:last_known')}
-          {label}
+          {compact && running ? t('conversation:compacting_short') : label}
         </strong>
-        {detail && <p>{detail}</p>}
+        {detail && <p className={running ? 'sr-only' : undefined}>{detail}</p>}
       </div>
     </div>
   );

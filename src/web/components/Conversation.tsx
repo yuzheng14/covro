@@ -31,6 +31,7 @@ import { CommandOutputCopyButton } from './CommandOutputCopyButton';
 import { ActivityGroup, activityLabels } from './ActivityGroup';
 import { formatTurnDuration } from '../lib/turn-timing';
 import { activityTarget, activityFailed, groupConversationItems } from '../lib/activity-groups';
+import { readingPosition, readingTarget, type ReadingPosition } from '../lib/reading-position';
 import { ContextCompaction } from './ContextCompaction';
 import { TurnCompletion } from './TurnCompletion';
 
@@ -269,7 +270,11 @@ function Item({
   }
   if (item.type === 'agentMessage' || item.type === 'exitedReviewMode') {
     return (
-      <article className="message assistant-message" aria-label={t('conversation:codex_reply')}>
+      <article
+        className="message assistant-message"
+        data-reply-id={item.id}
+        aria-label={t('conversation:codex_reply')}
+      >
         <div className="message-content">
           {item.type === 'agentMessage' && item.questions?.length ? (
             <AsyncQuestionCard
@@ -395,8 +400,6 @@ interface ConversationProps {
   onReadCompleted?: (threadId: string, turnId: string) => void;
 }
 
-type ReadingPosition = { id: string; offset: number };
-
 export function Conversation(props: ConversationProps) {
   const positions = useRef(new Map<string, ReadingPosition>());
   // A thread change releases image requests, sticky prompts and modal focus state.
@@ -461,12 +464,16 @@ function ConversationContent({
     const previous = questionReplies.get(reply.questionItemId) ?? [];
     questionReplies.set(reply.questionItemId, [...previous, reply]);
   }
-  const activeCompaction =
-    latestTurn && isActive(latestTurn.status)
-      ? latestTurn.items.findLast(
-          (item) => item.type === 'contextCompaction' && item.status === 'inProgress',
-        )
-      : undefined;
+  const lastItem = latestTurn?.items.at(-1);
+  const latest = JSON.stringify([
+    latestTurn?.id,
+    latestTurn?.status,
+    lastItem?.id,
+    lastItem?.text?.length,
+    latestTurn?.items.length,
+  ]);
+  const [lastSeen, setLastSeen] = useState(latest);
+  const hasUpdates = showBottom && lastSeen !== latest;
   const locale = currentLocale();
   const maintainPosition = useCallback(() => {
     const box = containerRef.current;
@@ -483,14 +490,13 @@ function ConversationContent({
     if (stickToBottom.current) scrollToConversationEnd(box, endRef.current);
     else if (box && anchor.current) {
       const position = anchor.current;
-      const target = [...box.querySelectorAll<HTMLElement>('[data-turn-id]')].find(
-        (element) => element.dataset.turnId === position.id,
-      );
-      if (target) {
+      const destination = readingTarget(box, position);
+      if (destination) {
+        const { target, offset } = destination;
         restoringPosition.current = false;
         const align = () => {
           box.scrollTop +=
-            target.getBoundingClientRect().top - box.getBoundingClientRect().top - position.offset;
+            target.getBoundingClientRect().top - box.getBoundingClientRect().top - offset;
         };
         align();
         // An older page can mount previews above the anchor. Re-align after their layout
@@ -528,22 +534,19 @@ function ConversationContent({
     if (!box || restoringPosition.current) return;
     scrollingUp.current = userScrolled.current && box.scrollTop < lastScrollTop.current;
     lastScrollTop.current = box.scrollTop;
-    const firstVisible = [...box.querySelectorAll<HTMLElement>('[data-turn-id]')].find(
-      (element) => element.getBoundingClientRect().bottom > box.getBoundingClientRect().top,
-    );
-    anchor.current = firstVisible
-      ? {
-          id: firstVisible.dataset.turnId!,
-          offset: firstVisible.getBoundingClientRect().top - box.getBoundingClientRect().top,
-        }
-      : undefined;
+    anchor.current = readingPosition(box);
     if (
       scrollingUp.current &&
       box.scrollTop < Math.max(600, box.clientHeight * 1.5) &&
       !history?.error
     )
       history?.onLoadOlder();
-    stickToBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 100;
+    // The end sentinel sits just above the bottom padding. Even a small deliberate
+    // scroll away from it should pause following streamed output.
+    const end = endRef.current;
+    stickToBottom.current =
+      !!end && end.getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom + 1;
+    if (!showBottom && !stickToBottom.current) setLastSeen(latest);
     setShowBottom(!stickToBottom.current);
     if (thread) {
       readingPositions.delete(thread.id);
@@ -553,7 +556,7 @@ function ConversationContent({
           readingPositions.delete(readingPositions.keys().next().value!);
       }
     }
-  }, [history, thread, readingPositions]);
+  }, [history, thread, readingPositions, showBottom, latest]);
   function startReading() {
     restoringPosition.current = false;
     userScrolled.current = true;
@@ -662,11 +665,6 @@ function ConversationContent({
       {latestTurn?.reconnect && !isCapacityTurnError(latestTurn) && !thread?.capacityRetry && (
         <div className="codex-reconnect-pinned">
           <CodexReconnectNotice turn={latestTurn} offline={offline} />
-        </div>
-      )}
-      {activeCompaction && (
-        <div className="context-compaction-pinned">
-          <ContextCompaction item={activeCompaction} offline={offline} />
         </div>
       )}
       <div className="conversation-viewport">
@@ -898,24 +896,30 @@ function ConversationContent({
             <div ref={endRef} />
           </div>
         </div>
+        {showBottom && (
+          <Button
+            className="back-to-bottom"
+            aria-label={t('conversation:back_to_latest')}
+            data-updated={hasUpdates || undefined}
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              stickToBottom.current = true;
+              if (thread) readingPositions.delete(thread.id);
+              containerRef.current?.focus({ preventScroll: true });
+              setShowBottom(false);
+              // Complete the jump before scroll events or streamed updates can save
+              // a halfway position as the reader's anchor and interrupt the motion.
+              scrollToConversationEnd(containerRef.current, endRef.current);
+            }}
+          >
+            <Icon name="down" size={17} />
+            <span aria-live="polite">
+              {t(hasUpdates ? 'conversation:new_output' : 'conversation:back_to_latest')}
+            </span>
+          </Button>
+        )}
       </div>
-      {showBottom && (
-        <Button
-          className="back-to-bottom"
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            stickToBottom.current = true;
-            setShowBottom(false);
-            // Complete the jump before scroll events or streamed updates can save
-            // a halfway position as the reader's anchor and interrupt the motion.
-            scrollToConversationEnd(containerRef.current, endRef.current);
-          }}
-        >
-          <Icon name="down" size={15} />
-          {t('conversation:back_to_latest')}
-        </Button>
-      )}
     </div>
   );
 }

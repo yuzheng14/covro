@@ -56,6 +56,7 @@ for (const width of [1250, 390, 320]) {
     const panel = page.locator('.diagnostics-panel');
     const before = await layout(page);
     expect(before.outer).toBe(0);
+    expect(before.excess).toBe(0);
     expect(before.header).toBe(0);
     await expect(pending).toHaveAccessibleName(/.+/);
     await expect(page.locator('.turn-diff')).toHaveCount(withChanges ? 1 : 0);
@@ -102,7 +103,6 @@ for (const width of [1250, 390, 320]) {
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
     expect(await layout(page)).toEqual(before);
-    expect(before.excess).toBe(0);
     await expect(input).toHaveValue('整理完后继续检查');
     expect(posts).toEqual([]);
   });

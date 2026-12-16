@@ -5,6 +5,7 @@ import { ControlHint } from './ControlHint';
 
 export function ContextUsage({ usage, offline }: { usage?: SessionTokenUsage; offline: boolean }) {
   const percent = contextUsagePercent(usage);
+  const stale = Boolean(usage && (offline || usage.stale));
   const used = usage?.invalidated ? undefined : usage?.last?.totalTokens;
   return (
     <ControlHint
@@ -20,7 +21,7 @@ export function ContextUsage({ usage, offline }: { usage?: SessionTokenUsage; of
             })}
             {percent !== undefined && ` · ${formatNumber(percent, { maximumFractionDigits: 0 })}%`}
           </span>
-          {usage && (offline || usage.stale || usage.invalidated) && (
+          {(!usage || stale || usage.invalidated) && (
             <span>{contextUsageStatus(usage, offline)}</span>
           )}
         </>
@@ -31,11 +32,19 @@ export function ContextUsage({ usage, offline }: { usage?: SessionTokenUsage; of
         className="context-usage-trigger"
         aria-label={t('settings:context_trigger')}
         data-percent={percent === undefined ? 'unknown' : percent}
-        data-stale={offline || Boolean(usage?.stale)}
+        data-stale={stale}
       >
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <circle className="context-usage-track" cx="12" cy="12" r="8" />
-          {percent !== undefined ? (
+          {stale ? (
+            <path
+              d="M12 7v5l3 2"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              fill="none"
+            />
+          ) : percent !== undefined ? (
             <circle
               className="context-usage-progress"
               cx="12"
