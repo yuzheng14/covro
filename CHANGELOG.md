@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.27.0](https://github.com/yuzheng14/covro/compare/v0.26.0...v0.27.0) (2026-12-16)
+
+
+### Features
+
+* **auth:** configure how long remembered sign-ins last ([#582](https://github.com/yuzheng14/covro/issues/582)) ([adf1767](https://github.com/yuzheng14/covro/commit/adf1767938f38c8ae82b3fb7834e5a96ab42cbc1)), closes [#580](https://github.com/yuzheng14/covro/issues/580)
+* **markdown:** render math in replies and file previews ([#591](https://github.com/yuzheng14/covro/issues/591)) ([a498a61](https://github.com/yuzheng14/covro/commit/a498a61fc1f0a87b8320c546146b113e12e739e4)), closes [#577](https://github.com/yuzheng14/covro/issues/577)
+
+
+### Bug Fixes
+
+* **auth:** show password errors under the matching fields ([#583](https://github.com/yuzheng14/covro/issues/583)) ([cc016f8](https://github.com/yuzheng14/covro/commit/cc016f8175abf5c5a960d59c735885c40287a20e)), closes [#579](https://github.com/yuzheng14/covro/issues/579)
+* **backups:** keep verification and recovery tied to the selected snapshot ([#587](https://github.com/yuzheng14/covro/issues/587)) ([ef8eeeb](https://github.com/yuzheng14/covro/commit/ef8eeebc02d987cf05059ef062d54b3c235eaa6d))
+* **settings:** focus the draft recovery notice after it mounts ([#590](https://github.com/yuzheng14/covro/issues/590)) ([8fbd2ce](https://github.com/yuzheng14/covro/commit/8fbd2ce3d4cc4979fbf961488f265902b9793a4f))
+* **settings:** preserve configuration drafts across conflicting saves ([#584](https://github.com/yuzheng14/covro/issues/584)) ([5e9dae5](https://github.com/yuzheng14/covro/commit/5e9dae53dcf08132aa00d5d1f8895d8d23e72f15))
+* **settings:** reconcile pending configuration with restart outcomes ([#585](https://github.com/yuzheng14/covro/issues/585)) ([6b2acd7](https://github.com/yuzheng14/covro/commit/6b2acd76f70ff2f8d87f9237998504c35e3a19ed))
+* **updates:** distinguish recovery outcomes from the next candidate ([#589](https://github.com/yuzheng14/covro/issues/589)) ([bf456a5](https://github.com/yuzheng14/covro/commit/bf456a58142fc6bd6405ad83fe3d82a00708873f))
+
 ## [0.26.0](https://github.com/yuzheng14/covro/compare/v0.25.0...v0.26.0) (2026-12-16)
 
 
