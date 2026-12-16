@@ -1,4 +1,6 @@
 {
+  "approval_short": "等待审批",
+  "check_status_short": "待核对",
   "simulation_mode_results_come_from_the_explicitly_enabled": "模拟测试模式 · 当前执行结果来自显式启用的测试 app-server",
   "your_login_has_expired_disconnecting_this_page_does": "登录已过期。任务不会因页面断开而被取消。",
   "reopen_login": "重新打开登录入口",

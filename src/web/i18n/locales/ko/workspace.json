@@ -1,4 +1,6 @@
 {
+  "approval_short": "승인 대기",
+  "check_status_short": "확인 필요",
   "simulation_mode_results_come_from_the_explicitly_enabled": "시뮬레이션 모드 · 명시적으로 활성화한 테스트 app-server의 실행 결과입니다",
   "your_login_has_expired_disconnecting_this_page_does": "로그인이 만료되었습니다. 페이지 연결이 끊겨도 작업은 취소되지 않습니다.",
   "reopen_login": "로그인 화면 다시 열기",

@@ -38,11 +38,7 @@ export function ApprovalsButton({
         disabled={disabled}
       >
         <ShieldIcon size={17} strokeWidth={1.7} aria-hidden="true" />
-        <span
-          className="approvals-count"
-          data-pending={Boolean(total)}
-          data-label={t('approvals:pending')}
-        >
+        <span className="approvals-count" data-pending={Boolean(total)}>
           {total ?? '–'}
         </span>
       </Button>

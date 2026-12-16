@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { ChevronRight, Target } from 'lucide-react';
+import { formatTokenCount } from '../lib/context-usage';
 import type { GoalMutation, ThreadGoal } from '../../shared/thread-goal';
 import type { Operation } from '../../shared/types';
 import { t, formatNumber } from '../i18n';
@@ -7,7 +9,57 @@ import { readableError } from '../lib/utils';
 import { CommandDialog } from './CommandDialog';
 import { Button } from './ui/button';
 
-export function GoalSummary({ goal }: { goal: ThreadGoal }) {
+export function GoalBanner({
+  goal,
+  stale,
+  onManage,
+}: {
+  goal: ThreadGoal;
+  stale: boolean;
+  onManage?: () => void;
+}) {
+  const description = useId();
+  const budget = goal.tokenBudget;
+  const status = t(`commands:goal_${goal.status}`);
+  return (
+    <button
+      type="button"
+      className="goal-banner"
+      aria-haspopup="dialog"
+      aria-label={t(onManage ? 'commands:goalManage' : 'commands:goalTitle')}
+      aria-describedby={description}
+      disabled={!onManage}
+      data-state={goal.status}
+      data-stale={stale}
+      onClick={onManage}
+    >
+      <Target size={16} aria-hidden="true" />
+      <span className="sr-only" id={description}>
+        {stale && t('common:last_known')}
+        {status} · {goal.objective} ·{' '}
+        {t('commands:goalUsageTokens', {
+          used: goal.tokensUsed,
+          budget: budget === null ? '—' : formatNumber(budget),
+        })}
+      </span>
+      <span className="goal-state">
+        {stale && t('common:last_known')}
+        {status}
+      </span>
+      <span className="goal-objective">{goal.objective}</span>
+      <span className="goal-usage">
+        {budget !== null && budget > 0 && (
+          <progress aria-hidden="true" value={goal.tokensUsed} max={budget} />
+        )}
+        {formatTokenCount(goal.tokensUsed)}
+        {budget !== null && ` / ${formatTokenCount(budget)}`}
+      </span>
+      {onManage && <ChevronRight size={15} aria-hidden="true" />}
+    </button>
+  );
+}
+
+function GoalSummary({ goal }: { goal: ThreadGoal }) {
   return (
     <div className="goal-summary">
       <p>{goal.objective}</p>

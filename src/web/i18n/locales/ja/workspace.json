@@ -1,4 +1,6 @@
 {
+  "approval_short": "承認待ち",
+  "check_status_short": "要確認",
   "simulation_mode_results_come_from_the_explicitly_enabled": "シミュレーションモード · 結果は明示的に有効にしたテスト用 app-server によるものです",
   "your_login_has_expired_disconnecting_this_page_does": "ログインの有効期限が切れました。ページの切断でタスクはキャンセルされません。",
   "reopen_login": "ログイン画面を開く",
