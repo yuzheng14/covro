@@ -46,7 +46,12 @@ import { isActive, Status } from './components/Status';
 import { Icon } from './components/Icon';
 import { Button } from './components/ui/button';
 import { ControlHint } from './components/ControlHint';
-import { blocksTarget, continuationTarget, type SavedOperation } from './lib/operations';
+import {
+  blocksTarget,
+  continuationTarget,
+  isUnconfirmedSteer,
+  type SavedOperation,
+} from './lib/operations';
 import { operationName, operationReason } from './components/OperationCard';
 import { createSlashCommands, type SlashCommandContext } from './lib/slash-commands';
 import { downloadThreadExport } from './lib/thread-export';
@@ -384,6 +389,10 @@ export function App() {
   const blockingOperation = workspace.operations.find((entry) =>
     blocksTarget(entry, thread?.id ?? workspace.projectId),
   );
+  const checkingSubmission =
+    blockingOperation && isUnconfirmedSteer(blockingOperation)
+      ? busyFor('lookup', blockingOperation.clientOperationId)
+      : checkingStatus;
   const resumeBlocked = Boolean(
     thread &&
     (!canOperate ||
@@ -483,7 +492,11 @@ export function App() {
     (entry) => entry.status === 'unknown' && !entry.operation?.reconciliation,
   );
 
-  async function refreshStatus() {
+  async function refreshStatus(entry?: SavedOperation) {
+    if (entry && isUnconfirmedSteer(entry)) {
+      await workspace.checkSteer(entry.clientOperationId);
+      return;
+    }
     if (statusCheck.current) return;
     statusCheck.current = true;
     setCheckingStatus(true);
@@ -518,7 +531,7 @@ export function App() {
 
   function openRecovery(entry?: SavedOperation) {
     openDiagnostics(entry);
-    void refreshStatus();
+    void refreshStatus(entry);
   }
   function recoveryNotice(entry: SavedOperation) {
     return (
@@ -1518,14 +1531,14 @@ export function App() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  disabled={checkingStatus}
+                  disabled={checkingSubmission}
                   aria-expanded={diagnosticsOpen}
                   aria-controls="diagnostics-panel"
                   onClick={() => {
                     openRecovery(blockingOperation);
                   }}
                 >
-                  {checkingStatus ? t('common:checking') : t('workspace:check_submission')}
+                  {checkingSubmission ? t('common:checking') : t('workspace:check_submission')}
                 </Button>
                 {thread && !pendingFork && (
                   <Button variant="secondary" size="sm" disabled={!canFork} onClick={forkThread}>
@@ -1810,8 +1823,8 @@ export function App() {
         inert={sidebarOpen}
         refreshing={checkingStatus}
         onDiscardMissing={workspace.discardMissingOperation}
-        onRefresh={() => {
-          void refreshStatus();
+        onRefresh={(entry) => {
+          void refreshStatus(entry);
           if (offline) workspace.retryConnection();
         }}
         onReconcile={(id) => {

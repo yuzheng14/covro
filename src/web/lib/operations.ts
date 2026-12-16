@@ -28,7 +28,7 @@ export interface SavedOperation {
   operation?: Operation;
   error?: string;
   recoveryError?: string;
-  lookupError?: { message: string; missing: boolean; details?: string };
+  lookupError?: { message: string; missing: boolean; timedOut?: boolean; details?: string };
   projectId?: string;
   navigateToResult?: boolean;
   mutation?: ThreadMutation;
@@ -90,6 +90,7 @@ export function operationLookupError(problem: unknown): NonNullable<SavedOperati
     problem.problem.code === 'OPERATION_NOT_FOUND';
   return {
     missing,
+    timedOut: problem instanceof Error && problem.name === 'TimeoutError',
     details: problem instanceof HttpError ? problem.problem.message : undefined,
     get message() {
       return displayMessage(
@@ -101,6 +102,11 @@ export function operationLookupError(problem: unknown): NonNullable<SavedOperati
       );
     },
   };
+}
+
+// A steer joins an existing turn. Its parent execution cannot confirm this submission.
+export function isUnconfirmedSteer(entry: SavedOperation) {
+  return entry.kind === 'steer' && entry.status === 'unknown' && !entry.operation;
 }
 
 /** A missing receipt is not a failed task. Only an explicit local decision can dismiss it. */

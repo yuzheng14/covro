@@ -6,6 +6,7 @@ import {
   operationLookupError,
   operationThreadId,
   isSettled,
+  isUnconfirmedSteer,
   needsReconciliation,
   readOperations,
   saveOperations,
@@ -14,6 +15,43 @@ import {
 import { HttpError } from '../../src/web/lib/api';
 
 describe('missing operation receipts', () => {
+  it('separates an unconfirmed steer from an in-flight POST, a live receipt and the parent turn', () => {
+    const steer: SavedOperation = {
+      clientOperationId: 'steer-id',
+      kind: 'steer',
+      target: 'thread',
+      createdAt: 1,
+      status: 'unknown',
+      lookupError: operationLookupError(new DOMException('timeout', 'TimeoutError')),
+    };
+    expect(isUnconfirmedSteer(steer)).toBe(true);
+    expect(steer.lookupError?.timedOut).toBe(true);
+    expect(canDiscardMissingOperation(steer)).toBe(false);
+    expect(isUnconfirmedSteer({ ...steer, status: 'accepted' })).toBe(false);
+    expect(isUnconfirmedSteer({ ...steer, kind: 'send' })).toBe(false);
+    expect(isUnconfirmedSteer({ ...steer, kind: 'resolve' })).toBe(false);
+    const missing = {
+      ...steer,
+      lookupError: operationLookupError(
+        new HttpError(404, { code: 'OPERATION_NOT_FOUND', message: 'missing' }),
+      ),
+    };
+    expect(canDiscardMissingOperation(missing)).toBe(true);
+    const received: SavedOperation = {
+      ...missing,
+      operation: {
+        clientOperationId: steer.clientOperationId,
+        target: steer.target,
+        status: 'unknown',
+        createdAt: 1,
+        updatedAt: 2,
+        kind: 'turn.steer',
+      },
+    };
+    expect(isUnconfirmedSteer(received)).toBe(false);
+    expect(canDiscardMissingOperation(received)).toBe(false);
+  });
+
   it('requires the operation-specific 404 before offering local dismissal', () => {
     const missing = operationLookupError(
       new HttpError(404, { code: 'OPERATION_NOT_FOUND', message: '未找到该操作' }),
