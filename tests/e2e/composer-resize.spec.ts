@@ -145,6 +145,8 @@ test('real touch drags resize in both directions and touch cancellation releases
   await expect(handle(page)).toHaveCSS('width', '44px');
   await expect(handle(page)).toHaveCSS('touch-action', 'none');
   await input(page).fill('触控调整时保留的草稿');
+  // The multiline placeholder can still size the editor while the short draft is applied.
+  await expect(input(page)).toHaveCSS('height', '54px');
   const before = (await box(page).boundingBox())!;
   const height = (await input(page).boundingBox())!.height;
   const bounds = (await handle(page).boundingBox())!;
