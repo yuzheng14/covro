@@ -164,6 +164,25 @@ it('restores the complete package and original SQLite records after a candidate 
   expect(effects.start).toHaveBeenLastCalledWith(false);
 });
 
+it('keeps the snapshot and reports failure when recovery cannot restore the data', async () => {
+  const { paths, effects, phases } = await fixture();
+  effects.verify = async () => {
+    throw new Error('candidate failed readiness');
+  };
+  effects.restore = async () => {
+    throw new Error('restore failed');
+  };
+  await expect(activateUpdate(paths, effects)).rejects.toThrow('restore failed');
+  expect(phases.at(-1)).toBe('failed');
+  expect(phases).not.toContain('rolledBack');
+  expect(effects.start).not.toHaveBeenCalledWith(false);
+  expect(await readFile(join(paths.root, 'version'), 'utf8')).toBe('old');
+  expect(JSON.parse(await readFile(join(paths.backup, 'snapshot.json'), 'utf8'))).toMatchObject({
+    id: 'backup',
+    trigger: 'preUpgrade',
+  });
+});
+
 it('reopens admission without stopping or backing up when the final restart-source probe fails', async () => {
   const { paths, effects, phases } = await fixture();
   effects.beforeStop = async () => {

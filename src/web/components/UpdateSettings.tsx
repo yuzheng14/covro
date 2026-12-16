@@ -240,6 +240,29 @@ export function UpdateSettings({
     (run.phase === 'waiting' && run.transactionStartedAt
       ? t('updates:frozen')
       : phaseLabels[run.phase]);
+  const needsReview = previous?.phase === 'failed' || previous?.phase === 'rolledBack';
+  const lastResult = previous && (
+    <section className="update-progress update-last" data-phase={previous.phase}>
+      <strong role={needsReview ? 'status' : undefined}>
+        <History size={16} aria-hidden />
+        {t('updates:lastRun')} · {previous.from} → {previous.target} · {phase}
+      </strong>
+      <small>
+        {formatDate(new Date(previous.updatedAt), { dateStyle: 'short', timeStyle: 'short' })}
+        {previous.sourceChannel && ' · ' + labels[previous.sourceChannel]}
+      </small>
+      {needsReview && (
+        <p>
+          {t('updates:lastReported', {
+            version:
+              status && validVersion(status.version) ? status.version : t('updates:unrecognized'),
+          })}
+        </p>
+      )}
+      <p>{t(`updates:${previous.phase}Description`)}</p>
+      <UpdateRunDetails run={previous} />
+    </section>
+  );
   function decisionTitle() {
     if (active) return phase;
     if (!status) return t('common:loading_2');
@@ -301,6 +324,7 @@ export function UpdateSettings({
       aria-label={t('sidebar:settings_category_updates')}
       hidden={!visible}
     >
+      {needsReview && lastResult}
       {status?.checkedAt && (
         <div className="update-settings-heading">
           <small>
@@ -428,13 +452,11 @@ export function UpdateSettings({
             )}
           </div>
         )}
-        {previous &&
-          previous.target === target &&
-          ['failed', 'rolledBack', 'cancelled'].includes(previous.phase) && (
-            <p className="update-warning">
-              {t('updates:lastRun')} · {previous.target} · {phase}
-            </p>
-          )}
+        {previous && previous.target === target && previous.phase === 'cancelled' && (
+          <p className="update-warning">
+            {t('updates:lastRun')} · {previous.target} · {phase}
+          </p>
+        )}
         {run && active ? (
           <>
             <p>{t(`updates:${run.phase}Description`)}</p>
@@ -546,20 +568,7 @@ export function UpdateSettings({
         loadFailed={github.loadFailed}
         checking={checking && !target}
       />
-      {previous && (
-        <section className="update-progress update-last" data-phase={previous.phase}>
-          <strong>
-            <History size={16} aria-hidden />
-            {t('updates:lastRun')} · {previous.from} → {previous.target} · {phase}
-          </strong>
-          <small>
-            {formatDate(new Date(previous.updatedAt), { dateStyle: 'short', timeStyle: 'short' })}
-            {previous.sourceChannel && ' · ' + labels[previous.sourceChannel]}
-          </small>
-          <p>{t(`updates:${previous.phase}Description`)}</p>
-          <UpdateRunDetails run={previous} />
-        </section>
-      )}
+      {!needsReview && lastResult}
       {status && (
         <details className="update-fold update-runtime">
           <summary>
