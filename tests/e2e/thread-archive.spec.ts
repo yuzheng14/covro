@@ -257,9 +257,12 @@ test('leaves the archived conversation without creating a new one, then explicit
   await expect(hint).toHaveText('归档会话');
   const actionBox = (await action.boundingBox())!;
   const hintBox = (await page.locator('[data-slot="tooltip-content"]').boundingBox())!;
-  expect(hintBox.y).toBeGreaterThanOrEqual(actionBox.y + actionBox.height);
-  expect(hintBox.y).toBeLessThanOrEqual(actionBox.y + actionBox.height + 16);
+  // Keep the hint above Archive so the next row remains actionable.
+  const gap = actionBox.y - (hintBox.y + hintBox.height);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(16);
   expect(Math.abs(hintBox.x + hintBox.width - actionBox.x - actionBox.width)).toBeLessThan(1);
+  await row(page, id).locator('.thread-continue').click({ trial: true });
   await page.mouse.move(0, 0, { steps: 5 });
   await expect(hint).toBeHidden();
   await action.hover();
