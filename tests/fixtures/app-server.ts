@@ -797,6 +797,7 @@ function markdownReply(
     | 'security'
     | 'code'
     | 'highlight'
+    | 'math'
     | 'files'
     | 'skill-documents'
     | 'file-paths'
@@ -923,6 +924,14 @@ function markdownReply(
     ];
   if (kind === 'mermaid') chunks = mermaidChunks;
   if (kind === 'highlight') chunks = highlightChunks;
+  if (kind === 'math')
+    chunks = [
+      '无限次可微的函数记作 \\(C^\\inf',
+      'ty\\)。\n\n- \\(y=\\sin x\\)\n- \\(y=e^x\\)\n- \\(y=x^2\\)\n\n' +
+        '下面这个分段函数在原点的每一阶导数都为零。\n\n' +
+        '\\[\nf(x)=\\begin{cases}\n0 & x\\leq 0\\\\\ne^{-1/x^2} & x>0\n\\end{cases}\n\\',
+      ']\n\n也可以写成 $C^\\infty$。\n\n$$\ny=\\sin x\n$$\n\n[阅读推导](proof.md)',
+    ];
   if (kind === 'visualization') {
     const path = join(thread.cwd, 'training.html');
     writeFileSync(
@@ -3123,6 +3132,7 @@ function receive(request: ClientRequest): void {
         commandOutputScenario(thread, turn, prompt.includes('[command-output-truncated]'));
       else if (prompt.includes('[code-copy]')) markdownReply(thread, turn, 'code');
       else if (prompt.includes('[markdown-highlight]')) markdownReply(thread, turn, 'highlight');
+      else if (prompt.includes('[markdown-math]')) markdownReply(thread, turn, 'math');
       else if (prompt.includes('[mermaid]')) markdownReply(thread, turn, 'mermaid');
       else if (prompt.includes('[visualization]')) markdownReply(thread, turn, 'visualization');
       else if (prompt.includes('[browser-completion]'))
