@@ -39,18 +39,17 @@ async function startReading(page: Page, streaming = false) {
   await draft(page).fill(
     (streaming ? '[sticky-prompt-stream]' : '[sticky-prompt]') + ' 检查各屏幕上的阅读体验',
   );
-  // The status can change before the completion reaches the viewport. Wait for
-  // its read receipt before moving the reader, except when testing live output.
-  const read =
-    !streaming &&
-    page.waitForResponse(
-      (response) => response.ok() && response.url().endsWith('/completion-read'),
-    );
   await page.locator('.composer-submit button').click();
-  if (read) {
+  if (!streaming) {
     await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
-    await read;
+    // Let the initial follow-to-end layout finish before positioning the reader.
     await expect(page.locator('.turn-completion')).toBeInViewport();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
   }
   await expect(marker(page)).toBeVisible();
   await marker(page).evaluate((heading) => {
