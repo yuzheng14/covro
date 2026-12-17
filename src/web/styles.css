@@ -4742,6 +4742,27 @@ dd {
   margin: 6px 4px;
   overflow-wrap: anywhere;
 }
+.model-settings-popover[data-compact] .model-settings-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: start;
+}
+.model-settings-popover[data-compact] :is(.collaboration-mode, .model-scope) {
+  grid-column: 1 / -1;
+}
+.model-settings-popover[data-compact] .model-scope {
+  margin-top: 0;
+}
+.model-settings-popover[data-compact] .model-settings-content > .control-hint {
+  margin-top: 0;
+  min-width: 0;
+}
+.model-settings-popover[data-compact] .model-default-action {
+  margin-top: 0;
+  padding-bottom: 0;
+  border: 0;
+}
 .model-settings-popover .settings-model {
   flex-basis: auto;
   justify-content: space-between;
