@@ -222,6 +222,7 @@ export const api = {
     request<ThreadView>(`/api/threads/${encodeURIComponent(threadId)}/metadata`, undefined, signal),
   previewFile: (threadId: string, path: string, signal: AbortSignal) =>
     request<TextFile>(localPreviewUrl(threadId, path), undefined, signal),
-  operation: (id: string) => request<Operation>(`/api/operations/${encodeURIComponent(id)}`),
+  operation: (id: string, signal?: AbortSignal) =>
+    request<Operation>(`/api/operations/${encodeURIComponent(id)}`, undefined, signal),
   submit: (path: string, body: object) => request<Operation>(path, body),
 };

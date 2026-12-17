@@ -375,6 +375,44 @@ test('mixed image and audio steer targets the live turn without creating another
   await expect(page.locator('.message-media')).toHaveCount(1);
   await expect(page.locator('.turn')).toHaveCount(1);
 });
+test('locally clearing a missing steer keeps uploaded audio on the active turn', async ({
+  page,
+}) => {
+  await open(page);
+  await input(page).fill('整理录音 [context-compact-hold]');
+  await send(page).click();
+  await expect(page.getByTestId('context-compaction')).toHaveAttribute('data-state', 'inProgress');
+  await file(page).setInputFiles(audio());
+  await expect(ready(page)).toHaveCount(1);
+  const path = '**/api/threads/*/steer';
+  await page.route(path, (route) => route.abort('failed'), { times: 1 });
+  const original = page.waitForRequest(path);
+  await send(page).click();
+  const lost = (await original).postDataJSON();
+  await input(page).fill('改为只整理开头');
+  await page.locator('.pending-notice').getByRole('button', { name: '核对提交' }).click();
+  await page.getByRole('button', { name: '解除本页限制…' }).click();
+  await page
+    .getByRole('dialog', { name: '解除本页限制' })
+    .getByRole('button', { name: '解除本页限制', exact: true })
+    .click();
+  await page
+    .locator('.diagnostics-panel')
+    .getByRole('button', { name: '关闭', exact: true })
+    .click();
+  await expect(ready(page)).toContainText('录音.wav');
+  await expect(input(page)).toHaveValue('改为只整理开头');
+  const next = page.waitForRequest(path);
+  await send(page).click();
+  expect((await next).postDataJSON()).toMatchObject({
+    expectedTurnId: lost.expectedTurnId,
+    attachmentIds: lost.attachmentIds,
+    text: '改为只整理开头',
+  });
+  await expect(page.locator('.message-media')).toHaveCount(1);
+  await expect(ready(page)).toHaveCount(0);
+});
+
 test('unknown send reconciles the original operation without losing subsequent edits or resending', async ({
   page,
 }) => {

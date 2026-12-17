@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Project, SystemInfo, ThreadSummary, ThreadView } from '../../shared/types';
 import type { SavedOperation } from '../lib/operations';
-import { continuationTarget, operationThreadId } from '../lib/operations';
+import { continuationTarget, isUnconfirmedSteer, operationThreadId } from '../lib/operations';
 import { api } from '../lib/api';
 import { OperationCard } from './OperationCard';
 import type { ConnectionState } from '../lib/realtime';
@@ -109,7 +109,7 @@ export function Diagnostics({
   focusedOperationId?: string;
   onOpenThread: (id: string, projectId?: string | null) => void;
   threadReadFailed: boolean;
-  onRefresh: () => void;
+  onRefresh: (entry?: SavedOperation) => void;
   onReconcile: (id: string) => void;
   onDiscardMissing: (id: string) => void;
   busy: string[];
@@ -205,13 +205,17 @@ export function Diagnostics({
         onOpenThread={onOpenThread}
         onReconcile={onReconcile}
         onDiscardMissing={onDiscardMissing}
-        onRefresh={onRefresh}
+        onRefresh={() => onRefresh(entry)}
         focused={entry.clientOperationId === focusedOperationId}
         busy={
           busy.includes(`reconcile:${entry.clientOperationId}`) ||
           busy.includes(`${entry.kind}:${entry.target}`)
         }
-        refreshing={refreshing}
+        refreshing={
+          isUnconfirmedSteer(entry)
+            ? busy.includes(`lookup:${entry.clientOperationId}`)
+            : refreshing
+        }
       />
     );
   };
@@ -242,7 +246,7 @@ export function Diagnostics({
           {t('errors:execution_status')}
         </h3>
         <div className="diagnostics-actions">
-          <Button variant="ghost" size="sm" disabled={refreshing} onClick={onRefresh}>
+          <Button variant="ghost" size="sm" disabled={refreshing} onClick={() => onRefresh()}>
             <Icon name="refresh" size={14} />
             {refreshing ? t('common:checking') : t('errors:refresh_status')}
           </Button>

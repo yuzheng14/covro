@@ -5,6 +5,7 @@ import { displayMessage } from '../i18n/messages';
 import {
   canDiscardMissingOperation,
   continuationTarget,
+  isUnconfirmedSteer,
   needsReconciliation,
   operationThreadId,
   type SavedOperation,
@@ -38,6 +39,7 @@ export function operationName(entry: SavedOperation) {
 }
 
 export function operationReason(entry: SavedOperation) {
+  if (isUnconfirmedSteer(entry) && entry.lookupError?.timedOut) return t('errors:recovery_timeout');
   if (entry.lookupError?.missing) return t('errors:recovery_missing');
   if (entry.lookupError) return t('errors:recovery_unreachable');
   if (entry.operation?.execution && !entry.operation.execution.ended)
@@ -74,7 +76,6 @@ export function OperationCard({
   refreshing: boolean;
   focused: boolean;
 }) {
-  const [confirming, setConfirming] = useState(false);
   const threadId = operationThreadId(entry);
   const execution = entry.operation?.execution;
   const current = Boolean(threadId && threadId === selectedId && thread?.id === threadId);
@@ -89,6 +90,7 @@ export function OperationCard({
     );
   const active =
     !fork &&
+    !isUnconfirmedSteer(entry) &&
     current &&
     thread &&
     (entry.kind === 'resolve'
@@ -162,17 +164,28 @@ export function OperationCard({
           </Button>
         )}
         <Button variant="ghost" size="sm" disabled={refreshing || busy} onClick={onRefresh}>
-          {t('errors:recovery_check_again')}
+          {refreshing && isUnconfirmedSteer(entry)
+            ? t('common:checking')
+            : t('errors:recovery_check_again')}
         </Button>
         {canRecover && (
-          <Button
-            variant="ghost"
-            size="sm"
+          <RecoveryAction
+            key={discard ? 'discard' : 'reconcile'}
+            label={recoverLabel}
+            owner={`${route} · ${title}`}
             disabled={refreshing}
-            onClick={() => setConfirming(true)}
-          >
-            {recoverLabel}…
-          </Button>
+            effect={
+              discard
+                ? entry.kind === 'steer'
+                  ? t('errors:recovery_clear_steer_effect')
+                  : t('errors:recovery_clear_effect')
+                : fork
+                  ? t('errors:recovery_fork_effect')
+                  : t('errors:recovery_restore_effect')
+            }
+            confirmLabel={discard || fork ? recoverLabel : t('errors:recovery_confirm_ended')}
+            onConfirm={() => (discard ? onDiscardMissing : onReconcile)(entry.clientOperationId)}
+          />
         )}
       </div>
       {!current && threadId && <p className="subtle">{t('errors:recovery_go_to_thread')}</p>}
@@ -226,39 +239,52 @@ export function OperationCard({
         {entry.lookupError && <p>{entry.lookupError.message}</p>}
         {entry.lookupError?.details && <pre>{entry.lookupError.details}</pre>}
       </details>
+    </article>
+  );
+}
+
+// If a late receipt changes the available action, drop the old confirmation with it.
+function RecoveryAction({
+  label,
+  owner,
+  disabled,
+  effect,
+  confirmLabel,
+  onConfirm,
+}: {
+  label: string;
+  owner: string;
+  disabled: boolean;
+  effect: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
+      <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setConfirming(true)}>
+        {label}…
+      </Button>
       {confirming && (
-        <CommandDialog open title={recoverLabel} onClose={() => setConfirming(false)}>
-          <p className="recovery-dialog-owner">
-            {route} · {title}
-          </p>
-          <p>
-            {discard
-              ? t('errors:recovery_clear_effect')
-              : fork
-                ? t('errors:recovery_fork_effect')
-                : t('errors:recovery_restore_effect')}
-          </p>
+        <CommandDialog open title={label} onClose={() => setConfirming(false)}>
+          <p className="recovery-dialog-owner">{owner}</p>
+          <p>{effect}</p>
           <div className="operation-actions">
             <Button variant="secondary" onClick={() => setConfirming(false)}>
               {t('common:cancel')}
             </Button>
             <Button
-              disabled={busy || refreshing}
+              disabled={disabled}
               onClick={() => {
                 setConfirming(false);
-                if (discard) onDiscardMissing(entry.clientOperationId);
-                else onReconcile(entry.clientOperationId);
+                onConfirm();
               }}
             >
-              {discard
-                ? t('errors:recovery_clear_local')
-                : fork
-                  ? t('errors:reconcile_this_fork')
-                  : t('errors:recovery_confirm_ended')}
+              {confirmLabel}
             </Button>
           </div>
         </CommandDialog>
       )}
-    </article>
+    </>
   );
 }

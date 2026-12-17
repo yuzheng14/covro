@@ -30,6 +30,7 @@ import {
   blocksTarget,
   canDiscardMissingOperation,
   isSettled,
+  isUnconfirmedSteer,
   operationLookupError,
   operationThreadId,
   readOperations,
@@ -1044,19 +1045,49 @@ export function useWorkspace() {
     },
     [track],
   );
+  // A missing steer has no execution of its own. Keep its lookup independent of
+  // system/history reads and of the receipt batch for long-running executions.
+  const checkSteer = useCallback(
+    async (id: string) => {
+      const entry = operationsRef.current.find((current) => current.clientOperationId === id);
+      const key = `lookup:${id}`;
+      if (!entry || !isUnconfirmedSteer(entry) || busyRef.current.has(key)) return;
+      busyRef.current.add(key);
+      setBusy([...busyRef.current]);
+      try {
+        const receipt = await api.operation(id, AbortSignal.timeout(5_000));
+        if (
+          receipt.clientOperationId !== id ||
+          receipt.target !== entry.target ||
+          receipt.kind !== 'turn.steer'
+        )
+          throw new Error('Invalid steer receipt');
+        applyOperation(receipt);
+        return receipt;
+      } catch (problem) {
+        if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
+        recordLookupError(entry, problem);
+      } finally {
+        busyRef.current.delete(key);
+        setBusy([...busyRef.current]);
+      }
+    },
+    [applyOperation, recordLookupError, report],
+  );
   const operationRefresh = useRef<Promise<void> | undefined>(undefined);
   const executionChecks = useRef(new Map<string, number>());
-  const refreshOperations = useCallback(
+  const refreshExecutionReceipts = useCallback(
     async (force = false): Promise<void> => {
       if (operationRefresh.current) {
         await operationRefresh.current;
-        if (force) return refreshOperations(true);
+        if (force) return refreshExecutionReceipts(true);
         return;
       }
       const refreshing = (async () => {
         const threads = new Map<string, Promise<void>>();
         await Promise.all(
           operationsRef.current.map(async (entry) => {
+            if (isUnconfirmedSteer(entry)) return;
             // A browser identity is saved before POST; it may not have reached the gateway yet.
             if (
               entry.questionSkipIds
@@ -1106,6 +1137,15 @@ export function useWorkspace() {
       }
     },
     [applyOperation, report, recordLookupError],
+  );
+  const refreshOperations = useCallback(
+    (force = false) => {
+      for (const entry of operationsRef.current) {
+        if (isUnconfirmedSteer(entry)) void checkSteer(entry.clientOperationId);
+      }
+      return refreshExecutionReceipts(force);
+    },
+    [checkSteer, refreshExecutionReceipts],
   );
   const loadThreads = useCallback(
     (cursor?: string) => loadProjectThreads(projectRef.current, cursor),
@@ -1482,6 +1522,13 @@ export function useWorkspace() {
           if (options?.throwOnError) throw problem;
           return undefined;
         }
+        // A live receipt may have beaten the failed HTTP response.
+        if (kind === 'steer') {
+          const current = operationsRef.current.find(
+            (entry) => entry.clientOperationId === clientOperationId,
+          );
+          if (!current || current.operation) return current?.operation;
+        }
         track((previous) =>
           previous.map((entry) =>
             entry.clientOperationId === clientOperationId
@@ -1491,6 +1538,7 @@ export function useWorkspace() {
         );
         settleSubmission(clientOperationId, 'unknown');
         // Query the same operation identity. Never automatically resend an uncertain intent.
+        if (kind === 'steer') return await checkSteer(clientOperationId);
         const entry = operationsRef.current.find(
           (current) => current.clientOperationId === clientOperationId,
         );
@@ -1526,6 +1574,7 @@ export function useWorkspace() {
       report,
       track,
       system,
+      checkSteer,
       recordLookupError,
       clearSelection,
       changeArchiveView,
@@ -1876,17 +1925,28 @@ export function useWorkspace() {
     refreshThread,
     refreshSystem,
     refreshOperations,
+    checkSteer,
     discardMissingOperation: (id: string) => {
       const entry = operationsRef.current.find((current) => current.clientOperationId === id);
       if (
         !entry ||
         !canDiscardMissingOperation(entry) ||
+        busyRef.current.has(`lookup:${id}`) ||
+        (entry.kind === 'steer' && entry.target !== selectedRef.current) ||
         (entry.questionSkipIds
           ? activeSkipPosts.current.has(id)
           : busyRef.current.has(`${entry.kind}:${entry.target}`))
       )
         return;
       conversationDrafts.current.discard(id);
+      if (entry.kind === 'steer') {
+        setLocalSubmissions((previous) => {
+          if (previous[id]?.status !== 'unknown') return previous;
+          const next = { ...previous };
+          delete next[id];
+          return next;
+        });
+      }
       if (entry.mutation) settleMutation(id, undefined, false);
       if (entry.questionSkipIds)
         updateQuestionSkip(
