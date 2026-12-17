@@ -34,11 +34,24 @@ async function expectLatestButton(page: Page) {
 async function startReading(page: Page, streaming = false) {
   await page.goto('/');
   await confirmCompatibility(page);
+  await openNavigationDrawer(page);
   await createEmptyThread(page);
   await draft(page).fill(
     (streaming ? '[sticky-prompt-stream]' : '[sticky-prompt]') + ' 检查各屏幕上的阅读体验',
   );
+  // The status can change before the completion reaches the viewport. Wait for
+  // its read receipt before moving the reader, except when testing live output.
+  const read =
+    !streaming &&
+    page.waitForResponse(
+      (response) => response.ok() && response.url().endsWith('/completion-read'),
+    );
   await page.locator('.composer-submit button').click();
+  if (read) {
+    await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+    await read;
+    await expect(page.locator('.turn-completion')).toBeInViewport();
+  }
   await expect(marker(page)).toBeVisible();
   await marker(page).evaluate((heading) => {
     const scroll = heading.closest('.conversation-scroll')!;
@@ -219,3 +232,96 @@ test('only reveals clipped completion details and restores the reader on collaps
   await expect(stats).toBeFocused();
   await expect.poll(offset).toBe(initial);
 });
+
+for (const width of [1280, 390, 320]) {
+  test.describe(`reply selection at ${width}px`, () => {
+    const touch = width <= 760;
+    test.use({
+      viewport: { width, height: width === 320 ? 600 : 850 },
+      isMobile: touch,
+      hasTouch: touch,
+      reducedMotion: 'reduce',
+    });
+    const quote = (page: Page) => page.getByRole('button', { name: '引用选区' });
+
+    test('leaves the link in the next table row clickable without changing the draft', async ({
+      page,
+      context,
+    }, info) => {
+      await page.goto('/');
+      await confirmCompatibility(page);
+      await openNavigationDrawer(page);
+      await createEmptyThread(page);
+      await draft(page).fill('[markdown] 整理成表格');
+      await page.locator('.composer-submit button').click();
+      await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+      await draft(page).fill('保留草稿');
+      const link = page.getByRole('link', { name: '说明', exact: true });
+      await context.route('https://example.com/docs', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<title>Docs</title>' }),
+      );
+      await page.locator('.markdown-table-scroll').evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+      });
+      await expect(link).toBeInViewport({ ratio: 1 });
+      const top = await page.getByRole('cell', { name: /工作流程/ }).evaluate((cell) => {
+        const text = cell.firstChild!;
+        const start = text.textContent!.indexOf('工作流程');
+        const selection = getSelection()!;
+        selection.setBaseAndExtent(text, start, text, start + 4);
+        return selection.getRangeAt(0).getBoundingClientRect().top;
+      });
+      await expect(quote(page)).toBeInViewport({ ratio: 1 });
+      const button = (await quote(page).boundingBox())!;
+      expect(button.y + button.height).toBeLessThan(top);
+      await page.screenshot({ path: info.outputPath('quote-link-' + width + '.png') });
+      const opened = page.waitForEvent('popup');
+      if (touch) await link.tap();
+      else await link.click();
+      const tab = await opened;
+      await expect(tab).toHaveTitle('Docs');
+      await tab.close();
+      await expect(draft(page)).toHaveValue('保留草稿');
+      await expect(page.locator('.turn')).toHaveCount(1);
+    });
+
+    test('anchors either selection direction above the first line and hides on scroll', async ({
+      page,
+    }, info) => {
+      await startReading(page);
+      await draft(page).fill('继续');
+      await expect(marker(page)).toBeInViewport({ ratio: 1 });
+      const select = (reverse: boolean) =>
+        marker(page).evaluate((heading, backwards) => {
+          const first = heading.firstChild!;
+          const last = heading.nextElementSibling!.firstChild!;
+          const selection = getSelection()!;
+          if (backwards) selection.setBaseAndExtent(last, 4, first, 0);
+          else selection.setBaseAndExtent(first, 0, last, 4);
+          return selection.getRangeAt(0).getClientRects()[0]!.top;
+        }, reverse);
+      await select(true);
+      await expect(quote(page)).toBeVisible();
+      // Leave only the pinned prompt and a sliver of space above the heading.
+      await reader(page).evaluate((el) => (el.scrollTop += 14));
+      await expect(quote(page)).toHaveCount(0);
+      const top = await select(false);
+      await expect(quote(page)).toBeInViewport({ ratio: 1 });
+      const button = (await quote(page).boundingBox())!;
+      const bounds = (await reader(page).boundingBox())!;
+      expect(button.y).toBeGreaterThanOrEqual(bounds.y);
+      expect(button.y + button.height).toBeLessThan(top);
+      await page.keyboard.press('Escape');
+      await expect(quote(page)).toHaveCount(0);
+      await select(true);
+      await expect(quote(page)).toBeInViewport({ ratio: 1 });
+      expect(await quote(page).boundingBox()).toEqual(button);
+      await page.screenshot({ path: info.outputPath('quote-top-' + width + '.png') });
+      if (touch) await quote(page).tap();
+      else await quote(page).click();
+      await expect(draft(page)).toHaveValue('继续\n\n> 检查项 14\n> 核对当前\n\n');
+      await expect(draft(page)).toBeFocused();
+      await expect(page.locator('.turn')).toHaveCount(1);
+    });
+  });
+}
