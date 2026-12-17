@@ -1676,7 +1676,7 @@ export function App() {
             }
             runtimeKey={
               system?.ready && workspace.connection === 'connected'
-                ? `${system.codexEpoch}:${workspace.runtimeDefaultsRevision}`
+                ? String(system.codexEpoch)
                 : undefined
             }
             settings={workspace.settings}

@@ -258,6 +258,7 @@ test('saving defaults and first-message creation block shortcuts until their rec
       .getByRole('combobox', { name: '推理强度', exact: true, includeHidden: true })
       .click();
     await page.getByRole('option', { name: 'high', exact: true }).click();
+    await page.getByRole('button', { name: '设为新会话默认值' }).click();
     await expect(createThreadButton(page)).toBeDisabled();
     // Close the popover and use a navigation target so only the pending write blocks the shortcut.
     await page.getByRole('button', { name: '关闭模型设置', exact: true }).click();

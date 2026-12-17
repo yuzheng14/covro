@@ -78,6 +78,6 @@ export class ConversationDrafts {
     if (!id) return;
     this.keys.set(id, submission.key);
     this.keys.set(`project:${submission.projectId}`, `draft:${draftId()}`);
-    return { created: { id, settings: submission.settings } };
+    return { created: { id, projectId: submission.projectId, settings: submission.settings } };
   }
 }

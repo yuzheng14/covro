@@ -2937,7 +2937,6 @@ html.composer-resizing * {
   color: light-dark(#775a21, var(--dark-warning));
 }
 .settings-pending,
-.settings-defaults,
 .settings-error {
   display: flex;
   flex-wrap: wrap;
@@ -2950,7 +2949,6 @@ html.composer-resizing * {
   color: light-dark(#85682c, var(--dark-warning));
 }
 .settings-pending button,
-.settings-defaults button,
 .settings-error button {
   border: 0;
   background: transparent;
@@ -2959,9 +2957,6 @@ html.composer-resizing * {
   font: inherit;
   cursor: pointer;
   text-decoration: underline;
-}
-.settings-defaults[data-state='saved'] {
-  color: light-dark(#52735a, var(--dark-accent));
 }
 .settings-pending > span {
   min-width: 0;
@@ -4688,6 +4683,64 @@ dd {
   gap: 10px;
   border-radius: 10px;
   font-size: 13px;
+}
+.model-scope {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px 4px 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.model-scope span + span {
+  color: var(--accent);
+  text-align: right;
+}
+.model-default-action {
+  margin-top: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.model-default-save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  gap: 8px;
+  background: transparent;
+  color: var(--accent);
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+.model-default-save svg {
+  flex: none;
+}
+.model-default-save:hover:not(:disabled),
+.model-default-save:focus-visible {
+  background: var(--accent-soft);
+}
+.model-default-save:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.model-default-save:disabled[data-saved='false'] {
+  color: var(--muted);
+}
+.model-default-action p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: light-dark(#775a21, var(--dark-warning));
+  margin: 6px 4px;
+  overflow-wrap: anywhere;
 }
 .model-settings-popover .settings-model {
   flex-basis: auto;

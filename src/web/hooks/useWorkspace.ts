@@ -11,7 +11,6 @@ import type {
   ProjectList,
   ReorderProjectsInput,
   Settings,
-  ModelDefaults,
   ModelDefaultsResult,
   SystemInfo,
   ThreadSummary,
@@ -23,7 +22,8 @@ import { submittedUserMessage } from '../../shared/user-message';
 import { messageConfirmed, withPendingMessages } from '../lib/pending-user-messages';
 import type { PendingUserMessage } from '../../shared/types';
 import { api, HttpError, request, workspaceReadTimeout } from '../lib/api';
-import { pendingSettings } from '../lib/settings';
+import { pendingSettings, type SaveModelDefaults } from '../lib/settings';
+import { notifyDefaultsChanged } from './useRuntimeDefaults';
 import { readSessionSettings, saveSessionSettings } from '../lib/session-settings';
 import {
   blocksTarget,
@@ -229,7 +229,6 @@ export function useWorkspace() {
       setSettingsByScope(settingsRef.current);
     },
   );
-  const [runtimeDefaultsRevision, setRuntimeDefaultsRevision] = useState(0);
   const navigationRevision = useRef(0);
   const mutationNavigation = useRef(
     new Map<
@@ -909,10 +908,17 @@ export function useWorkspace() {
         );
       const draft = conversationDrafts.current.apply(operation);
       if (draft?.created) {
-        settingsRef.current = {
-          ...settingsRef.current,
-          [`thread:${draft.created.id}`]: draft.created.settings,
-        };
+        const { id, projectId, settings } = draft.created;
+        const projectScope = `project:${projectId}`;
+        const next = { ...settingsRef.current, [`thread:${id}`]: settings };
+        // Only consume the model choice owned by this creation, never another draft's edits.
+        if (next[projectScope] === settings) {
+          const remaining = { ...settings };
+          delete remaining.model;
+          delete remaining.reasoningEffort;
+          next[projectScope] = remaining;
+        }
+        settingsRef.current = next;
         setSettingsByScope(settingsRef.current);
       }
       if (draft?.sent) {
@@ -944,8 +950,10 @@ export function useWorkspace() {
         errorOperation.current = operation.clientOperationId;
         setErrorThreadId(operationThreadId(known));
         setError(
-          (operation.error ? errorMessage(operation.error) : undefined) ??
-            message('workspace:operation_failed_check_details'),
+          known.kind === 'saveModelDefaults'
+            ? message('settings:modelDefaultsFailed')
+            : ((operation.error ? errorMessage(operation.error) : undefined) ??
+                message('workspace:operation_failed_check_details')),
         );
         setErrorDetails(operation.error?.details);
       }
@@ -960,19 +968,8 @@ export function useWorkspace() {
           return;
         if (known.kind === 'confirmCompatibility') void refreshSystem();
         if (known.kind === 'saveModelDefaults') {
-          // Project drafts must not keep overriding a newer saved global preference.
-          // Existing threads retain their explicit pending choices until they are applied.
-          settingsRef.current = Object.fromEntries(
-            Object.entries(settingsRef.current).map(([scope, settings]) => {
-              if (!scope.startsWith('project:')) return [scope, settings];
-              const next = { ...settings };
-              delete next.model;
-              delete next.reasoningEffort;
-              return [scope, next];
-            }),
-          );
-          setSettingsByScope(settingsRef.current);
-          setRuntimeDefaultsRevision((revision) => revision + 1);
+          const saved = operation.result as ModelDefaultsResult | undefined;
+          if (saved?.status === 'ok' || saved?.status === 'okOverridden') notifyDefaultsChanged();
         }
         const result = operation.result as
           { threadId?: string; id?: string; thread?: { id?: string } } | undefined;
@@ -1566,7 +1563,10 @@ export function useWorkspace() {
           problem.status < 500 &&
           problem.status !== 408 &&
           problem.problem.code !== 'RESULT_UNKNOWN';
-        if (skip) {
+        if (kind === 'saveModelDefaults') {
+          // The picker reports write failures and missing receipts with the affected selection.
+          if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
+        } else if (skip) {
           updateQuestionSkip(target, skip, definiteFailure ? 'failed' : 'unknown');
           if (definiteFailure) void refreshThread(target);
           if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
@@ -1616,7 +1616,11 @@ export function useWorkspace() {
         try {
           const recovered = await api.operation(clientOperationId);
           applyOperation(recovered);
-          if (options?.forkProjectId && recovered.status === 'failed') return recovered;
+          if (
+            (options?.forkProjectId || kind === 'saveModelDefaults') &&
+            recovered.status === 'failed'
+          )
+            return recovered;
           if (recovered.status === 'acknowledged') {
             setError((previous) => (previous === readableError(problem) ? undefined : previous));
             return recovered;
@@ -1962,22 +1966,27 @@ export function useWorkspace() {
           liveSettingsQueue.current.delete(target.id);
       });
     },
-    runtimeDefaultsRevision,
     savingModelDefaults: busy.some((entry) => entry.startsWith('saveModelDefaults:')),
-    saveModelDefaults: async (
-      settings: ModelDefaults,
-    ): Promise<ModelDefaultsResult | undefined> => {
+    saveModelDefaults: (async (settings) => {
       const project = projectRef.current;
-      const operation = await run(
-        'saveModelDefaults',
-        `model-defaults:${project}`,
-        `${scopeApi(project)}/model-defaults`,
-        { settings },
-      );
-      return operation?.status === 'acknowledged'
-        ? (operation.result as ModelDefaultsResult)
-        : undefined;
-    },
+      try {
+        const operation = await run(
+          'saveModelDefaults',
+          `model-defaults:${project}`,
+          `${scopeApi(project)}/model-defaults`,
+          { settings },
+          undefined,
+          { throwOnError: true },
+        );
+        if (operation?.status === 'failed') return 'failed';
+        if (operation?.status !== 'acknowledged') return 'unknown';
+        return (operation.result as ModelDefaultsResult | undefined)?.status ?? 'unknown';
+      } catch (problem) {
+        return problem instanceof HttpError && problem.problem.code !== 'RESULT_UNKNOWN'
+          ? 'failed'
+          : 'unknown';
+      }
+    }) satisfies SaveModelDefaults,
     run,
     questionSkips,
     skipQuestions: (threadId: string, questionIds: string[]) =>

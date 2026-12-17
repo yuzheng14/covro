@@ -1,3 +1,4 @@
+import { notifyDefaultsChanged } from '../hooks/useRuntimeDefaults';
 import { SettingsSurface, useSettingsLeaveGuard } from './SettingsSurface';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { GlobalDefaultsSnapshot, GlobalDefaultSettings } from '../../shared/global-defaults';
@@ -14,14 +15,6 @@ import { effortLabel } from '../lib/settings';
 import { PermissionModeSelect } from './PermissionModeSelect';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 const automatic = '__codex_default__';
-function notifyDefaultsChanged() {
-  window.dispatchEvent(new Event('covro:defaults-updated'));
-  if (typeof BroadcastChannel === 'function') {
-    const channel = new BroadcastChannel('covro-defaults');
-    channel.postMessage('updated');
-    channel.close();
-  }
-}
 export function GlobalDefaultsDialog({
   disabled,
   codexEpoch,
