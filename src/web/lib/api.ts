@@ -53,6 +53,8 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
     credentials: 'same-origin',
     ...(path.startsWith('/api/auth/') ||
     path.startsWith('/api/settings/password-mode/') ||
+    path === '/api/teams' ||
+    path === '/api/teams/status' ||
     path === '/api/settings/mcp/reload'
       ? ({ cache: 'no-store', mode: 'same-origin', redirect: 'error' } as const)
       : {}),

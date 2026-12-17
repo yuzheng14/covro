@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  FlaskConical,
   Folder,
   Network,
   Plug,
@@ -18,6 +19,8 @@ import {
   FileText,
   FolderLock,
 } from 'lucide-react';
+import { Experiments } from '../teams/Experiments';
+import type { Teams } from '../teams/useTeams';
 import { t } from '../i18n';
 import { useTheme, setTheme, type Theme } from '../lib/theme';
 import type { SystemInfo } from '../../shared/types';
@@ -41,7 +44,8 @@ import type { Updates } from '../hooks/useUpdates';
 import { Icon } from './Icon';
 import { ControlHint } from './ControlHint';
 
-export type SettingsCategory = 'general' | 'ai' | 'account' | 'security' | 'service' | 'updates';
+export type SettingsCategory =
+  'general' | 'ai' | 'account' | 'security' | 'service' | 'updates' | 'experiments';
 const detailTitles = {
   instructions: 'sidebar:instructions_edit',
   network: 'common:service_settings',
@@ -64,9 +68,16 @@ const categories = [
   { id: 'account', icon: Gauge },
   { id: 'security', icon: ShieldCheck },
   { id: 'service', icon: Server },
+  { id: 'experiments', icon: FlaskConical },
   { id: 'updates', icon: ArrowUpCircle },
 ] as const;
+function categoryTitle(category: SettingsCategory) {
+  return category === 'experiments'
+    ? t('teams:experiments')
+    : t(`sidebar:settings_category_${category}`);
+}
 interface Props {
+  teams: Teams;
   system?: SystemInfo;
   threadId?: string;
   offline?: boolean;
@@ -111,9 +122,9 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
   const showReload = open && detail === 'mcp';
   const content = useRef<HTMLDivElement>(null);
   const theme = useTheme();
-  const title = t(detail ? detailTitles[detail] : `sidebar:settings_category_${category}`);
+  const title = detail ? t(detailTitles[detail]) : categoryTitle(category);
   const backLabel = detail
-    ? t(`sidebar:settings_category_${page?.returnTo ?? category}`)
+    ? categoryTitle(page?.returnTo ?? category)
     : t('sidebar:settings_categories');
   useEffect(() => {
     if (page?.category) setLastCategory(page.category);
@@ -239,7 +250,7 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                 onClick={() => navigate({ category: id })}
               >
                 <CategoryIcon size={18} aria-hidden="true" />
-                <span>{t(`sidebar:settings_category_${id}`)}</span>
+                <span>{categoryTitle(id)}</span>
                 <ChevronRight className="settings-mobile-chevron" size={16} aria-hidden="true" />
               </Button>
             ))}
@@ -360,6 +371,8 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                   navigate({ category: 'service', detail: 'network', returnTo: 'security' })
                 }
               />
+            ) : category === 'experiments' ? (
+              <Experiments teams={props.teams} offline={Boolean(props.offline)} />
             ) : category === 'account' ? (
               <AccountUsage
                 system={props.system}

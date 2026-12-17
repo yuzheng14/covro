@@ -20,6 +20,7 @@ import { ThreadGoalDialog, GoalBanner } from './components/ThreadGoalDialog';
 import { CommandDialog } from './components/CommandDialog';
 import { GuardianDenialsDialog } from './components/GuardianDenialsDialog';
 import { WorkspaceDiffDialog } from './components/WorkspaceDiffDialog';
+import { useTeams } from './teams/useTeams';
 import { useWorkspace } from './hooks/useWorkspace';
 import { useThreadReadState } from './hooks/useThreadReadState';
 import { useNewSessionShortcut } from './hooks/useNewSessionShortcut';
@@ -125,6 +126,7 @@ function WorkspaceLayout({
 export function App() {
   useInterfaceLocale();
   const workspace = useWorkspace();
+  const teams = useTeams(workspace.connection === 'connected' && !workspace.authRequired);
   const diagnosticThreads = useMemo(
     () => Object.values(workspace.projectThreads).flatMap((page) => page.data),
     [workspace.projectThreads],
@@ -1851,6 +1853,7 @@ export function App() {
         }}
       />
       <SettingsDialog
+        teams={teams}
         threadId={workspace.selectedId}
         page={settingsPage}
         onPageChange={setSettingsPage}

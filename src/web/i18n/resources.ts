@@ -21,6 +21,7 @@ import l0_preview from './locales/en/preview.json';
 import l0_settings from './locales/en/settings.json';
 import l0_shell from './locales/en/shell.json';
 import l0_sidebar from './locales/en/sidebar.json';
+import l0_teams from './locales/en/teams.json';
 import l0_updates from './locales/en/updates.json';
 import l0_workspace from './locales/en/workspace.json';
 import l1_approvals from './locales/zh-Hans/approvals.json';
@@ -34,6 +35,7 @@ import l1_preview from './locales/zh-Hans/preview.json';
 import l1_settings from './locales/zh-Hans/settings.json';
 import l1_shell from './locales/zh-Hans/shell.json';
 import l1_sidebar from './locales/zh-Hans/sidebar.json';
+import l1_teams from './locales/zh-Hans/teams.json';
 import l1_updates from './locales/zh-Hans/updates.json';
 import l1_workspace from './locales/zh-Hans/workspace.json';
 import l2_approvals from './locales/ja/approvals.json';
@@ -47,6 +49,7 @@ import l2_preview from './locales/ja/preview.json';
 import l2_settings from './locales/ja/settings.json';
 import l2_shell from './locales/ja/shell.json';
 import l2_sidebar from './locales/ja/sidebar.json';
+import l2_teams from './locales/ja/teams.json';
 import l2_updates from './locales/ja/updates.json';
 import l2_workspace from './locales/ja/workspace.json';
 import l3_approvals from './locales/ko/approvals.json';
@@ -60,6 +63,7 @@ import l3_preview from './locales/ko/preview.json';
 import l3_settings from './locales/ko/settings.json';
 import l3_shell from './locales/ko/shell.json';
 import l3_sidebar from './locales/ko/sidebar.json';
+import l3_teams from './locales/ko/teams.json';
 import l3_updates from './locales/ko/updates.json';
 import l3_workspace from './locales/ko/workspace.json';
 
@@ -79,6 +83,7 @@ export const resources = {
     settings: l0_settings,
     shell: l0_shell,
     sidebar: l0_sidebar,
+    teams: l0_teams,
     updates: l0_updates,
     workspace: l0_workspace,
   },
@@ -97,6 +102,7 @@ export const resources = {
     settings: l1_settings,
     shell: l1_shell,
     sidebar: l1_sidebar,
+    teams: l1_teams,
     updates: l1_updates,
     workspace: l1_workspace,
   },
@@ -115,6 +121,7 @@ export const resources = {
     settings: l2_settings,
     shell: l2_shell,
     sidebar: l2_sidebar,
+    teams: l2_teams,
     updates: l2_updates,
     workspace: l2_workspace,
   },
@@ -133,6 +140,7 @@ export const resources = {
     settings: l3_settings,
     shell: l3_shell,
     sidebar: l3_sidebar,
+    teams: l3_teams,
     updates: l3_updates,
     workspace: l3_workspace,
   },
