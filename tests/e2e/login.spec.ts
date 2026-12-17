@@ -228,3 +228,51 @@ test('keeps notification destination until authenticated workspace can read it',
     .poll(() => page.evaluate(() => localStorage.getItem('codex-web.selected:@unassigned')))
     .toBe(destination.threadId);
 });
+
+test('resumes the exact Agent notice after login without putting the text in the URL', async ({
+  page,
+  gateway,
+}) => {
+  const origin = gateway.origin;
+  await page.goto(origin);
+  await signIn(page);
+  const result = await page.request.post(origin + '/api/unassigned/threads', {
+    headers: { Origin: origin },
+    data: { clientOperationId: randomUUID() },
+  });
+  expect(result.ok()).toBe(true);
+  const { threadId } = (await result.json()).result;
+  // Keep the actual password gate and native subscription cursor. Only supply the tool items.
+  await page.route('**/api/threads/' + threadId + '/snapshot', async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const snapshot = await response.json();
+    snapshot.data.turns = [
+      {
+        threadId,
+        id: 'progress',
+        status: 'completed',
+        items: [1, 2].map((n) => ({
+          type: 'mcpToolCall',
+          id: 'call-' + n,
+          agentNotification: { id: 'notice-' + n, title: '预览已就绪', message: '检查完成' },
+        })),
+      },
+    ];
+    await route.fulfill({ response, json: snapshot });
+  });
+  await page.context().clearCookies();
+  const destination = {
+    threadId,
+    projectId: '@unassigned',
+    target: { kind: 'agent', id: 'notice-2', turnId: 'progress', itemId: 'call-2' },
+  };
+  const url = origin + '/#notification=' + encodeURIComponent(JSON.stringify(destination));
+  await page.goto(url);
+  await expect(loginField(page)).toBeVisible();
+  await expect(page).toHaveURL(url);
+  await expect(page.locator('body')).not.toContainText('检查完成');
+  await signIn(page);
+  await expect(page.locator('[data-notification-id=notice-2]')).toBeFocused();
+  await expect(page).toHaveURL(origin + '/');
+});

@@ -46,5 +46,10 @@
   "delivery_error_permission": "알림 권한이 취소되었습니다. 브라우저 사이트 설정에서 알림을 다시 허용하세요.",
   "delivery_error_delivery": "알림을 보내지 못했습니다. 브라우저와 시스템 알림 설정을 확인한 후 다시 시도하세요. 페이지 내 상태와 읽지 않음 표시는 계속 사용할 수 있습니다.",
   "test_submitted": "브라우저에 알림을 전달했습니다. 시스템 알림 센터를 확인하세요.",
+  "agent_notice": "Agent 알림",
+  "locating": "알림 찾는 중…",
+  "notice_missing": "이 알림을 찾을 수 없습니다. 대화 기록은 계속 볼 수 있습니다.",
+  "notice_failed": "알림 기록을 불러올 수 없습니다. 다시 시도하세요.",
+  "notice_unavailable": "이 알림에 더 이상 접근할 수 없습니다.",
   "open_source_session": "세션 열기"
 }

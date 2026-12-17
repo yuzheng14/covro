@@ -1,3 +1,4 @@
+import { noticeFixture, focusedNotice, noticeLink } from './agent-notice-fixture';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -720,6 +721,38 @@ test('notification clicks dismiss notification settings and mobile navigation be
   await page.screenshot({ path: join(evidence, 'questions-mobile-focused.png') });
 });
 
+for (const persistentMode of [false, true]) {
+  test(`opens the exact Agent notice via ${persistentMode ? 'worker' : 'desktop'} delivery without replay`, async ({
+    page,
+    context,
+  }) => {
+    if (persistentMode) await page.setViewportSize({ width: 390, height: 887 });
+    if (persistentMode) await mockPersistentNotifications(page);
+    else await mockNotifications(page, 'granted');
+    await page.addInitScript(() => localStorage.setItem('codex-web.notifications-enabled', '1'));
+    const fixture = await noticeFixture(page, 'fixture-other', true);
+    const alerts = () => (persistentMode ? persistent(page) : captured(page));
+    fixture.notify(1);
+    await expect.poll(alerts).toHaveLength(1);
+    fixture.notify(2);
+    await expect.poll(alerts).toHaveLength(2);
+    if (persistentMode) {
+      const url = (await persistent(page))[1]!.options.data.url;
+      expect(url).toBe(noticeLink('fixture-other'));
+      await workerClick(context, url);
+    } else {
+      await page.evaluate(() => window.notificationTest.shown[1]!.click());
+    }
+    await focusedNotice(page);
+    expect(fixture.reads).toEqual(['8', '1']);
+    await page.locator('.agent-notification-content').press('Enter');
+    await expect(page.locator('[data-notification-id=notice-1]')).toBeFocused();
+    await page.reload();
+    await expect(page.locator('[data-turn-id=later-8]')).toBeVisible();
+    expect(await alerts()).toHaveLength(0);
+  });
+}
+
 test('shows live Agent notices across sessions, deduplicates tabs and honors notification settings', async ({
   page,
   context,
@@ -793,6 +826,8 @@ test('shows live Agent notices across sessions, deduplicates tabs and honors not
     'aria-current',
     'page',
   );
+
+  await expect(firstTab.locator('.notice-location')).toContainText('未找到');
 
   // Permission is browser-wide. The desktop test double models it independently per tab.
   for (const tab of tabs) {

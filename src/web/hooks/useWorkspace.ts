@@ -6,7 +6,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type {
   ActionResolution,
   Cursor,
-  AttentionTarget,
   Operation,
   Project,
   ProjectList,
@@ -44,9 +43,11 @@ import { operationNeedsCompatibilityConfirmation } from '../lib/compatibility';
 import { SystemSnapshotGuard } from '../lib/system';
 import { ProjectThreadsStore } from '../lib/project-threads';
 import { readThreadPage } from '../lib/thread-pagination';
+import { HistoryCache } from '../lib/history-cache';
 import { ThreadListCache } from '../lib/thread-list-cache';
 import { useApprovals } from './useApprovals';
 import { useDeviceCacheScope } from './useDeviceCacheScope';
+import type { NotificationTarget } from '../lib/notification-navigation';
 import { useBrowserNotifications } from './useBrowserNotifications';
 import {
   ConversationDrafts,
@@ -126,9 +127,19 @@ export function useWorkspace() {
   const [selectedId, setSelectedId] = useState<string>();
   const [notificationTarget, setNotificationTarget] = useState<{
     threadId: string;
-    target: AttentionTarget;
+    projectId: string;
+    target: NotificationTarget;
+    state?: 'checking' | 'unavailable' | 'failed' | 'missing';
   }>();
-  const clearNotificationTarget = useCallback(() => setNotificationTarget(undefined), []);
+  const agentRead = useRef<AbortController | undefined>(undefined);
+  const clearNotificationTarget = useCallback(() => {
+    agentRead.current?.abort();
+    setNotificationTarget(undefined);
+  }, []);
+  useEffect(() => () => agentRead.current?.abort(), []);
+  const notificationFailed = useCallback((state: 'missing' | 'unavailable' | 'failed') => {
+    setNotificationTarget((current) => current && { ...current, state });
+  }, []);
   const selectedRef = useRef<string | undefined>(undefined);
   const selectedThreadRef = useRef<ThreadView | undefined>(undefined);
   const selectionsRef = useRef<Record<string, string>>({});
@@ -1152,7 +1163,63 @@ export function useWorkspace() {
     [loadProjectThreads],
   );
 
+  // Revalidate before selecting: a previous visit or the offline cache can outlive access.
+  const openAgentNotice = async (id: string, projectId: string, target: NotificationTarget) => {
+    const destination = { threadId: id, projectId, target };
+    const revision = navigationRevision.current;
+    const canOpen = () =>
+      projectId === UNASSIGNED_SCOPE ||
+      projectsRef.current.some((project) => project.id === projectId);
+    if (!canOpen()) {
+      notifications.dismissThreadNotices(id);
+      setNotificationTarget({ ...destination, state: 'unavailable' });
+      return;
+    }
+    const controller = new AbortController();
+    agentRead.current = controller;
+    setNotificationTarget({ ...destination, state: 'checking' });
+    try {
+      const snapshot = await api.threadSnapshot(
+        id,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]),
+      );
+      if (controller.signal.aborted) return;
+      if (revision !== navigationRevision.current) return clearNotificationTarget();
+      if (
+        !canOpen() ||
+        snapshot.data.id !== id ||
+        scopeKey(snapshot.data.projectId) !== projectId
+      ) {
+        setNotificationTarget({ ...destination, state: 'unavailable' });
+        return;
+      }
+      // Keep a newer stream revision if it raced this read.
+      streamRef.current?.cache.apply({ type: 'snapshot', threadId: id, ...snapshot });
+      void selectThread(id, projectId);
+      setNotificationTarget(destination);
+    } catch (problem) {
+      if (controller.signal.aborted) return;
+      if (revision !== navigationRevision.current) return clearNotificationTarget();
+      if (problem instanceof HttpError && problem.authenticationRequired) {
+        report(problem);
+        return;
+      }
+      const forbidden = problem instanceof HttpError && [401, 403, 404].includes(problem.status);
+      if (forbidden) {
+        notifications.dismissThreadNotices(id);
+        streamRef.current?.forget(id);
+        if (cacheScope) void new HistoryCache(cacheScope).remove(projectId, id);
+        if (selectedRef.current === id) clearSelection();
+      }
+      setNotificationTarget({ ...destination, state: forbidden ? 'unavailable' : 'failed' });
+    } finally {
+      if (agentRead.current === controller) agentRead.current = undefined;
+    }
+  };
   const notifications = useBrowserNotifications({
+    locatingAgent:
+      notificationTarget?.target.kind === 'agent' &&
+      (!notificationTarget.state || notificationTarget.state === 'checking'),
     navigationReady: projectsLoaded && !restoringSelection,
     selectedThreadId: selectedId,
     settledThreadId: threadReadFailure?.id ?? thread?.id,
@@ -1162,8 +1229,12 @@ export function useWorkspace() {
         : projectsRef.current.find((project) => project.id === id)?.name,
     openThread: (id, project, target) => {
       cancelResultNavigation();
+      if (target?.kind === 'agent') {
+        void openAgentNotice(id, project, target);
+        return;
+      }
       void selectThread(id, project);
-      if (target) setNotificationTarget({ threadId: id, target });
+      if (target) setNotificationTarget({ threadId: id, projectId: project, target });
     },
   });
   const { notifyAutomatic, cancelAutomatic, notifyAgent } = notifications;
@@ -1586,7 +1657,7 @@ export function useWorkspace() {
   );
 
   const cancelResultNavigation = () => {
-    setNotificationTarget(undefined);
+    clearNotificationTarget();
     navigationRevision.current++;
     if (operationsRef.current.some((entry) => entry.navigateToResult))
       track((previous) =>
@@ -1673,6 +1744,7 @@ export function useWorkspace() {
       ),
     notificationTarget,
     clearNotificationTarget,
+    notificationFailed,
     projects,
     unassignedIndex,
     projectsLoaded,

@@ -248,6 +248,8 @@ function isMessage(value: unknown): value is ServerMessage {
       typeof m.threadId === 'string' &&
       payload.threadId === m.threadId &&
       typeof payload.id === 'string' &&
+      (payload.turnId === undefined || typeof payload.turnId === 'string') &&
+      (payload.itemId === undefined || typeof payload.itemId === 'string') &&
       (payload.projectId === null || typeof payload.projectId === 'string') &&
       (payload.projectId === null
         ? payload.projectName === null

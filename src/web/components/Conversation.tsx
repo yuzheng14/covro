@@ -39,6 +39,7 @@ import { MarkdownContent as TextContent } from './MarkdownContent';
 import { ImagePreviewProvider } from './ImagePreview';
 import { UserMessage } from './UserMessage';
 import { FailedMessages, type FailureControls } from './FailedMessageActions';
+import { AgentNotificationCard } from './AgentNotificationCard';
 import { AgentSessionMessage } from './AgentSessionMessage';
 import { StickyPrompt } from './StickyPrompt';
 import { FilePath } from './FilePath';
@@ -262,6 +263,7 @@ function Item({
   if (item.type === 'contextCompaction') {
     return item.status === 'inProgress' ? null : <ContextCompaction item={item} />;
   }
+  if (item.agentNotification) return <AgentNotificationCard notice={item.agentNotification} />;
   if (item.sessionMessage) return <AgentSessionMessage item={item} peerTitle={agentMessageTitle} />;
   if (item.type === 'userMessage')
     return <UserMessage item={item} status={item.submissionStatus} />;
@@ -498,7 +500,18 @@ function ConversationContent({
         });
       }
     }
-    if (box) lastScrollTop.current = box.scrollTop;
+    if (box) {
+      lastScrollTop.current = box.scrollTop;
+      if (
+        !userScrolled.current &&
+        focused instanceof HTMLElement &&
+        focused.hasAttribute('data-notification-id')
+      )
+        setShowBottom(
+          !!endRef.current &&
+            endRef.current.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 1,
+        );
+    }
   }, []);
   useLayoutEffect(maintainPosition, [maintainPosition, thread, locale, agentMessageTitles]);
   useEffect(() => {
@@ -534,9 +547,13 @@ function ConversationContent({
     // The end sentinel sits just above the bottom padding. Even a small deliberate
     // scroll away from it should pause following streamed output.
     const end = endRef.current;
-    stickToBottom.current =
+    // A focused notification can be at the end now, then receive more streamed content.
+    const readingNotice =
+      !userScrolled.current && document.activeElement?.hasAttribute('data-notification-id');
+    const atEnd =
       !!end && end.getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom + 1;
-    setShowBottom(!stickToBottom.current);
+    stickToBottom.current = !readingNotice && atEnd;
+    setShowBottom(!atEnd);
     if (thread) {
       readingPositions.delete(thread.id);
       if (!stickToBottom.current && anchor.current) {
@@ -674,7 +691,7 @@ function ConversationContent({
           onFocusCapture={(event) => {
             if (
               !(event.target instanceof HTMLElement) ||
-              !event.target.closest('[data-question-id], [data-prompt-id]')
+              !event.target.closest('[data-question-id], [data-prompt-id], [data-notification-id]')
             )
               return;
             if (event.target.tabIndex !== -1) return;

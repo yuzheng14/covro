@@ -60,6 +60,7 @@ import { downloadThreadExport } from './lib/thread-export';
 import { encodeQuestionReplies } from '../shared/async-questions';
 import { pendingAttention } from '../shared/thread-attention';
 import { CompatibilityNotice } from './components/CompatibilityNotice';
+import { AgentNotificationJump } from './components/AgentNotificationJump';
 import { AgentNotifications } from './components/AgentNotifications';
 import { BackgroundTasks } from './components/BackgroundTasks';
 import { useBackgroundTasks } from './hooks/useBackgroundTasks';
@@ -276,6 +277,9 @@ export function App() {
     projectId: workspace.projectId,
     scope: workspace.cacheScope,
     forbidden: historyForbidden,
+    locatingNotice:
+      workspace.notificationTarget?.target.kind === 'agent' ||
+      workspace.notifications.pendingDestination?.target?.kind === 'agent',
   });
   const loadedThread = history.thread;
   const attention = useMemo(() => {
@@ -299,14 +303,17 @@ export function App() {
   );
   const { notificationTarget, clearNotificationTarget } = workspace;
   useEffect(() => {
-    if (!notificationTarget || history.thread?.id !== notificationTarget.threadId || !thread)
-      return;
+    if (!notificationTarget) return;
+    // Leave navigation available while a failed jump shows its recovery actions.
+    if (notificationTarget.state && notificationTarget.state !== 'checking') return;
     if (sidebarOpen || notificationSettingsOpen) {
       setSidebarOpen(false);
       if (notificationSettingsOpen) setSettingsPage(undefined);
       return;
     }
     const { target } = notificationTarget;
+    if (target.kind === 'agent' || history.thread?.id !== notificationTarget.threadId || !thread)
+      return;
     const card = [...document.querySelectorAll<HTMLElement>('[data-attention-id]')].find(
       (element) =>
         element.dataset.attentionKind === target.kind && element.dataset.attentionId === target.id,
@@ -1147,6 +1154,14 @@ export function App() {
           />
         )}
         <div className="workspace-notices">
+          {notificationTarget?.target.kind === 'agent' && !workspace.authRequired && (
+            <AgentNotificationJump
+              workspace={workspace}
+              history={history}
+              destination={notificationTarget}
+              blocked={sidebarOpen || notificationSettingsOpen || compatibilityDialogOpen}
+            />
+          )}
           {workspace.authRequired ? (
             <div className="error-banner persistent-banner" role="alert">
               <Icon name="alert" />
