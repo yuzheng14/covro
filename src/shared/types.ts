@@ -188,6 +188,7 @@ export interface ItemView {
   type: string;
   /** Submission identity echoed by Codex, independent of its history item ID. */
   clientId?: string;
+  agentNotification?: Pick<AgentNotification, 'id' | 'title' | 'message'>;
   sessionMessage?: import('./session-message.js').SessionMessage;
   status?: string;
   text?: string;
@@ -643,8 +644,10 @@ export interface TurnCompletion {
   title: string;
   status: 'completed' | 'failed' | 'interrupted';
 }
-/** An independent live-only notice from an active managed turn. */
+/** Only newly accepted notices trigger live delivery. Older events may lack an anchor. */
 export interface AgentNotification {
+  turnId?: string;
+  itemId?: string;
   id: string;
   threadId: string;
   projectId: string | null;

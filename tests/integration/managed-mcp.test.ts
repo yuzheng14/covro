@@ -1,3 +1,5 @@
+import { withAgentNotifications } from '../../src/server/agent-notifications.js';
+import { hashedOperationKey } from '../../src/server/mcp/tools.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -1338,6 +1340,93 @@ it('publishes one live agent notification per request key and keeps the managed 
     kind: 'agentNotification',
     payload: { projectId: null, projectName: null },
   });
+});
+
+it('anchors same-text notifications to their first acknowledged calls across history reads', async () => {
+  const { call, codex, service, session, other, store } = await setupLoops();
+  const notices: ServerMessage[] = [];
+  const stop = service.subscribeOverview((event) => {
+    if (event.type === 'event' && event.kind === 'agentNotification') notices.push(event);
+  });
+  const text = { title: 'Deploy', message: 'Private staging result' };
+  const keyed = { ...text, request_key: operationId() };
+  const first = operationId(),
+    replay = operationId(),
+    second = operationId();
+  const receipt = await call('notify_user', keyed, session, first);
+  expect(await call('notify_user', keyed, session, replay)).toEqual(receipt);
+  const next = await call('notify_user', text, session, second);
+  const ids = [receipt, next].map(
+    (reply) => (reply.structuredContent as { notification_id: string }).notification_id,
+  );
+  expect(ids[0]).not.toBe(ids[1]);
+  expect(notices).toMatchObject([
+    { payload: { ...session, itemId: first, id: ids[0] } },
+    { payload: { ...session, itemId: second, id: ids[1] } },
+  ]);
+  const raw = codex.threads.get(session.threadId)!.turns.at(-1)!;
+  const items = [first, replay, second].map((id) => ({
+    type: 'mcpToolCall',
+    id,
+    status: 'completed',
+    outputDeferred: true,
+    details: { tool: 'notify_user', arguments: id === second ? text : keyed, result: null },
+  }));
+  for (const item of items) {
+    raw.items.push(item);
+    codex.emit({ type: 'item', ...session, item });
+  }
+  const expected = ids.map((id) => ({ ...text, id }));
+  const alerts = (turns: (typeof raw)[]) =>
+    turns.flatMap((turn) => turn.items.flatMap((item) => item.agentNotification ?? []));
+  expect(alerts((await service.getThread(session.threadId)).turns)).toEqual(expected);
+  const read = (threadId: string, turn: typeof raw) =>
+    alerts(withAgentNotifications(store.database, threadId, [turn]));
+  expect(read(session.threadId, raw)).toEqual(expected);
+  expect(read(other.threadId, raw)).toEqual([]);
+  expect(read(session.threadId, { ...raw, id: other.turnId })).toEqual([]);
+  expect(read(session.threadId, { ...raw, items: [items[1]!] })).toEqual([]);
+  for (const args of [{ ...keyed, title: 'Forged' }, { ...keyed, message: '' }, null]) {
+    const item = {
+      ...items[0]!,
+      details: { tool: 'notify_user', arguments: args, result: receipt.structuredContent },
+    };
+    expect(read(session.threadId, { ...raw, items: [item] })).toEqual([]);
+  }
+  expect(alerts([raw])).toEqual([]);
+  expect(JSON.stringify(store.get(ids[0]!))).not.toContain(text.message);
+  expect(notices).toHaveLength(2);
+  stop();
+});
+
+it('leaves legacy notification receipts without an item identity as ordinary tool calls', async () => {
+  const { session, store, codex, call } = await setupLoops();
+  const args = { title: 'Old', message: 'Notice', request_key: operationId() };
+  const itemId = operationId();
+  const id = hashedOperationKey('covro.agent.notification', session.threadId, args.request_key);
+  store.accept(
+    id,
+    'agent.notification',
+    session.threadId,
+    { title: args.title, message: args.message },
+    { projectId: 'project', result: { ...session, projectId: 'project' } },
+  );
+  const receipt = await call('notify_user', args, session, itemId);
+  expect(receipt.structuredContent).toMatchObject({ notification_id: id });
+  const old = codex.threads.get(session.threadId)!.turns.at(-1)!;
+  const page = [
+    {
+      ...old,
+      items: [
+        {
+          type: 'mcpToolCall',
+          id: itemId,
+          details: { tool: 'notify_user', arguments: args, result: receipt.structuredContent },
+        },
+      ],
+    },
+  ];
+  expect(withAgentNotifications(store.database, session.threadId, page)).toBe(page);
 });
 
 it('requires an authenticated, live reload_mcp_config call and accepts no selectors or overrides', async () => {

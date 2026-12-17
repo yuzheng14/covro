@@ -1,3 +1,4 @@
+import { withAgentNotifications } from './agent-notifications.js';
 import { McpReloadService } from './mcp-reload.js';
 import type { McpReloadRequest, McpReloadResult } from '../shared/mcp-reload.js';
 import type { SaveGlobalDefaultsInput } from '../shared/global-defaults.js';
@@ -2493,7 +2494,12 @@ export class GatewayService {
     try {
       accepted = this.store.accept(id, 'agent.notification', caller.threadId, input, {
         projectId,
-        result: { threadId: caller.threadId, projectId, turnId: caller.turnId },
+        result: {
+          threadId: caller.threadId,
+          projectId,
+          turnId: caller.turnId,
+          itemId: caller.callId,
+        },
       });
     } catch (error) {
       throw this.asAppError(error);
@@ -2501,6 +2507,8 @@ export class GatewayService {
     if (accepted.inserted) {
       this.events.publishAgentNotification({
         id,
+        turnId: caller.turnId,
+        itemId: caller.callId,
         threadId: caller.threadId,
         projectId,
         projectName,
@@ -4568,7 +4576,11 @@ export class GatewayService {
     const submissions = new Map(
       this.store.pendingMessages(thread.id).map((message) => [message.id, message]),
     );
-    const messageTurns = this.observeSessionMessages(thread.id, thread.turns);
+    const messageTurns = withAgentNotifications(
+      this.store.database,
+      thread.id,
+      this.observeSessionMessages(thread.id, thread.turns),
+    );
     if (submissions.size)
       for (const turn of thread.turns)
         for (const item of turn.items) {
