@@ -7,3 +7,11 @@ Every PR keeps the Linux ownership check, the quality job and all browser shards
 - Review the path rules in `scripts/plan-preview-native.ts` when adding an inspector dependency or changing the Windows fixtures. The diff uses both sides of renames.
 
 Link draft PRs before marking them ready. Check the tip's current commit for all four jobs after changing the stack order. If reordering did not start a new run, use `gh workflow run preview-native.yml --ref <tip-branch>` and verify the resulting SHA before merging.
+
+## Hosted runner capacity
+
+`retry-preview-native` handles failed completions for same-repository PRs and pushes to `main`. It runs the retry script from the default branch. It does not check out PR code or read artifacts.
+
+The script requests one job rerun only when every other job succeeded and GitHub explicitly reports a hosted runner acquisition failure on a cancelled ownership job with no runner or steps. It checks the current branch head and latest run attempt before making the request. It stops at attempt six, counting manual reruns too.
+
+For a mixed failure, cancellation, missing evidence or exhausted budget, inspect the original job and its annotations. After an API timeout, check the run's latest attempt before retrying manually. A successful retry workflow only confirms that the decision completed. Check the original `preview-native` run for the test result.
