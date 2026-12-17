@@ -1887,6 +1887,8 @@ export function App() {
       />
       {teams.open && (
         <TeamsDialog
+          projects={workspace.projects}
+          projectId={workspace.projectId}
           teams={teams}
           onSource={(source) => {
             teams.client.visit(false);

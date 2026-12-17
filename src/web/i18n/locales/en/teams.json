@@ -11,5 +11,22 @@
   "switch": "Switch team",
   "empty": "No teams yet",
   "missing": "Opened the session, but the original message couldn’t be found.",
-  "unavailable": "Session unavailable"
+  "unavailable": "Session unavailable",
+  "create": "Create team",
+  "manage": "Manage team",
+  "name": "Team name",
+  "roster": "Team members",
+  "choose": "Add existing sessions",
+  "leader": "Leader",
+  "firstLeader": "Choose a leader first, then add members.",
+  "pickLeader": "Select one leader.",
+  "makeLeader": "Leader · {{name}}",
+  "open": "Open {{name}}",
+  "remove": "Remove {{name}}",
+  "listFailed": "Couldn’t load sessions.",
+  "noSessions": "No sessions here yet. Start a conversation in Workspace first.",
+  "checkMembers": "Check session access or remove unavailable members before saving.",
+  "removed": "Their tasks will be unassigned and any associated waits cleared.",
+  "stale": "The team changed elsewhere. Reopen it to review the latest members.",
+  "save": "Save"
 }

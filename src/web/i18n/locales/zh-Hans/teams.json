@@ -11,5 +11,22 @@
   "switch": "切换团队",
   "empty": "还没有团队",
   "missing": "已打开原会话，未找到原消息。",
-  "unavailable": "会话不可用"
+  "unavailable": "会话不可用",
+  "create": "创建团队",
+  "manage": "管理团队",
+  "name": "团队名称",
+  "roster": "团队成员",
+  "choose": "添加现有会话",
+  "leader": "负责人",
+  "firstLeader": "先选一位负责人，再添加成员。",
+  "pickLeader": "请选择一位负责人。",
+  "makeLeader": "负责人 · {{name}}",
+  "open": "打开会话「{{name}}」",
+  "remove": "移除「{{name}}」",
+  "listFailed": "无法加载会话。",
+  "noSessions": "这里还没有会话。请先在工作空间开始对话。",
+  "checkMembers": "请先核对会话权限或移除不可用成员，再保存。",
+  "removed": "移除后，其任务将取消分配，相关等待事项也会清除。",
+  "stale": "团队已在别处更改。请重新打开，核对最新成员。",
+  "save": "保存"
 }
