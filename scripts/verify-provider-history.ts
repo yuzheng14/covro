@@ -241,17 +241,20 @@ try {
         await page.getByRole('button', { name: '模型设置', exact: true }).click();
         await page.getByRole('combobox', { name: '推理强度', exact: true }).click();
         await page.getByRole('option', { name: 'medium', exact: true }).click();
-        await expect(page.locator('.settings-defaults')).toHaveText('仅应用于当前会话');
+        await page.getByRole('button', { name: '设为新会话默认值', exact: true }).click();
+        const defaults = page.locator('.settings-defaults');
+        await expect(defaults).toHaveAttribute('data-state', 'threadOnly');
+        await expect(page.locator('.model-default-action')).toContainText(
+          '模型提供方与默认提供方不同',
+        );
         await page.getByRole('combobox', { name: '模型', exact: true }).click();
         await page.screenshot({
           path: join(output, 'provider-models-desktop.png'),
           fullPage: true,
         });
         await page.keyboard.press('Escape');
-        await page.keyboard.press('Escape');
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.getByRole('button', { name: '模型设置', exact: true }).click();
-        await expect(page.locator('.settings-defaults')).toHaveText('仅应用于当前会话');
+        await expect(defaults).toHaveAttribute('data-state', 'threadOnly');
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.screenshot({ path: join(output, 'provider-models-mobile.png'), fullPage: true });
         await page.keyboard.press('Escape');

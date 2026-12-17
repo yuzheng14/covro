@@ -38,6 +38,7 @@ const preservesColdResume = [
   '0.177.3',
   '0.177.4',
   '0.178.0',
+  '0.179.0',
 ].includes(expectedVersion!);
 const root = await mkdtemp(join(tmpdir(), 'codex-upgrade-'));
 const checks: string[] = [];
@@ -173,7 +174,7 @@ try {
     await rpc.notify('initialized');
     if (
       historyMode === 'legacy' &&
-      ['0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0'].includes(expectedVersion!)
+      ['0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0', '0.179.0'].includes(expectedVersion!)
     ) {
       const workspace = {
         cwd: project,
@@ -303,7 +304,9 @@ try {
     }
     if (
       historyMode === 'legacy' &&
-      ['0.175.0', '0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0'].includes(expectedVersion!)
+      ['0.175.0', '0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0', '0.179.0'].includes(
+        expectedVersion!,
+      )
     ) {
       const subdirectory = join(project, 'selected-workspace');
       await mkdir(subdirectory);
@@ -408,7 +411,7 @@ try {
     checks.push(
       `${historyMode}: cold resume restores post-turn model, effort, tier, permissions and network access over changed defaults`,
     );
-    if (historyMode === 'paginated' && expectedVersion === '0.178.0') {
+    if (historyMode === 'paginated' && ['0.178.0', '0.179.0'].includes(expectedVersion!)) {
       const page = await adapter.readThreadPage(saved.thread.id, undefined, { deferOutput: true });
       const loadedTurn = page.turns.find((entry) => entry.id === turn.id);
       const message = loadedTurn?.items.find((entry) => entry.type === 'agentMessage');

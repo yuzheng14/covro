@@ -41,7 +41,7 @@
 
 <!-- codex-compatibility:start -->
 
-推荐 Codex CLI：**0.178.0**。已验证版本：`0.178.0`。
+推荐 Codex CLI：**0.179.0**。已验证版本：`0.179.0`。
 
 <!-- codex-compatibility:end -->
 

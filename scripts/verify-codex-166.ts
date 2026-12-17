@@ -156,6 +156,7 @@ try {
         '0.177.3',
         '0.177.4',
         '0.178.0',
+        '0.179.0',
       ].includes(expectedVersion)
     ) {
       failures.push({ code: 'bio_policy', expected: 'bioPolicy' });
@@ -175,6 +176,7 @@ try {
         '0.177.3',
         '0.177.4',
         '0.178.0',
+        '0.179.0',
       ].includes(expectedVersion)
     ) {
       failures.push(
@@ -193,6 +195,7 @@ try {
         '0.177.3',
         '0.177.4',
         '0.178.0',
+        '0.179.0',
       ].includes(expectedVersion)
     ) {
       failures.push(
