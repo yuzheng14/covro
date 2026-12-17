@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   check,
+  foreignKey,
   index,
   integer,
   primaryKey,
@@ -246,3 +247,112 @@ export const sessionLoops = sqliteTable(
     index('session_loops_due_idx').on(table.status, table.nextRunAt),
   ],
 );
+
+/** No row until the first opt-in. This counter invalidates snapshots, including after opt-out. */
+export const teamsState = sqliteTable(
+  'teams_state',
+  {
+    id: integer('id').primaryKey(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+    version: integer('version').notNull(),
+  },
+  (t) => [
+    check('teams_singleton', sql`${t.id} = 1 AND ${t.enabled} IN (0, 1) AND ${t.version} > 0`),
+  ],
+);
+
+export const teams = sqliteTable('teams', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  leaderThreadId: text('leader_thread_id').notNull(),
+  version: integer('version').notNull(),
+});
+
+export const teamMembers = sqliteTable(
+  'team_members',
+  {
+    teamId: text('team_id')
+      .notNull()
+      .references(() => teams.id),
+    threadId: text('thread_id').notNull(),
+    projectId: text('project_id'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.teamId, t.threadId] }),
+    index('team_members_thread_idx').on(t.threadId),
+  ],
+);
+
+export const teamTasks = sqliteTable(
+  'team_tasks',
+  {
+    id: text('id').primaryKey(),
+    teamId: text('team_id')
+      .notNull()
+      .references(() => teams.id),
+    version: integer('version').notNull(),
+    title: text('title').notNull(),
+    assigneeThreadId: text('assignee_thread_id'),
+    status: text('status').$type<import('../../shared/teams.js').TeamTaskStatus>().notNull(),
+    nextStep: text('next_step').notNull(),
+    waiting: text('waiting', { mode: 'json' }).$type<import('../../shared/teams.js').TeamWaiting>(),
+    source: text('source', { mode: 'json' })
+      .$type<import('../../shared/teams.js').TeamSource>()
+      .notNull(),
+  },
+  (t) => [
+    index('team_tasks_owner_idx').on(t.teamId, t.assigneeThreadId),
+    foreignKey({
+      columns: [t.teamId, t.assigneeThreadId],
+      foreignColumns: [teamMembers.teamId, teamMembers.threadId],
+    }),
+    check(
+      'team_tasks_status',
+      sql`${t.status} IN ('unassigned', 'assigned', 'in_progress', 'blocked', 'done', 'cancelled') AND (${t.status} = 'blocked') = (${t.waiting} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export const teamResults = sqliteTable(
+  'team_results',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => teamTasks.id),
+    version: integer('version').notNull(),
+    readVersion: integer('read_version').notNull().default(0),
+  },
+  (t) => [
+    index('team_results_task_idx').on(t.taskId),
+    check(
+      'team_results_read',
+      sql`${t.version} > 0 AND ${t.readVersion} BETWEEN 0 AND ${t.version}`,
+    ),
+  ],
+);
+
+export const teamResultRevisions = sqliteTable(
+  'team_result_revisions',
+  {
+    resultId: text('result_id')
+      .notNull()
+      .references(() => teamResults.id),
+    version: integer('version').notNull(),
+    body: text('body', { mode: 'json' })
+      .$type<
+        Omit<import('../../shared/teams.js').TeamResultRevision, 'version' | 'fileUnavailable'>
+      >()
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.resultId, t.version] })],
+);
+
+/** Actor-scoped hash. Store only IDs and the original version alongside the command digest. */
+export const teamReceipts = sqliteTable('team_receipts', {
+  operationId: text('operation_id').primaryKey(),
+  digest: text('digest').notNull(),
+  receipt: text('receipt', { mode: 'json' })
+    .$type<Omit<import('../../shared/teams.js').TeamReceipt, 'type' | 'requestKey' | 'replayed'>>()
+    .notNull(),
+});
