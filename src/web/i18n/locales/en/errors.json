@@ -238,6 +238,7 @@
   "MEDIA_INPUT_UNVERIFIED": "Media support could not be verified. Message not sent. Check settings and retry.",
   "VIDEO_TOOL_UNAVAILABLE": "Video Understanding was not verified for this session. Message not sent. Check the connection or remove the video.",
   "FAILED_MESSAGE_CHANGED": "This message was already retried or deleted. Refresh to see the latest state.",
+  "message_not_loaded": "Message not found in the loaded conversation. Load earlier messages and try again.",
   "inspect_message": "View message",
   "service_details": "Service and connection"
 }

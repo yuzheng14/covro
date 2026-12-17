@@ -1,3 +1,4 @@
+import { focusConversationItem } from '../lib/conversation-focus';
 import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -118,6 +119,7 @@ export function Diagnostics({
   inert: boolean;
   refreshing: boolean;
 }) {
+  const [missingMessage, setMissingMessage] = useState<string>();
   const panel = useRef<HTMLDivElement>(null);
   const [metadata, setMetadata] = useState<
     Record<string, Pick<ThreadView, 'id' | 'title' | 'projectId' | 'status'>>
@@ -154,8 +156,12 @@ export function Diagnostics({
     const card = [
       ...(panel.current?.querySelectorAll<HTMLElement>('[data-operation-id]') ?? []),
     ].find((element) => element.dataset.operationId === focusedOperationId);
-    card?.scrollIntoView({ block: 'nearest' });
-    card?.focus({ preventScroll: true });
+    if (!card || !panel.current) return;
+    card.focus({ preventScroll: true });
+    const box = panel.current.getBoundingClientRect();
+    const rect = card.getBoundingClientRect();
+    if (rect.top < box.top || rect.bottom > box.bottom)
+      panel.current.scrollTop += rect.top - box.top - 8;
   }, [open, focusedOperationId]);
   const unknown =
     thread?.id === selectedId
@@ -220,6 +226,7 @@ export function Diagnostics({
     );
   };
   useEffect(() => {
+    if (!open) setMissingMessage(undefined);
     if (open && !focusedOperationId) panel.current?.focus({ preventScroll: true });
   }, [open, focusedOperationId]);
   return (
@@ -295,19 +302,22 @@ export function Diagnostics({
               variant="ghost"
               onClick={() => {
                 const row = document.querySelector<HTMLElement>(
-                  `article[data-prompt-id="${CSS.escape(message.id)}"]`,
+                  `.conversation-scroll article[data-prompt-id="${CSS.escape(message.id)}"]`,
                 );
-                if (!row) return;
+                if (!row?.getClientRects().length) {
+                  setMissingMessage(message.id);
+                  return;
+                }
                 onDismiss();
-                requestAnimationFrame(() => {
-                  row.scrollIntoView({ block: 'center' });
-                  row.focus({ preventScroll: true });
-                });
+                focusConversationItem(row);
               }}
             >
               {t('errors:inspect_message')}
               <ArrowRight size={14} aria-hidden="true" />
             </Button>
+            {missingMessage === message.id && (
+              <span role="status">{t('errors:message_not_loaded')}</span>
+            )}
           </div>
         ))}
         {(refreshing || (current.length === 0 && !unknown.length)) && (

@@ -1,3 +1,4 @@
+import { scrollToConversationEnd } from '../lib/conversation-focus';
 import { sessionMessagePeerId } from '../../shared/session-message';
 import { api } from '../lib/api';
 import { readableError } from '../lib/utils';
@@ -479,7 +480,7 @@ function ConversationContent({
       stickToBottom.current = false;
       anchor.current = undefined;
     }
-    if (stickToBottom.current) endRef.current?.scrollIntoView({ block: 'end' });
+    if (stickToBottom.current) scrollToConversationEnd(box, endRef.current);
     else if (box && anchor.current) {
       const position = anchor.current;
       const target = [...box.querySelectorAll<HTMLElement>('[data-turn-id]')].find(
@@ -686,7 +687,7 @@ function ConversationContent({
           onFocusCapture={(event) => {
             if (
               !(event.target instanceof HTMLElement) ||
-              !event.target.closest('[data-question-id]')
+              !event.target.closest('[data-question-id], [data-prompt-id]')
             )
               return;
             if (event.target.tabIndex !== -1) return;
@@ -908,7 +909,7 @@ function ConversationContent({
             setShowBottom(false);
             // Complete the jump before scroll events or streamed updates can save
             // a halfway position as the reader's anchor and interrupt the motion.
-            endRef.current?.scrollIntoView({ block: 'end' });
+            scrollToConversationEnd(containerRef.current, endRef.current);
           }}
         >
           <Icon name="down" size={15} />
