@@ -10,7 +10,7 @@
 
 ### Bug Fixes
 
-* **composer:** keep model controls visible as the workspace resizes ([#622](https://github.com/yuzheng14/covro/issues/622)) ([2c25b40](https://github.com/yuzheng14/covro/commit/2c25b403075ce5cdb15225bcdd15e14124ba5890)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
+* **composer:** keep model controls visible as the workspace resizes ([#622](https://github.com/yuzheng14/covro/issues/622)) ([2c25b40](https://github.com/yuzheng14/covro/commit/2c25b403075ce5cdb15225bcdd15e14124ba5890)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
 
 ## [0.29.0](https://github.com/yuzheng14/covro/compare/v0.28.0...v0.29.0) (2026-12-17)
 
