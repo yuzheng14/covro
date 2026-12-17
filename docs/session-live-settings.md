@@ -30,9 +30,9 @@ Controls remain editable while a managed task runs. Model/effort hints say “Ne
 
 执行中控件可编辑。当前轮次的 Fast/审核方回执与会话的下轮草稿分开管理；不把 `thread/settings/updated` 的未来默认值当作执行中确认。Fast 同时检查当前模型和拟用的下轮模型；切换模型会修正不受支持的强度/Fast 组合。`step_model_switching` 未启用时不尝试发布 Fast，也不自动修改用户的功能开关。
 
-Each browser tab keeps next-turn drafts per session through selection changes and refresh. New-session project drafts retain their existing page lifetime. Model/effort default saving remains the existing explicit picker behavior described in [runtime settings](runtime-settings.md); permission/Fast publication never writes global defaults. Other browsers have their own drafts. Updates are serialized per thread in the browser and gateway; the final explicit valid edit wins. Undo also queues a rollback when a live write is still pending. Lost/uncertain operations are reconciled by identity, never automatically replayed.
+Each browser tab keeps next-turn drafts per session through selection changes and refresh. New-session project drafts retain their existing page lifetime. Model and effort selections stay with that conversation. Choose **Set as default for new sessions** to save the pair for future conversations. Fast and permission changes stay separate. Other browsers have their own drafts. Updates are serialized per thread in the browser and gateway; the final explicit valid edit wins. Undo also queues a rollback when a live write is still pending. Lost/uncertain operations are reconciled by identity, never automatically replayed.
 
-下轮草稿按会话隔离，在同一标签页刷新、切换会话和短暂断线后保留；其他标签页不共享草稿。模型/强度保存为新会话默认值的既有行为不变。连续修改和撤销按会话排队，回执只用于对应 turn/epoch。本轮结束、失败、停止或实例重置后清除本轮确认，未来草稿保留到下次显式发送。执行中追加要求只发送 `turn/steer`，不附带下轮模型/强度；容量自动重试仍使用原执行快照。
+下轮草稿按会话隔离，在同一标签页刷新、切换会话和短暂断线后保留；其他标签页不共享草稿。模型和强度只改当前会话，点击「设为新会话默认值」才会保存这组选择。连续修改和撤销按会话排队，回执只用于对应 turn/epoch。本轮结束、失败、停止或实例重置后清除本轮确认，未来草稿保留到下次显式发送。执行中追加要求只发送 `turn/steer`，不附带下轮模型/强度；容量自动重试仍使用原执行快照。
 
 This feature adds no Slash Command entry. `/skills` and `/usage` remain outside the existing command-entry scope; #69 remains the long-term tracker, not an issue closed by this feature.
 

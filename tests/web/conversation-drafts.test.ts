@@ -20,7 +20,7 @@ describe('conversation draft ownership', () => {
     expect(drafts.apply(receipt('create', 'dispatching'))).toBeUndefined();
     expect(drafts.key('project')).toBe(key);
     expect(drafts.apply(receipt('create', 'acknowledged', { threadId: 'thread' }))).toEqual({
-      created: { id: 'thread', settings },
+      created: { id: 'thread', projectId: 'project', settings },
     });
     expect(drafts.key('project', 'thread')).toBe(key);
     const next = drafts.key('project');

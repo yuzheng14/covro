@@ -39,9 +39,12 @@ test('uses the session provider for model and effort choices, without changing n
   await expect(page.getByRole('option', { name: 'old-alternative', exact: true })).toBeVisible();
   await expect(page.getByRole('option', { name: 'current-only', exact: true })).toHaveCount(0);
   await page.getByRole('option', { name: 'old-alternative', exact: true }).click();
-  await expect(page.locator('.settings-defaults')).toHaveText(
-    '此模型不支持 medium，已改用 high。 仅应用于当前会话',
+  await expect(page.locator('.model-default-action')).toContainText(
+    '此模型不支持 medium，已改用 high。',
   );
+  await page.getByRole('button', { name: '设为新会话默认值' }).click();
+  await expect(page.locator('.model-default-action')).toContainText('模型提供方与默认提供方不同');
+  await expect(page.locator('.settings-defaults')).toHaveAttribute('data-state', 'threadOnly');
   await page.getByRole('combobox', { name: '推理强度', exact: true }).click();
   await expect(page.getByRole('option', { name: 'high', exact: true })).toBeVisible();
   await expect(page.getByRole('option', { name: 'low', exact: true })).toHaveCount(0);
@@ -119,7 +122,7 @@ test('Persistent stays separate from Ultra, applies next turn and respects the n
   await option.focus();
   await option.press('Enter');
   await expect(effort).toHaveAccessibleDescription(/Persistent.*下轮生效.*medium/);
-  await expect(page.locator('.settings-defaults')).toHaveAttribute('data-state', 'saved');
+  await expect(page.locator('.model-scope')).toContainText('仅本会话');
   await page.keyboard.press('Escape');
   await expect(page.locator('.settings-model-toggle')).toHaveAccessibleDescription(
     /Persistent.*长任务/,
@@ -143,7 +146,7 @@ test('Persistent stays separate from Ultra, applies next turn and respects the n
   await page.locator('.settings-model').click();
   await page.getByRole('option', { name: 'other', exact: true }).click();
   await expect(effort).toHaveAttribute('data-value', 'medium');
-  await expect(page.locator('.settings-defaults')).toContainText(
+  await expect(page.locator('.model-default-action')).toContainText(
     '此模型不支持 Persistent，已改用 medium',
   );
   await effort.click();
@@ -163,7 +166,7 @@ test('a restored draft cannot submit an effort removed from the same provider ca
   const effort = page.locator('.settings-effort');
   await effort.click();
   await page.getByRole('option', persistent).click();
-  await expect(page.locator('.settings-defaults')).toHaveAttribute('data-state', 'saved');
+  await expect(page.locator('.model-scope')).toContainText('仅本会话');
   await controlRuntime(request, {
     restart: true,
     fixtureOptions: { ...options, providerModels: { primary: [limited] } },

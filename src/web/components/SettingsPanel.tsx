@@ -2,19 +2,14 @@ import { isActive } from './Status';
 import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Zap } from 'lucide-react';
-import type {
-  ModelDefaults,
-  ModelDefaultsResult,
-  Settings,
-  LiveSettings,
-  ThreadView,
-} from '../../shared/types';
+import { BookmarkPlus, Check, Zap } from 'lucide-react';
+import type { Settings, LiveSettings, ThreadView } from '../../shared/types';
 import type { useRuntimeDefaults } from '../hooks/useRuntimeDefaults';
 import {
   chooseModel,
   effortLabel,
   type modelSelection,
+  type SaveModelDefaults,
   pendingSettings,
   permissionLabel,
   selectedModelDefaults,
@@ -61,7 +56,7 @@ export function SettingsPanel({
   onChange: (settings: Settings) => void;
   onLiveSettings: (settings: LiveSettings) => void;
   liveSettingsPending: boolean;
-  onSaveModelDefaults: (settings: ModelDefaults) => Promise<ModelDefaultsResult | undefined>;
+  onSaveModelDefaults: SaveModelDefaults;
   savingModelDefaults: boolean;
 }) {
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
@@ -74,15 +69,22 @@ export function SettingsPanel({
   // Keep the panel open, but scope menus and save notices to the current provider.
   const sessionScope = JSON.stringify([projectId, thread?.id]);
   const scope = JSON.stringify([projectId, thread?.id, current?.modelProvider]);
-  const [saveNotice, setSaveNotice] = useState<{
-    scope: string;
-    settings: ModelDefaults;
-    resetFrom?: string;
-    state: 'saving' | 'saved' | 'overridden' | 'threadOnly' | 'error';
-  }>();
-  const notice = saveNotice?.scope === scope ? saveNotice : undefined;
-  const saving = savingModelDefaults || notice?.state === 'saving';
-  const retryModel = models.find((entry) => entry.id === notice?.settings.model);
+  type SaveState = 'saving' | Awaited<ReturnType<SaveModelDefaults>>;
+  const [saveNotice, setSaveNotice] = useState<{ selection: string; state: SaveState }>();
+  const [adjustment, setAdjustment] = useState<{ selection: string; previous: string }>();
+  const selectionKey = (name: string, level: string) => JSON.stringify([scope, name, level]);
+  const selectionId = selectionKey(model, effort);
+  const notice = saveNotice?.selection === selectionId ? saveNotice.state : undefined;
+  const saving = savingModelDefaults || notice === 'saving';
+  const saved = notice === 'ok' || notice === 'okOverridden';
+  const canSave =
+    selectedModel &&
+    !unavailable &&
+    !invalidEffort &&
+    (effort
+      ? selectedModel.reasoningEfforts.includes(effort)
+      : !selectedModel.reasoningEfforts.length);
+  const adjustedFrom = adjustment?.selection === selectionId ? adjustment.previous : undefined;
   useEffect(() => {
     setModelMenuOpen(false);
     setEffortMenuOpen(false);
@@ -151,8 +153,16 @@ export function SettingsPanel({
     !permissionPending &&
     (changes.permissionMode !== undefined || live.approvalReviewer !== current?.approvalReviewer) &&
     (selectedPermission === 'ask' || selectedPermission === 'auto-review');
+  function changeOtherSettings(next: Settings) {
+    // Deltas for an unrelated control must not unpin a draft's explicit model pair.
+    onChange(
+      !thread && settings.model
+        ? { ...next, model: settings.model, reasoningEffort: settings.reasoningEffort }
+        : next,
+    );
+  }
   function changePermission(next: Settings) {
-    onChange(next);
+    changeOtherSettings(next);
     const mode = next.permissionMode ?? current?.permissionMode;
     if (
       active &&
@@ -164,32 +174,32 @@ export function SettingsPanel({
   }
   function changeSpeed() {
     const value = fast ? null : 'fast';
-    onChange(pendingSettings({ ...settings, serviceTier: value }, current));
+    changeOtherSettings(pendingSettings({ ...settings, serviceTier: value }, current));
     if (liveFast && (value === null || currentModel?.serviceTiers?.includes('fast')))
       onLiveSettings({ serviceTier: value });
   }
-  async function saveModelDefaults(selection: ModelDefaults, resetFrom?: string) {
-    const proposal = { scope, settings: selection, resetFrom };
-    setSaveNotice({ ...proposal, state: 'saving' });
-    try {
-      const result = await onSaveModelDefaults({
-        ...selection,
-        ...(current?.modelCatalog ? { modelProvider: current.modelCatalog.provider } : {}),
-      });
-      setSaveNotice({
-        ...proposal,
-        state:
-          result?.status === 'ok'
-            ? 'saved'
-            : result?.status === 'okOverridden'
-              ? 'overridden'
-              : result?.status === 'threadOnly'
-                ? 'threadOnly'
-                : 'error',
-      });
-    } catch {
-      setSaveNotice({ ...proposal, state: 'error' });
-    }
+  function changeModel(next: Settings, nextModel: string, nextEffort: string | null) {
+    setSaveNotice(undefined);
+    setAdjustment(
+      effort && effort !== nextEffort && model !== nextModel
+        ? { selection: selectionKey(nextModel, nextEffort ?? ''), previous: effort }
+        : undefined,
+    );
+    // A draft with an explicit selection keeps its pair even if another tab changes defaults.
+    onChange(
+      thread ? next : { ...next, model: nextModel, reasoningEffort: nextEffort ?? undefined },
+    );
+  }
+  async function saveModelDefaults() {
+    if (!canSave || saving || disabled || offline) return;
+    const proposal = { selection: selectionId, state: 'saving' } as const;
+    setSaveNotice(proposal);
+    const state = await onSaveModelDefaults({
+      model,
+      reasoningEffort: effort || null,
+      modelProvider: current?.modelCatalog?.provider ?? current?.modelProvider,
+    });
+    setSaveNotice((previous) => (previous === proposal ? { ...proposal, state } : previous));
   }
   return (
     <div className="settings-panel" role="group" aria-label={t('settings:runtime_settings')}>
@@ -260,7 +270,8 @@ export function SettingsPanel({
                   rollback.permissionMode = current.permissionMode;
                 if (Object.keys(rollback).length) onLiveSettings(rollback);
               }
-              if (notice?.state === 'error') setSaveNotice(undefined);
+              setAdjustment(undefined);
+              setSaveNotice(undefined);
             }}
           >
             {thread && (changes.model !== undefined || changes.reasoningEffort !== undefined)
@@ -294,46 +305,6 @@ export function SettingsPanel({
             )}
           </div>
         )}
-      {notice && !invalidEffort && (
-        <p className="settings-defaults" data-state={notice.state} role="status">
-          {notice.resetFrom && model === notice.settings.model && (
-            <span>
-              {t('settings:effortChanged', {
-                previous: effortLabel(notice.resetFrom),
-                next:
-                  effortLabel(notice.settings.reasoningEffort ?? '') ||
-                  t('settings:global_defaults_model_effort'),
-              })}{' '}
-            </span>
-          )}
-          {notice.state === 'saving'
-            ? t('settings:saving_default_model_and_reasoning_effort')
-            : notice.state === 'saved'
-              ? t('settings:saved_as_codex_defaults_for_new_sessions')
-              : notice.state === 'overridden'
-                ? t('settings:defaults_saved_but_overridden_by_higher_priority_configuration')
-                : notice.state === 'threadOnly'
-                  ? t('settings:thread_only_model_selection')
-                  : t('settings:could_not_confirm_defaults_were_saved_pending_selections')}
-          {notice.state === 'error' && (
-            <button
-              type="button"
-              disabled={
-                disabled ||
-                saving ||
-                !retryModel ||
-                Boolean(
-                  notice.settings.reasoningEffort &&
-                  !retryModel.reasoningEfforts.includes(notice.settings.reasoningEffort),
-                )
-              }
-              onClick={() => void saveModelDefaults(notice.settings, notice.resetFrom)}
-            >
-              {t('settings:save_defaults_again')}
-            </button>
-          )}
-        </p>
-      )}
       {!thread && defaults.error && (
         <p className="settings-error" role="status">
           {displayMessage(defaults.error)}{' '}
@@ -352,6 +323,13 @@ export function SettingsPanel({
           {attachmentControl}
           <ModelSettingsPopover
             scope={sessionScope}
+            onClose={() => {
+              setSaveNotice((previous) =>
+                previous?.state === 'ok' || previous?.state === 'okOverridden'
+                  ? undefined
+                  : previous,
+              );
+            }}
             disabled={Boolean(threadLoading) || (!model && !models.length && !defaults.loading)}
             description={
               <>
@@ -377,8 +355,14 @@ export function SettingsPanel({
               settings={settings}
               current={current}
               disabled={disabled || saving || Boolean(threadLoading)}
-              onChange={onChange}
+              onChange={changeOtherSettings}
             />
+            <div className="model-scope">
+              <span>{t('settings:modelReasoning')}</span>
+              {!saved && (
+                <span>{!thread ? t('settings:draftScope') : t('settings:sessionScope')}</span>
+              )}
+            </div>
             <Select
               value={model}
               disabled={disabled || !models.length}
@@ -390,11 +374,11 @@ export function SettingsPanel({
                 if (saving) return;
                 const selected = models.find((entry) => entry.id === value);
                 if (selected) {
-                  onChange(chooseModel(settings, current, selected));
                   const pair = selectedModelDefaults(settings, current, selected);
-                  void saveModelDefaults(
-                    pair,
-                    effort && pair.reasoningEffort !== effort ? effort : undefined,
+                  changeModel(
+                    chooseModel(settings, current, selected),
+                    pair.model,
+                    pair.reasoningEffort,
                   );
                 }
               }}
@@ -441,8 +425,11 @@ export function SettingsPanel({
               }}
               onValueChange={(value) => {
                 if (saving || !selectedModel?.reasoningEfforts.includes(value)) return;
-                onChange(pendingSettings({ ...settings, reasoningEffort: value }, current));
-                void saveModelDefaults({ model, reasoningEffort: value });
+                changeModel(
+                  pendingSettings({ ...settings, reasoningEffort: value }, current),
+                  model,
+                  value,
+                );
               }}
             >
               <ControlHint
@@ -485,6 +472,58 @@ export function SettingsPanel({
                 ))}
               </SelectContent>
             </Select>
+            <div className="model-default-action">
+              {adjustedFrom && (
+                <p role="status">
+                  {t('settings:effortChanged', {
+                    previous: effortLabel(adjustedFrom),
+                    next: effortLabel(effort) || t('settings:global_defaults_model_effort'),
+                  })}
+                </p>
+              )}
+              <button
+                type="button"
+                className="model-default-save"
+                data-saved={saved}
+                disabled={
+                  disabled || offline || saving || !canSave || saved || notice === 'threadOnly'
+                }
+                onClick={() => void saveModelDefaults()}
+              >
+                {saved ? (
+                  <Check size={16} aria-hidden="true" />
+                ) : (
+                  <BookmarkPlus size={16} aria-hidden="true" />
+                )}
+                <span
+                  className="settings-defaults"
+                  data-state={notice === 'ok' ? 'saved' : notice}
+                  aria-live="polite"
+                >
+                  {notice === 'saving'
+                    ? t('settings:saving_default_model_and_reasoning_effort')
+                    : saved
+                      ? t('settings:saved_as_codex_defaults_for_new_sessions')
+                      : notice === 'failed'
+                        ? t('settings:save_defaults_again')
+                        : t('settings:setNewSessionDefaults')}
+                </span>
+              </button>
+              {notice === 'failed' && <p role="alert">{t('settings:modelDefaultsFailed')}</p>}
+              {notice === 'unknown' && (
+                <p role="status">
+                  {t('settings:could_not_confirm_defaults_were_saved_pending_selections')}
+                </p>
+              )}
+              {notice === 'threadOnly' && (
+                <p role="status">{t('settings:modelProviderMismatch')}</p>
+              )}
+              {notice === 'okOverridden' && (
+                <p role="status">
+                  {t('settings:defaults_saved_but_overridden_by_higher_priority_configuration')}
+                </p>
+              )}
+            </div>
             <ControlHint
               id={speedHintId}
               content={

@@ -40,7 +40,7 @@ test('welcome sends the first prompt with the chosen settings; project and new e
   await openModelSettings(page);
   await page.getByRole('combobox', { name: '推理强度', exact: true, includeHidden: true }).click();
   await page.getByRole('option', { name: 'high', exact: true }).click();
-  await expect(page.locator('.settings-defaults')).toContainText('已保存');
+  await expect(page.locator('.model-scope')).toContainText('仅此草稿');
   await input(page).fill('实现首条消息直接创建会话 [title-fail]');
   await page.screenshot({ path: '/tmp/issue-115-welcome.png', fullPage: true });
   await send(page).click();
@@ -62,6 +62,7 @@ test('welcome sends the first prompt with the chosen settings; project and new e
   await projectGroup(page).getByRole('button', { name: '测试项目', exact: true }).click();
   await expect(page.getByTestId('workspace-start')).toBeVisible();
   await expect(input(page)).toHaveValue('');
+  await expect(page.locator('.settings-effort')).toHaveAttribute('data-value', 'medium');
   expect(await selected(page)).toBeNull();
   await input(page).fill('新会话的草稿');
   await createThreadButton(page).click();
@@ -136,6 +137,9 @@ test('a failed first send keeps its draft and settings on the created thread and
       json: { error: { code: 'SEND_FAILED', message: '首轮发送失败，请重试' } },
     }),
   );
+  await openModelSettings(page);
+  await page.locator('.settings-effort').click();
+  await page.getByRole('option', { name: 'ultra', exact: true }).click();
   await input(page).fill('复用已经创建的会话');
   await send(page).click();
   await expect(page.locator('.error-banner.dismissible')).toContainText('首轮发送失败，请重试');
@@ -151,6 +155,9 @@ test('a failed first send keeps its draft and settings on the created thread and
   expect(requests.creates).toHaveLength(1);
   expect(requests.sends).toHaveLength(2);
   expect(requests.sends[0]!.url()).toBe(requests.sends[1]!.url());
+  await expect(page.locator('.settings-effort')).toHaveAttribute('data-value', 'ultra');
+  await createThreadButton(page).click();
+  await expect(page.locator('.settings-effort')).toHaveAttribute('data-value', 'medium');
 });
 
 test('duplicate Enter and click events cannot duplicate creation or the first prompt during either stage', async ({

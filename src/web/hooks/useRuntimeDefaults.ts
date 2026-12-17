@@ -3,6 +3,17 @@ import { useEffect, useState } from 'react';
 import type { RuntimeSettings } from '../../shared/types';
 import { api } from '../lib/api';
 
+export function notifyDefaultsChanged() {
+  try {
+    const channel = new BroadcastChannel('covro-defaults');
+    channel.postMessage('updated');
+    channel.close();
+  } catch {
+    // The listener in this tab also receives the broadcast. Fall back to local invalidation.
+    window.dispatchEvent(new Event('covro:defaults-updated'));
+  }
+}
+
 /** A project or runtime change must never show another project's defaults. */
 export function useRuntimeDefaults(projectId?: string, runtimeKey?: string) {
   const [attempt, setAttempt] = useState(0);
@@ -30,8 +41,12 @@ export function useRuntimeDefaults(projectId?: string, runtimeKey?: string) {
   useEffect(() => {
     const update = () => setAttempt((value) => value + 1);
     window.addEventListener('covro:defaults-updated', update);
-    const channel =
-      typeof BroadcastChannel === 'function' ? new BroadcastChannel('covro-defaults') : undefined;
+    let channel: BroadcastChannel | undefined;
+    try {
+      channel = new BroadcastChannel('covro-defaults');
+    } catch {
+      // Storage restrictions may also block BroadcastChannel.
+    }
     channel?.addEventListener('message', update);
     return () => {
       window.removeEventListener('covro:defaults-updated', update);

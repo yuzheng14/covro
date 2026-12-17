@@ -76,9 +76,7 @@ test('direct selectors show reported settings, keep proposals distinct and follo
   await page.screenshot({ path: '/tmp/codex-toolbar-mobile-collapsed.png', fullPage: true });
 });
 
-test('remembers new-thread defaults while keeping each existing session proposal separate', async ({
-  page,
-}) => {
+test('keeps undisturbed new-thread defaults and separate session proposals', async ({ page }) => {
   await page.goto('/');
   await confirmCompatibility(page);
   await createEmptyThread(page);
@@ -88,7 +86,7 @@ test('remembers new-thread defaults while keeping each existing session proposal
   const effort = page.getByRole('combobox', { name: '推理强度', exact: true, includeHidden: true });
   await chooseEffort(page, 'high');
   await createEmptyThread(page);
-  await expect(effort).toHaveAttribute('data-value', 'high');
+  await expect(effort).toHaveAttribute('data-value', 'medium');
   await expect(page.locator('.settings-pending')).toHaveCount(0);
   await chooseEffort(page, 'low');
   await page.locator(`[data-thread-id="${first}"]`).click();

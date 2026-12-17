@@ -11,12 +11,14 @@ export function ModelSettingsPopover({
   children,
   scope,
   disabled,
+  onClose,
 }: {
   summary: ReactNode;
   description: ReactNode;
   children: ReactNode;
   scope: string;
   disabled: boolean;
+  onClose: () => void;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -82,7 +84,10 @@ export function ModelSettingsPopover({
           role="dialog"
           aria-label={t('settings:model_settings')}
           className="model-settings-popover"
-          onBeforeToggle={(event) => setOpen(event.newState === 'open')}
+          onBeforeToggle={(event) => {
+            setOpen(event.newState === 'open');
+            if (event.newState === 'closed') onClose();
+          }}
         >
           <div className="model-settings-heading">
             <strong>{t('settings:model_settings')}</strong>

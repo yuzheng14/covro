@@ -15,17 +15,11 @@ import { message, displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import { useEffect, useLayoutEffect, useId, useRef, useState, type ClipboardEvent } from 'react';
 import { emptyDraft, imagePasteError, readImage, type MessageDraft } from '../lib/image-paste';
-import type {
-  ModelDefaults,
-  ModelDefaultsResult,
-  ModelInfo,
-  Settings,
-  ThreadView,
-} from '../../shared/types';
+import type { ModelInfo, Settings, ThreadView } from '../../shared/types';
 import { isActive } from './Status';
 import { Button } from './ui/button';
 import { Icon } from './Icon';
-import { modelSelection } from '../lib/settings';
+import { modelSelection, type SaveModelDefaults } from '../lib/settings';
 import { SettingsPanel } from './SettingsPanel';
 import { SlashCommandMenu } from './SlashCommandMenu';
 import {
@@ -72,7 +66,7 @@ interface Props {
   onSettings: (settings: Settings) => void;
   onLiveSettings: (settings: import('../../shared/types').LiveSettings) => void;
   liveSettingsPending: boolean;
-  onSaveModelDefaults: (settings: ModelDefaults) => Promise<ModelDefaultsResult | undefined>;
+  onSaveModelDefaults: SaveModelDefaults;
   savingModelDefaults: boolean;
   onSend: (
     text: string,

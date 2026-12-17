@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import type {
   ModelDefaults,
+  ModelDefaultsResult,
   ModelInfo,
   PermissionMode,
   RuntimeSettings,
@@ -95,6 +96,10 @@ export function modelSelection(
   );
   return { models, model, selectedModel, effort, invalidEffort, unavailable };
 }
+
+export type SaveModelDefaults = (
+  settings: ModelDefaults,
+) => Promise<ModelDefaultsResult['status'] | 'failed' | 'unknown'>;
 
 export function selectedModelDefaults(
   settings: Settings,

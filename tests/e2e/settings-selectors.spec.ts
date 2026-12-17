@@ -311,6 +311,7 @@ test('model and effort menus fit a 320px viewport with long model names', async 
   await expect(menu).toHaveCount(0);
   await expect(model).toHaveAttribute('data-value', 'simulated-model');
   await expect(model).toContainText('simulated-model');
+  await page.getByRole('button', { name: '设为新会话默认值' }).click();
   await expect(page.locator('.settings-defaults')).toHaveText('已保存为 Codex 新会话默认值');
   await expect(page.locator('.settings-pending')).toHaveCount(0);
   await effort.click();
