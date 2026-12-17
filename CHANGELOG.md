@@ -2,18 +2,21 @@
 
 ## [0.29.0](https://github.com/yuzheng14/covro/compare/v0.28.0...v0.29.0) (2026-12-17)
 
-
 ### Features
 
-* **conversation:** collapse Agent messages and distinguish incoming and outgoing delivery ([#616](https://github.com/yuzheng14/covro/issues/616)) ([5e2171c](https://github.com/yuzheng14/covro/commit/5e2171cb9d7f441cbf75d445b9644917ba661754)), closes [#607](https://github.com/yuzheng14/covro/issues/607)
-* **notifications:** bind alerts to the original managed tool call ([#618](https://github.com/yuzheng14/covro/issues/618)) ([512898f](https://github.com/yuzheng14/covro/commit/512898fe98c7d915d58bad1ffe3ed26d41f7fe69)), closes [#604](https://github.com/yuzheng14/covro/issues/604)
-* **notifications:** jump to the original Agent notice in conversation history ([#619](https://github.com/yuzheng14/covro/issues/619)) ([ca951b1](https://github.com/yuzheng14/covro/commit/ca951b19ac9812bdc07dd79b69a75d07fe35fe7a)), closes [#604](https://github.com/yuzheng14/covro/issues/604)
+* **conversation:** collapse messages between Agents into compact rows. Incoming messages appear on the left and outgoing messages on the right, with arrows to show direction. Expand a row to read or copy the full message. ([#616](https://github.com/yuzheng14/covro/pull/616)) ([5e2171c](https://github.com/yuzheng14/covro/commit/5e2171cb9d7f441cbf75d445b9644917ba661754)), closes [#607](https://github.com/yuzheng14/covro/issues/607)
+* **notifications:** keep separate links for identical Agent alerts in the same turn, even after the conversation reloads. ([#618](https://github.com/yuzheng14/covro/pull/618)) ([512898f](https://github.com/yuzheng14/covro/commit/512898fe98c7d915d58bad1ffe3ed26d41f7fe69)), refs [#604](https://github.com/yuzheng14/covro/issues/604)
+* **notifications:** open the original Agent notice from a system notification or an in-app alert. ([#619](https://github.com/yuzheng14/covro/pull/619)) ([ca951b1](https://github.com/yuzheng14/covro/commit/ca951b19ac9812bdc07dd79b69a75d07fe35fe7a)), closes [#604](https://github.com/yuzheng14/covro/issues/604)
 
+### Usability Improvements
+
+* **web:** keep approval controls in place on small screens and show token usage and the optional budget in the compact session goal. ([#615](https://github.com/yuzheng14/covro/pull/615)) ([780cb57](https://github.com/yuzheng14/covro/commit/780cb574efad08666afbc8e5abc8f1d93dbb6dbe)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+* **conversation:** keep your paragraph and draft selection in view when switching projects or resizing the window. Quote selected text in your draft and use the centered “Back to latest” button to return to new replies. ([#617](https://github.com/yuzheng14/covro/pull/617)) ([b2fd7e1](https://github.com/yuzheng14/covro/commit/b2fd7e10ed74994132dd2237ba756923971d3801)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
 
 ### Bug Fixes
 
-* **conversation:** keep message jumps inside the reading pane ([#614](https://github.com/yuzheng14/covro/issues/614)) ([517c9a8](https://github.com/yuzheng14/covro/commit/517c9a8f78535d020ed9aeaa748466b4ffa46c3d)), closes [#606](https://github.com/yuzheng14/covro/issues/606)
-* **conversation:** recover missing steer receipts during active turns ([#613](https://github.com/yuzheng14/covro/issues/613)) ([0447302](https://github.com/yuzheng14/covro/commit/04473023efe7beaed13a81a8903ccf4f7377be2a)), closes [#605](https://github.com/yuzheng14/covro/issues/605)
+* **conversation:** if the server has no record of a follow-up after a connection loss, you can clear the local reminder and send again. Your draft and attachments stay in place, the task keeps running and nothing is resent automatically. ([#613](https://github.com/yuzheng14/covro/pull/613)) ([0447302](https://github.com/yuzheng14/covro/commit/04473023efe7beaed13a81a8903ccf4f7377be2a)), closes [#605](https://github.com/yuzheng14/covro/issues/605)
+* **conversation:** keep the header, sidebar and composer in place when you jump to a message to check its delivery. ([#614](https://github.com/yuzheng14/covro/pull/614)) ([517c9a8](https://github.com/yuzheng14/covro/commit/517c9a8f78535d020ed9aeaa748466b4ffa46c3d)), closes [#606](https://github.com/yuzheng14/covro/issues/606)
 
 ## [0.28.0](https://github.com/yuzheng14/covro/compare/v0.27.0...v0.28.0) (2026-12-16)
 
