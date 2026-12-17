@@ -4,6 +4,7 @@ import type { Team, TeamTask } from '../../shared/teams';
 import { Button } from '../components/ui/button';
 import { canOpen, label, memberName, type TeamBoardProps } from './board';
 import { TaskEditor } from './TaskEditor';
+import { Results } from './ResultDetails';
 import './team-board.css';
 
 export type { TeamBoardProps } from './board';
@@ -53,6 +54,7 @@ function Board({ team, onCommand, onOpenSource }: TeamBoardProps) {
             })}
           </section>
         )}
+        <Results team={team} onCommand={onCommand} onOpenSource={onOpenSource} />
       </div>
       <div className="tb-bar">
         <h2>{label('tasks')}</h2>

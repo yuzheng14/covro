@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Check, ChevronRight, Copy, ExternalLink, Files } from 'lucide-react';
+import type { TeamResult, TeamResultRevision } from '../../shared/teams';
+import { Button } from '../components/ui/button';
+import { useCopyText } from '../hooks/useCopyText';
+import { t } from '../i18n';
+import { canOpen, label, memberName, type TeamBoardProps } from './board';
+import { ResultAttachment } from './ResultAttachment';
+import { BoardDialog } from './BoardDialog';
+
+type Selection = { id: string; version: number };
+
+export function Results({ team, onOpenSource, onCommand }: TeamBoardProps) {
+  const [selected, setSelected] = useState<Selection>();
+  const result = team.results.find((row) => row.id === selected?.id);
+  // A refresh may move the open revision into history. Do not silently open its successor.
+  const revision =
+    result?.version === selected?.version
+      ? result
+      : result?.history.find((r) => r.version === selected?.version);
+  if (!team.results.length) return null;
+  const unread = team.results.filter((row) => row.readVersion < row.version);
+  const seen = team.results.filter((row) => row.readVersion >= row.version);
+  return (
+    <section className="tb-results">
+      <h3>
+        <Files size={16} />
+        {label(unread.length && !seen.length ? 'newResults' : 'results')}
+      </h3>
+      {[...unread, ...seen].map((row) => (
+        <button
+          type="button"
+          key={row.id}
+          onClick={() => setSelected({ id: row.id, version: row.version })}
+        >
+          <strong>
+            {row.title}{' '}
+            {seen.length > 0 && row.version > row.readVersion && <span>{label('new')}</span>}{' '}
+            <ChevronRight size={15} />
+          </strong>
+          <span className="tb-snippet">{row.summary.trim().split('\n', 1)[0]?.slice(0, 160)}</span>
+        </button>
+      ))}
+      {result && revision && (
+        <BoardDialog title={revision.title} onClose={() => setSelected(undefined)}>
+          <div className="tb-version">
+            <span>{team.tasks.find((task) => task.id === result.taskId)?.title}</span>
+            {result.history.length > 0 && (
+              <select
+                aria-label={label('versions')}
+                value={revision.version}
+                onChange={(e) => setSelected({ id: result.id, version: Number(e.target.value) })}
+              >
+                {[result, ...result.history].map((item) => (
+                  <option key={item.version} value={item.version}>
+                    {label(item.version === result.version ? 'latest' : 'revision', {
+                      version: item.version,
+                    })}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <Revision
+            key={revision.version}
+            team={team}
+            result={result}
+            revision={revision}
+            onCommand={onCommand}
+            onOpenSource={(source) => {
+              setSelected(undefined);
+              onOpenSource(source);
+            }}
+          />
+        </BoardDialog>
+      )}
+    </section>
+  );
+}
+
+function Revision({
+  team,
+  result,
+  revision,
+  onCommand,
+  onOpenSource,
+}: TeamBoardProps & { result: TeamResult; revision: TeamResultRevision }) {
+  const { copy, feedback } = useCopyText();
+  const { summary, source, version, url } = revision;
+  const available = canOpen(team, source);
+  const link = available && url && URL.parse(url);
+  const safeLink =
+    link && ['https:', 'http:'].includes(link.protocol) && !link.username && !link.password;
+  const [failed, setFailed] = useState(false);
+  const sent = useRef(false);
+  const requestKey = useRef<string>(undefined);
+  const unread = result.readVersion < version;
+  const resultId = result.id;
+  const teamId = team.id;
+  // Wait for a visible, mounted detail. A preview, hidden tab or abandoned render sends nothing.
+  useEffect(() => {
+    if (!unread || failed) return;
+
+    let frame = 0;
+    function schedule() {
+      cancelAnimationFrame(frame);
+      if (document.visibilityState !== 'visible' || sent.current) return;
+      frame = requestAnimationFrame(async () => {
+        if (document.visibilityState !== 'visible') return;
+        sent.current = true;
+        try {
+          requestKey.current ??= crypto.randomUUID();
+          await onCommand({
+            type: 'markRead',
+            teamId,
+            resultId,
+            version,
+            requestKey: requestKey.current,
+          });
+        } catch {
+          sent.current = false;
+          setFailed(true);
+        }
+      });
+    }
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', schedule);
+    };
+  }, [unread, failed, onCommand, teamId, resultId, version]);
+
+  return (
+    <div className="tb-revision">
+      <div className="tb-summary">{summary}</div>
+      <div className="tb-copy">
+        <Button variant="secondary" onClick={() => void copy(summary)}>
+          {feedback === 'copied' ? <Check size={15} /> : <Copy size={15} />}
+          {feedback === 'copied' ? t('common:copied') : label('copy')}
+        </Button>
+        {!unread && <span role="status">{label('read')}</span>}
+        {feedback === 'failed' && <span role="alert">{label('copyFailed')}</span>}
+        {failed && unread && (
+          <span role="alert">
+            {label('unsynced')}{' '}
+            <Button variant="ghost" size="sm" onClick={() => setFailed(false)}>
+              {label('retry')}
+            </Button>
+          </span>
+        )}
+      </div>
+      <div className="tb-sources">
+        {safeLink && (
+          <a href={link.href} target="_blank" rel="noopener noreferrer">
+            <ExternalLink size={15} /> {link.host}
+            {link.pathname === '/' ? '' : link.pathname}
+          </a>
+        )}
+        {url && !safeLink && <span>{label('linkUnavailable')}</span>}
+        <ResultAttachment revision={revision} available={available} />
+        <Button variant="ghost" disabled={!available} onClick={() => onOpenSource(source)}>
+          <ArrowUpRight size={16} />
+          {available
+            ? label(source.itemId || source.turnId ? 'original' : 'fromSession', {
+                name: memberName(team, source.threadId),
+              })
+            : label('sourceUnavailable')}
+        </Button>
+      </div>
+    </div>
+  );
+}
