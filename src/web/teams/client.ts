@@ -89,6 +89,7 @@ export class TeamsClient {
         status.waitingCount = snapshot.waitingCount;
       }
       this.publish({ ...this.state, status, snapshot, readFailed: false });
+      return snapshot;
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof HttpError && [401, 403, 404].includes(error.status)) {

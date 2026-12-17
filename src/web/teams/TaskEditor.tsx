@@ -1,0 +1,182 @@
+import { useRef, useState } from 'react';
+import type { TeamTask, TeamTaskStatus } from '../../shared/teams';
+import { Button } from '../components/ui/button';
+import { t } from '../i18n';
+import { BoardDialog } from './BoardDialog';
+import { label, memberName, taskChange, taskDraft, type TeamBoardProps } from './board';
+
+export function TaskEditor({
+  team,
+  task,
+  onCommand,
+  onClose,
+  onReload,
+}: Pick<TeamBoardProps, 'team' | 'onCommand'> & {
+  task?: TeamTask;
+  onClose: () => void;
+  onReload: (task: TeamTask) => void;
+}) {
+  const [draft, setDraft] = useState(() => taskDraft(task));
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const pending = useRef(false);
+  const attempt = useRef<{ body: string; key: string }>(undefined);
+  const assigned = draft.assigneeThreadId;
+  const reassigned = task && assigned !== task.assigneeThreadId;
+  const unavailable =
+    assigned !== null && !team.members.some((m) => m.threadId === assigned && m.available);
+  const latest = task && team.tasks.find((t) => t.id === task.id);
+  const stale = task && latest?.version !== task.version;
+  const change = taskChange(team.id, task, draft);
+  const disabled = !change || !!stale || !!unavailable || busy;
+  function edit(patch: Partial<typeof draft>) {
+    setFailed(false);
+    setDraft({ ...draft, ...patch });
+  }
+  async function save() {
+    if (disabled || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const body = JSON.stringify(change);
+      if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() };
+      await onCommand({ ...change, requestKey: attempt.current.key });
+      onClose();
+    } catch {
+      setFailed(true);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <BoardDialog title={label(task ? 'edit' : 'create')} onClose={onClose} busy={busy}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <fieldset disabled={busy}>
+          <label>
+            {label('title')}
+            <textarea
+              rows={2}
+              required
+              maxLength={300}
+              value={draft.title}
+              onChange={(e) => edit({ title: e.target.value })}
+            />
+          </label>
+          <label className={task && !reassigned ? 'tb-half' : undefined}>
+            {label('assignee')}
+            <select
+              value={assigned ?? ''}
+              onChange={(e) => edit({ assigneeThreadId: e.target.value || null })}
+            >
+              <option value="">{label('unassigned')}</option>
+              {unavailable && (
+                <option disabled value={assigned}>
+                  {label('unavailable')}
+                </option>
+              )}
+              {team.members
+                .filter((m) => m.available)
+                .map((m) => (
+                  <option key={m.threadId} value={m.threadId}>
+                    {memberName(team, m.threadId)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {task && !reassigned && (
+            <label className="tb-half">
+              {label('status')}
+              <select
+                value={draft.status}
+                onChange={(e) => edit({ status: e.target.value as TeamTaskStatus })}
+              >
+                {task.status === 'unassigned' && (
+                  <option value="unassigned">{label('unassigned')}</option>
+                )}
+                {task.status === 'assigned' && (
+                  <option value="assigned">{label('assigned')}</option>
+                )}
+                {assigned && <option value="in_progress">{label('in_progress')}</option>}
+                {assigned && <option value="blocked">{label('blocked')}</option>}
+                <option value="done">{label('done')}</option>
+                <option value="cancelled">{label('cancelled')}</option>
+              </select>
+            </label>
+          )}
+          {task && !reassigned && draft.status === 'blocked' && (
+            <>
+              <label className={draft.kind === 'other' ? 'tb-half' : undefined}>
+                {label('waiting')}
+                <select
+                  value={draft.kind}
+                  onChange={(e) => edit({ kind: e.target.value === 'user' ? 'user' : 'other' })}
+                >
+                  <option value="user">{label('user')}</option>
+                  <option value="other">{label('other')}</option>
+                </select>
+              </label>
+              {draft.kind === 'other' && (
+                <label className="tb-half">
+                  {label('target')}
+                  <input
+                    required
+                    maxLength={200}
+                    value={draft.target}
+                    onChange={(e) => edit({ target: e.target.value })}
+                  />
+                </label>
+              )}
+              <label>
+                {label('reason')}
+                <textarea
+                  required
+                  rows={2}
+                  maxLength={2000}
+                  value={draft.reason}
+                  onChange={(e) => edit({ reason: e.target.value })}
+                />
+              </label>
+            </>
+          )}
+          <label>
+            {label('next')}
+            <textarea
+              rows={2}
+              maxLength={2000}
+              value={draft.nextStep}
+              onChange={(e) => edit({ nextStep: e.target.value })}
+            />
+          </label>
+          {(!task || reassigned) && <p>{label('recordOnly')}</p>}
+          {unavailable && <p role="alert">{label('replace')}</p>}
+          {stale ? (
+            <p role="alert">{label('stale')}</p>
+          ) : (
+            failed && <p role="alert">{label('failed')}</p>
+          )}
+        </fieldset>
+        <div className="tb-actions">
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
+            {t('common:cancel')}
+          </Button>
+          {stale && latest ? (
+            <Button disabled={busy} onClick={() => onReload(latest)}>
+              {label('reload')}
+            </Button>
+          ) : (
+            <Button type="submit" disabled={disabled}>
+              {busy ? t('common:saving') : label(task ? 'save' : 'create')}
+            </Button>
+          )}
+        </div>
+      </form>
+    </BoardDialog>
+  );
+}

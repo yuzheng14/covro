@@ -2,5 +2,14 @@
   "experiments": "Experimental features",
   "description": "Group existing sessions across projects to track work and share results. This applies to the whole instance. Turning it off keeps team records and leaves sessions running.",
   "readFailed": "Couldn’t refresh Teams.",
-  "saveFailed": "Couldn’t confirm the change. Check the latest state before trying again."
+  "saveFailed": "Couldn’t confirm the change. Check the latest state before trying again.",
+  "oneResult": "{{n}} new result",
+  "results": "{{n}} new results",
+  "waiting": "{{n}} pending",
+  "oneMember": "1 leader · {{n}} member",
+  "members": "1 leader · {{n}} members",
+  "switch": "Switch team",
+  "empty": "No teams yet",
+  "missing": "Opened the session, but the original message couldn’t be found.",
+  "unavailable": "Session unavailable"
 }
