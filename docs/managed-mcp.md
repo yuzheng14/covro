@@ -110,6 +110,88 @@ failed tool calls automatically.
 
 若运行进程缺少环境变量，请先补齐服务环境，再安排[空闲重启](service-restart.md)。重载时 Covro 和 Codex app-server 进程继续运行，个别 MCP 服务可能重新连接或启动。Covro 不改写或监听配置文件，不自动重试重载或重放工具调用。
 
+## Experimental Teams
+
+Teams starts off. Enable it in **Settings → Experimental features → Teams**,
+then select existing sessions as leader and members. Only the user can change
+the switch, manage membership or mark a result version read.
+
+Managed sessions receive the four tool definitions even while Teams is off.
+Codex can cache its tool catalog. After enabling Teams, ask the same session to
+call `list_team_tasks` with `{}`. A session saved before the upgrade can resume
+normally on the upgraded gateway. Neither case requires a new conversation.
+If the definitions are missing, verify the running build with `get_instance_info`
+and check the [manual reload instructions](#reload-mcp-and-plugin-configuration).
+No tool refresh or model run is triggered by the switch.
+
+### From assignment to delivery
+
+1. **Find the work.** `list_team_tasks` returns the caller's teams, assignments,
+   next steps, blockers and current result titles with IDs and versions. Leaders
+   also see the roster and all tasks in their teams. Filter with `team_id` or
+   `task_id`. Pass `result_id` to read the latest conclusion and available links.
+   An Agent read leaves the user's unread count unchanged.
+2. **Assign explicitly requested work.** The leader calls `create_team_task` with
+   `team_id`, `title`, `assignee_thread_id` (a member ID or `null`) and optionally
+   `next_step`. A new assignment starts as `assigned`. Use `send_session_message`
+   separately when the member should receive instructions. Creating or
+   reassigning a task never starts a turn or queues input.
+3. **Take the task.** The assignee calls `update_team_task` with `team_id`,
+   `task_id`, the current task `expected_version` and `status: "in_progress"`.
+   Update just the changed fields. Only a leader can change `title` or
+   `assignee_thread_id`. Report meaningful changes with `next_step`.
+4. **Share a usable result.** The current assignee calls `publish_team_result`
+   with the current task version. Publishing keeps the task running. For example,
+   after accepting a task at version 1, use the version returned by that update.
+
+```json
+{
+  "team_id": "release-team",
+  "task_id": "announcement",
+  "expected_task_version": 2,
+  "request_key": "05211735-fc71-4e62-90fb-91b1b6b68609",
+  "title": "Release announcement",
+  "summary": "The announcement is ready to copy. The screenshots are still being reviewed."
+}
+```
+
+Replace the example IDs and key. Optional `url` and `file_path` fields link to
+an HTTP(S) page without embedded credentials or an accessible file in the
+publishing workspace. Covro stores a reference to the file. It does not copy
+the file into backups. Only the originating session can retrieve the path via
+MCP, even when two unassigned sessions both have a null project ID. An
+unavailable file can leave the summary visible with `file_unavailable: true`.
+
+To revise the same card, include both `result_id` and the current **result**
+`expected_version`, keep `expected_task_version` current and supply the complete
+replacement content, including links to retain. Omit both result fields for
+a new card. Use `done` or `cancelled` in a separate task update when appropriate.
+
+For a blocker, set `status` to `blocked` and pass `waiting` with `kind` (`user`
+or `other`), a `reason` and a `target` for `other`. Open the blocker on the board to go back
+to the turn that reported it. A retry with the same key and arguments keeps
+the original location. After confirming resolution,
+set the new status and `waiting: null`. Reading a result never resolves a blocker
+or approves a request. Ordinary progress stays out of the leader's chat.
+Use `notify_user` for a deliberate alert and `send_session_message` for direct
+coordination. Both retain their existing behavior.
+
+### Approvals and recovery
+
+Every Teams write requires a unique `request_key` chosen **before** the first
+call. Use a UUID. A receipt returns the key, resource IDs, the resulting version
+and `replayed`. If a reply is lost, repeat the same tool with identical arguments
+and key from the same session, even under a new native call ID. A changed payload
+can produce `TEAM_REQUEST_CONFLICT`. After `TEAM_VERSION_CONFLICT`, read current
+versions before deciding whether to submit a new change.
+
+Normal Codex approvals apply, including when checking a receipt. Each call
+requires a matching native tool invocation and current access. Reassignment
+or removal revokes the former assignee's access to that work and its receipts.
+While disabled, Teams rejects reads, writes and receipt checks with
+`TEAMS_DISABLED`. Existing records remain stored for re-enabling. Text already
+returned to a conversation remains part of its history.
+
 ## Current-session loops
 
 | Tool          | Input                                                                                                          | Result                                                                 |
@@ -167,7 +249,7 @@ entry. Neither global nor project Codex/MCP configuration is written. Independen
 app-server processes do not automatically obtain this entry, including when they
 resume a conversation created in Covro.
 
-The reload, loop, session discovery, archive, messaging, and notification tools are advertised only when the
+The Teams, reload, loop, session discovery, archive, messaging and notification tools are advertised only when the
 request carries the bearer credential injected into the managed app-server process
 environment. Before each operation,
 Covro matches the request's thread ID and call ID, tool name, and arguments to a

@@ -1,17 +1,15 @@
 import { withAgentNotifications } from '../../src/server/agent-notifications.js';
 import { hashedOperationKey } from '../../src/server/mcp/tools.js';
-import { afterEach, expect, it, vi } from 'vitest';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { expect, it, vi } from 'vitest';
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { packageInfo } from '../../src/cli/paths.js';
-import { ManagedMcpCalls, type ManagedSessionTool } from '../../src/codex/managed-mcp.js';
-import type { ThreadItem } from '../../src/codex/generated/v2/ThreadItem.js';
 import type { Operation, ServerMessage } from '../../src/shared/types.js';
 import type { SessionLoop } from '../../src/shared/session-loop.js';
 import { GatewayService } from '../../src/server/service.js';
 import { captureLogger } from '../fixtures/logging.js';
 import { startManagedMcp } from '../../src/server/mcp/server.js';
 import type { ManagedRestartController } from '../../src/server/restart-continuation.js';
+import { cleanup, setup, setupManaged } from './managed-mcp-helpers.js';
 import { deferred, harness, operationId } from './domain-helpers.js';
 import { AppError } from '../../src/shared/errors.js';
 import { CodexError } from '../../src/codex/transport.js';
@@ -20,33 +18,6 @@ import { startGateway } from '../../src/server/main.js';
 import { parseConfig } from '../../src/server/config.js';
 import { join } from 'node:path';
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs';
-
-const cleanup: (() => Promise<void> | void)[] = [];
-afterEach(async () => {
-  vi.restoreAllMocks();
-  for (const close of cleanup.splice(0).reverse()) await close();
-});
-
-async function setup(
-  logger?: ReturnType<typeof captureLogger>['logger'],
-  withUnassigned = false,
-  restart?: ManagedRestartController,
-) {
-  const ctx = harness(logger, { withUnassigned });
-  cleanup.push(ctx.close);
-  const mcp = await startManagedMcp({
-    service: () => ctx.service,
-    instance: { build: packageInfo, updates: {}, diagnostics: () => ctx.codex.diagnostics() },
-    publicOrigin: 'http://127.0.0.1:8787',
-    logger,
-    restart,
-  });
-  cleanup.push(mcp.close);
-  const client = new Client({ name: 'covro-test', version: '1' });
-  cleanup.push(() => client.close());
-  await client.connect(new StreamableHTTPClientTransport(new URL(mcp.url)));
-  return { ...ctx, mcp, client };
-}
 
 it('supports standard MCP discovery without authentication and advertises exactly the confirmed tools', async () => {
   const { client, mcp } = await setup();
@@ -198,7 +169,7 @@ it('does not send the first prompt when the requested mute cannot be saved', asy
 });
 
 it('binds a single independent workspace for null, with a navigable receipt and managed messaging', async () => {
-  const { client, call, codex, service, directory, session } = await setupLoops({
+  const { client, call, codex, service, directory, session } = await setupManaged({
     withUnassigned: true,
   });
   const args = { project_id: null, prompt: 'Independent review', request_key: operationId() };
@@ -417,88 +388,6 @@ it('binds the endpoint to the gateway lifecycle without exposing it on browser H
   await expect(fetch(runtime.mcp.url)).rejects.toThrow();
 });
 
-type ToolArguments = Record<string, string | number | boolean | null>;
-
-async function setupLoops({
-  withUnassigned = false,
-  restart,
-}: { withUnassigned?: boolean; restart?: ManagedRestartController } = {}) {
-  const logging = captureLogger();
-  const ctx = await setup(logging.logger, withUnassigned, restart);
-  const client = new Client({ name: 'managed-codex-test', version: '1' });
-  cleanup.push(() => client.close());
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(ctx.mcp.url), {
-      requestInit: { headers: { Authorization: `Bearer ${ctx.mcp.token}` } },
-    }),
-  );
-  const registry = new ManagedMcpCalls();
-  Object.assign(ctx.codex, { managedSessionCall: registry.match.bind(registry) });
-
-  async function startSession(projectId: string | null = 'project') {
-    const created = await ctx.service.createThread(projectId, { clientOperationId: operationId() });
-    const { threadId } = created.result as { threadId: string };
-    const saved = await ctx.service.startTurn(threadId, {
-      clientOperationId: operationId(),
-      text: 'Save thread',
-    });
-    ctx.codex.complete(threadId, (saved.result as { turnId: string }).turnId);
-    const active = await ctx.service.startTurn(threadId, {
-      clientOperationId: operationId(),
-      text: 'Manage loops',
-    });
-    return { threadId, turnId: (active.result as { turnId: string }).turnId };
-  }
-  const session = await startSession();
-  const other = await startSession();
-
-  function observe(
-    owner: typeof session,
-    callId: string,
-    tool: ManagedSessionTool,
-    args: ToolArguments,
-    state?: { started?: boolean; server?: string },
-  ) {
-    const item: ThreadItem = {
-      id: callId,
-      type: 'mcpToolCall',
-      server: state?.server ?? ctx.mcp.name,
-      tool,
-      status: 'inProgress',
-      arguments: args,
-      environmentId: null,
-      appContext: null,
-      mcpAppUi: null,
-      pluginId: null,
-      readOnlyHint: null,
-      result: null,
-      error: null,
-      durationMs: null,
-    };
-    registry.observe(ctx.mcp.name, owner.threadId, owner.turnId, item, state?.started ?? true);
-  }
-  function call(
-    name: ManagedSessionTool,
-    args: ToolArguments = {},
-    owner = session,
-    callId = operationId(),
-  ) {
-    observe(owner, callId, name, args);
-    return client.callTool({ name, arguments: args, _meta: { threadId: owner.threadId, callId } });
-  }
-  return {
-    ...ctx,
-    session,
-    other,
-    startSession,
-    managed: client,
-    registry,
-    observe,
-    call,
-    records: logging.records,
-  };
-}
-
 function mutationReceipt(reply: Awaited<ReturnType<Client['callTool']>>) {
   const body = reply.structuredContent as {
     status: string;
@@ -517,7 +406,7 @@ it('takes restart identity from a live managed call and rejects forged selectors
       source: capture(),
     }),
   );
-  const { client, managed, codex, observe, session, other } = await setupLoops({
+  const { client, managed, codex, observe, session, other } = await setupManaged({
     restart: { scheduleManaged },
   });
   Object.assign(codex, {
@@ -560,7 +449,7 @@ it('takes restart identity from a live managed call and rejects forged selectors
 
 it('exposes loop tools only to the owned transport and verifies a live turn, server, tool and arguments', async () => {
   const { client, managed, mcp, observe, session, other, service, codex, records } =
-    await setupLoops();
+    await setupManaged();
   expect((await managed.listTools()).tools.map((tool) => tool.name)).toEqual([
     'list_projects',
     'create_session',
@@ -574,6 +463,10 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
     'list_loops',
     'create_loop',
     'update_loop',
+    'list_team_tasks',
+    'create_team_task',
+    'update_team_task',
+    'publish_team_result',
   ]);
   const args = { prompt: 'Confidential loop prompt', interval_minutes: 60 };
   const callId = operationId();
@@ -636,7 +529,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
 });
 
 it('shares version checks and persisted loop state with the browser and keeps the current turn running', async () => {
-  const { call, service, session, other, codex, store, projects } = await setupLoops();
+  const { call, service, session, other, codex, store, projects } = await setupManaged();
   const created = await call('create_loop', { prompt: 'Check CI', interval_minutes: 5 });
   const loop = mutationReceipt(created).loop;
   expect((await call('list_loops')).structuredContent).toEqual({ loops: [loop] });
@@ -747,7 +640,7 @@ it('shares version checks and persisted loop state with the browser and keeps th
 });
 
 it('archives through MCP, discovers the saved target, and restores it without acquiring a writer', async () => {
-  const { call, codex, service, session, other, records } = await setupLoops();
+  const { call, codex, service, session, other, records } = await setupManaged();
   codex.complete(other.threadId, other.turnId);
   const events: ServerMessage[] = [];
   service.subscribeOverview((event) => events.push(event));
@@ -827,7 +720,7 @@ it('requires a trusted caller and respects workspace, execution, approval and lo
     other,
     startSession,
     records,
-  } = await setupLoops();
+  } = await setupManaged();
   const args = { target_thread_id: other.threadId };
   const callId = operationId();
   const params = {
@@ -903,7 +796,7 @@ it('requires a trusted caller and respects workspace, execution, approval and lo
 });
 
 it('rejects an archive whose trusted call ends during the target check', async () => {
-  const { call, codex, session, other } = await setupLoops();
+  const { call, codex, session, other } = await setupManaged();
   codex.complete(other.threadId, other.turnId);
   const metadata = await codex.readThreadMetadata(other.threadId);
   const checking = deferred<typeof metadata>();
@@ -920,7 +813,7 @@ it('rejects an archive whose trusted call ends during the target check', async (
 });
 
 it('shares the Web lifecycle lock and replays a pending or lost native receipt without redispatching', async () => {
-  const { call, codex, service, other } = await setupLoops();
+  const { call, codex, service, other } = await setupManaged();
   codex.complete(other.threadId, other.turnId);
   const args = { target_thread_id: other.threadId, request_key: operationId() };
   const archiveOriginal = codex.archiveThread.bind(codex);
@@ -965,7 +858,7 @@ it('shares the Web lifecycle lock and replays a pending or lost native receipt w
 });
 
 it('delivers to an idle session, queues a reply into the active turn, and restores attribution from durable identity', async () => {
-  const { call, codex, service, session, other, store, projects } = await setupLoops();
+  const { call, codex, service, session, other, store, projects } = await setupManaged();
   codex.complete(other.threadId, other.turnId);
   const message = '  Progress?\nSource: a label embedded in the body  ';
   const send = {
@@ -1062,7 +955,7 @@ it('delivers to an idle session, queues a reply into the active turn, and restor
 });
 
 it('rejects unauthorized identities and targets and reconciles a lost receipt without another dispatch', async () => {
-  const { call, observe, managed, client, codex, service, session, other } = await setupLoops();
+  const { call, observe, managed, client, codex, service, session, other } = await setupManaged();
   const send = {
     target_thread_id: other.threadId,
     message: 'Work update',
@@ -1156,7 +1049,7 @@ it('rejects unauthorized identities and targets and reconciles a lost receipt wi
 
 it('discovers unarchived peers in the calling workspace by default and supports explicit scope and archive filters', async () => {
   const { call, codex, directory, managed, other, projects, service, session, startSession } =
-    await setupLoops({ withUnassigned: true });
+    await setupManaged({ withUnassigned: true });
   const { tools } = await managed.listTools();
   expect(tools.find((tool) => tool.name === 'list_sessions')?.annotations?.readOnlyHint).toBe(true);
 
@@ -1214,7 +1107,7 @@ it('discovers unarchived peers in the calling workspace by default and supports 
 
 it('validates a live discovery caller and forwards native search and pagination within its scope', async () => {
   const { call, client, codex, managed, observe, other, projects, records, session } =
-    await setupLoops();
+    await setupManaged();
   const args = { query: 'Release checklist' };
   const callId = operationId();
   const params = {
@@ -1250,7 +1143,7 @@ it('validates a live discovery caller and forwards native search and pagination 
 
 it('publishes one live agent notification per request key and keeps the managed turn active', async () => {
   const { call, client, managed, observe, records, service, session, other, store, startSession } =
-    await setupLoops({ withUnassigned: true });
+    await setupManaged({ withUnassigned: true });
   const notices: ServerMessage[] = [];
   const stop = service.subscribeOverview((event) => {
     if (event.type === 'event' && event.kind === 'agentNotification') notices.push(event);
@@ -1343,7 +1236,7 @@ it('publishes one live agent notification per request key and keeps the managed 
 });
 
 it('anchors same-text notifications to their first acknowledged calls across history reads', async () => {
-  const { call, codex, service, session, other, store } = await setupLoops();
+  const { call, codex, service, session, other, store } = await setupManaged();
   const notices: ServerMessage[] = [];
   const stop = service.subscribeOverview((event) => {
     if (event.type === 'event' && event.kind === 'agentNotification') notices.push(event);
@@ -1400,7 +1293,7 @@ it('anchors same-text notifications to their first acknowledged calls across his
 });
 
 it('leaves legacy notification receipts without an item identity as ordinary tool calls', async () => {
-  const { session, store, codex, call } = await setupLoops();
+  const { session, store, codex, call } = await setupManaged();
   const args = { title: 'Old', message: 'Notice', request_key: operationId() };
   const itemId = operationId();
   const id = hashedOperationKey('covro.agent.notification', session.threadId, args.request_key);
@@ -1431,7 +1324,7 @@ it('leaves legacy notification receipts without an item identity as ordinary too
 
 it('requires an authenticated, live reload_mcp_config call and accepts no selectors or overrides', async () => {
   const { client, managed, mcp, codex, other, session, observe, service, records } =
-    await setupLoops();
+    await setupManaged();
   const name = 'reload_mcp_config';
   const callId = operationId();
   const request = { name, _meta: { threadId: session.threadId, callId } };
@@ -1522,7 +1415,7 @@ it('requires an authenticated, live reload_mcp_config call and accepts no select
 });
 
 it('shares reload_mcp_config with Web and a second active session while preserving each receipt', async () => {
-  const { call, session, other, service, codex, records } = await setupLoops();
+  const { call, session, other, service, codex, records } = await setupManaged();
   const connected = { status: 'reloaded', servers: [{ name: 'docs', status: 'connected' }] };
   const partial = { status: 'partial', servers: [{ name: 'browser', status: 'failed' }] };
   const gate = deferred<void>();
@@ -1555,7 +1448,7 @@ it('shares reload_mcp_config with Web and a second active session while preservi
 });
 
 it('never repeats reload_mcp_config on timeout or exposes raw failures or expired caller results', async () => {
-  const { codex, call, session, observe, records } = await setupLoops();
+  const { codex, call, session, observe, records } = await setupManaged();
   const pending = deferred<void>();
   const verify = vi.fn(async () => {
     await pending.promise;
