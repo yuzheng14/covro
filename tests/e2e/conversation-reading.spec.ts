@@ -20,6 +20,17 @@ const position = (page: Page) =>
     return Math.round(heading.getBoundingClientRect().top - top);
   });
 
+async function expectLatestButton(page: Page) {
+  const latest = page.getByRole('button', { name: '回到最新内容', exact: true });
+  await expect(latest).toBeInViewport({ ratio: 1 });
+  await expect(latest).toHaveText('回到最新内容');
+  const button = (await latest.boundingBox())!;
+  const box = (await reader(page).boundingBox())!;
+  expect(button.width).toBeGreaterThan(button.height * 2);
+  expect(button.x + button.width / 2).toBeCloseTo(box.x + box.width / 2, 0);
+  expect(box.y + box.height - button.y - button.height).toBeCloseTo(14, 0);
+}
+
 async function startReading(page: Page, streaming = false) {
   await page.goto('/');
   await confirmCompatibility(page);
@@ -49,16 +60,13 @@ test('follows a visible paragraph through reflow, streamed output and switching 
   await startReading(page, true);
   const id = await page.locator('.thread-selected').getAttribute('data-thread-id');
   await draft(page).fill('复核中，继续保留草稿');
-  await expect(page.locator('.back-to-bottom')).toHaveAttribute('data-updated', 'true');
+  await expectLatestButton(page);
   await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
   const check = async () => {
     await expect.poll(() => shellOverflow(page)).toBe(0);
     await expect.poll(async () => Math.abs((await position(page)) - 56)).toBeLessThanOrEqual(1);
     await expect(marker(page)).toBeInViewport({ ratio: 0.99 });
-    const latest = (await page.locator('.back-to-bottom').boundingBox())!;
-    const sticky = (await page.locator('.sticky-prompt').boundingBox())!;
-    expect(sticky.x + sticky.width).toBeLessThanOrEqual(latest.x);
-    expect(latest.y + latest.height).toBeLessThanOrEqual((await marker(page).boundingBox())!.y);
+    await expectLatestButton(page);
   };
   await check();
   for (const width of [390, 320, 761, 1180, 1440]) {
@@ -83,7 +91,7 @@ test('follows a visible paragraph through reflow, streamed output and switching 
   await expect(page.locator('.turn-completion')).toBeInViewport();
 });
 
-test('keeps the latest action outside the text at the first prompt and after a small scroll', async ({
+test('centers the labeled latest button over the reader with or without a pinned prompt', async ({
   page,
 }) => {
   await startReading(page);
@@ -91,13 +99,11 @@ test('keeps the latest action outside the text at the first prompt and after a s
   const latest = page.locator('.back-to-bottom');
   await page.locator('.sticky-prompt').press('Enter');
   await expect(page.locator('.sticky-prompt')).toHaveCount(0);
-  await expect(latest).toBeInViewport();
-  const box = (await reader(page).boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual((await latest.boundingBox())!.y);
+  await expectLatestButton(page);
   await latest.press('Enter');
   await expect(latest).toHaveCount(0);
   await reader(page).evaluate((el) => (el.scrollTop -= 48));
-  await expect(latest).toBeInViewport();
+  await expectLatestButton(page);
   await expect.poll(() => shellOverflow(page)).toBe(0);
 });
 

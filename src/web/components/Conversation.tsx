@@ -464,16 +464,6 @@ function ConversationContent({
     const previous = questionReplies.get(reply.questionItemId) ?? [];
     questionReplies.set(reply.questionItemId, [...previous, reply]);
   }
-  const lastItem = latestTurn?.items.at(-1);
-  const latest = JSON.stringify([
-    latestTurn?.id,
-    latestTurn?.status,
-    lastItem?.id,
-    lastItem?.text?.length,
-    latestTurn?.items.length,
-  ]);
-  const [lastSeen, setLastSeen] = useState(latest);
-  const hasUpdates = showBottom && lastSeen !== latest;
   const locale = currentLocale();
   const maintainPosition = useCallback(() => {
     const box = containerRef.current;
@@ -546,7 +536,6 @@ function ConversationContent({
     const end = endRef.current;
     stickToBottom.current =
       !!end && end.getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom + 1;
-    if (!showBottom && !stickToBottom.current) setLastSeen(latest);
     setShowBottom(!stickToBottom.current);
     if (thread) {
       readingPositions.delete(thread.id);
@@ -556,7 +545,7 @@ function ConversationContent({
           readingPositions.delete(readingPositions.keys().next().value!);
       }
     }
-  }, [history, thread, readingPositions, showBottom, latest]);
+  }, [history, thread, readingPositions]);
   function startReading() {
     restoringPosition.current = false;
     userScrolled.current = true;
@@ -899,8 +888,6 @@ function ConversationContent({
         {showBottom && (
           <Button
             className="back-to-bottom"
-            aria-label={t('conversation:back_to_latest')}
-            data-updated={hasUpdates || undefined}
             variant="secondary"
             size="sm"
             onClick={() => {
@@ -913,10 +900,8 @@ function ConversationContent({
               scrollToConversationEnd(containerRef.current, endRef.current);
             }}
           >
-            <Icon name="down" size={17} />
-            <span aria-live="polite">
-              {t(hasUpdates ? 'conversation:new_output' : 'conversation:back_to_latest')}
-            </span>
+            <Icon name="down" size={15} />
+            {t('conversation:back_to_latest')}
           </Button>
         )}
       </div>

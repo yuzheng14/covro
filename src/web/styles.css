@@ -2202,67 +2202,12 @@ svg {
 .turn-diff > span {
   font-size: 13px;
 }
-.conversation-viewport {
-  --latest-width: 132px;
-  --latest-edge: max(var(--workspace-gutter), (100% - var(--workspace-max-width)) / 2);
-}
-/* Mask scrolled text in the gap between the two pinned controls. */
-.sticky-prompt-slot:has(.sticky-prompt)::before {
-  content: '';
+.back-to-bottom {
   position: absolute;
-  inset: 0 var(--reading-gutter) auto;
-  height: var(--prompt-sticky-height);
-  background: var(--surface);
-  pointer-events: none;
-  z-index: -1;
-}
-.conversation-viewport:has(.back-to-bottom) .sticky-prompt {
-  width: calc(100% - var(--latest-width) - 4px);
-}
-.conversation-viewport .back-to-bottom {
-  position: absolute;
-  right: var(--latest-edge);
-  bottom: 0;
-  z-index: 3;
-  height: var(--prompt-sticky-height);
-  width: var(--latest-width);
-  padding: 0 6px;
-  box-shadow: 0 2px 5px #243d2810;
-}
-/* Before the first prompt pins, keep the action clear of pagination and text. */
-.conversation-viewport:has(.back-to-bottom):not(:has(.sticky-prompt)) .conversation-scroll {
-  margin-bottom: calc(var(--prompt-sticky-height) + 4px);
-}
-.conversation-viewport:has(.sticky-prompt) .back-to-bottom {
-  top: 0;
-  bottom: auto;
-  border-radius: 0 0 8px 8px;
-}
-.conversation-viewport .back-to-bottom[data-updated] {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-@media (max-width: 760px) {
-  .conversation-viewport {
-    --latest-width: 44px;
-  }
-  .conversation-viewport .back-to-bottom > span {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
-  .back-to-bottom[data-updated]::after {
-    content: '';
-    width: 5px;
-    height: 5px;
-    background: currentColor;
-    border-radius: 50%;
-    position: absolute;
-    right: 6px;
-    top: 6px;
-  }
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 3px 15px #18321f12;
 }
 .bottom-region {
   --input-gutter: var(--workspace-gutter, 38px);
