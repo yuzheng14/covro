@@ -1,7 +1,9 @@
 {
   "agent_message_from": "来自其他 Agent",
   "agent_message_to": "发给其他 Agent",
-  "agent_message_target_title_unavailable": "会话名称不可用",
+  "agent_message_target_title_unavailable": "会话 · {{v0}}",
+  "agent_message_copy": "复制原文",
+  "agent_message_copy_failed": "复制失败，请选中原文手动复制。",
   "agent_message_pending": "正在投递",
   "agent_message_queued": "已排队",
   "agent_message_delivered": "已送达",
