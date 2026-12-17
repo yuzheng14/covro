@@ -53,8 +53,10 @@ export function Status({
       ) : (
         <span className="status-dot" />
       )}
-      {offline && isActive(status) ? t('common:last_known') : ''}
-      {label ?? runStatusLabels[status]}
+      <span className="status-label">
+        {offline && isActive(status) ? t('common:last_known') : ''}
+        {label ?? runStatusLabels[status]}
+      </span>
     </>
   );
   return onClick ? (

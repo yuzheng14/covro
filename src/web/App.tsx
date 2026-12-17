@@ -11,12 +11,12 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ArrowLeft, ChevronRight, FolderOpen, Menu, Pencil, WifiOff } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Menu, Pencil, WifiOff } from 'lucide-react';
 import type { Settings, ThreadSummary, ReviewTarget, PendingUserMessage } from '../shared/types';
 import { useCommandPrompt } from './hooks/useCommandPrompt';
 import { ReviewTargetDialog } from './components/ReviewTargetDialog';
 import { SessionLoopDialog } from './components/SessionLoopDialog';
-import { ThreadGoalDialog, GoalSummary } from './components/ThreadGoalDialog';
+import { ThreadGoalDialog, GoalBanner } from './components/ThreadGoalDialog';
 import { CommandDialog } from './components/CommandDialog';
 import { GuardianDenialsDialog } from './components/GuardianDenialsDialog';
 import { WorkspaceDiffDialog } from './components/WorkspaceDiffDialog';
@@ -775,15 +775,22 @@ export function App() {
       (thread?.status === 'waitingInput' && !waitingApproval)) && (
       <Status status="waitingInput" offline={offline} />
     ));
-  const waitingStatuses = (
-    <>
-      {waitingApproval && <Status status="waitingApproval" offline={offline} />}
-      {waitingInput}
-    </>
-  );
-  const sessionStatus = thread && !['waitingApproval', 'waitingInput'].includes(thread.status) && (
-    <Status status={thread.status} offline={offline} />
-  );
+  const sessionStatus = waitingApproval ? (
+    <Status
+      status="waitingApproval"
+      offline={offline}
+      label={compactHeader ? t('workspace:approval_short') : undefined}
+    />
+  ) : thread && thread.status !== 'waitingInput' && !(waitingInput && thread.status === 'idle') ? (
+    <Status
+      status={thread.status}
+      offline={offline}
+      label={
+        compactHeader && thread.status === 'unknown' ? t('workspace:check_status_short') : undefined
+      }
+    />
+  ) : null;
+  const goal = thread ? thread.goal : history.thread?.goal;
   const sidebar = (
     <Sidebar
       {...updateShortcut}
@@ -972,7 +979,11 @@ export function App() {
                       : (project?.name ?? t('common:unassigned'))}
                   </span>
                 </ControlHint>
-                <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" />
+                {compactHeader ? (
+                  <span className="topbar-attention">{sessionStatus}</span>
+                ) : (
+                  <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" />
+                )}
               </div>
               {thread ? (
                 <ThreadTitle
@@ -995,22 +1006,11 @@ export function App() {
                     : t('workspace:new_session')}
                 </h1>
               )}
-              {thread && thread.projectId === null && (
-                <details className="workspace-directory" key={thread.id}>
-                  <ControlHint asChild content={t('common:working_directory')} side="bottom">
-                    <summary>
-                      <FolderOpen size={17} aria-hidden="true" />
-                      <span>{t('common:working_directory')}</span>
-                    </summary>
-                  </ControlHint>
-                  <code>{thread.cwd}</code>
-                </details>
-              )}
             </div>
           </div>
           <div className="topbar-status">
-            {waitingStatuses}
-            {sessionStatus}
+            {!compactHeader && sessionStatus}
+            {waitingInput}
             {thread?.forkedFromId && (
               <ControlHint
                 className="topbar-source"
@@ -1047,12 +1047,10 @@ export function App() {
                       />
                     )}
                     <div className="topbar-context" data-compact-action="">
-                      {thread.projectId !== null && (
-                        <details className="workspace-directory" key={thread.id}>
-                          <summary>{t('common:working_directory')}</summary>
-                          <code>{thread.cwd}</code>
-                        </details>
-                      )}
+                      <details className="workspace-directory" key={thread.id}>
+                        <summary>{t('common:working_directory')}</summary>
+                        <code>{thread.cwd}</code>
+                      </details>
                       <strong>Thread ID</strong>
                       <ThreadId id={thread.id} />
                     </div>
@@ -1101,12 +1099,6 @@ export function App() {
               )}
             </HeaderActions>
           </div>
-          {compactHeader && (
-            <div className="topbar-attention">
-              {waitingStatuses}
-              {!waitingApproval && !waitingInput && thread?.status !== 'idle' && sessionStatus}
-            </div>
-          )}
         </header>
         {!workspace.authRequired && <AgentNotifications notifications={workspace.notifications} />}
         {approvalsOpen && (
@@ -1544,17 +1536,20 @@ export function App() {
                 )}
               </div>
             )}
-          {thread?.goal && (
-            <div className="goal-banner">
-              <GoalSummary goal={thread.goal} />
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setGoalDialog({ scope: commandScope, initial: '' })}
-              >
-                {t('commands:goalManage')}
-              </Button>
-            </div>
+          {goal && (
+            <GoalBanner
+              goal={goal}
+              stale={
+                !thread?.managed ||
+                thread.archived ||
+                offline ||
+                !system?.ready ||
+                thread.status === 'unknown'
+              }
+              onManage={
+                thread ? () => setGoalDialog({ scope: commandScope, initial: '' }) : undefined
+              }
+            />
           )}
           {loopDialog === commandScope && thread && (
             <SessionLoopDialog

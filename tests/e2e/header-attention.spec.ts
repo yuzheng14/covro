@@ -22,9 +22,10 @@ test('prioritizes approvals and keeps unanswered questions accessible across hea
   const header = page.locator('.topbar');
   const answer = header.locator('.status-waitingInput:visible');
   const approve = header.locator('.status-waitingApproval:visible');
+  const positions = new Map<number, number[]>();
   const capture = async (state: string) => {
-    for (const width of [1360, 390]) {
-      await page.setViewportSize({ width, height: 900 });
+    for (const width of [1360, 761, 390, 320]) {
+      await page.setViewportSize({ width, height: width === 320 ? 600 : 900 });
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme });
         await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
@@ -40,6 +41,20 @@ test('prioritizes approvals and keeps unanswered questions accessible across hea
           await expect(approve).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
         }
         expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        const layout = await header.evaluate((el) => {
+          const box = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+          return [
+            el.clientHeight,
+            box('h1').x,
+            box('h1').y,
+            box('.approvals-trigger').x,
+            box('.topbar-more').x,
+            document.querySelector('.conversation-scroll')!.getBoundingClientRect().top,
+          ];
+        });
+        if (!positions.has(width)) positions.set(width, layout);
+        expect(layout).toEqual(positions.get(width));
+        await expect(page.locator('.composer-box')).toBeInViewport({ ratio: 0.99 });
         await page.screenshot({
           path: info.outputPath(state + '-' + width + '-' + colorScheme + '.png'),
           clip: { x: 0, y: 0, width, height: 240 },

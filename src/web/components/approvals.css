@@ -1,39 +1,28 @@
 .topbar .approvals-trigger {
   width: auto;
-  min-width: 34px;
+  min-width: 56px;
   min-height: 34px;
-  gap: 7px;
+  gap: 4px;
+  padding-inline: 4px;
   border-radius: 9px;
   color: var(--text-secondary);
 }
 .topbar .approvals-count {
+  min-width: 22px;
+  padding: 2px 4px;
+  border-radius: 7px;
   font-size: 13px;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
 .topbar .approvals-trigger:has([data-pending='true']) {
-  padding-inline: 11px;
   color: var(--warning);
-  background: var(--warning-soft);
 }
-.topbar .approvals-trigger [data-pending='true']::before {
-  content: attr(data-label);
-  margin-inline-end: 7px;
+.topbar .approvals-trigger [data-pending='true'] {
+  background: var(--warning-soft);
 }
 .topbar[data-compact]:not([data-measuring]) .approvals-trigger {
-  min-width: 44px;
   min-height: 44px;
-  gap: 4px;
-  padding-inline: 4px;
-  background: transparent;
-}
-.topbar[data-compact]:not([data-measuring]) .approvals-trigger [data-pending='true'] {
-  padding: 2px 5px;
-  border-radius: 7px;
-  background: var(--warning-soft);
-}
-.topbar[data-compact]:not([data-measuring]) .approvals-trigger [data-pending='true']::before {
-  display: none;
 }
 .approvals-dialog[open] {
   display: flex;

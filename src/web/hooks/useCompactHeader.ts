@@ -8,7 +8,8 @@ function desktopFits(header: HTMLElement, status: HTMLElement) {
   try {
     const style = getComputedStyle(header);
     const children = Array.from(status.children).filter(
-      (child) => !child.hasAttribute('data-compact-action') && child.getClientRects().length > 0,
+      (child) =>
+        !child.matches('[data-compact-action], .status') && child.getClientRects().length > 0,
     );
     // An open popover is in the top layer and does not contribute to the row's width.
     // Count its desktop-sized box explicitly along with the other status controls.
@@ -16,6 +17,9 @@ function desktopFits(header: HTMLElement, status: HTMLElement) {
       children.reduce((width, child) => width + child.getBoundingClientRect().width, 0) +
       Math.max(0, children.length - 1) * parseFloat(getComputedStyle(status).columnGap);
     const requiredWidth =
+      // Budget both notices even before they arrive. A pending request must not
+      // switch the title layout or move the tools into the overflow menu.
+      parseFloat(style.getPropertyValue('--topbar-status-basis')) +
       statusWidth +
       parseFloat(style.paddingLeft) +
       parseFloat(style.paddingRight) +
@@ -43,7 +47,7 @@ export function useCompactHeader(ref: RefObject<HTMLElement | null>) {
       const active = document.activeElement;
       focusedControl.current =
         active instanceof HTMLElement &&
-        (status.contains(active) || active.matches('.topbar-attention .status-trigger')) &&
+        status.contains(active) &&
         !active.closest('.diagnostics-panel')
           ? active
           : null;
@@ -84,13 +88,6 @@ export function useCompactHeader(ref: RefObject<HTMLElement | null>) {
     if (!previous) return;
     if (previous.isConnected && previous.getClientRects().length > 0) {
       previous.focus({ preventScroll: true });
-      return;
-    }
-    if (previous.classList.contains('status-trigger')) {
-      const selector = compact
-        ? '.topbar-attention .status-trigger'
-        : '.topbar-status .status-trigger';
-      ref.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
       return;
     }
     const target = ref.current?.querySelector<HTMLElement>(

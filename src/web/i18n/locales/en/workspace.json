@@ -1,4 +1,6 @@
 {
+  "approval_short": "Approval",
+  "check_status_short": "Check",
   "simulation_mode_results_come_from_the_explicitly_enabled": "Simulation mode · Results come from the explicitly enabled test app-server",
   "your_login_has_expired_disconnecting_this_page_does": "Your login has expired. Disconnecting this page does not cancel tasks.",
   "reopen_login": "Reopen login",

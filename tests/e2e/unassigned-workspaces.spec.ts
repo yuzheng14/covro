@@ -90,7 +90,9 @@ test('starts without any projects and retains files, names and archive state aft
   await page.getByRole('textbox', { name: '会话名称' }).fill('周末出行计划');
   await page.getByRole('button', { name: '保存会话名称', exact: true }).click();
   await expect(page.locator('.thread-title-trigger')).toContainText('周末出行计划');
+  await page.locator('.topbar-more').click();
   await page.locator('.workspace-directory summary').click();
+  await expect(page.locator('.workspace-directory code')).toHaveText(thread.cwd);
   await screenshot(page, info, '184-unassigned-conversation');
   await runtime.close();
   codex.epoch = 'restarted-browser';
