@@ -236,3 +236,49 @@ test('a blocker opens the reporting turn even after the member starts a newer on
   await expect(page.locator('.turn')).toHaveCount(2);
   expect(commands).toEqual([]);
 });
+
+test('a keyboard return from approvals leaves the phone Teams notice tappable', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 320, height: 600 },
+    locale: 'zh-CN',
+    hasTouch: true,
+  });
+  try {
+    const page = await context.newPage();
+    await mockTeams(page, {
+      enabled: true,
+      version: 1,
+      waitingCount: 1,
+      unreadCount: 0,
+      teams: [],
+    });
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const entry = page.locator('.teams-strip');
+    const approvals = page.locator('.approvals-trigger');
+    await expect(entry).toBeVisible();
+    await approvals.tap();
+    await expect(page.getByRole('dialog', { name: '待审批' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(approvals).toBeFocused();
+    await expect(page.getByRole('dialog', { name: '待审批' })).toHaveCount(0);
+    await page.screenshot({
+      path: test.info().outputPath('approval-return.png'),
+      animations: 'disabled',
+    });
+    await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0, { timeout: 1500 });
+    await entry.tap({ timeout: 3000 });
+    await expect(page.locator('.teams-dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(entry).toBeFocused();
+    await approvals.focus();
+    await approvals.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(approvals).toBeFocused();
+    await expect(page.locator('[data-slot="tooltip-content"]')).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
