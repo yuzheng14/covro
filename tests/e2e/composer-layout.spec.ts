@@ -74,3 +74,57 @@ test('active controls and context ring stay on one row down to 320px', async ({
     await expect(page.getByRole('button', { name: '追加要求', exact: true })).toBeVisible();
   }
 });
+
+test('the open model menu follows the composer after the sidebar returns', async ({
+  page,
+  request,
+}) => {
+  await controlRuntime(request, { reset: true });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await createEmptyThread(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.composer-box textarea').fill('Keep this draft');
+  const toggle = page.locator('.settings-model-toggle');
+  const panel = page.locator('.model-settings-popover');
+  await toggle.press('Enter');
+  await expect(panel).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 440 });
+  await expect(panel).toHaveCSS('left', '12px');
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await expect
+    .poll(async () => (await page.locator('.main-panel').boundingBox())!.x)
+    .toBeGreaterThan(0);
+  await expect
+    .poll(async () => {
+      const anchor = await toggle.boundingBox();
+      const box = await panel.boundingBox();
+      return Math.abs(box!.x - anchor!.x) + Math.abs(box!.y + box!.height + 8 - anchor!.y);
+    })
+    .toBeLessThan(2);
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeFocused();
+});
+
+test('landscape keeps the model pair, save action and Fast visible together', async ({
+  page,
+  request,
+}) => {
+  await controlRuntime(request, { reset: true });
+  await page.setViewportSize({ width: 640, height: 320 });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await openModelSettings(page);
+  const panel = page.locator('.model-settings-popover');
+  for (const selector of [
+    '.collaboration-mode',
+    '.settings-model',
+    '.settings-effort',
+    '.model-default-save',
+    '.settings-speed',
+  ]) {
+    await expect(panel.locator(selector)).toBeInViewport({ ratio: 0.99 });
+  }
+  await expect(page.locator('.model-settings-content')).toHaveJSProperty('scrollTop', 0);
+  await checkRow(page);
+});

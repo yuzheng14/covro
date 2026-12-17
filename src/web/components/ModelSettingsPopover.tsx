@@ -36,23 +36,36 @@ export function ModelSettingsPopover({
       const viewport = window.visualViewport;
       const left = viewport?.offsetLeft ?? 0;
       const top = viewport?.offsetTop ?? 0;
-      const width = Math.min(300, (viewport?.width ?? innerWidth) - 24);
+      const availableWidth = viewport?.width ?? innerWidth;
       const height = viewport?.height ?? innerHeight;
-      popup.style.width = `${width}px`;
-      popup.style.left = `${Math.max(left + 12, Math.min(anchor.left, left + (viewport?.width ?? innerWidth) - width - 12))}px`;
-      const above = anchor.top - top - 20;
-      const below = top + height - anchor.bottom - 20;
+      const aboveEdge = Math.min(anchor.top - 8, top + height - 12);
+      const belowEdge = Math.max(anchor.bottom + 8, top + 12);
+      const above = aboveEdge - top - 12;
+      const below = top + height - belowEdge - 12;
       const useAbove = above >= Math.min(240, below);
-      popup.style.maxHeight = `${Math.max(0, useAbove ? above : below)}px`;
+      const space = Math.max(0, useAbove ? above : below);
+      const compact = space < 350 && availableWidth >= 560;
+      const width = Math.min(compact ? 540 : 300, availableWidth - 24);
+      popup.toggleAttribute('data-compact', compact);
+      popup.style.width = `${width}px`;
+      popup.style.left = `${Math.max(left + 12, Math.min(anchor.left, left + availableWidth - width - 12))}px`;
+      popup.style.maxHeight = `${space}px`;
       popup.style.setProperty('--model-settings-height', popup.style.maxHeight);
-      popup.style.top = useAbove ? 'auto' : `${anchor.bottom + 8}px`;
-      popup.style.bottom = useAbove ? `${innerHeight - anchor.top + 8}px` : 'auto';
+      popup.style.top = useAbove ? 'auto' : `${belowEdge}px`;
+      popup.style.bottom = useAbove ? `${innerHeight - aboveEdge}px` : 'auto';
     }
     position();
+    // The sidebar may change the main column after the window's resize event.
+    const observer = new ResizeObserver(position);
+    const button = trigger.current;
+    for (const element of [button, button?.closest('.composer-box'), button?.closest('main')]) {
+      if (element) observer.observe(element);
+    }
     window.addEventListener('resize', position);
     window.visualViewport?.addEventListener('resize', position);
     window.visualViewport?.addEventListener('scroll', position);
     return () => {
+      observer.disconnect();
       window.removeEventListener('resize', position);
       window.visualViewport?.removeEventListener('resize', position);
       window.visualViewport?.removeEventListener('scroll', position);
