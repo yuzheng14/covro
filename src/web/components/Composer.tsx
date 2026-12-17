@@ -4,6 +4,7 @@ import { FileReferenceMenu } from './FileReferenceMenu';
 import { filterSkills, type SkillMetadata, type SkillReference } from '../../shared/skills';
 import { skillTrigger, selectedReferences } from '../lib/skill-references';
 import { editBindings, replaceReferenceRange } from '../lib/input-references';
+import { QuoteSelection } from './QuoteSelection';
 import { ReferenceInput } from './ReferenceInput';
 import { SkillReferenceMenu } from './SkillReferenceMenu';
 import { useSkills } from '../lib/skills';
@@ -159,6 +160,24 @@ export function Composer(props: Props) {
     if (props.skillsRequest) setSkillsOpen(skillsScope);
   }, [props.skillsRequest]);
   const draft = drafts[key] ?? emptyDraft;
+  // The textarea is reused across sessions. Restore the range only for the exact
+  // draft we left, without focusing it or opening a mobile keyboard on navigation.
+  const selections = useRef(
+    new WeakMap<MessageDraft, [number, number, HTMLTextAreaElement['selectionDirection']]>(),
+  );
+  useLayoutEffect(() => {
+    const range = selections.current.get(draft);
+    if (range) textareaRef.current?.setSelectionRange(...range);
+  }, [draft]);
+  function rememberSelection(input: HTMLTextAreaElement) {
+    if (draft.text && draft.text === input.value) {
+      selections.current.set(draft, [
+        input.selectionStart,
+        input.selectionEnd,
+        input.selectionDirection,
+      ]);
+    }
+  }
   const defaults = useRuntimeDefaults(
     props.thread?.managed || props.threadLoading ? undefined : props.projectId,
     props.runtimeKey,
@@ -747,6 +766,21 @@ export function Composer(props: Props) {
           addFiles(Array.from(event.dataTransfer.files));
         }}
       >
+        {props.thread &&
+          !props.thread.archived &&
+          !props.threadLoading &&
+          !composing &&
+          !parseSlashCommand(text) && (
+            <QuoteSelection
+              key={key}
+              room={100000 - text.length - (text ? 2 : 0)}
+              onQuote={(quote) => {
+                const next = text ? text + '\n\n' + quote : quote;
+                skillCaret.current = { key, text: next, position: next.length };
+                updateDraft(key, (previous) => ({ ...previous, text: next }));
+              }}
+            />
+          )}
         <ComposerResizeHandle textareaRef={textareaRef} inputId={inputId} />
         {feedback[key] && (
           <p className="slash-feedback" role={feedback[key].error ? 'alert' : 'status'}>
@@ -952,13 +986,14 @@ export function Composer(props: Props) {
               return next;
             });
           }}
-          onSelect={(event) =>
+          onSelect={(event) => {
+            rememberSelection(event.currentTarget);
             setCaret({
               key,
               start: event.currentTarget.selectionStart,
               end: event.currentTarget.selectionEnd,
-            })
-          }
+            });
+          }}
           onPaste={paste}
           onFocus={() => setFocused(true)}
           onCompositionStart={() => {
@@ -970,7 +1005,8 @@ export function Composer(props: Props) {
             setComposing(false);
             compositionEndedAtRef.current = performance.now();
           }}
-          onBlur={() => {
+          onBlur={(event) => {
+            rememberSelection(event.currentTarget);
             setFocused(false);
             composingRef.current = false;
             setComposing(false);

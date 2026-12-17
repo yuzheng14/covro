@@ -44,10 +44,18 @@ test('preserves the draft and visible turn when changing project layout or switc
   });
   await expect.poll(async () => (await visibleTurn())?.offset).toBeLessThan(-20);
   const anchor = await visibleTurn();
+  const paragraphOffset = () =>
+    messages.evaluate((scroll) => {
+      const paragraph = scroll.querySelector('.assistant-message .markdown p')!;
+      return paragraph.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+    });
+  const paragraph = await paragraphOffset();
   await page.locator('.navigation-toggle').click();
   await expect.poll(visibleTurn).toEqual(anchor);
   await page.locator('.navigation-toggle').click();
 
+  await composer.focus();
+  await composer.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(2, 6, 'backward'));
   await createEmptyThread(page, '另一个项目');
   await expect(composer).toHaveValue('');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -55,5 +63,12 @@ test('preserves the draft and visible turn when changing project layout or switc
   await page.locator(`[data-thread-id="${id}"]`).click();
   await expect(page.locator('#workspace-navigation')).toHaveAttribute('data-open', 'false');
   await expect(composer).toHaveValue('Draft for the documentation review');
-  await expect.poll(visibleTurn).toEqual(anchor);
+  await expect(composer).toHaveJSProperty('selectionStart', 2);
+  await expect(composer).toHaveJSProperty('selectionEnd', 6);
+  await expect(composer).toHaveJSProperty('selectionDirection', 'backward');
+  // At phone width the prompt wraps. A fixed turn offset would move this paragraph.
+  await expect.poll(async () => (await visibleTurn())?.id).toBe(anchor?.id);
+  await expect
+    .poll(async () => Math.abs((await paragraphOffset()) - paragraph))
+    .toBeLessThanOrEqual(1);
 });

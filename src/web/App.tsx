@@ -29,6 +29,7 @@ import { UpdateShortcut } from './components/UpdateShortcut';
 import { WorkspaceNavigation, useNavigationDrawer } from './components/WorkspaceNavigation';
 import { ImagePreviewEpoch } from './components/ImagePreview';
 import { FilePreviewProvider } from './components/FilePreviewProvider';
+import { ContextCompaction } from './components/ContextCompaction';
 import { Conversation } from './components/Conversation';
 import { PendingQuestionsDialog } from './components/PendingQuestionsDialog';
 import type { PendingQuestion, QuestionLocation } from '../shared/pending-questions';
@@ -775,12 +776,17 @@ export function App() {
       (thread?.status === 'waitingInput' && !waitingApproval)) && (
       <Status status="waitingInput" offline={offline} />
     ));
+  const compaction = activeTurn?.items.findLast(
+    (item) => item.type === 'contextCompaction' && item.status === 'inProgress',
+  );
   const sessionStatus = waitingApproval ? (
     <Status
       status="waitingApproval"
       offline={offline}
       label={compactHeader ? t('workspace:approval_short') : undefined}
     />
+  ) : compaction ? (
+    <ContextCompaction item={compaction} offline={offline} compact={compactHeader} />
   ) : thread && thread.status !== 'waitingInput' && !(waitingInput && thread.status === 'idle') ? (
     <Status
       status={thread.status}
@@ -980,7 +986,7 @@ export function App() {
                   </span>
                 </ControlHint>
                 {compactHeader ? (
-                  <span className="topbar-attention">{sessionStatus}</span>
+                  <div className="topbar-attention">{sessionStatus}</div>
                 ) : (
                   <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" />
                 )}
