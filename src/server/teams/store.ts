@@ -47,9 +47,9 @@ export interface TeamDispatchRepository {
 }
 
 export interface TeamRepository extends TeamDispatchRepository {
-  status(): TeamsStatus;
+  status(threadId?: string): TeamsStatus;
   /** Stored identities only. Fill titles and availability from the live directory. */
-  read(actor: TeamActor): TeamsSnapshot;
+  read(actor: TeamActor, leaderThreadId?: string): TeamsSnapshot;
   /** Supply verified identities for the actor, roster, assignments and explicit sources. */
   execute(
     actor: TeamActor,
@@ -90,13 +90,13 @@ export class TeamsStore implements TeamRepository {
     this.logger = logger.child({ component: 'teams_store' });
   }
 
-  status(): TeamsStatus {
-    return this.db.transaction(status);
+  status(threadId?: string): TeamsStatus {
+    return this.db.transaction((tx) => status(tx, threadId));
   }
 
-  read(actor: TeamActor): TeamsSnapshot {
+  read(actor: TeamActor, leaderThreadId?: string): TeamsSnapshot {
     actorKey(actor);
-    return this.db.transaction((tx) => snapshot(tx, actor));
+    return this.db.transaction((tx) => snapshot(tx, actor, leaderThreadId));
   }
 
   reserveDispatch(actor: TeamActor, command: TeamDispatchCommand, members: readonly TeamMember[]) {

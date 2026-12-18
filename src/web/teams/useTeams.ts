@@ -1,9 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { TeamsClient } from './client';
 
-export function useTeams(connected: boolean) {
+export function useTeams(connected: boolean, threadId?: string) {
   const [client] = useState(() => new TeamsClient());
   const state = useSyncExternalStore(client.subscribe, client.getState);
+  useLayoutEffect(() => client.select(threadId), [client, threadId]);
   useEffect(() => {
     if (!connected) return;
     client.resume();

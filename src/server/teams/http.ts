@@ -37,8 +37,15 @@ export function teamRoutes(teams: TeamService) {
       stop?.();
     }
   });
-  routes.get('/status', (c) => c.json(teams.status()));
-  routes.get('/', async (c) => c.json(await teams.read(c.get('teamUser'))));
+  const leader = (id?: string) => {
+    if (id !== undefined && (!id.trim() || id.length > 256 || id.includes('\0')))
+      throw new AppError('TEAM_INVALID', 'Invalid leader.', 400);
+    return id;
+  };
+  routes.get('/status', (c) => c.json(teams.status(leader(c.req.query('leaderThreadId')))));
+  routes.get('/', async (c) =>
+    c.json(await teams.read(c.get('teamUser'), leader(c.req.query('leaderThreadId')))),
+  );
   routes.post('/', async (c) => {
     const command = teamCommandSchema.parse(await c.req.json());
     const operationId = requestDigest(['user', command.requestKey]);

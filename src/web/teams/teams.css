@@ -386,3 +386,19 @@
 .teams-member .teams-role svg {
   pointer-events: none;
 }
+
+.button.teams-entry.leader-entry {
+  color: var(--text);
+  background: var(--surface);
+}
+.leader-inbox {
+  padding: 14px 16px 0;
+}
+.leader-inbox > section > h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.leader-inbox > p {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+}
