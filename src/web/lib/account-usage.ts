@@ -1,5 +1,5 @@
 import type { UsageGroup, UsageWindow } from '../../shared/account-usage';
-import { currentLocale, t } from '../i18n';
+import { currentLocale, formatNumber, t } from '../i18n';
 
 /** Display-only percentage for a metered quota window. */
 export function remainingQuotaPercent(window: UsageWindow | null): number | null {
@@ -29,6 +29,20 @@ export function formatQuotaDuration(minutes: number | null): string | null {
     unitDisplay: 'long',
     maximumFractionDigits: 1,
   }).format(minutes / (unit === 'day' ? 1440 : unit === 'hour' ? 60 : 1));
+}
+
+/** Relative time belongs to the sidebar only. Account keeps the exact local timestamp. */
+export function formatQuotaReset(seconds: number | null, now: number): string {
+  if (seconds == null || !Number.isFinite(seconds)) return t('account:resetUnknown');
+  const minutes = (seconds * 1000 - now) / 60_000;
+  if (minutes <= 0) return t('account:resetPassed');
+  if (minutes < 1) return t('account:resetSoon');
+
+  const unit = minutes >= 1440 ? 'day' : minutes >= 60 ? 'hour' : 'minute';
+  const count =
+    unit === 'minute' ? Math.floor(minutes) : Math.round(minutes / (unit === 'day' ? 1440 : 60));
+  const duration = formatNumber(count, { style: 'unit', unit, unitDisplay: 'long' });
+  return t('account:resetsIn', { duration });
 }
 
 export function formatQuotaRemaining(remaining: number | null): string {

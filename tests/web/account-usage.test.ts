@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quotaCredits } from '../../src/web/lib/account-usage';
+import { formatQuotaReset, quotaCredits } from '../../src/web/lib/account-usage';
 
 describe('sidebar Credits', () => {
   const unknown = { balance: null, hasCredits: null, unlimited: null };
@@ -31,5 +31,28 @@ describe('sidebar Credits', () => {
       detail: 'Credits 剩余 ' + amount,
       badge: { amount, label: 'Credits' },
     });
+  });
+});
+
+describe('relative sidebar reset times', () => {
+  const now = Date.parse('2026-12-31T23:59:30Z');
+  it.each([
+    [-1, '重置时间已过，请刷新确认当前额度'],
+    [0, '重置时间已过，请刷新确认当前额度'],
+    [1, '即将重置'],
+    [59_999, '即将重置'],
+    [60_000, '约 1分钟后重置'],
+    [3_599_999, '约 59分钟后重置'],
+    [3_600_000, '约 1小时后重置'],
+    [7_200_000, '约 2小时后重置'],
+    [86_399_999, '约 24小时后重置'],
+    [86_400_000, '约 1天后重置'],
+    [345_600_000, '约 4天后重置'],
+  ] as const)('formats a reset %i ms from now across midnight', (distance, expected) => {
+    expect(formatQuotaReset((now + distance) / 1000, now)).toBe(expected);
+  });
+  it('does not infer a reset from the quota duration or an invalid timestamp', () => {
+    for (const value of [null, NaN, Infinity])
+      expect(formatQuotaReset(value, now)).toBe('未报告重置时间');
   });
 });

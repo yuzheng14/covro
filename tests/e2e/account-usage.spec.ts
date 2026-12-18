@@ -62,7 +62,19 @@ test('shows remaining quota and matching progress per window, including after re
     await expect(bar).toHaveJSProperty('position', percent / 100);
     await expect(bar).toHaveAttribute('aria-valuetext', label);
   }
-  await expect(codex.getByText('重置时间：', { exact: false })).toHaveCount(2);
+  const exactTimes = await page.evaluate(
+    (times) =>
+      times.map((time) =>
+        new Intl.DateTimeFormat(document.documentElement.lang, {
+          dateStyle: 'medium',
+          timeStyle: 'long',
+        }).format(time * 1000),
+      ),
+    [resetsAt, resetsAt + 86400],
+  );
+  await expect(codex.locator('.account-reset')).toHaveText(
+    exactTimes.map((time) => '重置时间：' + time),
+  );
   await expect(model).toContainText('无限额度');
   await expect(dialog).toContainText('额度已耗尽');
   await expect(dialog).toContainText('重置时间已过，请刷新确认当前额度');
@@ -73,11 +85,11 @@ test('shows remaining quota and matching progress per window, including after re
   expect(read.headers()['cache-control']).toBe('no-store');
   expect(JSON.stringify(await read.json())).not.toMatch(/private-id|not-shown/);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.screenshot({ path: '/tmp/covro-267-desktop.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('account-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(dialog).toBeVisible();
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.screenshot({ path: '/tmp/covro-267-narrow.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('account-narrow.png'), fullPage: true });
   await controlRuntime(request, {
     accountUsage: {
       account,
@@ -114,7 +126,10 @@ test('preserves timestamp on quota failure, hides sensitive diagnostics and clea
   await expect(dialog).toContainText('刷新失败');
   await expect(dialog).toContainText('剩余 96%');
   await expect(dialog).not.toContainText('Private upstream');
-  await page.screenshot({ path: '/tmp/covro-267-refresh-failed.png', fullPage: true });
+  await page.screenshot({
+    path: test.info().outputPath('account-refresh-failed.png'),
+    fullPage: true,
+  });
   await controlRuntime(request, {
     accountUsage: {
       account: {
