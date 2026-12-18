@@ -1,4 +1,5 @@
 import { TeamService } from './teams/service.js';
+import { transportReceipt, type TeamDelivery } from './teams/dispatch.js';
 import { TeamSessions } from './teams/sessions.js';
 import { TeamsStore } from './teams/store.js';
 import { withAgentNotifications } from './agent-notifications.js';
@@ -244,7 +245,10 @@ export class GatewayService {
   private httpMutations = 0;
   private currentEpoch: string;
   private confirmedCompatibility: string | undefined;
-  private readonly managedCalls = new WeakSet<ManagedSessionCaller['assertCurrent']>();
+  private readonly managedCalls = new WeakMap<
+    ManagedSessionCaller['assertCurrent'],
+    Pick<ManagedSessionCaller, 'callId' | 'turnId'>
+  >();
   private readonly archiveChanges = new Set<string>();
   private readonly archiveRevisions = new Map<string, number>();
   private readonly turnBaselines = new Map<string, Set<string>>();
@@ -322,9 +326,17 @@ export class GatewayService {
           return this.archiveRevisions.get(id) ?? 0;
         },
       }),
-      (assertCurrent) => this.managedCalls.has(assertCurrent),
+      ({ assertCurrent, callId, turnId }) => {
+        const issued = this.managedCalls.get(assertCurrent);
+        return !!issued && issued.callId === callId && issued.turnId === turnId;
+      },
       () => {
         if (this.isInMaintenance()) throw this.maintenanceError();
+      },
+      {
+        send: (delivery) => this.sendTeamTask(delivery),
+        receipt: (dispatch) => transportReceipt(this.store, this.sessionMessages, dispatch),
+        logger: this.logger.child({ component: 'teams_dispatch' }),
       },
     );
     this.mcpReload = new McpReloadService(
@@ -2122,10 +2134,15 @@ export class GatewayService {
     });
   }
 
-  async resumeThread(threadId: string, input: ResumeThreadInput): Promise<Operation> {
+  async resumeThread(
+    threadId: string,
+    input: ResumeThreadInput,
+    assertCurrent?: () => void,
+  ): Promise<Operation> {
     return this.perform('thread.resume', threadId, input, async () => {
       this.capacityRetries.clear(threadId);
       const thread = await this.loadThread(threadId);
+      assertCurrent?.();
       this.ensureReady();
       this.ensureArchiveAvailable(thread);
       if (thread.archived) throw new AppError('THREAD_ARCHIVED', '请先取消归档后再恢复会话', 409);
@@ -2424,10 +2441,14 @@ export class GatewayService {
     return this.attachments.claim(threadId, input.clientOperationId, input.attachmentIds);
   }
 
-  async startTurn(threadId: string, input: StartTurnInput): Promise<Operation> {
+  async startTurn(
+    threadId: string,
+    input: StartTurnInput,
+    assertCurrent?: () => void,
+  ): Promise<Operation> {
     this.manualStarts.set(threadId, (this.manualStarts.get(threadId) ?? 0) + 1);
     try {
-      return await this.dispatchTurn(threadId, input);
+      return await this.dispatchTurn(threadId, input, { assertCurrent });
     } finally {
       const remaining = this.manualStarts.get(threadId)! - 1;
       if (remaining) this.manualStarts.set(threadId, remaining);
@@ -2487,7 +2508,7 @@ export class GatewayService {
           );
       },
     } satisfies ManagedSessionCaller;
-    this.managedCalls.add(caller.assertCurrent);
+    this.managedCalls.set(caller.assertCurrent, { callId, turnId });
     return caller;
   }
 
@@ -2559,6 +2580,99 @@ export class GatewayService {
     };
   }
 
+  private async sendTeamTask({ caller, dispatch, message, assertCurrent }: TeamDelivery) {
+    const { assigneeThreadId: threadId, operationId: clientOperationId } = dispatch;
+    if (caller.kind === 'agent') {
+      const receipt = await this.sendSessionMessage(
+        threadId,
+        { clientOperationId, message },
+        { ...caller, assertCurrent },
+      );
+      return { status: receipt.status, ...('turnId' in receipt ? { turnId: receipt.turnId } : {}) };
+    }
+
+    // Keep the target's existing permission, sandbox and approval settings. Only
+    // the normal user submission paths may create a user-authored turn.
+    const thread = await this.prepareMessageTarget(threadId, assertCurrent);
+    const { activeTurnId } = this.verifyMessageTarget(thread, assertCurrent);
+    const input = { clientOperationId, text: message };
+    const operation = activeTurnId
+      ? await this.steer(threadId, { ...input, expectedTurnId: activeTurnId }, assertCurrent)
+      : await this.startTurn(threadId, input, assertCurrent);
+    if (operation.status !== 'acknowledged') return { status: 'unknown' as const };
+    const { turnId } = operation.result as { turnId: string };
+    return { status: activeTurnId ? ('queued' as const) : ('delivered' as const), turnId };
+  }
+
+  private async prepareMessageTarget(targetThreadId: string, assertCurrent: () => void) {
+    this.ensureReady();
+    let thread = await this.loadThread(targetThreadId, { raw: true, waitForExecution: false });
+    if (thread.id !== targetThreadId)
+      throw new AppError('THREAD_NOT_FOUND', 'The target session could not be identified', 404);
+    this.ensureArchiveAvailable(thread);
+    if (thread.archived)
+      throw new AppError('THREAD_ARCHIVED', 'The target session is archived', 409);
+    const currentEpoch = this.codex.epoch;
+    const managed = () => this.store.getThreadLink(targetThreadId)?.managedEpoch === currentEpoch;
+    if (!managed()) {
+      if (this.hasActiveSessionWork(thread))
+        throw new AppError('THREAD_IN_USE', 'The target session has no Covro-owned writer', 409);
+      if (thread.status === 'unknown' || this.store.activeForThread(targetThreadId))
+        throw new AppError('RESULT_UNKNOWN', 'The target has an unresolved execution', 409);
+      assertCurrent();
+      const resumed = await this.resumeThread(
+        targetThreadId,
+        {
+          clientOperationId: randomUUID(),
+        },
+        assertCurrent,
+      );
+      if (resumed.status !== 'acknowledged')
+        throw new AppError(
+          'RESULT_UNKNOWN',
+          'Target writer acquisition requires reconciliation',
+          409,
+        );
+      thread = this.projection.get(targetThreadId)!;
+    }
+    return thread;
+  }
+
+  private verifyMessageTarget(thread: ThreadView, assertCurrent: () => void) {
+    const targetThreadId = thread.id;
+    assertCurrent();
+    if (!this.accepting) throw new AppError('CODEX_UNAVAILABLE', 'Gateway is shutting down', 503);
+    if (this.maintenance) throw this.maintenanceError();
+    this.ensureManaged(thread);
+    this.ensureCompatibilityConfirmed();
+    const ownership = this.workspaces.assertOwnership(thread.projectId, thread.cwd, targetThreadId);
+    const active = this.store.activeForThread(targetThreadId);
+    if (thread.status === 'unknown' || active?.state === 'unknown')
+      throw new AppError('RESULT_UNKNOWN', 'The target has an unresolved execution', 409);
+    const activeTurnId = active?.turnId;
+    const busy = Boolean(active) || this.hasActiveSessionWork(thread);
+    if (
+      busy &&
+      (!activeTurnId ||
+        active?.codexEpoch !== this.codex.epoch ||
+        !thread.turns.some((turn) => turn.id === activeTurnId && isActive(turn.status)))
+    )
+      throw new AppError(
+        'THREAD_BUSY',
+        'The target has no verified active turn to enqueue into',
+        409,
+      );
+    if (
+      !busy &&
+      (this.manualStarts.has(targetThreadId) ||
+        this.capacityRetries.pending(targetThreadId) ||
+        this.resumes.has(targetThreadId))
+    )
+      throw new AppError('THREAD_BUSY', 'The target is preparing another turn', 409);
+
+    return { ownership, activeTurnId };
+  }
+
   async sendSessionMessage(
     targetThreadId: string,
     input: OperationInput & { message: string },
@@ -2586,73 +2700,9 @@ export class GatewayService {
         });
         if (targetThreadId === caller.threadId)
           throw new AppError('SAME_SESSION', 'Choose another session as the target', 400);
-        this.ensureReady();
-        let thread = await this.loadThread(targetThreadId, { raw: true, waitForExecution: false });
-        if (thread.id !== targetThreadId)
-          throw new AppError('THREAD_NOT_FOUND', 'The target session could not be identified', 404);
-        this.ensureArchiveAvailable(thread);
-        if (thread.archived)
-          throw new AppError('THREAD_ARCHIVED', 'The target session is archived', 409);
-        const currentEpoch = this.codex.epoch;
-        const managed = () =>
-          this.store.getThreadLink(targetThreadId)?.managedEpoch === currentEpoch;
-        if (!managed()) {
-          if (this.hasActiveSessionWork(thread))
-            throw new AppError(
-              'THREAD_IN_USE',
-              'The target session has no Covro-owned writer',
-              409,
-            );
-          if (thread.status === 'unknown' || this.store.activeForThread(targetThreadId))
-            throw new AppError('RESULT_UNKNOWN', 'The target has an unresolved execution', 409);
-          assertCaller();
-          const resumed = await this.resumeThread(targetThreadId, {
-            clientOperationId: randomUUID(),
-          });
-          if (resumed.status !== 'acknowledged')
-            throw new AppError(
-              'RESULT_UNKNOWN',
-              'Target writer acquisition requires reconciliation',
-              409,
-            );
-          thread = this.projection.get(targetThreadId)!;
-        }
-
-        assertCaller();
-        if (!this.accepting)
-          throw new AppError('CODEX_UNAVAILABLE', 'Gateway is shutting down', 503);
-        if (this.maintenance) throw this.maintenanceError();
-        this.ensureManaged(thread);
-        this.ensureCompatibilityConfirmed();
-        const ownership = this.workspaces.assertOwnership(
-          thread.projectId,
-          thread.cwd,
-          targetThreadId,
-        );
-        const active = this.store.activeForThread(targetThreadId);
-        if (thread.status === 'unknown' || active?.state === 'unknown')
-          throw new AppError('RESULT_UNKNOWN', 'The target has an unresolved execution', 409);
-        const activeTurnId = active?.turnId;
-        const busy = Boolean(active) || this.hasActiveSessionWork(thread);
-        if (
-          busy &&
-          (!activeTurnId ||
-            active?.codexEpoch !== this.codex.epoch ||
-            !thread.turns.some((turn) => turn.id === activeTurnId && isActive(turn.status)))
-        )
-          throw new AppError(
-            'THREAD_BUSY',
-            'The target has no verified active turn to enqueue into',
-            409,
-          );
-        if (
-          !busy &&
-          (this.manualStarts.has(targetThreadId) ||
-            this.capacityRetries.pending(targetThreadId) ||
-            this.resumes.has(targetThreadId))
-        )
-          throw new AppError('THREAD_BUSY', 'The target is preparing another turn', 409);
-
+        const thread = await this.prepareMessageTarget(targetThreadId, assertCaller);
+        const { ownership, activeTurnId } = this.verifyMessageTarget(thread, assertCaller);
+        const busy = !!activeTurnId;
         const provenance: SessionMessage = {
           kind: 'agent',
           sourceThreadId: caller.threadId,
@@ -2680,6 +2730,7 @@ export class GatewayService {
               sessionMessage: provenance,
             },
           },
+          assertCaller,
         );
         const text = sessionMessageInput(caller.threadId, input.message);
         if (!busy)
@@ -3206,9 +3257,7 @@ export class GatewayService {
           text: row.prompt,
           settings: row.settings,
         },
-        undefined,
-        undefined,
-        row,
+        { loop: row },
       );
     } catch (error) {
       switch (this.asAppError(error).code) {
@@ -3242,9 +3291,17 @@ export class GatewayService {
   private async dispatchTurn(
     threadId: string,
     input: StartTurnInput,
-    retry?: CapacityAttempt,
-    expectedTurnId?: string,
-    loop?: SessionLoopRow,
+    {
+      retry,
+      expectedTurnId,
+      loop,
+      assertCurrent,
+    }: {
+      retry?: CapacityAttempt;
+      expectedTurnId?: string;
+      loop?: SessionLoopRow;
+      assertCurrent?: () => void;
+    },
   ): Promise<Operation> {
     return this.perform('turn.start', threadId, input, async () => {
       if (
@@ -3338,7 +3395,7 @@ export class GatewayService {
               ),
             }
           : undefined,
-        claimLoop,
+        claimLoop ?? assertCurrent,
         input.replaceFailedId,
         input.replaceInterrupted,
       );
@@ -3437,7 +3494,7 @@ export class GatewayService {
         text: '',
         settings: job.settings,
       },
-      job,
+      { retry: job },
     );
   }
 
@@ -3471,7 +3528,11 @@ export class GatewayService {
   }
 
   async retryTurn(threadId: string, input: RetryTurnInput): Promise<Operation> {
-    return this.dispatchTurn(threadId, { ...input, text: '' }, undefined, input.expectedTurnId);
+    return this.dispatchTurn(
+      threadId,
+      { ...input, text: '' },
+      { expectedTurnId: input.expectedTurnId },
+    );
   }
 
   async getGoal(threadId: string) {
@@ -3683,7 +3744,7 @@ export class GatewayService {
     });
   }
 
-  async steer(threadId: string, input: SteerInput): Promise<Operation> {
+  async steer(threadId: string, input: SteerInput, assertCurrent?: () => void): Promise<Operation> {
     return this.perform('turn.steer', threadId, input, async () => {
       await this.requireActiveTurn(threadId, input.expectedTurnId);
       if (input.skills?.length)
@@ -3723,7 +3784,7 @@ export class GatewayService {
             input.text,
           ),
         },
-        undefined,
+        assertCurrent,
         input.replaceFailedId,
         input.replaceInterrupted,
       );
@@ -3736,6 +3797,8 @@ export class GatewayService {
         input.clientOperationId,
         ...(attachments ? [attachments.media] : []),
       );
+      if (assertCurrent && result.turnId !== input.expectedTurnId)
+        throw new Error('Codex acknowledged a different turn');
       return { result: { threadId, turnId: result.turnId }, turnId: result.turnId };
     });
   }
