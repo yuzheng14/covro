@@ -9,7 +9,44 @@ import { setupManaged, type ToolArguments } from './managed-mcp-helpers.js';
 it('preloads the Teams catalog only on the managed transport and rejects forged native calls', async () => {
   const { managed, client, service, session, other, observe, records } = await setupManaged();
   const tools = (await managed.listTools()).tools.filter((tool) => tool.name.includes('_team_'));
-  expect(tools.map((tool) => tool.annotations?.readOnlyHint)).toEqual([true, false, false, false]);
+  expect(tools.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name)).toEqual([
+    'list_team_tasks',
+  ]);
+  const answer = tools.find((tool) => tool.name === 'answer_team_internal_question')!;
+  expect(answer.description).toMatch(/leaders only.*internal.*never answer/i);
+  expect(Object.keys(answer.inputSchema.properties!).sort()).toEqual([
+    'answer',
+    'expected_version',
+    'reason',
+    'request_key',
+    'task_id',
+    'team_id',
+  ]);
+  const audience = tools.find((tool) => tool.name === 'set_team_result_audience')!;
+  expect(audience.inputSchema.required?.slice().sort()).toEqual([
+    'audience',
+    'expected_version',
+    'request_key',
+    'result_id',
+    'team_id',
+  ]);
+  const dispatch = tools.find((tool) => tool.name === 'dispatch_team_task')!;
+  expect(dispatch.description).toMatch(/leaders only.*explicitly.*acceptance/i);
+  expect(tools.find((tool) => tool.name === 'create_team_task')?.description).toContain(
+    'parent_task_id',
+  );
+  expect(tools.find((tool) => tool.name === 'publish_team_result')?.description).toMatch(
+    /use or review.*update_team_task/i,
+  );
+  expect(dispatch.inputSchema.required?.slice().sort()).toEqual([
+    'expected_version',
+    'request_key',
+    'task_id',
+    'team_id',
+  ]);
+  expect(Object.keys(dispatch.inputSchema.properties!).sort()).toEqual(
+    dispatch.inputSchema.required?.slice().sort(),
+  );
   for (const tool of tools) {
     expect(tool.inputSchema.additionalProperties).toBe(false);
     if (!tool.annotations?.readOnlyHint) {
@@ -448,4 +485,749 @@ it('matches a full escaped Teams conclusion without relaxing other native call l
   const oversized = { ...args, summary: 'a'.repeat(262144) };
   observe(session, id, 'publish_team_result', oversized);
   expect(registry.match(session.threadId, id, 'publish_team_result', oversized)).toBeUndefined();
+});
+
+it('matches exact task plans before mapping them, rejecting forged decisions, dispatches and evidence', async () => {
+  const { call, service, session, managed, observe, records } = await setupManaged();
+  const execute = vi.spyOn(service.teams, 'execute').mockImplementation(async (_, command) => ({
+    type: command.type,
+    requestKey: command.requestKey,
+    version: 2,
+    replayed: false,
+  }));
+  const mutation = { team_id: 'release', request_key: operationId() };
+  const task = { ...mutation, task_id: 'guide', expected_version: 1 };
+  const evidence = {
+    milestone: 'merged',
+    url: 'https://example.org/private-merge',
+    note: 'private-text',
+  };
+  const dependencies = [{ task_id: 'docs', milestone: 'published' }];
+  const args = {
+    ...task,
+    parent_task_id: 'release-plan',
+    deliverable: 'private-docs',
+    deferred_until: '2027-01-02',
+    dependencies,
+    evidence: [evidence],
+  };
+  const invalid: ToolArguments[] = [
+    { dispatch: true },
+    { accepted: true },
+    { answer: 'private-answer' },
+    { decisions: [] },
+    { decision_pending: false },
+    { member_roles: [] },
+    { waiting: { kind: 'user', reason: 'question', answer: 'private-answer' } },
+    { waiting: { kind: 'other', target: 'team', reason: 'question', options: ['a'] } },
+    { dependencies: [...dependencies, ...dependencies] },
+    { dependencies: [{ ...dependencies[0], met: true }] },
+    { evidence: [{ ...evidence, url: 'https://private-secret@example.org/' }] },
+    { evidence: [{ ...evidence, verified: true }] },
+    { deferred_until: '2027-02-29' },
+  ];
+  for (const change of invalid) {
+    const reply = await call('update_team_task', { ...args, ...change });
+    expect(reply.isError).toBe(true);
+    expect(JSON.stringify(reply)).not.toContain('private-');
+  }
+  const callId = operationId();
+  observe(session, callId, 'update_team_task', args);
+  expect(
+    await managed.callTool({
+      name: 'update_team_task',
+      _meta: { threadId: session.threadId, callId },
+      arguments: { ...args, evidence: [{ ...evidence, note: evidence.note + ' ' }] },
+    }),
+  ).toMatchObject({ structuredContent: { error: { code: 'MCP_SESSION_REQUIRED' } } });
+  expect(execute).not.toHaveBeenCalled();
+  expect((await call('update_team_task', args)).isError).toBeFalsy();
+  expect(execute).toHaveBeenCalledWith(
+    expect.objectContaining({ kind: 'agent', ...session }),
+    expect.objectContaining({
+      type: 'updateTask',
+      teamId: 'release',
+      taskId: 'guide',
+      expectedVersion: 1,
+      parentTaskId: 'release-plan',
+      deliverable: args.deliverable,
+      deferredUntil: args.deferred_until,
+      dependencies: [{ taskId: 'docs', milestone: 'published' }],
+      evidence: [evidence],
+    }),
+  );
+  const clear = {
+    ...task,
+    request_key: operationId(),
+    parent_task_id: null,
+    deliverable: null,
+    deferred_until: null,
+    dependencies: [],
+    evidence: [],
+  };
+  expect((await call('update_team_task', clear)).isError).toBeFalsy();
+  expect(execute.mock.calls.at(-1)?.[1]).toMatchObject({
+    parentTaskId: null,
+    deliverable: null,
+    deferredUntil: null,
+    dependencies: [],
+    evidence: [],
+  });
+  const large = Array.from({ length: 20 }, (_, index) => ({
+    ...evidence,
+    url: evidence.url + index,
+    note: 'x'.repeat(2000),
+  }));
+  expect(
+    (
+      await call('create_team_task', {
+        ...mutation,
+        request_key: operationId(),
+        title: 'Guide',
+        assignee_thread_id: session.threadId,
+        dependencies,
+        evidence: large,
+        parent_task_id: 'plan',
+        deferred_until: '2027-02-01',
+        deliverable: 'PDF',
+      })
+    ).isError,
+  ).toBeFalsy();
+  expect(execute.mock.calls.at(-1)?.[1]).toMatchObject({
+    type: 'createTask',
+    parentTaskId: 'plan',
+    deferredUntil: '2027-02-01',
+    deliverable: 'PDF',
+    dependencies: [{ taskId: 'docs', milestone: 'published' }],
+    evidence: large,
+  });
+  expect(JSON.stringify(records)).not.toContain('private-');
+});
+
+it('dispatches only the exact managed command and distinguishes transport outcomes from acceptance', async () => {
+  const { call, managed, client, observe, session, other, service, records } = await setupManaged();
+  const execute = vi.spyOn(service.teams, 'execute');
+  const input = {
+    team_id: 'private-team',
+    task_id: 'private-task',
+    expected_version: 2,
+    request_key: operationId(),
+  };
+  const name = 'dispatch_team_task';
+  const callId = operationId();
+  const params = { name, arguments: input, _meta: { threadId: session.threadId, callId } };
+  observe(session, callId, name, input);
+  expect((await client.callTool(params)).isError).toBe(true);
+  for (const change of [
+    { message: 'private-text' },
+    { assignee_thread_id: other.threadId },
+    { accepted: true },
+    { actor: { kind: 'user' } },
+    { status: 'delivered' },
+  ]) {
+    const reply = await managed.callTool({ ...params, arguments: { ...input, ...change } });
+    expect(reply.isError).toBe(true);
+    expect(JSON.stringify(reply)).not.toContain('private-');
+  }
+  expect(
+    await managed.callTool({ ...params, arguments: { ...input, expected_version: 3 } }),
+  ).toMatchObject({
+    structuredContent: { error: { code: 'MCP_SESSION_REQUIRED' } },
+  });
+  expect(execute).not.toHaveBeenCalled();
+  const operation = operationId();
+  for (const status of ['pending', 'queued', 'delivered', 'unknown', 'failed'] as const) {
+    const request_key = operationId();
+    execute.mockResolvedValueOnce({
+      type: 'dispatchTask',
+      teamId: input.team_id,
+      taskId: input.task_id,
+      requestKey: request_key,
+      version: 3,
+      replayed: false,
+      dispatch: {
+        operationId: operation,
+        assigneeThreadId: other.threadId,
+        turnId: 'private-turn',
+        status,
+        accepted: false,
+      },
+    });
+    const reply = await call(name, { ...input, request_key });
+    expect(execute.mock.calls.at(-1)).toEqual([
+      expect.objectContaining({
+        kind: 'agent',
+        ...session,
+        callId: expect.any(String),
+        assertCurrent: expect.any(Function),
+      }),
+      {
+        type: 'dispatchTask',
+        teamId: input.team_id,
+        taskId: input.task_id,
+        requestKey: request_key,
+        expectedVersion: 2,
+      },
+    ]);
+    expect(!!reply.isError).toBe(status === 'unknown' || status === 'failed');
+    expect(reply.structuredContent).toEqual({
+      team_id: input.team_id,
+      task_id: input.task_id,
+      version: 3,
+      replayed: false,
+      request_key,
+      dispatch: { assignee_thread_id: other.threadId, status, accepted: false },
+    });
+    expect(JSON.stringify(records)).not.toContain(request_key);
+  }
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      ...session,
+      operationId: operation,
+      event: 'mcp.team_completed',
+      kind: name,
+      state: 'unknown',
+      outcome: 'unconfirmed',
+    }),
+  );
+  expect(JSON.stringify(records)).not.toContain('private-');
+});
+
+it('lets members split their own task, report evidence and deliver without contacting another session', async () => {
+  const { call, assign, team_id, other, session, members, codex, records } = await teamFixture();
+  const { starts, steers } = codex;
+  const parent_task_id = await assign(other);
+  const peer = members[1]!;
+  const foreign = await assign(peer);
+  const split = {
+    team_id,
+    parent_task_id,
+    assignee_thread_id: other.threadId,
+    title: 'private-subtask',
+    request_key: operationId(),
+  };
+  for (const change of [
+    { parent_task_id: foreign },
+    { assignee_thread_id: peer.threadId },
+    { assignee_thread_id: null },
+  ]) {
+    expect((await call('create_team_task', { ...split, ...change }, other)).isError).toBe(true);
+  }
+  const created = await call('create_team_task', split, other);
+  expect(created.structuredContent).toMatchObject({ version: 1, replayed: false });
+  const { task_id } = created.structuredContent as { task_id: string };
+  expect((await call('create_team_task', split, other)).structuredContent).toMatchObject({
+    task_id,
+    replayed: true,
+  });
+  const task = { team_id, task_id };
+  const dependencies = [{ task_id, milestone: 'merged' }];
+  const plan = await call(
+    'create_team_task',
+    {
+      team_id,
+      title: 'Publish release',
+      assignee_thread_id: peer.threadId,
+      deliverable: 'Release link',
+      dependencies,
+      request_key: operationId(),
+    },
+    session,
+  );
+  const downstream = { team_id, task_id: (plan.structuredContent as { task_id: string }).task_id };
+  const read = async () => (await call('list_team_tasks', downstream, peer)).structuredContent;
+  expect(await read()).toMatchObject({
+    teams: [
+      { tasks: [{ dependencies, unmet_dependencies: dependencies, deliverable: 'Release link' }] },
+    ],
+  });
+  expect(JSON.stringify(await read())).not.toContain('private-');
+  expect(
+    (await call('list_team_tasks', { task_id: parent_task_id }, other)).structuredContent,
+  ).toMatchObject({ teams: [{ tasks: [{ open_child_count: 1 }] }] });
+  const close = await call(
+    'update_team_task',
+    {
+      team_id,
+      task_id: parent_task_id,
+      expected_version: 1,
+      status: 'done',
+      request_key: operationId(),
+    },
+    other,
+  );
+  expect(close.structuredContent).toMatchObject({ error: { code: 'TEAM_TASK_CHILDREN' } });
+  const advance = await call(
+    'update_team_task',
+    {
+      ...downstream,
+      expected_version: 1,
+      status: 'in_progress',
+      request_key: operationId(),
+    },
+    peer,
+  );
+  expect(advance.structuredContent).toMatchObject({
+    error: { code: 'TEAM_TASK_DEPENDENCY', message: expect.stringContaining('unmet_dependencies') },
+  });
+  const evidence = [
+    { milestone: 'merged', url: 'https://example.org/private-merge', note: 'private-note' },
+  ];
+  const report = {
+    ...task,
+    expected_version: 1,
+    status: 'in_progress',
+    evidence,
+    request_key: operationId(),
+  };
+  expect((await call('update_team_task', report, peer)).isError).toBe(true);
+  expect((await call('update_team_task', report, other)).structuredContent).toMatchObject({
+    version: 2,
+  });
+  expect((await call('list_team_tasks', task, other)).structuredContent).toMatchObject({
+    teams: [{ tasks: [{ parent_task_id, evidence }] }],
+  });
+  const cleared = await read();
+  expect(cleared).toMatchObject({ teams: [{ tasks: [{ status: 'assigned', dependencies }] }] });
+  expect(JSON.stringify(cleared)).not.toContain('private-');
+  expect(cleared).not.toMatchObject({ teams: [{ tasks: [{ unmet_dependencies: dependencies }] }] });
+  expect(
+    (
+      await call(
+        'publish_team_result',
+        {
+          ...task,
+          expected_task_version: 2,
+          title: 'Review',
+          summary: 'private-conclusion',
+          request_key: operationId(),
+        },
+        other,
+      )
+    ).isError,
+  ).toBeFalsy();
+  expect(
+    (
+      await call(
+        'update_team_task',
+        { ...task, expected_version: 2, evidence: [], request_key: operationId() },
+        other,
+      )
+    ).isError,
+  ).toBeFalsy();
+  expect(await read()).toMatchObject({
+    teams: [{ tasks: [{ status: 'assigned', unmet_dependencies: dependencies }] }],
+  });
+  expect(codex).toMatchObject({ starts, steers });
+  expect(JSON.stringify(records)).not.toContain('private-');
+});
+
+it('reports user choices and exposes only the current answer for the assignee to confirm', async () => {
+  const { call, service, team_id, assign, other, session, members, records } = await teamFixture();
+  await service.teams.execute(user, {
+    type: 'updateTeam',
+    teamId: team_id,
+    expectedVersion: 1,
+    name: 'Release',
+    leaderThreadId: session.threadId,
+    memberThreadIds: members.map((m) => m.threadId),
+    memberRoles: [
+      { threadId: other.threadId, role: 'Editor', responsibility: 'Check copy' },
+      { threadId: session.threadId, role: 'private-lead' },
+    ],
+    requestKey: operationId(),
+  });
+  const task_id = await assign(other);
+  const task = { team_id, task_id };
+  const waiting = { kind: 'user', reason: 'private-question', options: ['A', 'B'] };
+  const version = await call(
+    'update_team_task',
+    { ...task, expected_version: 1, status: 'blocked', waiting, request_key: operationId() },
+    other,
+  );
+  expect(version.structuredContent).toMatchObject({ version: 2 });
+  const blocked = await call('list_team_tasks', task, other);
+  expect(blocked.structuredContent).toMatchObject({
+    teams: [
+      {
+        member_roles: [{ thread_id: other.threadId, role: 'Editor', responsibility: 'Check copy' }],
+        tasks: [{ waiting }],
+      },
+    ],
+  });
+  expect(JSON.stringify(blocked)).not.toContain('private-lead');
+  const brief = { context: 'private-edition', impact: 'private-delay', recommendation: 'B' };
+  const refer = await call('set_team_waiting_audience', {
+    ...task,
+    expected_version: 2,
+    audience: 'user',
+    brief,
+    request_key: operationId(),
+  });
+  expect(refer.structuredContent).toMatchObject({ version: 3 });
+  const decision = { type: 'decideTask', teamId: team_id, taskId: task_id } as const;
+  await service.teams.execute(user, {
+    ...decision,
+    expectedVersion: 3,
+    answer: 'private-old',
+    requestKey: operationId(),
+  });
+  await service.teams.execute(user, {
+    ...decision,
+    expectedVersion: 4,
+    answer: 'B',
+    reason: 'private-reason',
+    requestKey: operationId(),
+  });
+  const current = await call('list_team_tasks', task, other);
+  expect(current.structuredContent).toMatchObject({
+    teams: [
+      {
+        tasks: [
+          {
+            version: 5,
+            decision_pending: true,
+            latest_decision: {
+              brief,
+              question: waiting.reason,
+              answer: 'B',
+              reason: 'private-reason',
+              answered_by: 'user',
+            },
+          },
+        ],
+      },
+    ],
+  });
+  for (const hidden of ['private-old', other.turnId, 'source'])
+    expect(JSON.stringify(current)).not.toContain(hidden);
+  const accept = {
+    ...task,
+    expected_version: 5,
+    status: 'in_progress',
+    request_key: operationId(),
+  };
+  expect((await call('update_team_task', accept, session)).structuredContent).toMatchObject({
+    error: { code: 'TEAM_TASK_ACCEPTANCE' },
+  });
+  expect((await call('update_team_task', accept, other)).structuredContent).toMatchObject({
+    version: 6,
+  });
+  expect(JSON.stringify(records)).not.toContain('private-');
+});
+
+it('keeps each result revision internal by default and lets only the leader reroute it', async () => {
+  const {
+    call,
+    service,
+    team_id,
+    assign,
+    other,
+    session,
+    records,
+    client,
+    managed,
+    observe,
+    codex,
+  } = await teamFixture();
+  const { starts, steers } = codex;
+  const task_id = await assign(other);
+  const publish = {
+    team_id,
+    task_id,
+    expected_task_version: 1,
+    title: 'Release guide',
+    summary: 'private-guide',
+    request_key: operationId(),
+  };
+  const created = await call('publish_team_result', publish, other);
+  const { result_id } = created.structuredContent as { result_id: string };
+  expect(result_id).toBeTruthy();
+  const read = async (owner = other) =>
+    (await call('list_team_tasks', { result_id }, owner)).structuredContent;
+  expect(await read()).toMatchObject({
+    teams: [{ results: [{ version: 1, audience: 'leader', summary: publish.summary }] }],
+  });
+  expect(service.teams.status().unreadCount).toBe(0);
+  const name = 'set_team_result_audience';
+  const share = {
+    team_id,
+    result_id,
+    expected_version: 1,
+    audience: 'user',
+    request_key: operationId(),
+  };
+  const callId = operationId();
+  observe(session, callId, name, share);
+  const params = { name, arguments: share, _meta: { threadId: session.threadId, callId } };
+  expect((await client.callTool(params)).isError).toBe(true);
+  expect(
+    (await managed.callTool({ ...params, arguments: { ...share, audience: 'leader' } }))
+      .structuredContent,
+  ).toMatchObject({ error: { code: 'MCP_SESSION_REQUIRED' } });
+  const invalid: ToolArguments[] = [
+    { audience: 'private-invalid' },
+    { summary: 'private-tamper' },
+    { read_version: 1 },
+    { task_id },
+  ];
+  for (const change of invalid) {
+    const reply = await call(name, { ...share, ...change });
+    expect(reply.isError).toBe(true);
+    expect(JSON.stringify(reply)).not.toContain('private-');
+  }
+  expect((await call(name, share, other)).structuredContent).toMatchObject({
+    error: { code: 'TEAM_FORBIDDEN' },
+  });
+  expect((await call(name, share)).structuredContent).toMatchObject({
+    result_id,
+    version: 2,
+    replayed: false,
+  });
+  expect((await call(name, share)).structuredContent).toMatchObject({
+    result_id,
+    version: 2,
+    replayed: true,
+  });
+  expect(
+    (await call(name, { ...share, request_key: operationId(), audience: 'leader' }))
+      .structuredContent,
+  ).toMatchObject({ error: { code: 'TEAM_VERSION_CONFLICT' } });
+  const visible = await read(session);
+  expect(visible).toMatchObject({
+    teams: [{ results: [{ version: 2, audience: 'user', summary: publish.summary }] }],
+  });
+  expect(service.teams.status().unreadCount).toBe(1);
+  const latest = async () => (await service.teams.read(user)).teams[0]!.results[0]!;
+  expect((await latest()).readVersion).toBe(0);
+  const withdraw = {
+    ...share,
+    expected_version: 2,
+    audience: 'leader',
+    request_key: operationId(),
+  };
+  expect((await call(name, withdraw)).structuredContent).toMatchObject({ version: 3 });
+  expect(service.teams.status().unreadCount).toBe(0);
+  const direct = {
+    ...publish,
+    result_id,
+    expected_version: 3,
+    audience: 'user',
+    request_key: operationId(),
+  };
+  expect((await call('publish_team_result', direct, other)).structuredContent).toMatchObject({
+    error: { code: 'TEAM_FORBIDDEN' },
+  });
+  expect(
+    (await call(name, { ...share, expected_version: 3, request_key: operationId() }))
+      .structuredContent,
+  ).toMatchObject({ version: 4 });
+  expect(service.teams.status().unreadCount).toBe(1);
+  const revise = { ...publish, result_id, expected_version: 4, request_key: operationId() };
+  expect((await call('publish_team_result', revise, other)).structuredContent).toMatchObject({
+    version: 5,
+  });
+  expect(await latest()).toMatchObject({
+    audience: 'leader',
+    readVersion: 0,
+    history: [
+      { audience: 'user' },
+      { audience: 'leader' },
+      { audience: 'user' },
+      { audience: 'leader' },
+    ],
+  });
+  expect(service.teams.status().unreadCount).toBe(0);
+  const forUser = { ...publish, audience: 'user', request_key: operationId() };
+  expect((await call('publish_team_result', forUser, other)).isError).toBe(true);
+  const own = await assign(session);
+  expect(
+    (await call('publish_team_result', { ...forUser, task_id: own }, session)).isError,
+  ).toBeFalsy();
+  expect(service.teams.status().unreadCount).toBe(1);
+  await toggleTeams(service, false);
+  expect((await call(name, share)).structuredContent).toMatchObject({
+    error: { code: 'TEAMS_DISABLED' },
+  });
+  expect(codex).toMatchObject({ starts, steers });
+  expect(JSON.stringify(records)).not.toContain('private-');
+});
+
+it('queues one leader dispatch, rechecks its receipt and requires acceptance from the current owner', async () => {
+  const { call, assign, team_id, session, other, codex, records, members } = await teamFixture();
+  const { starts } = codex;
+  const steer = vi.spyOn(codex, 'steerTurn');
+  const task_id = await assign(other);
+  const task = { team_id, task_id };
+  const input = { ...task, expected_version: 1, request_key: operationId() };
+  const send = () => call('dispatch_team_task', input);
+  expect((await call('dispatch_team_task', input, other)).isError).toBe(true);
+  expect(steer).not.toHaveBeenCalled();
+  const dispatched = await send();
+  const dispatch = { assignee_thread_id: other.threadId, status: 'queued', accepted: false };
+  expect(dispatched.structuredContent).toMatchObject({ ...task, dispatch, replayed: false });
+  const replay = await send();
+  expect(replay.structuredContent).toMatchObject({ ...task, dispatch, replayed: true });
+  const { version } = replay.structuredContent as { version: number };
+  expect((await call('list_team_tasks', task, other)).structuredContent).toMatchObject({
+    teams: [{ tasks: [{ task_id, dispatch, version, status: 'assigned' }] }],
+  });
+  const accept = {
+    ...task,
+    expected_version: version,
+    status: 'in_progress',
+    request_key: operationId(),
+  };
+  expect((await call('update_team_task', accept, session)).isError).toBe(true);
+  const taken = await call('update_team_task', accept, other);
+  expect(taken.isError).toBeFalsy();
+  expect((await call('list_team_tasks', task)).structuredContent).toMatchObject({
+    teams: [
+      { tasks: [{ task_id, dispatch: { ...dispatch, accepted: true }, status: 'in_progress' }] },
+    ],
+  });
+  const reassign = {
+    ...task,
+    expected_version: (taken.structuredContent as { version: number }).version,
+    assignee_thread_id: members[1]!.threadId,
+    request_key: operationId(),
+  };
+  expect((await call('update_team_task', reassign)).isError).toBeFalsy();
+  expect((await send()).isError).toBe(true);
+  expect((await call('list_team_tasks', task, other)).structuredContent).toEqual({ teams: [] });
+  expect(steer).toHaveBeenCalledTimes(1);
+  expect(steer.mock.calls[0]?.slice(0, 3)).toEqual([
+    other.threadId,
+    other.turnId,
+    expect.stringContaining(session.threadId),
+  ]);
+  expect(codex.starts).toBe(starts);
+  expect(JSON.stringify(records)).not.toContain('private-');
+});
+
+it('routes member questions through leader review and never answers on behalf of the user', async () => {
+  const { call, service, team_id, assign, other, session, records, codex } = await teamFixture();
+  const { starts, steers } = codex;
+  const task_id = await assign(other);
+  const task = { team_id, task_id };
+  const write = (expected_version: number) => ({
+    ...task,
+    expected_version,
+    request_key: operationId(),
+  });
+  const waiting = { kind: 'user', reason: 'private-edition', options: ['A', 'B'] };
+  const blocked = { ...write(1), status: 'blocked', waiting };
+  const route = 'set_team_waiting_audience';
+  const decide = 'answer_team_internal_question';
+  const listed = async () => (await call('list_team_tasks', task, other)).structuredContent;
+  expect(
+    (
+      await call(
+        'update_team_task',
+        { ...blocked, waiting: { ...waiting, audience: 'user' } },
+        other,
+      )
+    ).isError,
+  ).toBe(true);
+  expect((await call('update_team_task', blocked, other)).structuredContent).toMatchObject({
+    version: 2,
+  });
+  expect(await listed()).toMatchObject({
+    teams: [{ tasks: [{ waiting: { ...waiting, audience: 'leader' } }] }],
+  });
+  expect(service.teams.status().waitingCount).toBe(0);
+  const brief = {
+    context: 'private-context',
+    impact: 'private-impact',
+    recommendation: 'private-recommendation',
+  };
+  const share = { ...write(2), audience: 'user', brief };
+  const badRoutes: ToolArguments[] = [
+    { audience: 'user' },
+    { audience: 'leader', brief },
+    { audience: 'user', brief: { ...brief, context: ' ' } },
+    { audience: 'user', brief: { ...brief, impact: 'x'.repeat(1001) } },
+    { audience: 'user', brief: { context: brief.context, impact: brief.impact } },
+    { audience: 'user', brief: { ...brief, answer: 'B' } },
+  ];
+  for (const input of badRoutes) {
+    const reply = await call(route, { ...write(2), ...input });
+    expect(reply.isError).toBe(true);
+    expect(JSON.stringify(reply)).not.toContain('private-');
+  }
+  expect(
+    (
+      await call('update_team_task', {
+        ...write(2),
+        status: 'blocked',
+        waiting: { ...waiting, brief },
+      })
+    ).isError,
+  ).toBe(true);
+  const answer = { ...write(2), answer: 'B', reason: 'private-review' };
+  expect((await call(route, share, other)).isError).toBe(true);
+  expect((await call(decide, answer, other)).isError).toBe(true);
+  const invalid: ToolArguments[] = [
+    { actor: { kind: 'user' } },
+    { answered_by: 'user' },
+    { audience: 'user' },
+    { accepted: true },
+  ];
+  for (const extra of invalid) {
+    const reply = await call(decide, { ...answer, ...extra });
+    expect(reply.isError).toBe(true);
+    expect(JSON.stringify(reply)).not.toContain('private-');
+  }
+  expect((await call(route, share)).structuredContent).toMatchObject({ version: 3 });
+  expect((await call(route, share)).structuredContent).toMatchObject({
+    version: 3,
+    replayed: true,
+  });
+  expect(service.teams.status().waitingCount).toBe(1);
+  expect((await call(decide, { ...answer, ...write(3) })).isError).toBe(true);
+  expect(await listed()).toMatchObject({
+    teams: [{ tasks: [{ waiting: { ...waiting, audience: 'user', brief } }] }],
+  });
+  expect((await call(route, { ...write(3), audience: 'leader' })).structuredContent).toMatchObject({
+    version: 4,
+  });
+  const reply = { ...answer, ...write(4) };
+  expect((await call(decide, reply)).structuredContent).toMatchObject({ version: 5 });
+  expect((await call(decide, reply)).structuredContent).toMatchObject({
+    version: 5,
+    replayed: true,
+  });
+  expect(await listed()).toMatchObject({
+    teams: [
+      {
+        tasks: [
+          {
+            decision_pending: true,
+            latest_decision: {
+              answer: 'B',
+              answered_by: 'leader',
+              audience: 'leader',
+              reason: answer.reason,
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const saved = (await service.teams.read(user)).teams[0]!.tasks[0]!.decisions?.at(-1);
+  expect(saved?.answeredBy).toEqual({ kind: 'agent', threadId: session.threadId });
+  await service.teams.execute(user, {
+    type: 'decideTask',
+    teamId: team_id,
+    taskId: task_id,
+    expectedVersion: 5,
+    answer: 'A',
+    requestKey: operationId(),
+  });
+  expect((await call(decide, { ...answer, ...write(6) })).isError).toBe(true);
+  expect(await listed()).toMatchObject({
+    teams: [{ tasks: [{ latest_decision: { answer: 'A', answered_by: 'user' } }] }],
+  });
+  expect(codex).toMatchObject({ starts, steers });
+  expect(JSON.stringify(records)).not.toContain('private-');
 });

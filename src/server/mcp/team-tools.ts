@@ -6,11 +6,18 @@ import type { Logger } from '../../logging/logger.js';
 import { AppError } from '../../shared/errors.js';
 import {
   teamCommandSchema,
+  teamEvidenceSchema,
+  teamMilestoneSchema,
+  teamResultAudienceSchema,
   teamSourceSchema,
   teamTaskStatusSchema,
   teamWaitingSchema,
   type TeamCommand,
   type TeamReceipt,
+  type TeamDependency,
+  type TeamDecisionBrief,
+  type TeamDispatch,
+  type TeamTask,
   type TeamsSnapshot,
 } from '../../shared/teams.js';
 import type { GatewayService } from '../service.js';
@@ -33,6 +40,33 @@ const mutation = {
     ),
 };
 
+const deliverable = z.string().min(1).max(2000);
+const deferredUntil = z.string().describe('ISO date or timestamp with time zone for follow-up.');
+const collections = {
+  dependencies: z
+    .array(z.strictObject({ task_id: id, milestone: teamMilestoneSchema }, invalid))
+    .max(100)
+    .optional()
+    .describe('Full list of prerequisite milestones in this team. Use [] to clear.'),
+  // A URL parser can normalize native input. Validate the URL in teamCommandSchema after matching.
+  evidence: z
+    .array(
+      z.strictObject(
+        {
+          milestone: teamMilestoneSchema,
+          url: z.string().max(2048),
+          note: teamEvidenceSchema.shape.note,
+        },
+        invalid,
+      ),
+    )
+    .max(100)
+    .optional()
+    .describe(
+      'Full list of confirmed milestones with HTTP(S) evidence. Keep existing entries when adding one. Use [] to withdraw all.',
+    ),
+};
+
 const listInput = z.strictObject(
   {
     team_id: id.optional(),
@@ -45,16 +79,65 @@ const createInput = z.strictObject(
   {
     ...mutation,
     title,
-    assignee_thread_id: id.nullable().describe('An available team member or null for unassigned.'),
+    assignee_thread_id: id
+      .nullable()
+      .describe(
+        'Leaders may specify a member or null. Members must use their own ID from the parent task.',
+      ),
+    parent_task_id: id.optional(),
+    deliverable: deliverable.optional(),
+    deferred_until: deferredUntil.optional(),
+    ...collections,
     next_step: nextStep.optional(),
+  },
+  invalid,
+);
+const versionedTask = {
+  ...mutation,
+  task_id: id,
+  expected_version: version.describe('Current task version from list_team_tasks.'),
+};
+const dispatchInput = z.strictObject(versionedTask, invalid);
+const briefText = z
+  .string()
+  .min(1)
+  .max(1000)
+  .refine((s) => !!s.trim() && !s.includes('\0'));
+const waitingAudienceInput = z
+  .strictObject(
+    {
+      ...versionedTask,
+      audience: teamResultAudienceSchema,
+      brief: z
+        .strictObject(
+          {
+            context: briefText,
+            impact: briefText,
+            recommendation: briefText,
+          },
+          invalid,
+        )
+        .optional()
+        .describe('Required to refer to the user. Omit when returning to the leader.'),
+    },
+    invalid,
+  )
+  .refine((input) => (input.audience === 'user') === !!input.brief, invalid);
+const internalAnswerInput = z.strictObject(
+  {
+    ...versionedTask,
+    answer: z.string().min(1).max(2000),
+    reason: z.string().min(1).max(2000).optional(),
   },
   invalid,
 );
 const updateInput = z.strictObject(
   {
-    ...mutation,
-    task_id: id,
-    expected_version: version.describe('Current task version from list_team_tasks.'),
+    ...versionedTask,
+    parent_task_id: id.nullish(),
+    deliverable: deliverable.nullish(),
+    deferred_until: deferredUntil.nullish(),
+    ...collections,
     title: title.optional(),
     assignee_thread_id: id.nullable().optional(),
     status: teamTaskStatusSchema.optional(),
@@ -63,10 +146,16 @@ const updateInput = z.strictObject(
       .strictObject(
         {
           kind: teamWaitingSchema.shape.kind,
+          audience: teamWaitingSchema.shape.audience.describe(
+            'For kind user only. Members must omit or use leader. Leaders can explicitly refer a question to the user.',
+          ),
           target: teamWaitingSchema.shape.target.describe(
             'Required when waiting for someone other than the user.',
           ),
           reason: teamWaitingSchema.shape.reason,
+          options: teamWaitingSchema.shape.options.describe(
+            'Suggested choices for a user question only.',
+          ),
         },
         invalid,
       )
@@ -86,8 +175,23 @@ const publishInput = z.strictObject(
       .describe('Current result version, required only with result_id.'),
     title,
     summary: z.string().min(1).max(32000),
+    audience: teamResultAudienceSchema
+      .optional()
+      .describe(
+        'Defaults to leader on every revision. Only leaders can specify user for their own finished work.',
+      ),
     url: z.string().max(2048).optional(),
     file_path: z.string().max(4096).optional(),
+  },
+  invalid,
+);
+
+const audienceInput = z.strictObject(
+  {
+    ...mutation,
+    result_id: id,
+    expected_version: version.describe('Current result version from list_team_tasks.'),
+    audience: teamResultAudienceSchema,
   },
   invalid,
 );
@@ -96,9 +200,37 @@ type TeamCall =
   | { tool: 'list_team_tasks'; input: z.infer<typeof listInput> }
   | { tool: 'create_team_task'; input: z.infer<typeof createInput> }
   | { tool: 'update_team_task'; input: z.infer<typeof updateInput> }
+  | { tool: 'dispatch_team_task'; input: z.infer<typeof dispatchInput> }
+  | { tool: 'set_team_waiting_audience'; input: z.infer<typeof waitingAudienceInput> }
+  | { tool: 'answer_team_internal_question'; input: z.infer<typeof internalAnswerInput> }
+  | { tool: 'set_team_result_audience'; input: z.infer<typeof audienceInput> }
   | { tool: 'publish_team_result'; input: z.infer<typeof publishInput> };
 
-type TeamMutation = Extract<TeamCommand, { type: 'createTask' | 'updateTask' | 'publishResult' }>;
+type TeamMutation = Extract<
+  TeamCommand,
+  {
+    type:
+      | 'createTask'
+      | 'updateTask'
+      | 'dispatchTask'
+      | 'publishResult'
+      | 'setResultAudience'
+      | 'setWaitingAudience'
+      | 'decideTask';
+  }
+>;
+
+function details(input: z.infer<typeof createInput> | z.infer<typeof updateInput>) {
+  return {
+    dependencies: input.dependencies?.map(({ task_id, milestone }) => ({
+      taskId: task_id,
+      milestone,
+    })),
+    evidence: input.evidence,
+    nextStep: input.next_step,
+  };
+}
+
 function command(call: Exclude<TeamCall, { tool: 'list_team_tasks' }>): TeamMutation {
   const identity = { teamId: call.input.team_id, requestKey: call.input.request_key };
   switch (call.tool) {
@@ -108,11 +240,13 @@ function command(call: Exclude<TeamCall, { tool: 'list_team_tasks' }>): TeamMuta
         type: 'createTask',
         title: call.input.title,
         assigneeThreadId: call.input.assignee_thread_id,
-        nextStep: call.input.next_step,
+        parentTaskId: call.input.parent_task_id,
+        deliverable: call.input.deliverable,
+        deferredUntil: call.input.deferred_until,
+        ...details(call.input),
       };
     case 'update_team_task': {
-      const { task_id, expected_version, title, assignee_thread_id, status, next_step, waiting } =
-        call.input;
+      const { task_id, expected_version, title, assignee_thread_id, status, waiting } = call.input;
       return {
         ...identity,
         type: 'updateTask',
@@ -121,10 +255,48 @@ function command(call: Exclude<TeamCall, { tool: 'list_team_tasks' }>): TeamMuta
         title,
         assigneeThreadId: assignee_thread_id,
         status,
-        nextStep: next_step,
+        parentTaskId: call.input.parent_task_id,
+        deliverable: call.input.deliverable,
+        deferredUntil: call.input.deferred_until,
+        ...details(call.input),
         waiting,
       };
     }
+    case 'dispatch_team_task':
+      return {
+        ...identity,
+        type: 'dispatchTask',
+        taskId: call.input.task_id,
+        expectedVersion: call.input.expected_version,
+      };
+    case 'set_team_waiting_audience':
+      return {
+        ...identity,
+        type: 'setWaitingAudience',
+        brief: call.input.brief,
+        taskId: call.input.task_id,
+        expectedVersion: call.input.expected_version,
+        audience: call.input.audience,
+      };
+    case 'answer_team_internal_question':
+      // The gateway and store authorize the actual agent on the current internal question,
+      // including on replay. No actor or attribution can come from tool arguments.
+      return {
+        ...identity,
+        type: 'decideTask',
+        taskId: call.input.task_id,
+        expectedVersion: call.input.expected_version,
+        answer: call.input.answer,
+        reason: call.input.reason,
+      };
+    case 'set_team_result_audience':
+      return {
+        ...identity,
+        type: 'setResultAudience',
+        resultId: call.input.result_id,
+        expectedVersion: call.input.expected_version,
+        audience: call.input.audience,
+      };
     case 'publish_team_result': {
       const {
         task_id,
@@ -147,20 +319,70 @@ function command(call: Exclude<TeamCall, { tool: 'list_team_tasks' }>): TeamMuta
         summary,
         url,
         filePath: file_path,
+        audience: call.input.audience,
       };
     }
   }
 }
 
+function dispatch(value: TeamDispatch | undefined) {
+  return (
+    value && {
+      assignee_thread_id: value.assigneeThreadId,
+      status: value.status,
+      accepted: value.accepted,
+    }
+  );
+}
+
 function receipt(value: TeamReceipt) {
-  return toolResult({
-    request_key: value.requestKey,
-    team_id: value.teamId,
-    task_id: value.taskId,
-    result_id: value.resultId,
-    version: value.version,
-    replayed: value.replayed,
-  });
+  return toolResult(
+    {
+      request_key: value.requestKey,
+      team_id: value.teamId,
+      task_id: value.taskId,
+      result_id: value.resultId,
+      version: value.version,
+      replayed: value.replayed,
+      dispatch: dispatch(value.dispatch),
+    },
+    value.dispatch?.status === 'failed' || value.dispatch?.status === 'unknown',
+  );
+}
+
+function dependency({ taskId, milestone }: TeamDependency) {
+  return { task_id: taskId, milestone };
+}
+
+function questionBrief(brief: TeamDecisionBrief | undefined) {
+  if (!brief) return;
+  const { context, impact, recommendation } = brief;
+  return { context, impact, recommendation };
+}
+
+function taskDetails(task: TeamTask) {
+  const decision = task.decisions?.at(-1);
+  return {
+    parent_task_id: task.parentTaskId,
+    deliverable: task.deliverable,
+    deferred_until: task.deferredUntil,
+    dependencies: task.dependencies?.map(dependency),
+    unmet_dependencies: task.unmetDependencies?.map(dependency),
+    open_child_count: task.openChildCount,
+    evidence: task.evidence?.map(({ milestone, url, note }) => ({ milestone, url, note })),
+    dispatch: dispatch(task.dispatch),
+    decision_pending: task.decisionPending,
+    latest_decision: decision && {
+      version: decision.version,
+      question: decision.question,
+      audience: decision.audience,
+      brief: questionBrief(decision.brief),
+      answered_by: decision.answeredBy?.kind === 'agent' ? 'leader' : decision.answeredBy?.kind,
+      options: decision.options,
+      answer: decision.answer,
+      reason: decision.reason,
+    },
+  };
 }
 
 // TeamService scopes the snapshot to the actor. Keep Web read state, history and
@@ -185,6 +407,16 @@ function list(snapshot: TeamsSnapshot, input: z.infer<typeof listInput>, threadI
         team_id: team.id,
         name: team.name,
         role: leader ? 'leader' : 'member',
+        auto_review: leader ? team.autoReview : undefined,
+        member_roles: input.result_id
+          ? undefined
+          : team.memberRoles
+              ?.filter((member) => leader || member.threadId === threadId)
+              .map(({ threadId, role, responsibility }) => ({
+                thread_id: threadId,
+                role,
+                responsibility,
+              })),
         ...(leader && !input.result_id
           ? {
               members: team.members.map((member) => ({
@@ -202,10 +434,15 @@ function list(snapshot: TeamsSnapshot, input: z.infer<typeof listInput>, threadI
           status: task.status,
           assignee_thread_id: task.assigneeThreadId,
           next_step: task.nextStep,
+          ...taskDetails(task),
           waiting: task.waiting && {
             kind: task.waiting.kind,
+            audience:
+              task.waiting.kind === 'user' ? (task.waiting.audience ?? 'leader') : undefined,
             target: task.waiting.target,
             reason: task.waiting.reason,
+            brief: questionBrief(task.waiting.brief),
+            options: task.waiting.options,
           },
         })),
         results: results.map((result) => ({
@@ -213,6 +450,7 @@ function list(snapshot: TeamsSnapshot, input: z.infer<typeof listInput>, threadI
           task_id: result.taskId,
           version: result.version,
           title: result.title,
+          audience: result.audience,
           ...(input.result_id
             ? {
                 summary: result.summary,
@@ -226,6 +464,34 @@ function list(snapshot: TeamsSnapshot, input: z.infer<typeof listInput>, threadI
     })
     .filter((team) => (!input.task_id && !input.result_id) || team.tasks.length > 0);
   return toolResult({ teams });
+}
+
+// Only fixed guidance is safe to return here. Gateway exceptions can contain private data.
+function rejectionMessage(code: string) {
+  switch (code) {
+    case 'TEAMS_DISABLED':
+      return 'Teams is disabled. Only the user can enable it in Settings.';
+    case 'TEAM_DECISION_EXPIRED':
+      return 'Check the current question and version in list_team_tasks before acting.';
+    case 'TEAM_DISPATCH_CONFLICT':
+      return 'Check the current assignee, task status and existing dispatch in list_team_tasks. Do not resend automatically.';
+    case 'TEAM_TASK_ACCEPTANCE':
+      return 'Only the assignee can take this handoff with in_progress.';
+    case 'TEAM_TASK_CHILDREN':
+      return 'Resolve open subtasks before closing their parent.';
+    case 'TEAM_TASK_CYCLE':
+      return 'Check the parent and prerequisites for a cycle.';
+    case 'TEAM_TASK_DEPENDENCY':
+      return 'Check unmet_dependencies in list_team_tasks. Wait for verified milestone evidence.';
+    case 'TEAM_TASK_DEFERRED':
+      return 'This task is deferred. When ready to resume, explicitly clear deferred_until with null.';
+    case 'TEAM_VERSION_CONFLICT':
+      return 'Read list_team_tasks again before deciding on a new change.';
+    case 'TEAM_REQUEST_CONFLICT':
+      return 'This request key was used for different input. Check the original request.';
+    default:
+      return 'Unable to confirm this Teams request. Check access and current versions. For a lost receipt, repeat the original input and key.';
+  }
 }
 
 export function registerTeamTools(server: McpServer, service: GatewayService, logger: Logger) {
@@ -251,8 +517,12 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
         const saved = await service.teams.execute(actor, parsed.data);
         signal.throwIfAborted();
         caller.assertCurrent(threadId);
-        log.debug('mcp.team_completed', {
-          outcome: 'acknowledged',
+        const status = saved.dispatch?.status;
+        const uncertain = status === 'unknown';
+        log[uncertain || status === 'failed' ? 'warn' : 'debug']('mcp.team_completed', {
+          outcome: uncertain ? 'unconfirmed' : status === 'failed' ? 'failed' : 'acknowledged',
+          operationId: saved.dispatch?.operationId,
+          state: status,
           replayed: saved.replayed,
           durationMs: Math.round(performance.now() - started),
         });
@@ -270,18 +540,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
       });
       // Never forward gateway exception text, paths, arguments or previous receipts.
       const code = error instanceof AppError ? error.code : 'INTERNAL_ERROR';
-      return toolResult(
-        {
-          error: {
-            code,
-            message:
-              code === 'TEAMS_DISABLED'
-                ? 'Teams is disabled. Only the user can enable it in Settings.'
-                : 'Unable to confirm this Teams request. Check access and current versions. For a lost receipt, repeat the original input and key.',
-          },
-        },
-        true,
-      );
+      return toolResult({ error: { code, message: rejectionMessage(code) } }, true);
     }
   }
 
@@ -295,7 +554,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'List your assignments, waits and result titles. Leaders also see team members and all tasks. Pass result_id for the latest conclusion. This never marks a result read.',
+        'List your assignments, parent_task_id, unmet prerequisites, waits, latest decisions and their authors, result titles and audiences. Leaders also see team members and all tasks. Pass result_id for the latest conclusion. This never marks a result read.',
       inputSchema: listInput,
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
@@ -306,7 +565,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'Leaders only. Register explicitly requested work and optionally assign a member. This starts no work. Use send_session_message separately for an explicit handoff.',
+        'Leaders register and assign work. For releases, group tasks by version, then requirement or issue, then subtask. Members can split their own task with parent_task_id and their own assignee_thread_id. Registration is silent. Use dispatch_team_task only for an explicitly requested handoff.',
       inputSchema: createInput,
       annotations: write,
     },
@@ -317,7 +576,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'Take your assigned task with in_progress. Change only meaningful progress. Use blocked with waiting, then another status with waiting null to resolve it. Only leaders can rename or reassign. Progress sends no messages.',
+        'Take your own assignment or confirm a decision with in_progress. Record progress, commit IDs and test notes in next_step. Add verified evidence here. For questions on work you have taken, use blocked with waiting.kind user. Include context, options, impact and a recommendation for leader review. Keep permissions and secrets in their original channels. Clear resolved waits with a new status and waiting null. Only leaders can edit titles, assignees, parents, deliverables or prerequisites. Avoid separate progress messages.',
       inputSchema: updateInput,
       annotations: write,
     },
@@ -328,10 +587,57 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'Publish a usable conclusion on your assigned task without completing it. Include both result_id and expected_version to replace the full result and links. Omit both for a new result.',
+        'Publish a self-contained deliverable on your assignment for leader review by default. Members can only publish internally. Only leaders may select user for material ready for the user to use or review. Keep progress and questions in update_team_task. Publishing leaves the task open. For revisions, include result_id and expected_version with full content and links.',
       inputSchema: publishInput,
       annotations: write,
     },
     (input, extra) => invoke({ tool: 'publish_team_result', input }, extra._meta, extra.signal),
+  );
+  server.registerTool(
+    'dispatch_team_task',
+    {
+      description:
+        access +
+        'Leaders only. Use only when explicitly asked to send an assigned task to its current assignee. This may start a turn or queue input. Check unmet prerequisites and deferral first. Delivery does not imply acceptance. Reuse the exact input and key to check an uncertain outcome. Never resend automatically.',
+      inputSchema: dispatchInput,
+      annotations: write,
+    },
+    (input, extra) => invoke({ tool: 'dispatch_team_task', input }, extra._meta, extra.signal),
+  );
+  server.registerTool(
+    'set_team_result_audience',
+    {
+      description:
+        access +
+        'Leaders only. Share a ready result with the user (user) or return it to team review (leader). Changing the audience creates a new version with the same content. This neither answers a question nor marks a result read.',
+      inputSchema: audienceInput,
+      annotations: write,
+    },
+    (input, extra) =>
+      invoke({ tool: 'set_team_result_audience', input }, extra._meta, extra.signal),
+  );
+  server.registerTool(
+    'set_team_waiting_audience',
+    {
+      description:
+        access +
+        'Leaders only. Refer an existing question and its options to the user with audience user and a self-contained brief (context, impact, recommendation). To return it to review, use audience leader and omit brief. This records no answer.',
+      inputSchema: waitingAudienceInput,
+      annotations: write,
+    },
+    (input, extra) =>
+      invoke({ tool: 'set_team_waiting_audience', input }, extra._meta, extra.signal),
+  );
+  server.registerTool(
+    'answer_team_internal_question',
+    {
+      description:
+        access +
+        'Leaders only. Answer an internal question or correct a pending leader answer. Never answer a question routed to the user or change a user decision. A leader answer grants no user authorization. For an explicit handoff to the original member, call dispatch_team_task separately and check delivery and acceptance.',
+      inputSchema: internalAnswerInput,
+      annotations: write,
+    },
+    (input, extra) =>
+      invoke({ tool: 'answer_team_internal_question', input }, extra._meta, extra.signal),
   );
 }

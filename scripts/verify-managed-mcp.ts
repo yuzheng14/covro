@@ -30,6 +30,7 @@ await Promise.all([home, source, target].map((path) => mkdir(path)));
 const checks: string[] = [];
 const fired = new Set<string>();
 const outputs: string[] = [];
+const teamCalls = new Map<string, string>();
 let nextId = 1;
 let modelFailure: Error | undefined;
 let allowCreation = false;
@@ -46,6 +47,7 @@ const sendKey = randomUUID();
 const archiveKey = randomUUID();
 const unarchiveKey = randomUUID();
 const receivedByModel = new Set<string>();
+let decisionReceived = false;
 const model = createServer(async (request, response) => {
   try {
     const chunks: Buffer[] = [];
@@ -71,6 +73,8 @@ const model = createServer(async (request, response) => {
         )
           continue;
         const { source_thread_id, message } = JSON.parse(part.text.split('\n').at(-1)!);
+        if (message.includes('Bilingual') && source_thread_id === agentSource)
+          decisionReceived = true;
         if (message !== routed && message !== returned) continue;
         assert.equal(source_thread_id, message === routed ? agentSource : agentTarget);
         receivedByModel.add(message);
@@ -104,11 +108,14 @@ const model = createServer(async (request, response) => {
                         : task.includes('covro-mcp-probe-loop-update')
                           ? 'loop-update'
                           : '';
-    const phase = task.includes(alertPrompt)
-      ? 'explicit-alert'
-      : task.includes('covro-probe-unassigned')
-        ? 'unassigned'
-        : (archiveAction ?? taskPhase);
+    const teamPhase = [...teamCalls.keys()].find((marker) => task.includes(marker));
+    const phase =
+      teamPhase ??
+      (task.includes(alertPrompt)
+        ? 'explicit-alert'
+        : task.includes('covro-probe-unassigned')
+          ? 'unassigned'
+          : (archiveAction ?? taskPhase));
     let item: Record<string, unknown>;
     if (!title && phase && !fired.has(phase)) {
       fired.add(phase);
@@ -195,7 +202,9 @@ const model = createServer(async (request, response) => {
         call_id: `call_${nextId++}`,
         name: 'exec',
         namespace: 'functions',
-        input: alertCode || unassignedCode || archiveCode || taskCode,
+        input: teamPhase
+          ? find + teamCalls.get(teamPhase)
+          : alertCode || unassignedCode || archiveCode || taskCode,
       };
     } else {
       if (phase === 'message-send')
@@ -628,6 +637,170 @@ try {
     );
     checks.push(
       'Native paginated history retains both message directions and source IDs on an older page',
+    );
+  }
+  if (args.includes('--teams')) {
+    const { teams } = runtime.service;
+    const user = { kind: 'user' } as const;
+    await teams.execute(user, {
+      type: 'setEnabled',
+      enabled: true,
+      expectedVersion: teams.status().version,
+      requestKey: randomUUID(),
+    });
+    const { teamId } = await teams.execute(user, {
+      type: 'createTeam',
+      name: 'Release',
+      leaderThreadId: parentId,
+      memberThreadIds: [childId],
+      requestKey: randomUUID(),
+    });
+    const board = async () => (await teams.read(user)).teams.find((t) => t.id === teamId)!;
+    const call = async (
+      threadId: string,
+      tool: string,
+      input: Record<string, unknown>,
+      approve = true,
+    ) => {
+      const marker = 'covro-team-' + randomUUID();
+      const write = tool !== 'list_team_tasks';
+      const args = { team_id: teamId, ...(write ? { request_key: randomUUID() } : {}), ...input };
+      teamCalls.set(
+        marker,
+        `
+        const tool = all.find(t=>t.name.endsWith('__${tool}'));
+        if (!tool) throw new Error('Missing managed Teams tool');
+        const reply = await tools[tool.name](${JSON.stringify(args)});
+        if (!reply.isError && reply.structuredContent) text('${marker}-ok');
+      `,
+      );
+      const prior = approvals;
+      allowCreation = approve;
+      await gatewayTurn(threadId, marker);
+      assert.equal(approvals, prior + Number(write), tool);
+      assert.equal(
+        outputs.some((output) => output.includes(marker + '-ok')),
+        approve,
+        tool,
+      );
+    };
+    const before = (await runtime.service.getThread(childId)).turns.length;
+    await call(parentId, 'create_team_task', {
+      title: 'Quick start',
+      assignee_thread_id: childId,
+      deliverable: 'Guide',
+    });
+    const task = (await board()).tasks[0]!;
+    const handoff = { task_id: task.id, expected_version: task.version };
+    await call(parentId, 'dispatch_team_task', handoff, false);
+    assert.equal((await board()).tasks[0]?.dispatch, undefined);
+    assert.equal((await runtime.service.getThread(childId)).turns.length, before);
+    await call(parentId, 'dispatch_team_task', handoff);
+    await waitFor(
+      () => runtime!.service.projection.get(childId)?.status === 'completed',
+      'Teams dispatch completion',
+    );
+    const sent = (await board()).tasks[0]!;
+    assert.equal(sent.dispatch?.status, 'delivered');
+    assert.equal(sent.dispatch.accepted, false);
+    assert.equal((await runtime.service.getThread(childId)).turns.length, before + 1);
+    checks.push(
+      'Registration and declined dispatch stay silent. Approved dispatch starts one turn without claiming acceptance.',
+    );
+    await call(childId, 'list_team_tasks', {});
+    await call(childId, 'update_team_task', {
+      task_id: task.id,
+      expected_version: sent.version,
+      status: 'in_progress',
+    });
+    await call(childId, 'create_team_task', {
+      title: 'Check example',
+      parent_task_id: task.id,
+      assignee_thread_id: childId,
+    });
+    const [owner, subtask] = (await board()).tasks;
+    assert.equal(owner?.dispatch?.accepted, true);
+    assert.equal(subtask?.parentTaskId, task.id);
+    await call(childId, 'publish_team_result', {
+      task_id: task.id,
+      expected_task_version: owner.version,
+      title: 'Quick start',
+      summary: 'Open Teams and select a task to see its deliverables.',
+    });
+    const result = (await board()).results[0]!;
+    assert.equal(result.audience, 'leader');
+    assert.equal(teams.status().unreadCount, 0);
+    const route = { result_id: result.id, expected_version: result.version, audience: 'user' };
+    await call(parentId, 'set_team_result_audience', route, false);
+    assert.equal(teams.status().unreadCount, 0);
+    await call(parentId, 'set_team_result_audience', route);
+    assert.equal(teams.status().unreadCount, 1);
+    checks.push(
+      'Managed assignee takes and splits the task. Results stay internal until the leader approves sharing with the user.',
+    );
+    await call(childId, 'update_team_task', {
+      task_id: task.id,
+      expected_version: owner.version,
+      status: 'blocked',
+      waiting: { kind: 'user', reason: 'Which edition first?', options: ['English', 'Bilingual'] },
+    });
+    assert.equal(teams.status().waitingCount, 0);
+    const refer = {
+      brief: {
+        context: 'The guide is ready in two languages.',
+        impact: 'A joint release adds one day of layout review.',
+        recommendation: 'Publish both editions together.',
+      },
+      task_id: task.id,
+      expected_version: (await board()).tasks[0]!.version,
+      audience: 'user',
+    };
+    await call(parentId, 'set_team_waiting_audience', refer, false);
+    assert.equal(teams.status().waitingCount, 0);
+    await call(parentId, 'set_team_waiting_audience', refer);
+    assert.equal(teams.status().waitingCount, 1);
+    await call(parentId, 'set_team_waiting_audience', {
+      task_id: task.id,
+      expected_version: (await board()).tasks[0]!.version,
+      audience: 'leader',
+    });
+    assert.equal(teams.status().waitingCount, 0);
+    const internal = {
+      task_id: task.id,
+      expected_version: (await board()).tasks[0]!.version,
+      answer: 'Bilingual',
+    };
+    await call(parentId, 'answer_team_internal_question', internal, false);
+    assert.equal((await board()).tasks[0]?.decisions?.length ?? 0, 0);
+    await call(parentId, 'answer_team_internal_question', internal);
+    assert.deepEqual((await board()).tasks[0]?.decisions?.at(-1)?.answeredBy, {
+      kind: 'agent',
+      threadId: parentId,
+    });
+    const answered = (await board()).tasks[0]!;
+    assert.equal(answered.decisionPending, true);
+    assert.equal(answered.dispatch, undefined);
+    await call(parentId, 'dispatch_team_task', {
+      task_id: task.id,
+      expected_version: answered.version,
+    });
+    await waitFor(
+      () => decisionReceived && runtime!.service.projection.get(childId)?.status === 'completed',
+      'leader decision delivered to original assignee',
+    );
+    const delivered = (await board()).tasks[0]!;
+    assert.equal(delivered.dispatch?.status, 'delivered');
+    assert.equal(delivered.dispatch.accepted, false);
+    await call(childId, 'update_team_task', {
+      task_id: task.id,
+      expected_version: delivered.version,
+      status: 'in_progress',
+    });
+    const accepted = (await board()).tasks[0]!;
+    assert.equal(accepted.dispatch?.accepted, true);
+    assert(!accepted.decisionPending);
+    checks.push(
+      'Member questions stay internal. Native approval gates referral and a leader-attributed answer. Explicit dispatch returns the answer to the original member for acceptance.',
     );
   }
   await runtime.codex.stop();
