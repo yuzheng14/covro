@@ -28,5 +28,7 @@
   "checkMembers": "Check session access or remove unavailable members before saving.",
   "removed": "Their tasks will be unassigned and any associated waits cleared.",
   "stale": "The team changed elsewhere. Reopen it to review the latest members.",
-  "save": "Save"
+  "save": "Save",
+  "inbox": "Team briefing",
+  "inboxEmpty": "No decisions or results yet"
 }

@@ -612,3 +612,106 @@ it('validates user routing and records the login as the decision author without 
   expect(codex).toMatchObject({ starts: 0, steers: 0, replies: 0, resumes: 0 });
   expect(JSON.stringify(records)).not.toContain('PRIVATE_');
 });
+
+it('only shows reviewed questions and deliverables in the matching leader session', async () => {
+  const { post, app, service, records } = setup();
+  await post(enable);
+  await service.createThread('project', { clientOperationId: operationId() });
+  await service.createThread(null, { clientOperationId: operationId() });
+  const { teamId } = await (await post(roster)).json();
+  async function task(title: string) {
+    return (
+      await (
+        await post({
+          type: 'createTask',
+          teamId,
+          title,
+          assigneeThreadId: 'thread-2',
+          requestKey: operationId(),
+        })
+      ).json()
+    ).taskId;
+  }
+  const taskId = await task('Release');
+  const secret = await task('PRIVATE_INTERNAL');
+  const read = async (path: string) => (await app.request(url + path)).json();
+  const at = '?leaderThreadId=thread-1';
+  const brief = {
+    context: 'Select a channel',
+    impact: 'Public availability',
+    recommendation: 'Preview first',
+  };
+  const block = {
+    type: 'updateTask',
+    teamId,
+    taskId,
+    status: 'blocked',
+    expectedVersion: 1,
+    waiting: { kind: 'user', audience: 'leader', reason: 'PRIVATE_QUESTION' },
+    requestKey: operationId(),
+  };
+  expect((await post(block)).status).toBe(200);
+  const note = {
+    type: 'publishResult',
+    teamId,
+    taskId: secret,
+    title: 'PRIVATE_HANDOFF',
+    summary: 'PRIVATE_DRAFT',
+    expectedTaskVersion: 1,
+    requestKey: operationId(),
+  };
+  const { resultId } = await (await post(note)).json();
+  expect(resultId).toBeTruthy();
+  expect(await read('/status' + at)).toMatchObject({
+    inbox: { threadId: 'thread-1', unreadCount: 0, waitingCount: 0 },
+  });
+  expect(JSON.stringify(await read(at))).not.toMatch(/PRIVATE_(QUESTION|INTERNAL|HANDOFF|DRAFT)/);
+  expect(
+    (
+      await post({
+        type: 'setWaitingAudience',
+        teamId,
+        taskId,
+        expectedVersion: 2,
+        audience: 'user',
+        brief,
+        requestKey: operationId(),
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await post({
+        ...note,
+        title: 'Release copy',
+        summary: 'Ready',
+        audience: 'user',
+        resultId,
+        expectedVersion: 1,
+        requestKey: operationId(),
+      })
+    ).status,
+  ).toBe(200);
+  expect(await read('/status' + at)).toMatchObject({
+    inbox: { threadId: 'thread-1', unreadCount: 1, waitingCount: 1 },
+  });
+  expect(await read('/status?leaderThreadId=thread-2')).not.toHaveProperty('inbox');
+  expect(await read('?leaderThreadId=thread-2')).toMatchObject({
+    teams: [],
+    waitingCount: 0,
+    unreadCount: 0,
+  });
+  expect((await app.request(url + '?leaderThreadId=')).status).toBe(400);
+  const inbox = await read(at);
+  expect(inbox).toMatchObject({
+    teams: [
+      {
+        tasks: [{ waiting: { brief } }, { id: secret }],
+        results: [{ version: 2, history: [], summary: 'Ready' }],
+      },
+    ],
+  });
+  expect(JSON.stringify(inbox)).not.toMatch(/PRIVATE_DRAFT|PRIVATE_HANDOFF/);
+  expect(JSON.stringify(await read(''))).toContain('PRIVATE_DRAFT');
+  expect(JSON.stringify(records)).not.toMatch(/PRIVATE_|Select a channel|Preview first/);
+});
