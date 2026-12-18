@@ -168,3 +168,96 @@ test('pick existing sessions across projects, reconcile a lost receipt and rejec
     '/api/teams',
   ]);
 });
+
+test('long session and member lists scroll without moving or covering the editor actions', async ({
+  page,
+  request,
+}) => {
+  await controlRuntime(request, { reset: true });
+  const rows = Array.from({ length: 13 }, (_, i) => ({
+    threadId: 'session-' + i,
+    projectId: 'fixture-other',
+    title: '会话 ' + i + ' · 核对版本说明和跨平台发布流程',
+    available: true,
+  }));
+  const team = {
+    id: 'release',
+    name: '发版团队',
+    version: 1,
+    leaderThreadId: rows[0]!.threadId,
+    members: rows.slice(0, 11),
+    tasks: [],
+    results: [],
+  };
+  const status = { version: 1, enabled: true, unreadCount: 0, waitingCount: 0 };
+  const commands: TeamCommand[] = [];
+  await page.route('**/api/teams**', (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({
+        json: route.request().url().endsWith('/status') ? status : { ...status, teams: [team] },
+      });
+    }
+    const command = route.request().postDataJSON() as TeamCommand;
+    commands.push(command);
+    return route.fulfill({
+      json: { type: command.type, requestKey: command.requestKey, teamId: team.id, version: 2 },
+    });
+  });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await page.locator('.teams-entry:visible').click();
+  await page.route('**/api/projects/fixture-other/threads*', (route) => {
+    const next = new URL(route.request().url()).searchParams.has('cursor');
+    const members = next ? rows.slice(12) : rows.slice(0, 12);
+    return route.fulfill({
+      json: {
+        data: members.map((m) => ({ ...m, id: m.threadId })),
+        nextCursor: next ? null : 'more',
+      },
+    });
+  });
+  await page.locator('.teams-manage').click();
+  const editor = page.locator('.teams-editor');
+  await chooseSelectOption(page, editor.getByRole('combobox'), '另一个项目');
+  const options = editor.locator('.teams-option');
+  const roster = editor.locator('.teams-member');
+  await expect(options).toHaveCount(12);
+  const footer = editor.locator('footer');
+  for (const [width, height] of [
+    [1280, 810],
+    [960, 420],
+    [320, 568],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await editor.getByRole('textbox').scrollIntoViewIfNeeded();
+    // Only the fields may overflow. Scrolling the dialog itself would move the actions.
+    expect(await editor.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    const bottom = await footer.evaluate((el) => el.getBoundingClientRect().bottom);
+    for (const row of [options.last(), roster.last()]) {
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toBeInViewport({ ratio: 0.99 });
+      await expect(footer).toBeInViewport({ ratio: 0.99 });
+      expect(await footer.evaluate((el) => el.getBoundingClientRect().bottom)).toBeCloseTo(
+        bottom,
+        0,
+      );
+    }
+  }
+  await editor.getByRole('button', { name: '加载更多会话' }).click();
+  await expect(options).toHaveCount(13);
+  await options.last().click();
+  await expect(roster).toHaveCount(12);
+  await roster.first().getByRole('radio').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(roster.last().getByRole('radio')).toBeChecked();
+  await editor.getByRole('button', { name: '保存' }).click();
+  await expect(editor).toHaveCount(0);
+  expect(commands).toMatchObject([
+    {
+      type: 'updateTeam',
+      leaderThreadId: 'session-12',
+      memberThreadIds: team.members.map((m) => m.threadId),
+    },
+  ]);
+});
