@@ -54,7 +54,7 @@
   "skills_offline": "当前离线，恢复连接后可读取技能。",
   "skills_selected": "已选技能",
   "skills_slash": "请先移除技能引用再运行命令。",
-  "skills_steer_unsupported": "Codex 0.164.0 无法在运行中可靠应用所选技能。请等待当前任务结束，再发送此草稿。",
+  "skills_steer_unsupported": "当前任务还在运行。请等任务结束后再发送，或移除所选技能后立即追加消息。",
   "files_title": "工作区文件",
   "files_type_path": "在 @ 后输入路径，空格路径可用 @\" 搜索。",
   "files_no_match": "没有匹配的文件",
