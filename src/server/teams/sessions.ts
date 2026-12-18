@@ -4,7 +4,7 @@ import type { CodexClient } from '../../codex/types.js';
 import { errorFields } from '../../logging/fields.js';
 import type { Logger } from '../../logging/logger.js';
 import type { TeamMember } from '../../shared/teams.js';
-import type { TurnView } from '../../shared/types.js';
+import type { RunStatus, TurnView } from '../../shared/types.js';
 import type { OperationStore } from '../db/operations.js';
 import { validateReferencePath, type ReferenceScope } from '../file-references.js';
 import type { WorkspaceRegistry } from '../workspaces.js';
@@ -19,6 +19,7 @@ interface SessionOptions {
 }
 
 export interface TeamSession {
+  status: RunStatus;
   member: TeamMember;
   current(): boolean;
   file(path: string): Promise<() => boolean>;
@@ -73,6 +74,7 @@ export class TeamSessions {
         return result.turns.filter((turn) => turn.threadId === threadId);
       };
       return {
+        status: thread.status,
         member: { threadId, projectId, title: thread.title, available: true },
         current,
         async findDelivery(operationId, turnId) {
