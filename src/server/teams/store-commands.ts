@@ -19,7 +19,7 @@ import {
 type Command<T extends TeamCommand['type']> = Extract<TeamCommand, { type: T }>;
 type StoredTask = typeof teamTasks.$inferSelect;
 type Receipt = typeof teamReceipts.$inferSelect.receipt;
-type Mutation = { receipt: Receipt; changed: boolean };
+type Mutation = { receipt: Receipt; changed: boolean; questionChanged?: boolean };
 type Member = Pick<TeamMember, 'threadId' | 'projectId'>;
 type Roster = Map<string, Member>;
 
@@ -629,6 +629,12 @@ export function authorize(
           command.deferredUntil === undefined ? task.deferredUntil : command.deferredUntil,
       });
     }
-    return { receipt: { teamId, taskId, version }, changed };
+    // Progress and changed turn/item anchors alone do not create a new question.
+    const question = (wait: StoredTask['waiting']) =>
+      wait?.kind === 'user'
+        ? { ...wait, source: wait.source?.threadId, audience: wait.audience ?? 'leader' }
+        : null;
+    const questionChanged = !isDeepStrictEqual(question(task.waiting), question(next.waiting));
+    return { receipt: { teamId, taskId, version }, changed, questionChanged };
   };
 }
