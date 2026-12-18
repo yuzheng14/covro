@@ -77,6 +77,49 @@ test('the experiment starts off, follows the instance and preserves a pending ap
   expect(posts.map((url) => new URL(url).pathname)).toEqual(['/api/teams']);
 });
 
+test('switching teams on a phone keeps the selected team through a refresh', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const longName = 'Covro-' + 'release'.repeat(10);
+  const snapshot: TeamsSnapshot = {
+    enabled: true,
+    version: 1,
+    unreadCount: 0,
+    waitingCount: 0,
+    teams: ['发版团队', longName].map((name, index) => ({
+      id: 'team-' + index,
+      version: 1,
+      name,
+      leaderThreadId: 'lead',
+      members: [{ threadId: 'lead', title: '负责人', available: true, projectId: 'fixture' }],
+      tasks: [],
+      results: [],
+    })),
+  };
+  const commands = await mockTeams(page, snapshot);
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await page.locator('.teams-entry:visible').click();
+  const dialog = page.locator('.teams-dialog');
+  const picker = dialog.getByRole('combobox', { name: '切换团队' });
+  await picker.press('Space');
+  await expect(dialog.getByRole('option', { name: '发版团队' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('option', { name: longName })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(picker).toBeFocused();
+  await expect(dialog.getByRole('heading', { level: 1 })).toHaveText(longName);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  snapshot.teams[1]!.name = '新版评估';
+  snapshot.version++;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(picker).toHaveText('新版评估');
+  await picker.click();
+  await expect(dialog.getByRole('option', { name: '新版评估' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeFocused();
+  expect(commands).toEqual([]);
+});
+
 test('a result notice leaves the current conversation intact and only an explicit source jump changes project', async ({
   page,
 }) => {

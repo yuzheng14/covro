@@ -170,12 +170,8 @@ test('reuses a lost save key and dispatches only once using the saved id and ver
   const editor = page.locator('.team-board-dialog');
   await editor.getByLabel('任务名称').fill('示例文档');
   const assignee = editor.getByRole('combobox', { name: '负责人' });
-  if (await assignee.evaluate((element) => element instanceof HTMLSelectElement)) {
-    await assignee.selectOption({ label: '开发' });
-  } else {
-    await assignee.click();
-    await page.getByRole('option', { name: '开发' }).click();
-  }
+  await assignee.click();
+  await page.getByRole('option', { name: '开发' }).click();
   const toggle = editor.getByRole('switch', { name: '保存后交办' });
   await expect(toggle).not.toBeChecked();
   await toggle.click();

@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check, ChevronRight, Copy, ExternalLink, Files } from 'lucide-react';
 import type { TeamResult, TeamResultRevision, TeamTask } from '../../shared/teams';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
 import { Button } from '../components/ui/button';
 import { useCopyText } from '../hooks/useCopyText';
 import { t } from '../i18n';
@@ -78,19 +85,23 @@ function ResultList({
           <div className="tb-version">
             <span>{team.tasks.find((task) => task.id === result.taskId)?.title}</span>
             {result.history.length > 0 && (
-              <select
-                aria-label={label('versions')}
-                value={revision.version}
-                onChange={(e) => setSelected({ id: result.id, version: Number(e.target.value) })}
+              <Select
+                value={String(revision.version)}
+                onValueChange={(value) => setSelected({ id: result.id, version: Number(value) })}
               >
-                {[result, ...result.history].map((item) => (
-                  <option key={item.version} value={item.version}>
-                    {label(item.version === result.version ? 'latest' : 'revision', {
-                      version: item.version,
-                    })}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label={label('versions')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[result, ...result.history].map((item) => (
+                    <SelectItem key={item.version} value={String(item.version)}>
+                      {label(item.version === result.version ? 'latest' : 'revision', {
+                        version: item.version,
+                      })}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
           </div>
           <Revision

@@ -1,5 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { TeamTask, TeamTaskStatus } from '../../shared/teams';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
 import { Button } from '../components/ui/button';
 import { t } from '../i18n';
 import { unmetPrerequisites } from '../../shared/team-plan';
@@ -8,6 +15,36 @@ import { TaskPlanFields, WaitingOptions } from './TaskPlanFields';
 import { taskPlanError } from './task-plan';
 import { BoardDialog } from './BoardDialog';
 import { label, memberName, taskChange, taskDraft, type TeamBoardProps } from './board';
+
+// Radix reserves the empty value. Keep the unassigned option distinct from every session ID.
+const sessionPrefix = 'session:';
+
+function TaskSelect({
+  title,
+  half,
+  children,
+  ...props
+}: {
+  title: string;
+  half?: boolean;
+  value: string;
+  onValueChange: (value: string) => void;
+  disabled: boolean;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className={half ? 'tb-select tb-half' : 'tb-select'}>
+      <label htmlFor={id}>{title}</label>
+      <Select {...props}>
+        <SelectTrigger id={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="start">{children}</SelectContent>
+      </Select>
+    </div>
+  );
+}
 
 export function TaskEditor({
   team,
@@ -123,65 +160,69 @@ export function TaskEditor({
               onChange={(e) => edit({ deliverable: e.target.value })}
             />
           </label>
-          <label className={task && !reassigned ? 'tb-half' : undefined}>
-            {label('assignee')}
-            <select
-              value={assigned ?? ''}
-              onChange={(e) => edit({ assigneeThreadId: e.target.value || null })}
-            >
-              <option value="">{label('unassigned')}</option>
-              {unavailable && (
-                <option disabled value={assigned}>
-                  {label('unavailable')}
-                </option>
-              )}
-              {team.members
-                .filter((m) => m.available)
-                .map((m) => (
-                  <option key={m.threadId} value={m.threadId}>
-                    {memberName(team, m.threadId)}
-                  </option>
-                ))}
-            </select>
-          </label>
+          <TaskSelect
+            title={label('assignee')}
+            half={task && !reassigned}
+            disabled={busy}
+            value={assigned === null ? 'unassigned' : sessionPrefix + assigned}
+            onValueChange={(value) =>
+              edit({
+                assigneeThreadId: value === 'unassigned' ? null : value.slice(sessionPrefix.length),
+              })
+            }
+          >
+            <SelectItem value="unassigned">{label('unassigned')}</SelectItem>
+            {unavailable && (
+              <SelectItem disabled value={sessionPrefix + assigned}>
+                {label('unavailable')}
+              </SelectItem>
+            )}
+            {team.members
+              .filter((m) => m.available)
+              .map((m) => (
+                <SelectItem key={m.threadId} value={sessionPrefix + m.threadId}>
+                  {memberName(team, m.threadId)}
+                </SelectItem>
+              ))}
+          </TaskSelect>
           {task && !reassigned && (
-            <label className="tb-half">
-              {label('status')}
-              <select
-                value={draft.status}
-                onChange={(e) => edit({ status: e.target.value as TeamTaskStatus })}
-              >
-                {task.status === 'unassigned' && (
-                  <option value="unassigned">{label('unassigned')}</option>
-                )}
-                {task.status === 'assigned' && (
-                  <option value="assigned">{label('assigned')}</option>
-                )}
-                {assigned && <option value="in_progress">{label('in_progress')}</option>}
-                {assigned && <option value="blocked">{label('blocked')}</option>}
-                <option value="done">{label('done')}</option>
-                <option value="cancelled">{label('cancelled')}</option>
-              </select>
-            </label>
+            <TaskSelect
+              title={label('status')}
+              half
+              disabled={busy}
+              value={draft.status}
+              onValueChange={(value) => edit({ status: value as TeamTaskStatus })}
+            >
+              {task.status === 'unassigned' && (
+                <SelectItem value="unassigned">{label('unassigned')}</SelectItem>
+              )}
+              {task.status === 'assigned' && (
+                <SelectItem value="assigned">{label('assigned')}</SelectItem>
+              )}
+              {assigned && <SelectItem value="in_progress">{label('in_progress')}</SelectItem>}
+              {assigned && <SelectItem value="blocked">{label('blocked')}</SelectItem>}
+              <SelectItem value="done">{label('done')}</SelectItem>
+              <SelectItem value="cancelled">{label('cancelled')}</SelectItem>
+            </TaskSelect>
           )}
           {task && !reassigned && draft.status === 'blocked' && (
             <>
-              <label className={draft.kind === 'other' ? 'tb-half' : undefined}>
-                {label('waiting')}
-                <select
-                  value={draft.kind}
-                  onChange={(e) => edit({ kind: e.target.value === 'user' ? 'user' : 'other' })}
-                >
-                  <option value="user">
-                    {label(
-                      task?.waiting?.kind === 'user' && task.waiting.audience !== 'user'
-                        ? 'awaitLeader'
-                        : 'user',
-                    )}
-                  </option>
-                  <option value="other">{label('other')}</option>
-                </select>
-              </label>
+              <TaskSelect
+                title={label('waiting')}
+                half={draft.kind === 'other'}
+                disabled={busy}
+                value={draft.kind}
+                onValueChange={(value) => edit({ kind: value === 'user' ? 'user' : 'other' })}
+              >
+                <SelectItem value="user">
+                  {label(
+                    task?.waiting?.kind === 'user' && task.waiting.audience !== 'user'
+                      ? 'awaitLeader'
+                      : 'user',
+                  )}
+                </SelectItem>
+                <SelectItem value="other">{label('other')}</SelectItem>
+              </TaskSelect>
               {draft.kind === 'other' && (
                 <label className="tb-half">
                   {label('target')}
