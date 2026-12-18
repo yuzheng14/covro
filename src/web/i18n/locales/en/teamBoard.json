@@ -109,5 +109,10 @@
   "deliveries": "Results for you",
   "resetFilter": "Back to summary",
   "deferDate": "Deferred until {{date}}",
-  "awaitLeader": "Waiting for team lead"
+  "awaitLeader": "Waiting for team lead",
+  "forYou": "For you",
+  "handoffs": "Team notes ({{count}})",
+  "moveToTeam": "Move to team notes",
+  "moveToInbox": "Show in For you",
+  "routeFailed": "Could not confirm the change. Refresh and try again."
 }
