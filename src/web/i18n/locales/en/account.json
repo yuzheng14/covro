@@ -18,6 +18,8 @@
   "innerRing": "Inner ring",
   "usageUnknown": "Usage not reported",
   "resetsAt": "Resets {{time}}",
+  "resetsIn": "Resets in about {{duration}}",
+  "resetSoon": "Resets soon",
   "resetUnknown": "Reset time not reported",
   "resetPassed": "Reset time passed · refresh to confirm current usage",
   "exhausted": "Quota exhausted",

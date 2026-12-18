@@ -18,6 +18,8 @@
   "innerRing": "内側のリング",
   "usageUnknown": "使用率は未報告",
   "resetsAt": "リセット時刻：{{time}}",
+  "resetsIn": "約{{duration}}後にリセット",
+  "resetSoon": "まもなくリセット",
   "resetUnknown": "リセット時刻は未報告",
   "resetPassed": "リセット時刻を過ぎました。更新して現在の使用量を確認してください",
   "exhausted": "割り当てを使い切りました",

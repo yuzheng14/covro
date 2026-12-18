@@ -18,6 +18,8 @@
   "innerRing": "内环",
   "usageUnknown": "未报告使用比例",
   "resetsAt": "重置时间：{{time}}",
+  "resetsIn": "约 {{duration}}后重置",
+  "resetSoon": "即将重置",
   "resetUnknown": "未报告重置时间",
   "resetPassed": "重置时间已过，请刷新确认当前额度",
   "exhausted": "额度已耗尽",
