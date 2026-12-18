@@ -1,0 +1,87 @@
+.teams-member:has(+ .teams-duty) {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.teams-duty {
+  padding: 0 4px 6px 36px;
+  border-bottom: 1px solid var(--border);
+}
+.teams-duty summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.teams-duty summary::-webkit-details-marker {
+  display: none;
+}
+.teams-duty summary svg {
+  flex: none;
+}
+.teams-duty summary :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.teams-duty summary small {
+  flex: 1;
+  font-size: inherit;
+  color: var(--muted);
+}
+.teams-duty[open] summary svg {
+  transform: rotate(90deg);
+}
+.teams-duty[open] summary small {
+  display: none;
+}
+.teams-fields .teams-duty label:not(.teams-role) {
+  margin: 4px 0 8px;
+  gap: 4px;
+  font-size: 13px;
+}
+.teams-duty textarea {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 400;
+  resize: vertical;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+}
+@media (max-width: 640px) {
+  .teams-duty {
+    padding-left: 42px;
+  }
+  .teams-duty summary {
+    min-height: 40px;
+  }
+  .teams-duty textarea {
+    font-size: 16px;
+  }
+}
+.teams-editor .teams-fields label.teams-auto-review {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 9px;
+  margin-top: 14px;
+  cursor: pointer;
+}
+.teams-editor .teams-auto-review input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.teams-auto-review small {
+  grid-column: 2;
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1.5;
+}

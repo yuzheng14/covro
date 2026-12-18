@@ -1,0 +1,8 @@
+{
+  "set": "Set role",
+  "role": "Role",
+  "responsibility": "Responsibilities (optional)",
+  "missing": "Enter a role or clear the responsibilities.",
+  "autoReview": "Automatic review",
+  "quota": "Wakes the leader when idle to review team updates. This uses quota."
+}
