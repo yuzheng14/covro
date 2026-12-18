@@ -1,0 +1,106 @@
+.tb-task[data-subtask] {
+  border-inline-start: 2px solid var(--control-border);
+  padding-inline-start: 12px;
+}
+.tb-count,
+.tb-detail {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.tb-detail {
+  display: flex;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  margin-block: 5px;
+}
+.tb-detail > div {
+  flex: 1 1 min(200px, 100%);
+  min-width: 0;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+.tb-condition {
+  display: flex;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.tb-condition a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+.tb-condition svg,
+.tb-links button > svg {
+  vertical-align: -2px;
+}
+.tb-condition svg {
+  margin-inline: 2px;
+}
+.tb-met {
+  color: var(--accent);
+}
+.tb-unmet,
+.team-board-dialog fieldset .tb-unmet {
+  color: var(--warning);
+}
+.tb-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+.tb-list .tb-bar {
+  font-weight: 550;
+  font-size: 13px;
+}
+.tb-list .tb-bar .button {
+  color: var(--accent);
+}
+.tb-edge,
+.tb-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(95px, max-content) auto;
+  align-items: center;
+  gap: 6px;
+}
+.tb-option {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.tb-edge > textarea {
+  grid-column: 1/-1;
+}
+.team-board-dialog fieldset .select-trigger {
+  width: 100%;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 400;
+  scroll-margin-block: 84px;
+}
+.team-board-dialog fieldset .tb-edge input[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+@media (max-width: 480px) {
+  .tb-task[data-subtask] {
+    padding-inline-start: 8px;
+  }
+  .tb-edge {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tb-edge > :first-child {
+    grid-column: 1/-1;
+  }
+  .team-board-dialog fieldset .select-trigger {
+    font-size: 16px;
+  }
+}
+.team-board-dialog:has(.tb-list) > .tb-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.team-board-dialog .tb-actions p {
+  margin: 0;
+  font-size: 13px;
+  flex: 1 1 190px;
+}
