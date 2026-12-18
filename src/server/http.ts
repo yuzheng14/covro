@@ -564,12 +564,19 @@ export function createApp({
     service.setThreadNotifications(id(c.req.param('threadId')), enabled);
     return c.json({ enabled });
   });
+  app.post('/api/threads/:threadId/unread', async (c) => {
+    await parse(c, z.strictObject({}));
+    return c.json(await service.changeThreadReadState(id(c.req.param('threadId')), 'unread'));
+  });
   app.post('/api/threads/:threadId/completion-read', async (c) => {
-    const { turnId } = z
-      .object({ turnId: schemas.idSchema })
-      .strict()
-      .parse(await c.req.json());
-    return c.json(await service.readTurnCompletion(id(c.req.param('threadId')), turnId));
+    const receipt = await parse(
+      c,
+      z.union([
+        z.strictObject({ turnId: schemas.idSchema, unreadMarkId: z.uuid().optional() }),
+        z.strictObject({ turnId: z.null(), unreadMarkId: z.uuid() }),
+      ]),
+    );
+    return c.json(await service.changeThreadReadState(id(c.req.param('threadId')), receipt));
   });
   app.get('/api/threads/:threadId', async (c) =>
     c.json(await service.getThread(id(c.req.param('threadId')))),

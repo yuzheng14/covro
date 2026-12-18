@@ -374,6 +374,8 @@ export type ThreadSummary = Pick<
   lastTurnStatus?: RunStatus;
   /** Present on server summaries with a known completed turn. */
   lastTurnRead?: boolean;
+  /** A receipt can only dismiss the exact manual mark observed on entry. */
+  unreadMarkId?: string;
 };
 export interface Question {
   id: string;

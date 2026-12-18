@@ -79,7 +79,7 @@ Covro is for one person and uses your existing Codex login and settings. Command
 
 If you installed Covro globally with npm on macOS or Linux, use **Settings → Updates** to choose stable, beta, or dev. Automatic updates are off by default. Update [Covro](docs/distribution.md) and [Codex CLI](docs/compatibility.md) separately.
 
-[Backups](docs/backups.md) cover only the database and service configuration. Save project files, media attachments, Codex history, and credentials separately. This build uses DB Schema **17**. Check [database compatibility](docs/database.md) before downgrading.
+[Backups](docs/backups.md) cover only the database and service configuration. Save project files, media attachments, Codex history, and credentials separately. This build uses DB Schema **18**. Check [database compatibility](docs/database.md) before downgrading.
 
 <a id="documentation"></a>
 

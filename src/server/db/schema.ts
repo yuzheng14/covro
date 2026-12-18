@@ -181,6 +181,12 @@ export const turnTokenTotals = sqliteTable(
   (table) => [primaryKey({ columns: [table.threadId, table.turnId] })],
 );
 
+export const threadUnreadMarks = sqliteTable('thread_unread_marks', {
+  threadId: text('thread_id').primaryKey(),
+  markId: text('mark_id').notNull(),
+  completedTurnId: text('completed_turn_id'),
+});
+
 export const turnCompletionReads = sqliteTable(
   'turn_completion_reads',
   {

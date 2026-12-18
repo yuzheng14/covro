@@ -3549,6 +3549,11 @@ dd {
   border: 1px solid currentColor;
   border-radius: 50%;
 }
+.thread-unread-dot {
+  margin-inline: 6px;
+  color: var(--accent);
+  background: currentColor;
+}
 .thread-status-completed,
 .thread-status-running {
   color: var(--accent);
@@ -3600,6 +3605,9 @@ dd {
   color: var(--nav-secondary);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.thread-detail-actions .thread-read-toggle {
+  grid-column: 1 / -1;
 }
 .thread-detail-actions .control-hint {
   min-width: 0;

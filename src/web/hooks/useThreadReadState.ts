@@ -9,14 +9,22 @@ import {
   CompletionReads,
 } from '../lib/thread-read-state';
 
+interface Receipt {
+  threadId: string;
+  turnId: string;
+  unreadMarkId?: string;
+  retryAt?: number;
+}
+
 export function useThreadReadState(
   projects: Record<string, ProjectThreads>,
   connected: boolean,
-  sendRead: (threadId: string, turnId: string) => Promise<void>,
+  sendRead: (threadId: string, receipt: Pick<Receipt, 'turnId' | 'unreadMarkId'>) => Promise<void>,
+  entryMarkId?: string,
 ) {
   const [reads] = useState(() => new CompletionReads());
   const [revision, refresh] = useReducer((version: number) => version + 1, 0);
-  const pending = useRef(new Map<string, { threadId: string; turnId: string; retryAt?: number }>());
+  const pending = useRef(new Map<string, Receipt>());
   const uploading = useRef(false);
 
   useEffect(() => {
@@ -36,13 +44,14 @@ export function useThreadReadState(
     for (const { data } of Object.values(projects)) {
       for (const thread of data) {
         const turnId = completedTurnId(thread);
-        if (turnId && reads.isRead(thread.id, turnId)) {
-          const key = completionReadKey(thread.id, turnId);
+        const { unreadMarkId } = thread;
+        if (turnId && reads.isRead(thread.id, turnId, unreadMarkId)) {
+          const key = completionReadKey(thread.id, turnId, unreadMarkId);
           if (thread.lastTurnRead) {
             queue.delete(key);
-            reads.clear(thread.id, turnId);
+            reads.clear(thread.id, turnId, unreadMarkId);
           } else if (thread.lastTurnRead === false && !queue.has(key)) {
-            queue.set(key, { threadId: thread.id, turnId });
+            queue.set(key, { threadId: thread.id, turnId, unreadMarkId });
           }
         }
       }
@@ -56,13 +65,13 @@ export function useThreadReadState(
       return () => window.clearTimeout(timer);
     }
     const [key, receipt] = next;
-    const { threadId, turnId } = receipt;
+    const { threadId, turnId, unreadMarkId } = receipt;
     uploading.current = true;
     const settle = () => {
       queue.delete(key);
-      reads.clear(threadId, turnId);
+      reads.clear(threadId, turnId, unreadMarkId);
     };
-    void sendRead(threadId, turnId)
+    void sendRead(threadId, { turnId, unreadMarkId })
       .then(settle)
       .catch((problem: unknown) => {
         if (problem instanceof HttpError && [400, 404].includes(problem.status)) {
@@ -79,15 +88,20 @@ export function useThreadReadState(
 
   const markCompletedRead = useCallback(
     (threadId: string, turnId: string) => {
-      reads.markRead(threadId, turnId);
-      pending.current.set(completionReadKey(threadId, turnId), { threadId, turnId });
+      reads.markRead(threadId, turnId, entryMarkId);
+      pending.current.set(completionReadKey(threadId, turnId, entryMarkId), {
+        threadId,
+        turnId,
+        unreadMarkId: entryMarkId,
+      });
       refresh();
     },
-    [reads],
+    [reads, entryMarkId],
   );
-  const isUnreadCompletion = (thread: ThreadSummary) => {
+  const isUnread = (thread: ThreadSummary) => {
     const turnId = completedTurnId(thread);
-    return Boolean(turnId && !thread.lastTurnRead && !reads.isRead(thread.id, turnId));
+    if (!turnId) return Boolean(thread.unreadMarkId);
+    return !thread.lastTurnRead && !reads.isRead(thread.id, turnId, thread.unreadMarkId);
   };
-  return { isUnreadCompletion, markCompletedRead };
+  return { isUnread, markCompletedRead };
 }

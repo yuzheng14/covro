@@ -327,6 +327,17 @@ export class ProjectThreadsStore {
     return true;
   }
 
+  /** An HTTP response can outlive a reconnect to another gateway epoch. */
+  guardSummaryResponse(threadId: string) {
+    const started = this.revision;
+    return (cursor: Cursor) => {
+      const latest = this.versions.get(threadId);
+      return (
+        !latest || latest.revision <= started || latest.cursor.serverEpoch === cursor.serverEpoch
+      );
+    };
+  }
+
   applySummary(summary: ThreadSummary, cursor: Cursor) {
     const previousVersion = this.versions.get(summary.id);
     if (

@@ -252,3 +252,14 @@ it('keeps schema 16 results unclassified and preserves their read watermark duri
     db.close();
   }
 });
+
+it('preserves existing completion receipts without creating any manual unread marks', () => {
+  const db = open();
+  migrateSqlite(db, migrations.slice(0, 17));
+  db.prepare("INSERT INTO turn_completion_reads VALUES ('existing', 'turn')").run();
+  migrateSqlite(db, migrations);
+  expect(db.prepare('SELECT * FROM turn_completion_reads').all()).toEqual([
+    { thread_id: 'existing', turn_id: 'turn' },
+  ]);
+  expect(db.prepare('SELECT * FROM thread_unread_marks').all()).toEqual([]);
+});

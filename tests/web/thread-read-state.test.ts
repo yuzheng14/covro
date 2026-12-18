@@ -65,6 +65,20 @@ describe('completion read receipts', () => {
     expect(newTab.markRead('thread', 'turn-1')).toBe(false);
   });
 
+  it('isolates offline reads for successive manual marks on the same completion', () => {
+    const saved = storage();
+    const first = new CompletionReads(() => saved);
+    const second = new CompletionReads(() => saved);
+    first.markRead('thread', 'turn');
+    expect(second.isRead('thread', 'turn', 'mark-a')).toBe(false);
+    second.markRead('thread', 'turn', 'mark-a');
+    expect(first.isRead('thread', 'turn', 'mark-a')).toBe(true);
+    expect(first.isRead('thread', 'turn', 'mark-b')).toBe(false);
+    first.markRead('thread', 'turn', 'mark-b');
+    second.clear('thread', 'turn', 'mark-a');
+    expect(second.isRead('thread', 'turn', 'mark-b')).toBe(true);
+  });
+
   it('retains in-page receipts when storage access or writes fail', () => {
     const denied = new CompletionReads(() => {
       throw new Error('denied');
