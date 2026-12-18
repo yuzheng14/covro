@@ -1021,3 +1021,28 @@ test('session save failure keeps the last confirmed choice and restoring cannot 
   await waitStatus(request, id, 'completed');
   expect(await captured(page)).toEqual([]);
 });
+
+test('manual unread changes do not replay a notification or suppress the next result', async ({
+  page,
+  request,
+}) => {
+  await mockNotifications(page);
+  await open(page);
+  await enable(page);
+  await page.locator('.settings-heading button').click();
+  const id = await create(request);
+  await start(request, id);
+  await expect.poll(() => captured(page)).toMatchObject([{ title: 'Agent 已完成' }]);
+  const row = page.locator(`[data-thread-id="${id}"]`).locator('..');
+  await row.locator('.thread-details-trigger').click();
+  await row.getByRole('button', { name: '标记为已读' }).click();
+  await row.getByRole('button', { name: '标记为未读' }).click();
+  await expect(row.getByRole('button', { name: '标记为已读' })).toBeEnabled();
+  expect(await captured(page)).toHaveLength(1);
+  await start(request, id, '检查新的结果');
+  await waitStatus(request, id, 'completed');
+  await expect
+    .poll(() => captured(page))
+    .toMatchObject([{ title: 'Agent 已完成' }, { title: 'Agent 已完成' }]);
+  await expect(row.getByLabel('已完成 · 未读', { exact: true })).toBeVisible();
+});

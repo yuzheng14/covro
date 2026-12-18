@@ -19,6 +19,7 @@ export function cachedSummary(row: ThreadSummary): ThreadSummary {
     updatedAt: row.updatedAt,
     archived: Boolean(row.archived),
     historyVisible: row.historyVisible,
+    unreadMarkId: row.unreadMarkId,
     status: 'unknown',
     managed: false,
     pendingActionCount: 0,
@@ -38,6 +39,7 @@ export class ThreadListCache {
           !row.id ||
           scopeKey(row.projectId) !== project ||
           typeof row.title !== 'string' ||
+          (row.unreadMarkId !== undefined && typeof row.unreadMarkId !== 'string') ||
           typeof row.source !== 'string' ||
           (row.originator != null && typeof row.originator !== 'string') ||
           (row.forkedFromId != null && typeof row.forkedFromId !== 'string') ||

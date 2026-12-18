@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Clock, Ellipsis, FolderInput, LoaderCircle } from 'lucide-react';
+import { Clock, Ellipsis, FolderInput, LoaderCircle, Mail, MailOpen } from 'lucide-react';
 import type { RunStatus, ThreadSummary } from '../../shared/types';
 import { threadOrigin } from '../lib/thread-origin';
 import { formatTime, cn } from '../lib/utils';
@@ -60,7 +60,8 @@ function ThreadStatusIcon({
 export function ThreadLink({
   thread,
   selected,
-  unreadCompletion,
+  unread: savedUnread,
+  onSetUnread,
   offline,
   onSelect,
   onArchive,
@@ -72,7 +73,8 @@ export function ThreadLink({
 }: {
   thread: ThreadSummary;
   selected: boolean;
-  unreadCompletion: boolean;
+  unread: boolean;
+  onSetUnread: (unread: boolean) => Promise<void>;
   offline: boolean;
   onSelect: () => void;
   onArchive: () => void;
@@ -82,6 +84,31 @@ export function ThreadLink({
   forkDisabledReason?: string;
   forkActivity?: 'fork' | 'continue';
 }) {
+  const [pendingChange, setPendingChange] = useState<{
+    unread: boolean;
+    markId?: string;
+    turnId?: string;
+  }>();
+  const [saveFailed, setSaveFailed] = useState(false);
+  // A newer overview can arrive while the previous toggle's HTTP response is in flight.
+  const unread =
+    pendingChange &&
+    pendingChange.markId === thread.unreadMarkId &&
+    pendingChange.turnId === thread.lastTurnId
+      ? pendingChange.unread
+      : savedUnread;
+  const saving = pendingChange !== undefined;
+  async function toggleUnread() {
+    setSaveFailed(false);
+    setPendingChange({ unread: !unread, markId: thread.unreadMarkId, turnId: thread.lastTurnId });
+    try {
+      await onSetUnread(!unread);
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setPendingChange(undefined);
+    }
+  }
   const forking = forkActivity === 'fork';
   const continuing = forkActivity === 'continue';
   const tooltipId = useId();
@@ -121,7 +148,7 @@ export function ThreadLink({
   const statusPendingCount =
     thread.pendingActionCount + (status === 'waitingInput' ? questionCount : 0);
   const statusLabel = `${offline && isActive(status) ? t('common:last_known') : ''}${runStatusLabels[status]}${
-    status === 'completed' && unreadCompletion ? t('sidebar:unread') : ''
+    unread ? t('sidebar:unread') : ''
   }${statusPendingCount > 0 ? t('sidebar:pending_requests_2', { count: statusPendingCount, v0: statusPendingCount }) : ''}`;
   const showQuestionIndicator = questionCount > 0 && status !== 'waitingInput';
   const questionLabel = `${t('conversation:awaiting_answer')}${t('sidebar:pending_requests_2', {
@@ -130,7 +157,7 @@ export function ThreadLink({
   })}`;
   const showStatus =
     (status !== 'idle' && status !== 'completed') ||
-    unreadCompletion ||
+    (status === 'completed' && unread) ||
     thread.pendingActionCount > 0;
 
   return (
@@ -190,12 +217,19 @@ export function ThreadLink({
         </button>
       </ControlHint>
       <div className="thread-row-actions">
+        {unread && status !== 'completed' && (
+          <span
+            className="thread-status-dot thread-unread-dot"
+            role="img"
+            aria-label={t('sidebar:unread_2')}
+          />
+        )}
         {showQuestionIndicator && (
           <ThreadStatusIcon status="waitingInput" label={questionLabel} offline={offline} pending />
         )}
         {showStatus && (
           <ThreadStatusIcon
-            status={status === 'completed' && !unreadCompletion ? 'idle' : status}
+            status={status === 'completed' && !unread ? 'idle' : status}
             label={statusLabel}
             offline={offline}
             pending={statusPendingCount > 0}
@@ -294,7 +328,29 @@ export function ThreadLink({
                 {continuing ? t('sidebar:continue_pending') : t('sidebar:continue_in_project')}
               </span>
             </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="thread-read-toggle"
+              aria-busy={saving}
+              disabled={offline || saving}
+              onClick={toggleUnread}
+            >
+              {saving ? (
+                <LoaderCircle size={15} className="thread-status-spinning" aria-hidden />
+              ) : unread ? (
+                <MailOpen size={15} aria-hidden />
+              ) : (
+                <Mail size={15} aria-hidden />
+              )}
+              <span>{unread ? t('sidebar:mark_read') : t('sidebar:mark_unread')}</span>
+            </Button>
           </div>
+          {saveFailed && (
+            <p role="alert" className="inline-error">
+              {t('sidebar:read_state_failed')}
+            </p>
+          )}
           <dl>
             <div className="thread-id-row">
               <dt>Thread ID</dt>
@@ -318,10 +374,10 @@ export function ThreadLink({
                 <Status status={status} offline={offline} />
               </dd>
             </div>
-            {status === 'completed' && thread.lastTurnId && (
+            {(unread || (status === 'completed' && thread.lastTurnId)) && (
               <div>
                 <dt>{t('sidebar:read_status')}</dt>
-                <dd>{unreadCompletion ? t('sidebar:unread_2') : t('sidebar:read')}</dd>
+                <dd>{unread ? t('sidebar:unread_2') : t('sidebar:read')}</dd>
               </div>
             )}
             {thread.pendingActionCount > 0 && (

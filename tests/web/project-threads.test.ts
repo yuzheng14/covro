@@ -23,6 +23,17 @@ const page = (
 });
 
 describe('multi-project conversation overviews', () => {
+  it('keeps a newer manual mark when an earlier gateway responds after reconnect', () => {
+    const store = new ProjectThreadsStore();
+    const accept = store.guardSummaryResponse('thread');
+    const marked = { ...summary('thread'), unreadMarkId: 'new-mark' };
+    store.applySummary(marked, cursor(1, 'new'));
+    expect(accept(cursor(500, 'old'))).toBe(false);
+    expect(accept(cursor(2, 'new'))).toBe(true);
+    expect(store.applySummary(summary('thread'), cursor(0, 'new'))).toBe(false);
+    expect(store.snapshot.a?.data).toEqual([marked]);
+  });
+
   it('merges newer loop activity independently of execution and completion snapshots', () => {
     const store = new ProjectThreadsStore();
     const read = store.beginRead('a');
