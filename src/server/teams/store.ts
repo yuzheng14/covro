@@ -6,6 +6,7 @@ import { teamCommandSchema } from '../../shared/teams.js';
 import type { AppDatabase } from '../db/index.js';
 import { requestDigest } from '../db/operations.js';
 import { teamReceipts, teamsState } from '../db/schema.js';
+import { reviewMutation, type ReviewJob } from './review-store.js';
 import { dispatchTask, type DispatchAction } from './store-dispatch.js';
 import { authorize, dispatchTarget, invalid, type TeamReportAnchor } from './store-commands.js';
 import { disabled, snapshot, state, status } from './store-read.js';
@@ -84,6 +85,7 @@ export class TeamsStore implements TeamRepository {
   constructor(
     private readonly db: AppDatabase,
     logger: Logger = nullLogger,
+    private readonly onReview?: (job: ReviewJob) => void,
   ) {
     this.logger = logger.child({ component: 'teams_store' });
   }
@@ -149,6 +151,7 @@ export class TeamsStore implements TeamRepository {
     if ((type === 'dispatchTask') !== (action !== undefined)) invalid();
     const operationId = requestDigest([actorKey(actor), requestKey]);
     const digest = requestDigest(command);
+    let review: ReviewJob | undefined;
     const log = this.logger.child({
       operationId,
       kind: type,
@@ -180,6 +183,13 @@ export class TeamsStore implements TeamRepository {
           const mutation = apply();
           if (!mutation || mutation.replayed) return mutation;
           if (mutation.changed) {
+            review = reviewMutation(
+              tx,
+              actor,
+              command,
+              mutation.receipt,
+              'questionChanged' in mutation && mutation.questionChanged === true,
+            );
             const version = current.version + 1;
             const enabled = command.type === 'setEnabled' ? command.enabled : current.enabled;
             tx.insert(teamsState)
@@ -197,6 +207,21 @@ export class TeamsStore implements TeamRepository {
       );
       if (!result) return;
       const { receipt, changed, replayed } = result;
+      if (review) {
+        log.info('teams.review_registered', {
+          jobId: review.id,
+          threadId: review.leaderThreadId,
+          sourceThreadId: review.sourceThreadId,
+          kind: review.kind,
+        });
+        // The write and receipt have already committed. A scheduling fault
+        // cannot turn this into a failed command or justify replaying it.
+        try {
+          this.onReview?.(review);
+        } catch (error) {
+          log.error('teams.review_schedule_failed', { jobId: review.id, ...errorFields(error) });
+        }
+      }
       if (changed && receipt.dispatch) {
         const state = receipt.dispatch.status;
         log[state === 'unknown' || state === 'failed' ? 'warn' : 'info'](

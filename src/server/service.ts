@@ -1,3 +1,5 @@
+import { TeamReviews, reviewTurn, type ReviewBatch } from './teams/auto-review.js';
+import { reviewOperation } from './teams/review-store.js';
 import { TeamService } from './teams/service.js';
 import { transportReceipt, type TeamDelivery } from './teams/dispatch.js';
 import { TeamSessions } from './teams/sessions.js';
@@ -221,6 +223,7 @@ export class GatewayService {
     return this.attachmentStore;
   }
   readonly teams: TeamService;
+  private readonly teamReviews: TeamReviews;
   readonly previewAccess: PreviewAccess;
   readonly projectClones: ProjectClones;
   readonly shell: ShellService;
@@ -311,21 +314,31 @@ export class GatewayService {
       new BackgroundTasks(this.store.database, 'git-clone'),
     );
     this.codex = options.codex;
+    const sessions = new TeamSessions({
+      codex: this.codex,
+      store: this.store,
+      workspaces: this.workspaces,
+      logger: this.logger.child({ component: 'teams' }),
+      referenceScope: (cwd, id) => this.referenceScope(cwd, id),
+      archiveVersion: (id, projectId) => {
+        this.ensureArchiveAvailable({ id, projectId });
+        if (this.projection.get(id)?.archived)
+          throw new AppError('THREAD_ARCHIVED', 'Session is archived.', 409);
+        return this.archiveRevisions.get(id) ?? 0;
+      },
+    });
+    this.teamReviews = new TeamReviews({
+      db: this.store.database,
+      logger: this.logger,
+      sessions,
+      epoch: () => this.codex.epoch,
+      archiveRevision: (id) => this.archiveRevisions.get(id) ?? 0,
+      readiness: (id, operationId) => this.reviewReadiness(id, operationId),
+      send: (batch) => this.sendTeamReview(batch),
+    });
     this.teams = new TeamService(
-      new TeamsStore(this.store.database, this.logger),
-      new TeamSessions({
-        codex: this.codex,
-        store: this.store,
-        workspaces: this.workspaces,
-        logger: this.logger.child({ component: 'teams' }),
-        referenceScope: (cwd, id) => this.referenceScope(cwd, id),
-        archiveVersion: (id, projectId) => {
-          this.ensureArchiveAvailable({ id, projectId });
-          if (this.projection.get(id)?.archived)
-            throw new AppError('THREAD_ARCHIVED', 'Session is archived.', 409);
-          return this.archiveRevisions.get(id) ?? 0;
-        },
-      }),
+      new TeamsStore(this.store.database, this.logger, (job) => this.teamReviews.enqueue(job)),
+      sessions,
       ({ assertCurrent, callId, turnId }) => {
         const issued = this.managedCalls.get(assertCurrent);
         return !!issued && issued.callId === callId && issued.turnId === turnId;
@@ -2603,6 +2616,98 @@ export class GatewayService {
     };
   }
 
+  private reviewReadiness(threadId: string, operationId?: string) {
+    const thread = this.projection.get(threadId);
+    const diagnostics = this.codex.diagnostics();
+    // Automated work must not acquire a writer, confirm compatibility, or change settings.
+    if (
+      !this.accepting ||
+      !this.codex.startToolOutputTurn ||
+      !this.codex.ready ||
+      !diagnostics.ready ||
+      diagnostics.authenticated !== true ||
+      diagnostics.compatibility !== 'verified' ||
+      diagnostics.codexEpoch !== this.codex.epoch ||
+      !thread?.managed ||
+      thread.archived ||
+      this.store.getThreadLink(threadId)?.managedEpoch !== this.codex.epoch
+    )
+      return 'unavailable';
+    const marker = this.store.activeForThread(threadId);
+    const pending = this.store
+      .unresolvedOperations()
+      .filter((op) => op.target === threadId && op.clientOperationId !== operationId);
+    if (
+      marker?.state === 'unknown' ||
+      thread.status === 'unknown' ||
+      thread.turns.some((turn) => turn.status === 'unknown') ||
+      pending.some((op) => op.state === 'unknown')
+    )
+      return 'unavailable';
+    if (
+      this.loopDispatchDeferred() ||
+      marker ||
+      pending.length ||
+      this.hasActiveSessionWork(thread) ||
+      this.manualStarts.has(threadId) ||
+      this.capacityRetries.pending(threadId) ||
+      this.resumes.has(threadId) ||
+      this.goalWrites.has(threadId) ||
+      this.archiveChanges.has(threadId) ||
+      this.liveSettingsWrites.has(threadId)
+    )
+      return 'busy';
+    return 'ready';
+  }
+
+  private sendTeamReview({ threadId, operationId, claim }: ReviewBatch) {
+    return this.perform(
+      reviewOperation,
+      threadId,
+      { clientOperationId: operationId },
+      async () => {
+        const thread = this.projection.get(threadId)!;
+        this.ensureManaged(thread);
+        this.ensureCompatibilityConfirmed();
+        const epoch = this.codex.epoch;
+        const { workspaceKey } = this.sessionWorkspace(threadId);
+        this.store.dispatch(
+          operationId,
+          { threadId, workspaceKey, codexEpoch: epoch },
+          undefined,
+          claim,
+        );
+        const baseline = new Set(thread.turns.map((turn) => turn.id));
+        this.turnBaselines.set(operationId, baseline);
+        const revision = this.projection.revision(threadId);
+        // No await, user-message reservation, retry candidate or steer path between
+        // the SQLite claim and this tool-only RPC. Inherit the writer's actual settings.
+        const turn = await this.codex.startToolOutputTurn!(threadId, reviewTurn());
+        const observed = this.store.marker(operationId)?.turnId;
+        if (
+          baseline.has(turn.id) ||
+          (observed && observed !== turn.id) ||
+          !this.accepting ||
+          !this.codex.ready ||
+          epoch !== this.codex.epoch ||
+          turn.threadId !== threadId ||
+          !turn.id
+        )
+          throw new Error('Unconfirmed team review turn');
+        this.store.attachTurn(operationId, turn.id);
+        this.turnBaselines.delete(operationId);
+        this.projection.turn(threadId, turn, this.projection.revision(threadId) !== revision);
+        const projected = this.projection
+          .get(threadId)
+          ?.turns.find((entry) => entry.id === turn.id);
+        if (projected && isTerminal(projected.status))
+          this.store.finishTurn(threadId, turn.id, epoch);
+        return { result: { threadId, turnId: turn.id }, turnId: turn.id };
+      },
+      { returnFailure: true },
+    );
+  }
+
   private async sendTeamTask({ caller, dispatch, message, assertCurrent }: TeamDelivery) {
     const { assigneeThreadId: threadId, operationId: clientOperationId } = dispatch;
     if (caller.kind === 'agent') {
@@ -4160,6 +4265,7 @@ export class GatewayService {
   async shutdown(): Promise<void> {
     this.accepting = false;
     this.teams.close();
+    this.teamReviews.reset('shutdown');
     this.attachmentStore?.close();
     this.projectGithubRepositories.close();
     this.stopLoopScheduler();
@@ -4175,6 +4281,7 @@ export class GatewayService {
     this.projection.runtimeReset();
     this.removeListener();
     await this.codex.stop();
+    await this.teamReviews.drain();
     await this.loopTick?.catch(() => {});
   }
 
@@ -4235,7 +4342,12 @@ export class GatewayService {
       const operation = this.operation(
         this.store.fail(
           input.clientOperationId,
-          { ...appError.toJSON(), code: uncertain ? 'RESULT_UNKNOWN' : appError.code },
+          kind === reviewOperation
+            ? {
+                code: uncertain ? 'RESULT_UNKNOWN' : 'TEAM_REVIEW_FAILED',
+                message: 'Automatic team review was not confirmed.',
+              }
+            : { ...appError.toJSON(), code: uncertain ? 'RESULT_UNKNOWN' : appError.code },
           uncertain,
         ),
       );
@@ -4276,7 +4388,7 @@ export class GatewayService {
       this.inFlightOperations.delete(input.clientOperationId);
       this.pendingThreadCreations.delete(input.clientOperationId);
       if (!this.store.activeForThread(target)) this.turnBaselines.delete(input.clientOperationId);
-      if (kind === 'session.message') this.publishThread(target);
+      if (kind === 'session.message' || kind === reviewOperation) this.publishThread(target);
       if (kind === 'thread.compact' || kind === 'turn.start' || kind === 'turn.steer')
         this.publishThread(target);
     }
@@ -4843,6 +4955,7 @@ export class GatewayService {
         this.loopsOffline = true;
       this.compatibilityConfirmation(event.diagnostics);
       if (!event.diagnostics.ready || event.diagnostics.codexEpoch !== this.currentEpoch) {
+        this.teamReviews.reset('runtime');
         this.currentEpoch = event.diagnostics.codexEpoch;
         this.titleReads.clear();
         this.runtimeSettingsUpdates.clear();
@@ -4852,6 +4965,11 @@ export class GatewayService {
         this.store.recover();
         this.projection.runtimeReset();
         for (const thread of this.projection.values()) this.publishThread(thread.id);
+      } else if (
+        event.diagnostics.authenticated !== true ||
+        event.diagnostics.compatibility !== 'verified'
+      ) {
+        this.teamReviews.reset('auth');
       }
       this.events.publish('runtime', this.getSystem());
       return;
