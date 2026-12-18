@@ -20,8 +20,10 @@ for (const locale of supportedLocales) {
       await page.locator('.compatibility-dialog-actions button').last().click();
       const dialog = await openSidebarSettings(page);
       await expect(dialog.locator('.settings-nav button')).toHaveText(
-        ['general', 'ai', 'account', 'security', 'service', 'updates'].map(
-          (key) => sidebar[`settings_category_${key}`]!,
+        ['general', 'ai', 'account', 'security', 'service', 'experiments', 'updates'].map((key) =>
+          key === 'experiments'
+            ? catalog('teams').experiments!
+            : sidebar[`settings_category_${key}`]!,
         ),
       );
       await expect(

@@ -1,0 +1,6 @@
+{
+  "experiments": "Experimental features",
+  "description": "Group existing sessions across projects to track work and share results. This applies to the whole instance. Turning it off keeps team records and leaves sessions running.",
+  "readFailed": "Couldn’t refresh Teams.",
+  "saveFailed": "Couldn’t confirm the change. Check the latest state before trying again."
+}
