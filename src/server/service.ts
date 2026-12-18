@@ -3689,7 +3689,7 @@ export class GatewayService {
       if (input.skills?.length)
         throw new AppError(
           'SKILL_STEER_UNSUPPORTED',
-          'Codex 0.164.0 does not reliably inject skill instructions into an active turn. Wait for the current task to finish, then send the preserved draft.',
+          'A task is running. Wait for it to finish, or remove the selected skills to send this message now.',
           409,
         );
       this.ensureCompatibilityConfirmed();

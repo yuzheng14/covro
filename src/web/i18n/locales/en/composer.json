@@ -54,7 +54,7 @@
   "skills_offline": "Offline. Reconnect to load skills.",
   "skills_selected": "Selected skills",
   "skills_slash": "Remove skill references before running a slash command.",
-  "skills_steer_unsupported": "Codex 0.164.0 cannot apply a selected skill during an active task. Wait for it to finish, then send this draft.",
+  "skills_steer_unsupported": "A task is running. Wait for it to finish, or remove the selected skills to send this message now.",
   "files_title": "Workspace files",
   "files_type_path": "Type a path after @. Use @\" for spaces.",
   "files_no_match": "No matching files",
