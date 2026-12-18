@@ -294,7 +294,7 @@ it('keeps five members across projects and private workspaces independent of mod
       status: 'in_progress',
       nextStep: String(i),
     });
-  expect(teams.status()).toMatchObject({ unreadCount: 1, waitingCount: 0 });
+  expect(teams.status()).toMatchObject({ unreadCount: 0, waitingCount: 0 });
   await toggle(false);
   expect(await teams.read(user)).toMatchObject({ enabled: false, teams: [], unreadCount: 0 });
   await expect(teams.execute(first, deliver)).rejects.toMatchObject({ code: 'TEAMS_DISABLED' });
@@ -425,7 +425,7 @@ it('uses the reporting session for a blocker and lets the user remove it after t
     projectId: null,
     turnId: first.turnId,
   });
-  expect(teams.status().waitingCount).toBe(1);
+  expect(teams.status().waitingCount).toBe(0);
   rmSync(codex.threads.get(first.threadId)!.cwd, { recursive: true });
   await expect(teams.execute(first, block)).rejects.toMatchObject({ code: 'TEAM_FORBIDDEN' });
   await expect(

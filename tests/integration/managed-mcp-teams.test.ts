@@ -235,7 +235,7 @@ it('rechecks Teams membership and ownership before replaying a lost receipt, eve
     teams: [{ results: [{ summary: 'private-revision' }] }],
   });
   expect(JSON.stringify(detail)).not.toContain('private-summary');
-  expect(service.teams.status().unreadCount).toBe(1);
+  expect(service.teams.status().unreadCount).toBe(0);
   await toggleTeams(service, false);
   const version = service.teams.status().version;
   for (const reply of [
@@ -347,7 +347,7 @@ it('keeps Teams progress from five live members out of the leader conversation',
     projectId: 'project',
     turnId: first.turnId,
   });
-  expect(service.teams.status()).toMatchObject({ waitingCount: 1, unreadCount: 1 });
+  expect(service.teams.status()).toMatchObject({ waitingCount: 0, unreadCount: 0 });
   expect((await call('list_team_tasks', { task_id: tasks[0]! })).structuredContent).toMatchObject({
     teams: [{ tasks: [{ status: 'blocked', waiting }] }],
   });

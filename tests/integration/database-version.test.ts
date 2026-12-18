@@ -1,4 +1,6 @@
 import Database from 'better-sqlite3';
+import { openDatabase } from '../../src/server/db/index.js';
+import { TeamsStore } from '../../src/server/teams/store.js';
 import { afterEach, expect, it } from 'vitest';
 import {
   readMigrations,
@@ -146,4 +148,107 @@ it('adds empty Teams storage to schema 15 without changing conversation or appro
     action_id: 'pending',
   });
   expect(db.pragma('foreign_key_check')).toEqual([]);
+});
+
+it('upgrades populated schema 16 without inventing task history or invalidating receipts', () => {
+  const db = open();
+  db.pragma('foreign_keys = ON');
+  migrateSqlite(db, migrations.slice(0, 16));
+  db.exec(`
+    INSERT INTO teams_state VALUES (1,1,7);
+    INSERT INTO teams VALUES ('team','Release','a',1);
+    INSERT INTO team_members VALUES ('team','a',NULL);
+    INSERT INTO team_tasks VALUES ('task','team',2,'Verify','a','blocked','Next','{"kind":"user","reason":"Ship?"}','{"threadId":"a","projectId":null}');
+    INSERT INTO team_results VALUES ('result','task',1,1);
+    INSERT INTO team_result_revisions VALUES ('result',1,'{"title":"Result","summary":"OK","source":{"threadId":"a","projectId":null}}');
+    INSERT INTO team_receipts VALUES ('identity','hash','{"version":2}');
+  `);
+  migrateSqlite(db, migrations);
+  expect(db.prepare('SELECT * FROM teams_state').get()).toMatchObject({ enabled: 1, version: 7 });
+  expect(db.prepare('SELECT auto_review FROM teams').get()).toEqual({ auto_review: 0 });
+  expect(db.prepare('SELECT * FROM team_members').get()).toMatchObject({
+    thread_id: 'a',
+    role: null,
+    responsibility: null,
+  });
+  expect(db.prepare('SELECT * FROM team_tasks').get()).toMatchObject({
+    version: 2,
+    status: 'blocked',
+    waiting: '{"kind":"user","reason":"Ship?"}',
+    parent_task_id: null,
+    deliverable: null,
+    dependencies: null,
+    evidence: null,
+    decision_pending: 0,
+    dispatch: null,
+    deferred_until: null,
+  });
+  expect(db.prepare('SELECT * FROM team_decisions').all()).toEqual([]);
+  expect(db.prepare('SELECT * FROM team_results').get()).toMatchObject({ read_version: 1 });
+  expect(db.prepare('SELECT * FROM team_result_revisions').get()).toMatchObject({ version: 1 });
+  expect(db.prepare('SELECT * FROM team_receipts').get()).toEqual({
+    operation_id: 'identity',
+    digest: 'hash',
+    receipt: '{"version":2}',
+  });
+  expect(db.pragma('foreign_key_check')).toEqual([]);
+});
+
+it('keeps schema 16 results unclassified and preserves their read watermark during a manual handoff', () => {
+  const db = openDatabase(':memory:');
+  try {
+    const sqlite = db.database.$client;
+    migrateSqlite(sqlite, migrations.slice(0, 16));
+    sqlite.exec(`
+      INSERT INTO teams_state VALUES (1,1,9);
+      INSERT INTO teams VALUES ('team','Release','lead',1);
+      INSERT INTO team_members VALUES ('team','lead',NULL);
+      INSERT INTO team_tasks VALUES ('t','team',3,'Verify','lead','done','',NULL,'{"threadId":"lead","projectId":null}');
+      INSERT INTO team_results VALUES ('r','t',2,1);
+      INSERT INTO team_result_revisions VALUES ('r',1,'{"title":"Draft","summary":"V1","source":{"threadId":"lead","projectId":null}}');
+      INSERT INTO team_result_revisions VALUES ('r',2,'{"title":"Done","summary":"V2","source":{"threadId":"lead","projectId":null,"turnId":"original"}}');
+    `);
+    migrateSqlite(sqlite, migrations);
+    const teams = new TeamsStore(db.database);
+    const user = { kind: 'user' } as const;
+    const view = () => teams.read(user).teams[0]!.results[0]!;
+    expect(teams.status()).toMatchObject({ version: 9, unreadCount: 0 });
+    expect(teams.read(user).unreadCount).toBe(0);
+    expect(view()).toMatchObject({
+      version: 2,
+      summary: 'V2',
+      readVersion: 1,
+      history: [{ version: 1, summary: 'V1' }],
+    });
+    expect(view().audience).toBeUndefined();
+    expect(() =>
+      teams.execute(user, {
+        type: 'markRead',
+        requestKey: 'read',
+        teamId: 'team',
+        resultId: 'r',
+        version: 2,
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'TEAM_FORBIDDEN' }));
+    teams.execute(user, {
+      type: 'setResultAudience',
+      teamId: 'team',
+      resultId: 'r',
+      expectedVersion: 2,
+      requestKey: 'forward',
+      audience: 'user',
+    });
+    expect(view()).toMatchObject({
+      version: 3,
+      summary: 'V2',
+      source: { turnId: 'original' },
+      readVersion: 1,
+      audience: 'user',
+    });
+    expect(view().history.map((r) => r.audience)).toEqual([undefined, undefined]);
+    expect(teams.status().unreadCount).toBe(1);
+    expect(teams.read(user).unreadCount).toBe(1);
+  } finally {
+    db.close();
+  }
 });

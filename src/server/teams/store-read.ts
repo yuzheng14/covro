@@ -1,17 +1,21 @@
 import { and, count, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
+import { isUserWaiting } from '../../shared/teams.js';
 import { AppError } from '../../shared/errors.js';
 import type {
   Team,
   TeamActor,
   TeamResult,
+  TeamTask,
   TeamsSnapshot,
   TeamsStatus,
 } from '../../shared/teams.js';
+import { taskGraph } from './store-graph.js';
 import type { AppTransaction } from '../db/index.js';
 import {
   teamsState,
   teams,
   teamMembers,
+  teamDecisions,
   teamTasks,
   teamResults,
   teamResultRevisions,
@@ -29,7 +33,19 @@ export function status(tx: AppTransaction): TeamsStatus {
   const unreadCount = tx
     .select({ n: count() })
     .from(teamResults)
-    .where(gt(teamResults.version, teamResults.readVersion))
+    .innerJoin(
+      teamResultRevisions,
+      and(
+        eq(teamResultRevisions.resultId, teamResults.id),
+        eq(teamResultRevisions.version, teamResults.version),
+      ),
+    )
+    .where(
+      and(
+        eq(teamResultRevisions.audience, 'user'),
+        gt(teamResults.version, teamResults.readVersion),
+      ),
+    )
     .get()!.n;
   const waitingCount = tx
     .select({ n: count() })
@@ -38,6 +54,7 @@ export function status(tx: AppTransaction): TeamsStatus {
       and(
         eq(teamTasks.status, 'blocked'),
         sql`json_extract(${teamTasks.waiting}, '$.kind') = 'user'`,
+        sql`json_extract(${teamTasks.waiting}, '$.audience') = 'user'`,
       ),
     )
     .get()!.n;
@@ -90,7 +107,14 @@ export function snapshot(tx: AppTransaction, actor: TeamActor): TeamsSnapshot {
     .where(and(visible, roster))
     .orderBy(sql`${teamMembers}.rowid`)
     .all()) {
-    byId.get(member.teamId)!.members.push({
+    const team = byId.get(member.teamId)!;
+    if (member.role)
+      (team.memberRoles ??= []).push({
+        threadId: member.threadId,
+        role: member.role,
+        ...(member.responsibility && { responsibility: member.responsibility }),
+      });
+    team.members.push({
       threadId: member.threadId,
       projectId: member.projectId,
       title: '',
@@ -103,8 +127,23 @@ export function snapshot(tx: AppTransaction, actor: TeamActor): TeamsSnapshot {
       ? undefined
       : or(eq(teams.leaderThreadId, agent), eq(teamTasks.assigneeThreadId, agent));
   const scope = and(visible, assigned);
+  const tasks = new Map<string, TeamTask>();
+  const graph = taskGraph(
+    tx,
+    visible && inArray(teamTasks.teamId, tx.select({ id: teams.id }).from(teams).where(visible)),
+  );
   for (const {
-    task: { teamId, ...task },
+    task: {
+      teamId,
+      parentTaskId,
+      deliverable,
+      deferredUntil,
+      dependencies,
+      evidence,
+      decisionPending,
+      dispatch,
+      ...task
+    },
   } of tx
     .select({ task: teamTasks })
     .from(teamTasks)
@@ -112,8 +151,35 @@ export function snapshot(tx: AppTransaction, actor: TeamActor): TeamsSnapshot {
     .where(scope)
     .orderBy(sql`${teamTasks}.rowid`)
     .all()) {
-    byId.get(teamId)!.tasks.push(task);
-    if (task.waiting?.kind === 'user') view.waitingCount++;
+    const item: TeamTask = {
+      ...task,
+      ...graph.readiness(task.id),
+      ...(parentTaskId && { parentTaskId }),
+      ...(deliverable && { deliverable }),
+      ...(deferredUntil && { deferredUntil }),
+      ...(dependencies?.length && { dependencies }),
+      ...(evidence?.length && { evidence }),
+      ...(decisionPending && { decisionPending }),
+      ...(dispatch && { dispatch }),
+    };
+    tasks.set(task.id, item);
+    byId.get(teamId)!.tasks.push(item);
+    if (isUserWaiting(task.waiting)) view.waitingCount++;
+  }
+
+  for (const { taskId, version, body } of tx
+    .select({
+      taskId: teamDecisions.taskId,
+      version: teamDecisions.version,
+      body: teamDecisions.body,
+    })
+    .from(teamDecisions)
+    .innerJoin(teamTasks, eq(teamTasks.id, teamDecisions.taskId))
+    .innerJoin(teams, eq(teams.id, teamTasks.teamId))
+    .where(scope)
+    .orderBy(teamDecisions.version)
+    .all()) {
+    (tasks.get(taskId)!.decisions ??= []).push({ ...body, version });
   }
 
   const results = new Map<string, TeamResult>();
@@ -126,14 +192,15 @@ export function snapshot(tx: AppTransaction, actor: TeamActor): TeamsSnapshot {
     .where(scope)
     .orderBy(desc(sql`${teamResults}.rowid`), desc(teamResultRevisions.version))
     .all()) {
+    const body = { ...revision.body, ...(revision.audience && { audience: revision.audience }) };
     const previous = results.get(card.id);
     if (previous) {
-      previous.history.push({ ...revision.body, version: revision.version });
+      previous.history.push({ ...body, version: revision.version });
     } else {
-      const result: TeamResult = { ...revision.body, ...card, history: [] };
+      const result: TeamResult = { ...body, ...card, history: [] };
       results.set(card.id, result);
       byId.get(teamId)!.results.push(result);
-      if (card.readVersion < card.version) view.unreadCount++;
+      if (revision.audience === 'user' && card.readVersion < card.version) view.unreadCount++;
     }
   }
   return view;

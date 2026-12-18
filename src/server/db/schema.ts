@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnySQLiteColumn,
   check,
   foreignKey,
   index,
@@ -265,6 +266,7 @@ export const teams = sqliteTable('teams', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   leaderThreadId: text('leader_thread_id').notNull(),
+  autoReview: integer('auto_review', { mode: 'boolean' }).notNull().default(false),
   version: integer('version').notNull(),
 });
 
@@ -276,6 +278,8 @@ export const teamMembers = sqliteTable(
       .references(() => teams.id),
     threadId: text('thread_id').notNull(),
     projectId: text('project_id'),
+    role: text('role'),
+    responsibility: text('responsibility'),
   },
   (t) => [
     primaryKey({ columns: [t.teamId, t.threadId] }),
@@ -295,6 +299,19 @@ export const teamTasks = sqliteTable(
     assigneeThreadId: text('assignee_thread_id'),
     status: text('status').$type<import('../../shared/teams.js').TeamTaskStatus>().notNull(),
     nextStep: text('next_step').notNull(),
+    parentTaskId: text('parent_task_id').references((): AnySQLiteColumn => teamTasks.id),
+    deliverable: text('deliverable'),
+    deferredUntil: text('deferred_until'),
+    dependencies: text('dependencies', { mode: 'json' }).$type<
+      import('../../shared/teams.js').TeamDependency[]
+    >(),
+    evidence: text('evidence', { mode: 'json' }).$type<
+      import('../../shared/teams.js').TeamEvidence[]
+    >(),
+    decisionPending: integer('decision_pending', { mode: 'boolean' }).notNull().default(false),
+    dispatch: text('dispatch', { mode: 'json' }).$type<
+      import('../../shared/teams.js').TeamDispatch
+    >(),
     waiting: text('waiting', { mode: 'json' }).$type<import('../../shared/teams.js').TeamWaiting>(),
     source: text('source', { mode: 'json' })
       .$type<import('../../shared/teams.js').TeamSource>()
@@ -311,6 +328,20 @@ export const teamTasks = sqliteTable(
       sql`${t.status} IN ('unassigned', 'assigned', 'in_progress', 'blocked', 'done', 'cancelled') AND (${t.status} = 'blocked') = (${t.waiting} IS NOT NULL)`,
     ),
   ],
+);
+
+export const teamDecisions = sqliteTable(
+  'team_decisions',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => teamTasks.id),
+    version: integer('version').notNull(),
+    body: text('body', { mode: 'json' })
+      .$type<Omit<import('../../shared/teams.js').TeamDecision, 'version'>>()
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.version] })],
 );
 
 export const teamResults = sqliteTable(
@@ -339,9 +370,14 @@ export const teamResultRevisions = sqliteTable(
       .notNull()
       .references(() => teamResults.id),
     version: integer('version').notNull(),
+    // NULL is reserved for unclassified, pre-17 revisions.
+    audience: text('audience').$type<import('../../shared/teams.js').TeamResultAudience>(),
     body: text('body', { mode: 'json' })
       .$type<
-        Omit<import('../../shared/teams.js').TeamResultRevision, 'version' | 'fileUnavailable'>
+        Omit<
+          import('../../shared/teams.js').TeamResultRevision,
+          'version' | 'fileUnavailable' | 'audience'
+        >
       >()
       .notNull(),
   },

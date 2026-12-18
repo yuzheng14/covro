@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { SessionMessageStatus } from './session-message.js';
 
 const id = z
   .string()
@@ -21,15 +22,32 @@ export const teamSourceSchema = z.strictObject({
 });
 export type TeamSource = z.infer<typeof teamSourceSchema>;
 
+export const teamResultAudienceSchema = z.enum(['leader', 'user']);
+export type TeamResultAudience = z.infer<typeof teamResultAudienceSchema>;
+
 export const teamWaitingSchema = z
   .strictObject({
     kind: z.enum(['user', 'other']),
+    audience: teamResultAudienceSchema.optional(),
     target: text(200).optional(),
     reason: text(2000),
+    options: z.array(text(300)).min(1).max(10).optional(),
     source: teamSourceSchema.optional(),
   })
-  .refine((wait) => wait.kind === 'user' || !!wait.target);
-export type TeamWaiting = z.infer<typeof teamWaitingSchema>;
+  .refine((wait) => wait.kind === 'user' || (!!wait.target && !wait.options && !wait.audience));
+// A member cannot attach or impersonate a leader's brief on updateTask.
+const decisionBriefSchema = z.strictObject({
+  context: text(1000),
+  impact: text(1000),
+  recommendation: text(1000),
+});
+export type TeamDecisionBrief = z.infer<typeof decisionBriefSchema>;
+export type TeamWaiting = z.infer<typeof teamWaitingSchema> & { brief?: TeamDecisionBrief };
+
+/** Unrouted member questions and legacy waits remain available for leader review. */
+export function isUserWaiting(waiting: TeamWaiting | null | undefined) {
+  return waiting?.kind === 'user' && waiting.audience === 'user';
+}
 
 export const teamTaskStatusSchema = z.enum([
   'unassigned',
@@ -40,6 +58,53 @@ export const teamTaskStatusSchema = z.enum([
   'cancelled',
 ]);
 export type TeamTaskStatus = z.infer<typeof teamTaskStatusSchema>;
+
+const link = z
+  .httpUrl()
+  .max(2048)
+  .refine((s) => {
+    const url = URL.parse(s);
+    return !!url && !url.username && !url.password;
+  });
+export const teamMemberRoleSchema = z.strictObject({
+  threadId: id,
+  role: text(100),
+  responsibility: text(2000).optional(),
+});
+export type TeamMemberRole = z.infer<typeof teamMemberRoleSchema>;
+
+export const teamMilestoneSchema = z.enum(['merged', 'published']);
+export type TeamMilestone = z.infer<typeof teamMilestoneSchema>;
+export const teamDependencySchema = z.strictObject({ taskId: id, milestone: teamMilestoneSchema });
+export type TeamDependency = z.infer<typeof teamDependencySchema>;
+export const teamEvidenceSchema = z.strictObject({
+  milestone: teamMilestoneSchema,
+  url: link,
+  note: text(2000).optional(),
+});
+export type TeamEvidence = z.infer<typeof teamEvidenceSchema>;
+export interface TeamDecision {
+  /** Task version at the time the answer was recorded. Newest decision is last. */
+  version: number;
+  question: string;
+  audience?: TeamResultAudience;
+  answeredBy?: TeamActor;
+  brief?: TeamDecisionBrief;
+  options?: string[];
+  source?: TeamSource;
+  answer: string;
+  reason?: string;
+}
+export interface TeamDispatchOutcome {
+  status: SessionMessageStatus;
+  turnId?: string;
+}
+export interface TeamDispatch extends TeamDispatchOutcome {
+  operationId: string;
+  assigneeThreadId: string;
+  /** Only an explicit in_progress report from this assignee counts as acceptance. */
+  accepted: boolean;
+}
 
 export interface TeamMember {
   threadId: string;
@@ -55,9 +120,24 @@ export interface TeamTask {
   status: TeamTaskStatus;
   nextStep: string;
   waiting: TeamWaiting | null;
+  parentTaskId?: string;
+  deliverable?: string;
+  dependencies?: TeamDependency[];
+  evidence?: TeamEvidence[];
+  /** Unsatisfied edges even when their targets are outside the actor's task list. */
+  unmetDependencies?: TeamDependency[];
+  openChildCount?: number;
+  decisions?: TeamDecision[];
+  /** Latest answer awaits explicit confirmation by the assignee. */
+  decisionPending?: boolean;
+  /** ISO calendar date or timestamp with an explicit timezone. */
+  deferredUntil?: string;
+  dispatch?: TeamDispatch;
   source: TeamSource;
 }
 export interface TeamResultRevision {
+  /** Missing only on legacy revisions. Only an explicit user revision enters the inbox. */
+  audience?: TeamResultAudience;
   version: number;
   title: string;
   summary: string;
@@ -78,9 +158,11 @@ export interface Team {
   id: string;
   name: string;
   leaderThreadId: string;
+  autoReview?: boolean;
   /** Team metadata and membership only. */
   version: number;
   members: TeamMember[];
+  memberRoles?: TeamMemberRole[];
   tasks: TeamTask[];
   results: TeamResult[];
 }
@@ -100,6 +182,12 @@ export type TeamActor = { kind: 'user' } | { kind: 'agent'; threadId: string };
 const roster = {
   name: text(100),
   leaderThreadId: id,
+  autoReview: z.boolean().optional(),
+  memberRoles: z
+    .array(teamMemberRoleSchema)
+    .max(101)
+    .refine((roles) => new Set(roles.map((r) => r.threadId)).size === roles.length)
+    .optional(),
   /** Leader included automatically. */
   memberThreadIds: z
     .array(id)
@@ -111,6 +199,29 @@ const nextStep = z
   .max(2000)
   .refine((v) => !v.includes('\0'));
 const title = text(300);
+
+const details = {
+  parentTaskId: id,
+  deliverable: text(2000),
+  deferredUntil: z.union([z.iso.date(), z.iso.datetime({ offset: true })]),
+};
+const collections = {
+  dependencies: z
+    .array(teamDependencySchema)
+    .max(100)
+    .refine(
+      (edges) =>
+        new Set(edges.map((e) => JSON.stringify([e.taskId, e.milestone]))).size === edges.length,
+    )
+    .optional(),
+  evidence: z.array(teamEvidenceSchema).max(100).optional(),
+};
+const taskCommand = { requestKey, teamId: id, taskId: id, expectedVersion: version };
+export const teamDispatchCommandSchema = z.strictObject({
+  type: z.literal('dispatchTask'),
+  ...taskCommand,
+});
+export type TeamDispatchCommand = z.infer<typeof teamDispatchCommandSchema>;
 
 export const teamCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({
@@ -134,15 +245,20 @@ export const teamCommandSchema = z.discriminatedUnion('type', [
     title,
     assigneeThreadId: id.nullable(),
     nextStep: nextStep.optional(),
+    parentTaskId: details.parentTaskId.optional(),
+    deliverable: details.deliverable.optional(),
+    deferredUntil: details.deferredUntil.optional(),
+    ...collections,
     source: teamSourceSchema.optional(),
   }),
   z
     .strictObject({
       type: z.literal('updateTask'),
-      requestKey,
-      teamId: id,
-      taskId: id,
-      expectedVersion: version,
+      ...taskCommand,
+      parentTaskId: details.parentTaskId.nullish(),
+      deliverable: details.deliverable.nullish(),
+      deferredUntil: details.deferredUntil.nullish(),
+      ...collections,
       title: title.optional(),
       assigneeThreadId: id.nullable().optional(),
       status: teamTaskStatusSchema.optional(),
@@ -150,8 +266,34 @@ export const teamCommandSchema = z.discriminatedUnion('type', [
       waiting: teamWaitingSchema.nullable().optional(),
     })
     .refine((c) =>
-      [c.title, c.assigneeThreadId, c.status, c.nextStep, c.waiting].some((v) => v !== undefined),
+      [
+        c.title,
+        c.assigneeThreadId,
+        c.status,
+        c.nextStep,
+        c.waiting,
+        c.parentTaskId,
+        c.deliverable,
+        c.deferredUntil,
+        c.dependencies,
+        c.evidence,
+      ].some((v) => v !== undefined),
     ),
+  z
+    .strictObject({
+      type: z.literal('setWaitingAudience'),
+      ...taskCommand,
+      audience: teamResultAudienceSchema,
+      brief: decisionBriefSchema.optional(),
+    })
+    .refine((route) => route.audience === 'user' || !route.brief),
+  z.strictObject({
+    type: z.literal('decideTask'),
+    ...taskCommand,
+    answer: text(2000),
+    reason: text(2000).optional(),
+  }),
+  teamDispatchCommandSchema,
   z
     .strictObject({
       type: z.literal('publishResult'),
@@ -164,18 +306,20 @@ export const teamCommandSchema = z.discriminatedUnion('type', [
       expectedVersion: version.optional(),
       title,
       summary: text(32000),
+      audience: teamResultAudienceSchema.optional(),
       source: teamSourceSchema.optional(),
-      url: z
-        .httpUrl()
-        .max(2048)
-        .refine((s) => {
-          const url = URL.parse(s);
-          return !!url && !url.username && !url.password;
-        })
-        .optional(),
+      url: link.optional(),
       filePath: text(4096).optional(),
     })
     .refine((c) => !!c.resultId === !!c.expectedVersion),
+  z.strictObject({
+    type: z.literal('setResultAudience'),
+    requestKey,
+    teamId: id,
+    resultId: id,
+    expectedVersion: version,
+    audience: teamResultAudienceSchema,
+  }),
   z.strictObject({ type: z.literal('markRead'), requestKey, teamId: id, resultId: id, version }),
 ]);
 export type TeamCommand = z.infer<typeof teamCommandSchema>;
@@ -189,4 +333,12 @@ export interface TeamReceipt {
   /** Resource version, or the instance counter for setEnabled. */
   version: number;
   replayed: boolean;
+  dispatch?: TeamDispatch;
+}
+
+export interface TeamDispatchReceipt extends TeamReceipt {
+  type: 'dispatchTask';
+  teamId: string;
+  taskId: string;
+  dispatch: TeamDispatch;
 }
