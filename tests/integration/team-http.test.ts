@@ -120,6 +120,7 @@ it('uses no-store snapshots and lightweight status polls, versioned reads and du
   ).json();
   const publish = {
     type: 'publishResult',
+    audience: 'user',
     teamId,
     taskId,
     expectedTaskVersion: 1,

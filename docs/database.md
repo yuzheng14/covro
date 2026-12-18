@@ -1,8 +1,12 @@
 # Database compatibility
 
-Application SemVer, DB Schema and backup format are independent. `package.json.covroDatabase` is the release contract. The current release directly reads/writes **Schema 16**, can migrate known schemas **1–16** forward to 16, and defines backup format **1**. Schema 1 maps to migration 0000 and Schema 16 maps to 0015. The Drizzle journal's format version is unrelated.
+Application SemVer, DB Schema and backup format are independent. `package.json.covroDatabase` is the release contract. The current release directly reads/writes **Schema 17**, can migrate known schemas **1–17** forward to 17, and defines backup format **1**. Schema 1 maps to migration 0000 and Schema 17 maps to 0016. The Drizzle journal's format version is unrelated.
 
 Schema 16 adds Teams records to `app.sqlite`. New and upgraded instances start with Teams disabled. Enabling or disabling Teams leaves existing conversations and approvals untouched. The switch, membership, tasks, result revisions, read positions and request receipts survive restarts and are restored together.
+
+Schema 17 adds optional member roles, task requirements, parent and dependency links, milestone evidence, deferrals, decision history and dispatch records. Existing tasks have no inferred dependencies, decisions or deliveries. The migration preserves the Teams switch, task versions, result history and retry receipts. Automatic review defaults to off on each team. Legacy questions and new member questions remain internal until a leader or the user explicitly forwards them. Decisions retain the identity of the person or session that answered.
+
+Result audiences are recorded per revision. Unclassified legacy revisions retain their original read positions and stay available from their tasks. Publishing a revision defaults to the team leader. Only the leader and the user can address a revision to the user. Only a current revision explicitly addressed to the user counts as unread. Changing the audience adds a revision and preserves the read position. Restore a pre-upgrade backup to return to a Schema 16 build.
 
 The database stores its ordinal in SQLite `PRAGMA user_version`. Startup checks every applied migration's SHA-256 and timestamp against the packaged migration chain. Legacy databases with user_version 0 are identified only through that chain. SQL, migration history and the public version commit in one transaction. Failed migrations preserve the prior version and data. Unknown tables without a valid journal, contradictory versions and divergent histories are rejected.
 
