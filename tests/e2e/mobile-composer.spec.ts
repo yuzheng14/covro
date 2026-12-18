@@ -149,6 +149,29 @@ test.describe('mobile keyboard viewport', () => {
     isMobile: true,
     hasTouch: true,
   });
+  test('a touch preserves editor focus during composition and submits once after commit', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const turns: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/turns'))
+        turns.push(request.postDataJSON().text);
+    });
+    const draft = '继续核对\n发布清单';
+    await input(page).fill(draft);
+    await input(page).dispatchEvent('compositionstart');
+    await send(page).tap();
+    await expect(input(page)).toBeFocused();
+    await expect(input(page)).toHaveValue(draft);
+    expect(turns).toEqual([]);
+    await input(page).dispatchEvent('compositionend');
+    await send(page).tap();
+    await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+    expect(turns).toEqual([draft]);
+  });
+
   test('interrupt and send have equal outlines and separate touch targets', async ({ page }) => {
     await page.goto('/');
     await confirmCompatibility(page);

@@ -73,7 +73,12 @@ export function ModelSettingsPopover({
   }, [open]);
   return (
     <>
-      <ControlHint content={description} suppressed={open} className="settings-model-summary">
+      <ControlHint
+        content={description}
+        suppressed={open}
+        className="settings-model-summary"
+        tooltipClassName="settings-model-tooltip"
+      >
         <button
           ref={trigger}
           type="button"
