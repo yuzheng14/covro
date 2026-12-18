@@ -1,0 +1,233 @@
+import { useRef, useState } from 'react';
+import { ArrowUpRight } from 'lucide-react';
+import {
+  isUserWaiting,
+  type Team,
+  type TeamDecision,
+  type TeamSource,
+  type TeamTask,
+} from '../../shared/teams';
+import { DecisionBrief } from './DecisionBrief';
+import { Button } from '../components/ui/button';
+import { t, formatList } from '../i18n';
+import { canOpen, label, memberName, type TeamBoardProps } from './board';
+import { currentQuestion } from './followups';
+import { DecisionDialog, type DecisionOutcome } from './DecisionDialog';
+
+export function DecisionNotice({ title, outcome }: { title: string; outcome: DecisionOutcome }) {
+  return (
+    <p
+      role="status"
+      className={
+        ['checkDelivery', 'failed', 'unknown'].includes(outcome) ? 'tf-warning' : undefined
+      }
+    >
+      {title} ·{' '}
+      {outcome === 'saved' || outcome === 'checkDelivery' ? (
+        t('teamFollowups:' + outcome)
+      ) : (
+        <>
+          {t('teamFollowups:recorded')} · {t('teamFollowups:' + outcome)}
+        </>
+      )}
+    </p>
+  );
+}
+
+export function Source({
+  team,
+  source,
+  kind,
+  preview,
+  onOpenSource,
+}: {
+  team: Team;
+  source?: TeamSource;
+  kind?: 'dependency' | 'question';
+  preview?: TeamTask;
+  onOpenSource: TeamBoardProps['onOpenSource'];
+}) {
+  const available = source && canOpen(team, source);
+  let text = label('source');
+  if (!available) text = label('sourceUnavailable');
+  else if (kind === 'dependency') text = t('teamFollowups:upstream');
+  else if (kind === 'question' && source.itemId) text = label('question');
+  else if (kind === 'question' && source.turnId) text = label('reportedTurn');
+  return (
+    <button type="button" disabled={!available} onClick={() => source && onOpenSource(source)}>
+      {preview && (
+        <strong>{preview.waiting?.brief?.recommendation ?? preview.waiting?.reason}</strong>
+      )}
+      <span>
+        {preview && preview.title + ' · '}
+        {text} {available && <ArrowUpRight size={14} aria-hidden />}
+      </span>
+    </button>
+  );
+}
+
+export function History({
+  team,
+  task,
+  decisions,
+  onOpenSource,
+}: Pick<TeamBoardProps, 'team' | 'onOpenSource'> & { task: TeamTask; decisions: TeamDecision[] }) {
+  const [latest, ...previous] = decisions.toReversed();
+  function record(decision: TeamDecision) {
+    return (
+      <div className="tf-record" key={decision.version}>
+        <span>
+          v{decision.version}
+          {!decision.brief && ' · ' + decision.question}
+        </span>
+        {decision.brief && <DecisionBrief brief={decision.brief} question={decision.question} />}
+        {decision.options?.length ? (
+          <p>{t('teamFollowups:choices', { options: formatList(decision.options) })}</p>
+        ) : null}
+        <p>
+          {decision.answeredBy && (
+            <b>
+              {decision.answeredBy.kind === 'user'
+                ? t('teamFollowups:byUser')
+                : t('teamFollowups:byLeader', {
+                    name: memberName(team, decision.answeredBy.threadId),
+                  })}{' '}
+              ·{' '}
+            </b>
+          )}
+          {decision.answer}
+        </p>
+        {decision.reason && <p>{t('teamFollowups:because', { reason: decision.reason })}</p>}
+        <div className="tb-links">
+          <Source
+            team={team}
+            source={decision.source ?? task.source}
+            kind={decision.source ? 'question' : undefined}
+            onOpenSource={onOpenSource}
+          />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <>
+      {record(latest!)}
+      {previous.length > 0 && (
+        <details>
+          <summary>{t('teamFollowups:past', { n: previous.length })}</summary>
+          {previous.map(record)}
+        </details>
+      )}
+    </>
+  );
+}
+
+// Internal and legacy questions are intentionally available only in task details.
+export function TaskDecision({
+  team,
+  task,
+  onCommand,
+  onOpenSource,
+}: TeamBoardProps & { task: TeamTask }) {
+  const [expanded, setExpanded] = useState(false);
+  const [editing, setEditing] = useState<TeamTask>();
+  const [outcome, setOutcome] = useState<DecisionOutcome>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<number>();
+  const attempt = useRef<{ version: number; key: string }>(undefined);
+  const waiting = task.waiting?.kind === 'user' ? task.waiting : null;
+  const visible = isUserWaiting(waiting);
+  const question = currentQuestion(task);
+  if (!waiting && !task.decisions?.length && !editing) return null;
+  async function route() {
+    if (busy || !waiting) return;
+    if (attempt.current?.version !== task.version)
+      attempt.current = { version: task.version, key: crypto.randomUUID() };
+    setBusy(true);
+    setFailed(undefined);
+    setOutcome(undefined);
+    try {
+      await onCommand({
+        type: 'setWaitingAudience',
+        teamId: team.id,
+        taskId: task.id,
+        expectedVersion: task.version,
+        audience: visible ? 'leader' : 'user',
+        requestKey: attempt.current.key,
+      });
+    } catch {
+      setFailed(task.version);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details
+      className="tf-task-decision"
+      open={expanded}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary>
+        {!waiting
+          ? t('teamFollowups:history')
+          : t(visible ? 'teamFollowups:questions' : 'teamFollowups:internal')}
+      </summary>
+      {expanded && (
+        <>
+          {waiting?.brief ? (
+            <DecisionBrief brief={waiting.brief} question={waiting.reason} />
+          ) : (
+            waiting && <p>{waiting.reason}</p>
+          )}
+          <div className="tb-links">
+            {waiting && (
+              <Source
+                team={team}
+                source={waiting.source ?? task.source}
+                kind={waiting.source ? 'question' : undefined}
+                onOpenSource={onOpenSource}
+              />
+            )}
+            {waiting && (
+              <Button disabled={busy} variant="secondary" size="sm" onClick={() => void route()}>
+                {t(visible ? 'teamFollowups:recall' : 'teamFollowups:route')}
+              </Button>
+            )}
+            {question && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                size="sm"
+                onClick={() => setEditing(task)}
+              >
+                {t(question.answer ? 'teamFollowups:change' : 'teamFollowups:answer')}
+              </Button>
+            )}
+          </div>
+          {failed === task.version && <p role="alert">{label('failed')}</p>}
+          {outcome && <DecisionNotice title={task.title} outcome={outcome} />}
+          {!!task.decisions?.length && (
+            <History
+              team={team}
+              task={task}
+              decisions={task.decisions}
+              onOpenSource={onOpenSource}
+            />
+          )}
+          {editing && (
+            <DecisionDialog
+              team={team}
+              task={editing}
+              onCommand={onCommand}
+              onClose={() => setEditing(undefined)}
+              onRecorded={(value) => {
+                setEditing(undefined);
+                setOutcome(value);
+              }}
+            />
+          )}
+        </>
+      )}
+    </details>
+  );
+}

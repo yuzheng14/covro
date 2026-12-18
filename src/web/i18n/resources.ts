@@ -19,6 +19,7 @@ import l0_errors from './locales/en/errors.json';
 import l0_notifications from './locales/en/notifications.json';
 import l0_preview from './locales/en/preview.json';
 import l0_teamRoles from './locales/en/teamRoles.json';
+import l0_teamFollowups from './locales/en/teamFollowups.json';
 import l0_settings from './locales/en/settings.json';
 import l0_shell from './locales/en/shell.json';
 import l0_sidebar from './locales/en/sidebar.json';
@@ -35,6 +36,7 @@ import l1_errors from './locales/zh-Hans/errors.json';
 import l1_notifications from './locales/zh-Hans/notifications.json';
 import l1_preview from './locales/zh-Hans/preview.json';
 import l1_teamRoles from './locales/zh-Hans/teamRoles.json';
+import l1_teamFollowups from './locales/zh-Hans/teamFollowups.json';
 import l1_settings from './locales/zh-Hans/settings.json';
 import l1_shell from './locales/zh-Hans/shell.json';
 import l1_sidebar from './locales/zh-Hans/sidebar.json';
@@ -51,6 +53,7 @@ import l2_errors from './locales/ja/errors.json';
 import l2_notifications from './locales/ja/notifications.json';
 import l2_preview from './locales/ja/preview.json';
 import l2_teamRoles from './locales/ja/teamRoles.json';
+import l2_teamFollowups from './locales/ja/teamFollowups.json';
 import l2_settings from './locales/ja/settings.json';
 import l2_shell from './locales/ja/shell.json';
 import l2_sidebar from './locales/ja/sidebar.json';
@@ -67,6 +70,7 @@ import l3_errors from './locales/ko/errors.json';
 import l3_notifications from './locales/ko/notifications.json';
 import l3_preview from './locales/ko/preview.json';
 import l3_teamRoles from './locales/ko/teamRoles.json';
+import l3_teamFollowups from './locales/ko/teamFollowups.json';
 import l3_settings from './locales/ko/settings.json';
 import l3_shell from './locales/ko/shell.json';
 import l3_sidebar from './locales/ko/sidebar.json';
@@ -89,6 +93,7 @@ export const resources = {
     notifications: l0_notifications,
     preview: l0_preview,
     teamRoles: l0_teamRoles,
+    teamFollowups: l0_teamFollowups,
     settings: l0_settings,
     shell: l0_shell,
     sidebar: l0_sidebar,
@@ -110,6 +115,7 @@ export const resources = {
     notifications: l1_notifications,
     preview: l1_preview,
     teamRoles: l1_teamRoles,
+    teamFollowups: l1_teamFollowups,
     settings: l1_settings,
     shell: l1_shell,
     sidebar: l1_sidebar,
@@ -131,6 +137,7 @@ export const resources = {
     notifications: l2_notifications,
     preview: l2_preview,
     teamRoles: l2_teamRoles,
+    teamFollowups: l2_teamFollowups,
     settings: l2_settings,
     shell: l2_shell,
     sidebar: l2_sidebar,
@@ -152,6 +159,7 @@ export const resources = {
     notifications: l3_notifications,
     preview: l3_preview,
     teamRoles: l3_teamRoles,
+    teamFollowups: l3_teamFollowups,
     settings: l3_settings,
     shell: l3_shell,
     sidebar: l3_sidebar,
