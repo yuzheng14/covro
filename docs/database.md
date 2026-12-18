@@ -1,6 +1,8 @@
 # Database compatibility
 
-Application SemVer, DB Schema and backup format are independent. `package.json.covroDatabase` is the release contract. The current release directly reads/writes **Schema 15**, can migrate known schemas **1–15** forward to 15, and defines backup format **1**. Schema 1 maps to migration 0000; Schema 15 maps to 0014. The Drizzle journal's format version is unrelated.
+Application SemVer, DB Schema and backup format are independent. `package.json.covroDatabase` is the release contract. The current release directly reads/writes **Schema 16**, can migrate known schemas **1–16** forward to 16, and defines backup format **1**. Schema 1 maps to migration 0000 and Schema 16 maps to 0015. The Drizzle journal's format version is unrelated.
+
+Schema 16 adds Teams records to `app.sqlite`. New and upgraded instances start with Teams disabled. Enabling or disabling Teams leaves existing conversations and approvals untouched. The switch, membership, tasks, result revisions, read positions and request receipts survive restarts and are restored together.
 
 The database stores its ordinal in SQLite `PRAGMA user_version`. Startup checks every applied migration's SHA-256 and timestamp against the packaged migration chain. Legacy databases with user_version 0 are identified only through that chain. SQL, migration history and the public version commit in one transaction. Failed migrations preserve the prior version and data. Unknown tables without a valid journal, contradictory versions and divergent histories are rejected.
 

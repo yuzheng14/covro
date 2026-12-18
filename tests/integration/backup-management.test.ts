@@ -1,3 +1,5 @@
+import { openDatabase } from '../../src/server/db/index.js';
+import { TeamsStore } from '../../src/server/teams/store.js';
 import { execFileSync } from 'node:child_process';
 import { backupRestoreCommand } from '../../src/shared/backup-command.js';
 import { createRequire } from 'node:module';
@@ -216,3 +218,100 @@ it.skipIf(process.platform === 'win32')(
     expect(args(preview.confirmation)).toEqual([...prefix, '--confirm', id, '--config', config]);
   },
 );
+
+it('restores Teams with its switch, receipts, history and read position but no external files', async () => {
+  const { root, store, dataDir } = await setup(15);
+  const filename = join(dataDir, 'app.sqlite');
+  const filePath = join(root, 'plan.txt');
+  await writeFile(filePath, 'External contents');
+  await store.create({ id: 'previous', trigger: 'manual' });
+  expect(await restoreBackup(store, 'previous', 'previous')).toMatchObject({
+    restored: true,
+    backupSchema: 15,
+    targetSchema: verifyDatabaseContract().schemaVersion,
+  });
+
+  const user = { kind: 'user' } as const;
+  const agent = { kind: 'agent', threadId: 'release' } as const;
+  const members = [{ threadId: 'release', title: 'Release', projectId: null, available: true }];
+  const db = openDatabase(filename);
+  const teams = new TeamsStore(db.database);
+  const prepare = async () => {
+    expect(teams.status()).toEqual({ enabled: false, version: 0, unreadCount: 0, waitingCount: 0 });
+    teams.execute(user, {
+      type: 'setEnabled',
+      requestKey: 'on',
+      expectedVersion: 0,
+      enabled: true,
+    });
+    const teamId = teams.execute(
+      user,
+      {
+        type: 'createTeam',
+        requestKey: 'new',
+        name: 'Release',
+        leaderThreadId: 'release',
+        memberThreadIds: [],
+      },
+      members,
+    ).teamId!;
+    const taskId = teams.execute(
+      agent,
+      {
+        type: 'createTask',
+        teamId,
+        requestKey: 'plan',
+        title: 'Plan',
+        assigneeThreadId: 'release',
+      },
+      members,
+    ).taskId!;
+    const publish = {
+      type: 'publishResult',
+      teamId,
+      taskId,
+      requestKey: 'first',
+      title: 'Report',
+      summary: 'Ready',
+      expectedTaskVersion: 1,
+      filePath,
+    } as const;
+    const receipt = teams.execute(agent, publish, members);
+    const resultId = receipt.resultId!;
+    teams.execute(user, { type: 'markRead', teamId, resultId, version: 1, requestKey: 'opened' });
+    teams.execute(
+      agent,
+      { ...publish, resultId, expectedVersion: 1, requestKey: 'second', summary: 'Update' },
+      members,
+    );
+    const view = teams.read(user);
+    const manifest = await store.create({ id: 'teams', trigger: 'manual' });
+    expect(manifest.files.map((file) => file.name).sort()).toEqual(['app.sqlite', 'config.json']);
+    teams.execute(user, {
+      type: 'setEnabled',
+      requestKey: 'off',
+      enabled: false,
+      expectedVersion: view.version,
+    });
+    return { view, publish, receipt };
+  };
+  const { view, publish, receipt } = await prepare().finally(db.close);
+  await rm(filePath);
+  await restoreBackup(store, 'teams', 'teams');
+  const copy = openDatabase(filename);
+  try {
+    const restored = new TeamsStore(copy.database);
+    expect(restored.read(user)).toEqual(view);
+    expect(restored.status()).toMatchObject({ enabled: true, unreadCount: 1 });
+    expect(restored.read(user).teams[0]?.results[0]).toMatchObject({
+      version: 2,
+      readVersion: 1,
+      history: [{ version: 1, filePath }],
+    });
+    expect(restored.execute(agent, publish, members)).toEqual({ ...receipt, replayed: true });
+    await expect(readFile(filePath)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(copy.database.$client.pragma('foreign_key_check')).toEqual([]);
+  } finally {
+    copy.close();
+  }
+});

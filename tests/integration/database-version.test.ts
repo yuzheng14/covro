@@ -121,3 +121,29 @@ it('keeps saved fixed schedules and their run identity during the adaptive-loop 
   });
   expect(db.pragma('foreign_key_check')).toEqual([]);
 });
+
+it('adds empty Teams storage to schema 15 without changing conversation or approval data', () => {
+  const db = open();
+  db.pragma('foreign_keys = ON');
+  migrateSqlite(db, migrations.slice(0, 15));
+  db.prepare(
+    "INSERT INTO thread_links VALUES ('existing', NULL, '/fixture', 'test', NULL, 1)",
+  ).run();
+  db.prepare("INSERT INTO question_action_history VALUES ('pending', 'existing', '{}')").run();
+  migrateSqlite(db, migrations);
+  for (const table of [
+    'teams_state',
+    'teams',
+    'team_members',
+    'team_tasks',
+    'team_results',
+    'team_result_revisions',
+    'team_receipts',
+  ])
+    expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+  expect(db.prepare('SELECT thread_id FROM thread_links').get()).toEqual({ thread_id: 'existing' });
+  expect(db.prepare('SELECT action_id FROM question_action_history').get()).toEqual({
+    action_id: 'pending',
+  });
+  expect(db.pragma('foreign_key_check')).toEqual([]);
+});
