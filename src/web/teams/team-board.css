@@ -42,7 +42,7 @@
 }
 .tb-highlights > section > button,
 .tb-edit,
-.tb-links button {
+.tb-links > button {
   background: transparent;
   border: 0;
   padding: 0;
@@ -148,14 +148,14 @@
   column-gap: 16px;
   row-gap: 0;
 }
-.tb-links button {
+.tb-links > button {
   color: var(--accent);
   min-height: 34px;
 }
-.tb-links button:hover:not(:disabled) {
+.tb-links > button:hover:not(:disabled) {
   text-decoration: underline;
 }
-.tb-links button:disabled {
+.tb-links > button:disabled {
   color: var(--muted);
   opacity: 1;
 }
@@ -250,7 +250,7 @@
   .team-board-dialog form .button {
     min-height: 40px;
   }
-  .tb-links button {
+  .tb-links > button {
     min-height: 40px;
   }
 }
@@ -357,7 +357,7 @@
   .tb-edit > svg {
     top: 12px;
   }
-  .tb-links button {
+  .tb-links > button {
     min-height: 36px;
   }
 }

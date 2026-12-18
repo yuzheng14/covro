@@ -155,7 +155,11 @@ test('opens only the original question, stops when the member becomes unavailabl
   const waiting: Team = {
     ...team,
     tasks: [
-      { ...team.tasks[0]!, status: 'blocked', waiting: { kind: 'user', reason: 'Cover?', source } },
+      {
+        ...team.tasks[0]!,
+        status: 'blocked',
+        waiting: { kind: 'user', audience: 'user', reason: 'Cover?', source },
+      },
     ],
   };
   const { commands, sources } = await mount(page, waiting);
@@ -171,7 +175,10 @@ test('opens only the original question, stops when the member becomes unavailabl
     await render(page, {
       ...waiting,
       tasks: [
-        { ...waiting.tasks[0]!, waiting: { kind: 'user', reason: 'Cover?', source: location } },
+        {
+          ...waiting.tasks[0]!,
+          waiting: { kind: 'user', audience: 'user', reason: 'Cover?', source: location },
+        },
       ],
     });
     await expect(question).toContainText(label);
@@ -192,6 +199,7 @@ test('opens only the original question, stops when the member becomes unavailabl
 });
 
 const first = {
+  audience: 'user' as const,
   id: 'release',
   taskId: 'item',
   version: 1,
@@ -205,7 +213,13 @@ const first = {
 };
 const published: Team = {
   ...team,
-  tasks: [{ ...team.tasks[0]!, status: 'blocked', waiting: { kind: 'user', reason: 'Cover?' } }],
+  tasks: [
+    {
+      ...team.tasks[0]!,
+      status: 'blocked',
+      waiting: { kind: 'user', audience: 'user', reason: 'Cover?' },
+    },
+  ],
   results: [first],
 };
 
@@ -262,7 +276,7 @@ test('a live revision never moves the reader, acknowledges a successor or resolv
   await dialog.getByText(/Open message/).click();
   await expect.poll(() => sources).toEqual([first.source]);
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Cover?', { exact: true })).toBeVisible();
+  await expect(page.locator('.tb-questions').getByText('Cover?', { exact: true })).toBeVisible();
   expect(commands).toHaveLength(2);
 });
 
