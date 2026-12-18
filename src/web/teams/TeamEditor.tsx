@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Crown, X } from 'lucide-react';
 import type { Team, TeamMember, TeamSource } from '../../shared/teams';
 import type { Project } from '../../shared/types';
 import { Button } from '../components/ui/button';
 import { t } from '../i18n';
 import { HttpError } from '../lib/api';
+import { MemberRole, missingRole } from './MemberRole';
 import { SessionName, SessionPicker } from './SessionPicker';
 import type { TeamsClient } from './client';
 
@@ -31,6 +32,9 @@ export function TeamEditor({
   const [name, setName] = useState(initial?.name ?? '');
   const [leader, setLeader] = useState(initial?.leaderThreadId);
   const [selected, setSelected] = useState(initial?.members ?? []);
+  const [autoReview, setAutoReview] = useState(initial?.autoReview ?? false);
+  const [roles, setRoles] = useState(initial?.memberRoles ?? []);
+  const incompleteRole = roles.some(missingRole);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const attempt = useRef<{ body: string; key: string }>(undefined);
@@ -45,7 +49,7 @@ export function TeamEditor({
   const assignedRemoved = latest?.tasks.some(
     (task) => task.assigneeThreadId && !roster.some((m) => m.threadId === task.assigneeThreadId),
   );
-  const blocked = saving || !name.trim() || !leader || !!stale || unavailable;
+  const blocked = saving || !name.trim() || !leader || !!stale || unavailable || incompleteRole;
   useLayoutEffect(() => {
     const element = dialog.current!;
     element.showModal();
@@ -58,15 +62,25 @@ export function TeamEditor({
   }
   function remove(id: string) {
     setSelected(roster.filter((m) => m.threadId !== id));
+    setRoles(roles.filter((entry) => entry.threadId !== id));
     if (id === leader) setLeader(undefined);
     setError(undefined);
   }
   async function save() {
     if (blocked || !leader) return;
+    const memberRoles = roles
+      .filter((r) => r.role.trim())
+      .map(({ threadId, role, responsibility }) => ({
+        threadId,
+        role: role.trim(),
+        ...(responsibility?.trim() && { responsibility: responsibility.trim() }),
+      }));
     const change = {
+      ...((memberRoles.length || initial?.memberRoles?.length) && { memberRoles }),
       ...(initial
         ? { type: 'updateTeam' as const, teamId: initial.id, expectedVersion: initial.version }
         : { type: 'createTeam' as const }),
+      ...(autoReview !== (initial?.autoReview ?? false) && { autoReview }),
       name: name.trim(),
       leaderThreadId: leader,
       memberThreadIds: roster.filter((m) => m.threadId !== leader).map((m) => m.threadId),
@@ -132,6 +146,19 @@ export function TeamEditor({
               }}
             />
           </label>
+          <label className="teams-auto-review">
+            <input
+              type="checkbox"
+              checked={autoReview}
+              aria-describedby="teams-auto-review-description"
+              onChange={(event) => {
+                setAutoReview(event.target.checked);
+                setError(undefined);
+              }}
+            />
+            {t('teamRoles:autoReview')}
+            <small id="teams-auto-review-description">{t('teamRoles:quota')}</small>
+          </label>
           <div className="teams-columns">
             <div className="teams-roster">
               <h3>{t('teams:roster')}</h3>
@@ -146,49 +173,61 @@ export function TeamEditor({
                   ? member.title || t('sidebar:untitled_session')
                   : t('teams:unavailable');
                 return (
-                  <div key={threadId} className="teams-member" data-available={member.available}>
-                    <label className="teams-role" title={t('teams:leader')}>
-                      <input
-                        type="radio"
-                        name="leader"
-                        checked={leader === threadId}
-                        disabled={!member.available}
-                        aria-label={t('teams:makeLeader', { name: label })}
-                        onChange={() => {
-                          setLeader(threadId);
-                          setError(undefined);
-                        }}
+                  <Fragment key={threadId}>
+                    <div className="teams-member" data-available={member.available}>
+                      <label className="teams-role" title={t('teams:leader')}>
+                        <input
+                          type="radio"
+                          name="leader"
+                          checked={leader === threadId}
+                          disabled={!member.available}
+                          aria-label={t('teams:makeLeader', { name: label })}
+                          onChange={() => {
+                            setLeader(threadId);
+                            setError(undefined);
+                          }}
+                        />
+                        <Crown size={16} aria-hidden />
+                      </label>
+                      <SessionName
+                        member={member}
+                        peers={roster}
+                        project={project}
+                        leader={leader === threadId}
                       />
-                      <Crown size={16} aria-hidden />
-                    </label>
-                    <SessionName
-                      member={member}
-                      peers={roster}
-                      project={project}
-                      leader={leader === threadId}
-                    />
-                    {member.available && initial?.members.some((m) => m.threadId === threadId) && (
+                      {member.available &&
+                        initial?.members.some((m) => m.threadId === threadId) && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t('teams:open', { name: label })}
+                            onClick={async () => {
+                              if (!(await onSource({ threadId, projectId })))
+                                setError('teams:unavailable');
+                            }}
+                          >
+                            <ArrowUpRight size={16} />
+                          </Button>
+                        )}
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label={t('teams:open', { name: label })}
-                        onClick={async () => {
-                          if (!(await onSource({ threadId, projectId })))
-                            setError('teams:unavailable');
-                        }}
+                        aria-label={t('teams:remove', { name: label })}
+                        onClick={() => remove(threadId)}
                       >
-                        <ArrowUpRight size={16} />
+                        <X size={16} />
                       </Button>
+                    </div>
+                    {member.available && (
+                      <MemberRole
+                        value={roles.find((r) => r.threadId === threadId) ?? { threadId, role: '' }}
+                        onChange={(next) => {
+                          setRoles([...roles.filter((r) => r.threadId !== threadId), next]);
+                          setError(undefined);
+                        }}
+                      />
                     )}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('teams:remove', { name: label })}
-                      onClick={() => remove(threadId)}
-                    >
-                      <X size={16} />
-                    </Button>
-                  </div>
+                  </Fragment>
                 );
               })}
             </div>
@@ -200,6 +239,8 @@ export function TeamEditor({
             <div role="alert">{t('teams:stale')}</div>
           ) : unavailable ? (
             <div role="alert">{t('teams:checkMembers')}</div>
+          ) : incompleteRole ? (
+            <div role="alert">{t('teamRoles:missing')}</div>
           ) : error ? (
             <div role="alert">{t(error)}</div>
           ) : (
