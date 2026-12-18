@@ -1147,6 +1147,9 @@ svg {
   gap: 14px;
   flex-shrink: 0;
 }
+.topbar:focus-visible {
+  outline-offset: -2px;
+}
 .topbar-title {
   display: flex;
   flex: 1 1 var(--topbar-title-basis);

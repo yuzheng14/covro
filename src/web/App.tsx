@@ -191,6 +191,39 @@ export function App() {
   };
   const { thread, system, approvals } = workspace;
   const approvalsOpen = approvals.view !== 'counts' && !workspace.authRequired;
+  const approvalSource = useRef<{ threadId: string; actionId: string } | null>(null);
+  useLayoutEffect(() => {
+    const source = approvalSource.current;
+    if (!source) return;
+    const active = document.activeElement;
+    // Stop following a slow read if the user has moved on.
+    if (
+      approvalsOpen ||
+      workspace.authRequired ||
+      workspace.selectedId !== source.threadId ||
+      (active !== document.body && active !== header.current)
+    ) {
+      approvalSource.current = null;
+      return;
+    }
+    // Keep a keyboard destination while loading or if the request has retired.
+    // Only the original card can take focus, never a decision or the next row.
+    if (thread?.id === source.threadId) {
+      approvalSource.current = null;
+      const card = document.querySelector<HTMLElement>(
+        `.pending-actions [data-attention-id="${CSS.escape(source.actionId)}"]`,
+      );
+      if (card && focusConversationItem(card, 'start')) return;
+    }
+    if (workspace.threadReadFailure) approvalSource.current = null;
+    header.current?.focus({ preventScroll: true });
+  }, [
+    approvalsOpen,
+    workspace.selectedId,
+    workspace.threadReadFailure,
+    workspace.authRequired,
+    thread,
+  ]);
   const approvalButton = (
     <ApprovalsButton
       open={approvalsOpen}
@@ -281,6 +314,17 @@ export function App() {
       [401, 403, 404].includes(workspace.threadReadFailure.status),
     );
   const [teamSource, setTeamSource] = useState<TeamSource>();
+  const teamsWasOpen = useRef(false);
+  useLayoutEffect(() => {
+    const returning = teamsWasOpen.current && !teams.open;
+    teamsWasOpen.current = Boolean(teams.open);
+    if (!returning || document.activeElement !== document.body) return;
+    // Native dialog restoration loses its target when the phone notice replaces
+    // the header entry, disappears or Teams is disabled during the visit.
+    const entries = header.current?.parentElement?.querySelectorAll<HTMLElement>('.teams-entry');
+    const entry = Array.from(entries ?? []).find((button) => button.getClientRects().length);
+    (entry ?? header.current)?.focus({ preventScroll: true });
+  }, [teams.open]);
   useEffect(() => {
     if (
       teams.open ||
@@ -1167,6 +1211,10 @@ export function App() {
               openRecovery(entry);
             }}
             onOpenThread={(entry) => {
+              approvalSource.current = {
+                threadId: entry.threadId,
+                actionId: entry.action.actionId,
+              };
               approvals.setView('counts');
               void workspace.selectThread(entry.threadId, scopeKey(entry.projectId));
             }}
