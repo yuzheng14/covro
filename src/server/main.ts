@@ -174,6 +174,7 @@ export async function startGateway(
     const close = (): Promise<void> =>
       (closing ??= (async () => {
         logger.info('gateway.stopping');
+        service.teams.close();
         service.stopLoopScheduler();
         for (const stop of stopHeartbeats) stop();
         preview?.close();

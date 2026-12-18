@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { LoginGateway } from './login/gateway.js';
 import { passwordModeRoutes } from './login/mode.js';
 import { loginRoutes } from './login/routes.js';
+import { teamRoutes } from './teams/http.js';
 import { saveGlobalDefaultsSchema } from '../shared/global-defaults.js';
 import { randomUUID } from 'node:crypto';
 import { nullLogger, type Logger } from '../logging/logger.js';
@@ -303,6 +304,7 @@ export function createApp({
   });
   const status = (op: Operation) =>
     op.status === 'dispatching' || op.status === 'accepted' ? (202 as const) : (200 as const);
+  app.route('/api/teams', teamRoutes(service.teams));
   app.get('/api/settings/preview-access', (c) => c.json(service.previewAccess.snapshot()));
   app.post('/api/settings/preview-access', async (c) =>
     c.json(await service.savePreviewAccess(await c.req.json())),

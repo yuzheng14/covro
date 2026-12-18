@@ -1,3 +1,6 @@
+import { TeamService } from './teams/service.js';
+import { TeamSessions } from './teams/sessions.js';
+import { TeamsStore } from './teams/store.js';
 import { withAgentNotifications } from './agent-notifications.js';
 import { McpReloadService } from './mcp-reload.js';
 import type { McpReloadRequest, McpReloadResult } from '../shared/mcp-reload.js';
@@ -216,6 +219,7 @@ export class GatewayService {
       throw new AppError('ATTACHMENT_STORAGE', 'Attachments are unavailable.', 503);
     return this.attachmentStore;
   }
+  readonly teams: TeamService;
   readonly previewAccess: PreviewAccess;
   readonly projectClones: ProjectClones;
   readonly shell: ShellService;
@@ -240,6 +244,7 @@ export class GatewayService {
   private httpMutations = 0;
   private currentEpoch: string;
   private confirmedCompatibility: string | undefined;
+  private readonly managedCalls = new WeakSet<ManagedSessionCaller['assertCurrent']>();
   private readonly archiveChanges = new Set<string>();
   private readonly archiveRevisions = new Map<string, number>();
   private readonly turnBaselines = new Map<string, Set<string>>();
@@ -302,6 +307,26 @@ export class GatewayService {
       new BackgroundTasks(this.store.database, 'git-clone'),
     );
     this.codex = options.codex;
+    this.teams = new TeamService(
+      new TeamsStore(this.store.database, this.logger),
+      new TeamSessions({
+        codex: this.codex,
+        store: this.store,
+        workspaces: this.workspaces,
+        logger: this.logger.child({ component: 'teams' }),
+        referenceScope: (cwd, id) => this.referenceScope(cwd, id),
+        archiveVersion: (id, projectId) => {
+          this.ensureArchiveAvailable({ id, projectId });
+          if (this.projection.get(id)?.archived)
+            throw new AppError('THREAD_ARCHIVED', 'Session is archived.', 409);
+          return this.archiveRevisions.get(id) ?? 0;
+        },
+      }),
+      (assertCurrent) => this.managedCalls.has(assertCurrent),
+      () => {
+        if (this.isInMaintenance()) throw this.maintenanceError();
+      },
+    );
     this.mcpReload = new McpReloadService(
       this.codex,
       this.logger.child({ component: 'mcp_reload' }),
@@ -1434,7 +1459,10 @@ export class GatewayService {
       throw new AppError('THREAD_BUSY', '会话重命名正在处理或结果待核对，请先核对提交', 409);
   }
 
-  private ensureArchiveAvailable(thread: ThreadView, operationId?: string): void {
+  private ensureArchiveAvailable(
+    thread: Pick<ThreadView, 'id' | 'projectId'>,
+    operationId?: string,
+  ): void {
     const pending = this.store
       .pendingProjectOperations(thread.projectId)
       .find(
@@ -2446,7 +2474,7 @@ export class GatewayService {
     };
     const turnId = currentTurn();
     if (!turnId) return;
-    return {
+    const caller = {
       threadId,
       callId,
       turnId,
@@ -2459,6 +2487,8 @@ export class GatewayService {
           );
       },
     } satisfies ManagedSessionCaller;
+    this.managedCalls.add(caller.assertCurrent);
+    return caller;
   }
 
   async listManagedSessions(
@@ -4043,6 +4073,7 @@ export class GatewayService {
 
   async shutdown(): Promise<void> {
     this.accepting = false;
+    this.teams.close();
     this.attachmentStore?.close();
     this.projectGithubRepositories.close();
     this.stopLoopScheduler();
@@ -4755,6 +4786,13 @@ export class GatewayService {
     }
     if (event.type === 'threadArchive') {
       this.beginTitleRead(event.threadId);
+      // A directory-only session may not have a projection yet. Invalidate any
+      // Teams lookup that was already reading its header when the event arrived.
+      if (!this.projection.get(event.threadId) && this.store.getThreadLink(event.threadId))
+        this.archiveRevisions.set(
+          event.threadId,
+          (this.archiveRevisions.get(event.threadId) ?? 0) + 1,
+        );
       this.updateArchiveState(event.threadId, event.archived);
       return;
     }
