@@ -300,6 +300,82 @@ test.describe('mobile keyboard viewport', () => {
   });
 });
 
+test.describe('mobile layout viewport', () => {
+  test.use({
+    userAgent: devices['Pixel 7'].userAgent,
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test('a resized page consumes the safe area once and keeps the action row reachable', async ({
+    page,
+    context,
+  }) => {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } });
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const shell = page.locator('.app-shell');
+    const region = page.locator('.composer-region');
+    const resize = async (height: number, width = 390) => {
+      await page.setViewportSize({ width, height });
+      await flush(page);
+    };
+    const gap = async (bottom: number) => {
+      const box = (await page.locator('.composer-box').boundingBox())!;
+      expect(bottom - box.y - box.height).toBeCloseTo(12, 0);
+    };
+    await input(page).fill('[sticky-prompt] 阅读历史');
+    await send(page).tap();
+    await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+    const scroll = page.locator('.conversation-scroll');
+    await scroll.evaluate((el) => (el.scrollTop = 320));
+    const draft = '检查中文组字\n继续编辑';
+    await input(page).fill(draft);
+    await input(page).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(2, 6, 'backward'));
+    // Toolbar movement with a focused editor is not enough to discard the inset.
+    await resize(786);
+    await expect(region).toHaveCSS('padding-bottom', '34px');
+    await resize(525);
+    await expect(shell).toHaveCSS('position', 'relative');
+    await expect(shell).toHaveCSS('height', '525px');
+    await gap(525);
+    // A residual pan/shrink needs only visual geometry, never another layout-height subtraction.
+    await setVisualViewport(page, { height: 495, offsetTop: 20 });
+    await gap(515);
+    await setVisualViewport(page, { height: 218, scale: 2 });
+    await expect(shell).not.toHaveAttribute('data-mobile-input-viewport');
+    await expect(region).toHaveCSS('padding-bottom', '34px');
+    await setVisualViewport(page, {});
+    await gap(525);
+    await resize(844);
+    await expect(region).toHaveCSS('padding-bottom', '34px');
+    await expect(scroll).toHaveJSProperty('scrollTop', 320);
+    await resize(525);
+    await gap(525);
+    // Rotate to a new baseline before opening again in short landscape.
+    await resize(390, 844);
+    await expect(region).toHaveCSS('padding-bottom', '34px');
+    await resize(240, 844);
+    await gap(240);
+    for (const button of [send(page), page.locator('.composer-attach')]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await button.tap({ trial: true });
+    }
+    await input(page).blur();
+    await flush(page);
+    await gap(240);
+    await resize(390, 844);
+    await expect(shell).not.toHaveAttribute('data-mobile-input-viewport');
+    await expect(region).toHaveCSS('padding-bottom', '34px');
+    await expect(input(page)).toHaveValue(draft);
+    await expect(input(page)).toHaveJSProperty('selectionStart', 2);
+    await expect(input(page)).toHaveJSProperty('selectionEnd', 6);
+    await expect(input(page)).toHaveJSProperty('selectionDirection', 'backward');
+  });
+});
+
 test.describe('touch desktop at phone width', () => {
   test.use({
     viewport: { width: 390, height: 844 },
