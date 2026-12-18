@@ -8,6 +8,10 @@
 .action-recovery-group + .action-recovery-group {
   margin-top: 12px;
 }
+.pending-actions .action-card:focus-visible {
+  /* Keep the ring inside the scrolling list when jumping from Approvals. */
+  outline-offset: -2px;
+}
 .action-card,
 .async-question-card {
   min-width: 0;

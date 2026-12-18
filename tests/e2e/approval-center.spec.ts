@@ -150,6 +150,68 @@ test('reviews only native approvals, preserving the coordinator, draft and scrol
   expect((await readThread(request, other.threadId)).actions[0]?.status).toBe('pending');
 });
 
+test('opening an approval focuses its card and returning preserves the workspace selection', async ({
+  page,
+  request,
+}) => {
+  const original = await selected(page);
+  await draft(page).fill('[sticky-prompt] 核对发布清单');
+  await page.locator('.composer-submit button').click();
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  const scroll = page.locator('.conversation-scroll');
+  await scroll.evaluate((el) => (el.scrollTop = 320));
+  const latest = page.getByRole('button', { name: '回到最新内容' });
+  await expect(latest).toBeVisible();
+  await draft(page).fill('继续核对检查项');
+  await draft(page).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(2, 5, 'backward'));
+  const { threadId } = await start(
+    request,
+    '构建检查',
+    '[human-command]',
+    'projects/fixture-other',
+  );
+  await expect(button(page)).toHaveText('1');
+  const action = (await readThread(request, threadId)).actions[0]!;
+  await button(page).press('Enter');
+  await panel(page)
+    .getByRole('button', { name: /^全部项目/ })
+    .press('Enter');
+  await cards(page).locator('.approval-source').press('Enter');
+  const card = page.locator(`.pending-actions [data-attention-id="${action.actionId}"]`);
+  await expect(card).toBeFocused();
+  await expect(card).toBeInViewport();
+  await expect(button(page)).toHaveText('1');
+  await page.locator(`[data-thread-id="${original}"]`).press('Enter');
+  await expect(draft(page)).toHaveValue('继续核对检查项');
+  await expect(draft(page)).toHaveJSProperty('selectionStart', 2);
+  await expect(draft(page)).toHaveJSProperty('selectionEnd', 5);
+  await expect(draft(page)).toHaveJSProperty('selectionDirection', 'backward');
+  await expect(scroll).toHaveJSProperty('scrollTop', 320);
+  await latest.press('Enter');
+  await expect(scroll).toBeFocused();
+  await expect(latest).toHaveCount(0);
+});
+
+test('a retired source never focuses a different request in the same session', async ({
+  page,
+  request,
+}) => {
+  await start(request, '构建检查', '[human-command]');
+  await expect(button(page)).toHaveText('1');
+  // The panel still points to an older action while the session already shows another.
+  await page.route('**/api/approvals?*view=current', async (route) => {
+    const response = await route.fetch();
+    const snapshot: ApprovalSnapshot = await response.json();
+    snapshot.entries[0]!.action.actionId = 'retired';
+    await route.fulfill({ response, json: snapshot });
+  });
+  await button(page).press('Enter');
+  await cards(page).locator('.approval-source').press('Enter');
+  await expect(page.locator('.pending-actions .action-card')).toBeVisible();
+  await expect(page.locator('.topbar')).toBeFocused();
+  await expect(button(page)).toHaveText('1');
+});
+
 test('scopes mobile session grants to their named source and keeps unassigned requests separate', async ({
   page,
   request,
@@ -182,6 +244,7 @@ test('scopes mobile session grants to their named source and keeps unassigned re
   await expect(panel(page)).not.toBeVisible();
   await expect(page.locator('.breadcrumb')).toContainText('未关联项目');
   await expect(page.locator('.pending-actions')).toContainText('example.com');
+  await expect(page.locator('.pending-actions .action-card')).toBeFocused();
   await button(page).click();
   await expect(cards(page)).toHaveCount(1);
   await expect(panel(page).getByRole('button', { name: /^未关联项目/ })).toHaveAttribute(
