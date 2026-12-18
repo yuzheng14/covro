@@ -25,6 +25,7 @@ import {
 } from './instance-info.js';
 import { listSessions, listSessionsInput } from './session-tools.js';
 import { changeSessionArchive, sessionArchiveInput, sessionArchiveTools } from './archive-tools.js';
+import { registerTeamTools } from './team-tools.js';
 import { CovroTools, createSessionInput, listProjectsInput } from './tools.js';
 
 const instructions =
@@ -181,6 +182,7 @@ function protocolServer(
       },
       (input, extra) => loops.invoke({ tool: 'update_loop', input }, extra._meta, extra.signal),
     );
+    registerTeamTools(server, service, logger);
   }
   return server;
 }
