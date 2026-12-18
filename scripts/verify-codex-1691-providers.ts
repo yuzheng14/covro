@@ -17,7 +17,7 @@ const args = process.argv.slice(2);
 const versionIndex = args.indexOf('--expected-version');
 const expectedVersion = versionIndex >= 0 ? args[versionIndex + 1]! : '0.169.1';
 assert.match(expectedVersion, /^\d+\.\d+\.\d+$/);
-const hasAstra63 = ['0.177.3', '0.177.4', '0.178.0'].includes(expectedVersion);
+const hasAstra63 = ['0.177.3', '0.177.4', '0.178.0', '0.179.0'].includes(expectedVersion);
 const defaultModel = hasAstra63 ? 'gpt-6.3-astra' : 'gpt-6.2-sol';
 const configIndex = args.indexOf('--config');
 assert(configIndex >= 0, 'Pass --config selecting the existing complete target installation');
@@ -116,17 +116,20 @@ try {
       '0.177.3',
       '0.177.4',
       '0.178.0',
+      '0.179.0',
     ].includes(expectedVersion)
       ? ['gcp']
       : []),
   ]) {
     for (const optOut of [false, true]) {
       const usesBundledToolMode =
-        (['0.175.0', '0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0'].includes(
+        (['0.175.0', '0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0', '0.179.0'].includes(
           expectedVersion,
         ) &&
           provider === 'amazon-bedrock-runtime') ||
-        (['0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0'].includes(expectedVersion) &&
+        (['0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0', '0.179.0'].includes(
+          expectedVersion,
+        ) &&
           provider === 'gcp');
       const home = join(root, `${provider}-${optOut}`);
       const project = join(home, 'project');

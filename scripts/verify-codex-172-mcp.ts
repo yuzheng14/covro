@@ -31,6 +31,7 @@ assert(
     '0.177.3',
     '0.177.4',
     '0.178.0',
+    '0.179.0',
   ].includes(expectedVersion),
   'Pass an exact supported version',
 );
@@ -236,9 +237,16 @@ try {
   assert.equal(await starts(), 1);
   assert((await events()).includes('list'), 'Cold discovery must populate the real catalog cache');
   if (
-    ['0.174.0', '0.175.0', '0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0'].includes(
-      expectedVersion,
-    )
+    [
+      '0.174.0',
+      '0.175.0',
+      '0.177.0',
+      '0.177.1',
+      '0.177.3',
+      '0.177.4',
+      '0.178.0',
+      '0.179.0',
+    ].includes(expectedVersion)
   ) {
     const catalog = async (connectorId?: string | null) => {
       const { data } = await rpc.request<ListMcpServerStatusResponse>('mcpServerStatus/list', {
@@ -296,6 +304,7 @@ try {
       '0.177.3',
       '0.177.4',
       '0.178.0',
+      '0.179.0',
     ].includes(expectedVersion)
   ) {
     const openWithProtocol = (mode: 'initialize-first' | 'modern', log: string) =>

@@ -82,7 +82,7 @@ async function waitFor<T>(get: () => T | undefined): Promise<T> {
 describe('verified protocol adapter with a real subprocess', () => {
   it('rechecks the session provider for media and never dispatches unsupported input', async () => {
     const { adapter, requests, dir } = await fixture({
-      codexVersion: '0.178.0',
+      codexVersion: '0.179.0',
       modelProvider: 'current',
       threadModelProviders: ['old'],
       providerModels: {
@@ -137,7 +137,7 @@ describe('verified protocol adapter with a real subprocess', () => {
     'does not infer effort or Fast from another catalog model when the effective model is %s',
     async (configModel) => {
       const { adapter, requests } = await fixture({
-        codexVersion: '0.178.0',
+        codexVersion: '0.179.0',
         configModel,
       });
       await expect(adapter.createThread('/tmp', { serviceTier: 'fast' })).rejects.toMatchObject({
@@ -153,7 +153,7 @@ describe('verified protocol adapter with a real subprocess', () => {
   it('forwards Persistent unchanged only for the provider advertising it on this model', async () => {
     const model = 'shared';
     const { adapter, requests } = await fixture({
-      codexVersion: '0.178.0',
+      codexVersion: '0.179.0',
       modelProvider: 'primary',
       configModel: model,
       threadModelProviders: ['limited', 'primary'],
@@ -198,7 +198,7 @@ describe('verified protocol adapter with a real subprocess', () => {
   });
   it('keeps a resumed provider catalog on every page and validates effort and Fast against that provider', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.178.0',
+      codexVersion: '0.179.0',
       modelProvider: 'current',
       threadModelProviders: ['old'],
       modelPageSize: 1,
@@ -252,7 +252,7 @@ describe('verified protocol adapter with a real subprocess', () => {
   });
   it('keeps history readable when its provider catalog fails, without borrowing the default catalog', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.178.0',
+      codexVersion: '0.179.0',
       modelProvider: 'current',
       threadModelProviders: ['old'],
       providerModelFailure: 'old',
@@ -270,7 +270,7 @@ describe('verified protocol adapter with a real subprocess', () => {
   });
   it('does not persist a foreign provider selection as the new-session default, even for a shared model name', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.178.0',
+      codexVersion: '0.179.0',
       modelProvider: 'current',
     });
     expect(
@@ -1403,6 +1403,38 @@ describe('verified protocol adapter with a real subprocess', () => {
       if (approval === 'network') expect(incoming.action.title).toContain('https://example.com');
     },
   );
+  it('keeps command approval decisions separate when callbacks share an item', async () => {
+    const { adapter, events, dir } = await fixture({
+      approval: 'command',
+      retryCommandApproval: true,
+    });
+    const thread = await adapter.createThread('/tmp');
+    await adapter.startTurn(thread.id, thread.cwd, 'independent approval callbacks');
+    const initial = await waitFor(() =>
+      events.find((event) => event.type === 'action' && event.action.rpcId === 0),
+    );
+    if (initial.type !== 'action') throw new Error('Expected first approval');
+    await adapter.respond(initial.action.actionId, { decision: 'accept' });
+
+    const retry = await waitFor(() =>
+      events.find((event) => event.type === 'action' && event.action.rpcId === 1),
+    );
+    if (retry.type !== 'action') throw new Error('Expected second approval');
+    expect(retry.action).toMatchObject({ kind: 'command', rpcId: 1, status: 'pending' });
+    expect(retry.action.actionId).not.toBe(initial.action.actionId);
+    expect(await replies(dir)).toEqual([{ id: 0, result: { decision: 'accept' } }]);
+
+    await adapter.respond(retry.action.actionId, { decision: 'decline' });
+    await waitFor(() =>
+      events.find(
+        (event) => event.type === 'actionResolved' && event.actionId === retry.action.actionId,
+      ),
+    );
+    expect(await replies(dir)).toEqual([
+      { id: 0, result: { decision: 'accept' } },
+      { id: 1, result: { decision: 'decline' } },
+    ]);
+  });
   it.each(['accept', 'decline', 'cancel'] as const)(
     'requires a fresh human decision (%s) despite advertised reusable approvals and replay',
     async (decision) => {
@@ -2210,7 +2242,7 @@ describe('configured permission precedence', () => {
 describe('global session defaults', () => {
   it('uses the global provider catalog for defaults and awaits validation before writing', async () => {
     const { adapter, requests } = await fixture({
-      codexVersion: '0.178.0',
+      codexVersion: '0.179.0',
       modelProvider: 'startup',
       configOverrides: { model_provider: 'global' },
       configModel: 'global-first',

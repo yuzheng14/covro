@@ -149,6 +149,7 @@ try {
       '0.177.3',
       '0.177.4',
       '0.178.0',
+      '0.179.0',
     ].includes(expectedVersion!)
   ) {
     for (const replayCount of [1, 2]) {
