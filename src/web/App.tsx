@@ -20,6 +20,10 @@ import { ThreadGoalDialog, GoalBanner } from './components/ThreadGoalDialog';
 import { CommandDialog } from './components/CommandDialog';
 import { GuardianDenialsDialog } from './components/GuardianDenialsDialog';
 import { WorkspaceDiffDialog } from './components/WorkspaceDiffDialog';
+import type { TeamSource } from '../shared/teams';
+import { TeamSourceJump } from './teams/TeamSourceJump';
+import { TeamsEntry } from './teams/TeamsEntry';
+import { TeamsDialog } from './teams/TeamsDialog';
 import { useTeams } from './teams/useTeams';
 import { useWorkspace } from './hooks/useWorkspace';
 import { useThreadReadState } from './hooks/useThreadReadState';
@@ -275,11 +279,30 @@ export function App() {
       workspace.threadReadFailure.id === workspace.selectedId &&
       [401, 403, 404].includes(workspace.threadReadFailure.status),
     );
+  const [teamSource, setTeamSource] = useState<TeamSource>();
+  useEffect(() => {
+    if (
+      teams.open ||
+      !teams.status?.enabled ||
+      historyForbidden ||
+      teamSource?.threadId !== workspace.selectedId ||
+      workspace.threadReadFailure?.id === teamSource?.threadId
+    )
+      setTeamSource(undefined);
+  }, [
+    teams.open,
+    teams.status?.enabled,
+    historyForbidden,
+    teamSource,
+    workspace.selectedId,
+    workspace.threadReadFailure,
+  ]);
   const history = useConversationHistory(thread, workspace.selectedId, {
     projectId: workspace.projectId,
     scope: workspace.cacheScope,
     forbidden: historyForbidden,
     locatingNotice:
+      Boolean(teamSource) ||
       workspace.notificationTarget?.target.kind === 'agent' ||
       workspace.notifications.pendingDestination?.target?.kind === 'agent',
   });
@@ -1045,6 +1068,7 @@ export function App() {
                 </Button>
               </ControlHint>
             )}
+            <TeamsEntry teams={teams} />
             {approvalButton}
             <HeaderActions
               compact={compactHeader}
@@ -1115,6 +1139,7 @@ export function App() {
             </HeaderActions>
           </div>
         </header>
+        {compactHeader && <TeamsEntry teams={teams} strip />}
         {!workspace.authRequired && <AgentNotifications notifications={workspace.notifications} />}
         {approvalsOpen && (
           <ApprovalsDialog
@@ -1156,6 +1181,13 @@ export function App() {
           />
         )}
         <div className="workspace-notices">
+          {teamSource && !historyForbidden && (
+            <TeamSourceJump
+              source={teamSource}
+              history={history}
+              onDone={() => setTeamSource(undefined)}
+            />
+          )}
           {notificationTarget?.target.kind === 'agent' && !workspace.authRequired && (
             <AgentNotificationJump
               workspace={workspace}
@@ -1460,6 +1492,7 @@ export function App() {
               !continuation &&
               !diagnosticsOpen &&
               !settingsOpen &&
+              !teams.open &&
               !questionsOpen &&
               !approvalsOpen &&
               !workspace.authRequired &&
@@ -1852,6 +1885,17 @@ export function App() {
             });
         }}
       />
+      {teams.open && (
+        <TeamsDialog
+          teams={teams}
+          onSource={(source) => {
+            teams.client.visit(false);
+            workspace.clearNotificationTarget();
+            if (source.turnId || source.itemId) setTeamSource(source);
+            void workspace.selectThread(source.threadId, scopeKey(source.projectId));
+          }}
+        />
+      )}
       <SettingsDialog
         teams={teams}
         threadId={workspace.selectedId}

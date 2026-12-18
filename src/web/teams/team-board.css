@@ -1,0 +1,249 @@
+.team-board,
+.team-board-dialog {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  min-width: 0;
+}
+.team-board {
+  width: 100%;
+}
+.tb-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.tb-highlights:empty {
+  display: none;
+}
+.tb-highlights section {
+  min-width: 0;
+  padding: 14px 16px 4px;
+  border-radius: 12px;
+}
+.tb-questions {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.tb-highlights h3,
+.tb-line,
+.tb-links,
+.tb-bar,
+.tb-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-highlights h3 {
+  font-size: 13px;
+  margin: 0;
+}
+.tb-highlights button,
+.tb-edit,
+.tb-links button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.tb-highlights button,
+.tb-edit {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.tb-highlights button {
+  padding: 6px 0 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.tb-highlights button + button {
+  border-top: 1px solid var(--control-border);
+  padding-top: 10px;
+}
+.team-board strong {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.tb-highlights button:hover:not(:disabled) strong,
+.tb-edit:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tb-highlights button:disabled {
+  opacity: 1;
+}
+.tb-bar {
+  justify-content: space-between;
+}
+.tb-bar h2 {
+  font-size: 17px;
+  line-height: 1.4;
+  margin: 0;
+}
+.team-board > .tb-bar {
+  margin-bottom: 8px;
+}
+.tb-empty {
+  color: var(--muted);
+  padding: 24px 0;
+  border-top: 1px solid var(--border);
+}
+.tb-task {
+  border-top: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+.tb-edit {
+  padding: 12px 24px 0 0;
+  position: relative;
+  min-height: 38px;
+}
+.tb-edit > svg {
+  position: absolute;
+  right: 0;
+  top: 18px;
+  color: var(--muted);
+}
+.tb-line,
+.tb-links,
+.tb-actions {
+  flex-wrap: wrap;
+}
+.tb-state {
+  font-size: 12px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+.tb-state[data-state='blocked'] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.tb-state[data-state='in_progress'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tb-block,
+.tb-owner,
+.tb-links {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.tb-block {
+  color: var(--warning);
+}
+.tb-links {
+  column-gap: 16px;
+  row-gap: 0;
+}
+.tb-links button {
+  color: var(--accent);
+  min-height: 34px;
+}
+.tb-links button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.tb-links button:disabled {
+  color: var(--muted);
+  opacity: 1;
+}
+.team-board-dialog {
+  width: min(510px, 100%);
+  max-width: 100%;
+  max-height: 90dvh;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 12px 60px #0002;
+  overscroll-behavior: contain;
+}
+.team-board-dialog::backdrop {
+  background: #0a151253;
+}
+.team-board-dialog > .tb-bar {
+  padding: 14px 18px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.team-board-dialog fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 18px 20px 0;
+  margin: 0;
+  min-width: 0;
+  border: none;
+}
+.team-board-dialog fieldset > :not(.tb-half) {
+  grid-column: 1/-1;
+}
+.team-board-dialog label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.team-board-dialog :is(input, textarea, select) {
+  scroll-margin-block: 80px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  color: var(--text);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  resize: vertical;
+}
+.team-board-dialog p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.team-board-dialog [role='alert'] {
+  color: var(--destructive);
+}
+.tb-actions {
+  justify-content: flex-end;
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  padding: 14px 20px;
+}
+@media (max-width: 600px) {
+  .team-board-dialog {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .team-board-dialog > .tb-bar {
+    padding: 12px 14px;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+  .team-board-dialog fieldset {
+    padding: 16px 16px 0;
+  }
+  .team-board-dialog :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .team-board-dialog .button {
+    min-height: 40px;
+  }
+  .tb-links button {
+    min-height: 40px;
+  }
+}

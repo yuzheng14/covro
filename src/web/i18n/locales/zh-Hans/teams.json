@@ -2,5 +2,14 @@
   "experiments": "实验性功能",
   "description": "将不同项目的现有会话组成团队，跟进任务、共享成果。此开关对整个实例生效。关闭后保留团队记录，会话继续运行。",
   "readFailed": "无法刷新 Teams。",
-  "saveFailed": "未能确认更改，请核对最新状态后重试。"
+  "saveFailed": "未能确认更改，请核对最新状态后重试。",
+  "oneResult": "{{n}} 份新成果",
+  "results": "{{n}} 份新成果",
+  "waiting": "{{n}} 项等你",
+  "oneMember": "1 位负责人 · {{n}} 位成员",
+  "members": "1 位负责人 · {{n}} 位成员",
+  "switch": "切换团队",
+  "empty": "还没有团队",
+  "missing": "已打开原会话，未找到原消息。",
+  "unavailable": "会话不可用"
 }

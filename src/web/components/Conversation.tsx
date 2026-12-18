@@ -691,7 +691,10 @@ function ConversationContent({
           onFocusCapture={(event) => {
             if (
               !(event.target instanceof HTMLElement) ||
-              !event.target.closest('[data-question-id], [data-prompt-id], [data-notification-id]')
+              !(
+                event.target.matches('[data-turn-id], [data-reply-id]') ||
+                event.target.closest('[data-question-id], [data-prompt-id], [data-notification-id]')
+              )
             )
               return;
             if (event.target.tabIndex !== -1) return;
