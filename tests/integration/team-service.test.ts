@@ -448,3 +448,209 @@ it('uses the reporting session for a blocker and lets the user remove it after t
   });
   expect(teams.status().waitingCount).toBe(0);
 });
+
+it('lets a member add their own child without probing other members or gaining decision rights', async () => {
+  const { teams, first, second, codex, assign, update } = await setup();
+  const child = {
+    ...assign,
+    requestKey: operationId(),
+    parentTaskId: update.taskId,
+    deliverable: 'PRIVATE_DELIVERABLE',
+  };
+  const metadata = vi.spyOn(codex, 'readThreadMetadata');
+  const denied = { code: 'TEAM_FORBIDDEN' };
+  await expect(
+    teams.execute(first, { ...child, assigneeThreadId: second.threadId }),
+  ).rejects.toMatchObject(denied);
+  await expect(
+    teams.execute(second, { ...child, assigneeThreadId: second.threadId }),
+  ).rejects.toMatchObject(denied);
+  await expect(teams.execute(first, { ...child, parentTaskId: undefined })).rejects.toMatchObject(
+    denied,
+  );
+  await expect(
+    teams.execute(first, {
+      type: 'decideTask',
+      teamId: update.teamId,
+      taskId: update.taskId,
+      expectedVersion: 1,
+      requestKey: operationId(),
+      answer: 'PRIVATE_ANSWER',
+    }),
+  ).rejects.toMatchObject(denied);
+  expect(metadata).not.toHaveBeenCalled();
+  const receipt = await teams.execute(first, child);
+  expect(metadata.mock.calls).toEqual([[first.threadId]]);
+  expect(await teams.execute(first, child)).toEqual({ ...receipt, replayed: true });
+  expect((await teams.read(first)).teams[0]?.tasks).toContainEqual(
+    expect.objectContaining({
+      id: receipt.taskId,
+      parentTaskId: update.taskId,
+      deliverable: child.deliverable,
+      assigneeThreadId: first.threadId,
+    }),
+  );
+});
+
+it('preserves each publication audience and rechecks Leader authority after lookup and on replay', async () => {
+  const { teams, first, second, leader, deliver, roster, codex, records } = await setup();
+  const created = await teams.execute(first, { ...deliver, audience: undefined });
+  const resultId = created.resultId!;
+  const card = async () => (await teams.read(user)).teams[0]!.results[0]!;
+  expect(await card()).toMatchObject({ audience: 'leader', readVersion: 0 });
+  expect(teams.status().unreadCount).toBe(0);
+  const promote = {
+    type: 'setResultAudience',
+    teamId: deliver.teamId,
+    resultId,
+    expectedVersion: 1,
+    audience: 'user',
+    requestKey: operationId(),
+  } as const;
+  const forbidden = { code: 'TEAM_FORBIDDEN' };
+  await expect(teams.execute(first, promote)).rejects.toMatchObject(forbidden);
+  const published = await teams.execute(leader, promote);
+  expect(await teams.execute(leader, promote)).toEqual({ ...published, replayed: true });
+  expect(await card()).toMatchObject({
+    audience: 'user',
+    version: 2,
+    history: [{ audience: 'leader' }],
+  });
+  expect(teams.status().unreadCount).toBe(1);
+
+  const gate = deferred<ThreadView>();
+  const header = await codex.readThreadMetadata(leader.threadId);
+  vi.spyOn(codex, 'readThreadMetadata').mockReturnValueOnce(gate.promise);
+  const pending = teams.execute(leader, {
+    ...promote,
+    audience: 'leader',
+    expectedVersion: 2,
+    requestKey: operationId(),
+  });
+  await teams.execute(user, {
+    ...roster,
+    type: 'updateTeam',
+    teamId: deliver.teamId,
+    expectedVersion: 1,
+    requestKey: operationId(),
+    leaderThreadId: second.threadId,
+    memberThreadIds: [leader.threadId, first.threadId],
+  });
+  gate.resolve(header);
+  await expect(pending).rejects.toMatchObject(forbidden);
+  await expect(teams.execute(leader, promote)).rejects.toMatchObject(forbidden);
+  expect(await card()).toMatchObject({ audience: 'user', version: 2 });
+  const revision = {
+    ...deliver,
+    resultId,
+    expectedVersion: 2,
+    requestKey: operationId(),
+    summary: 'PRIVATE_REVISION',
+  };
+  await teams.execute(first, { ...revision, audience: undefined });
+  expect(await card()).toMatchObject({ audience: 'leader', version: 3 });
+  expect(teams.status().unreadCount).toBe(0);
+  await teams.execute(user, {
+    ...revision,
+    source: { threadId: first.threadId, projectId: null },
+    requestKey: operationId(),
+    expectedVersion: 3,
+    audience: 'user',
+  });
+  expect(await card()).toMatchObject({
+    audience: 'user',
+    version: 4,
+    history: [{ audience: 'leader' }, { audience: 'user' }, { audience: 'leader' }],
+  });
+  expect(teams.status().unreadCount).toBe(1);
+  expect(codex).toMatchObject({ starts: 3, steers: 0, replies: 0 });
+  expect(JSON.stringify(records)).not.toContain('PRIVATE_');
+});
+
+it('keeps member submissions internal and allows only the current Leader to review a question', async () => {
+  const { teams, first, leader, deliver, update, roster, codex, records } = await setup();
+  const { teamId, taskId } = update;
+  const waiting = { kind: 'user' as const, reason: 'PRIVATE_QUESTION', options: ['A', 'B'] };
+  const block = { ...update, status: 'blocked', waiting } as const;
+  const forward = {
+    type: 'setWaitingAudience',
+    brief: { context: 'PRIVATE_CONTEXT', impact: 'delay', recommendation: 'B' },
+    teamId,
+    taskId,
+    audience: 'user',
+    expectedVersion: 2,
+    requestKey: operationId(),
+  } as const;
+  const denied = { code: 'TEAM_FORBIDDEN' };
+  const metadata = vi.spyOn(codex, 'readThreadMetadata');
+  await expect(teams.execute(first, { ...deliver, audience: 'user' })).rejects.toMatchObject(
+    denied,
+  );
+  await expect(
+    teams.execute(first, { ...block, waiting: { ...waiting, audience: 'user' } }),
+  ).rejects.toMatchObject(denied);
+  await expect(teams.execute(first, forward)).rejects.toMatchObject(denied);
+  await expect(
+    teams.execute(leader, {
+      ...roster,
+      type: 'updateTeam',
+      teamId,
+      expectedVersion: 1,
+      autoReview: true,
+      requestKey: operationId(),
+    }),
+  ).rejects.toMatchObject(denied);
+  expect(metadata).not.toHaveBeenCalled();
+
+  await teams.execute(first, block);
+  const task = async () => (await teams.read(leader)).teams[0]!.tasks[0]!;
+  expect(await task()).toMatchObject({
+    waiting: { ...waiting, audience: 'leader', source: { threadId: first.threadId } },
+  });
+  expect(teams.status().waitingCount).toBe(0);
+  const routed = await teams.execute(leader, forward);
+  expect(await teams.execute(leader, forward)).toEqual({ ...routed, replayed: true });
+  expect(teams.status().waitingCount).toBe(1);
+  const decide = {
+    type: 'decideTask',
+    teamId,
+    taskId,
+    expectedVersion: 3,
+    answer: 'PRIVATE_ANSWER',
+    requestKey: operationId(),
+  } as const;
+  await expect(teams.execute(leader, decide)).rejects.toMatchObject(denied);
+  await teams.execute(leader, {
+    ...forward,
+    brief: undefined,
+    expectedVersion: 3,
+    audience: 'leader',
+    requestKey: operationId(),
+  });
+  expect(teams.status().waitingCount).toBe(0);
+  await teams.execute(leader, { ...decide, expectedVersion: 4, requestKey: operationId() });
+  expect(await task()).toMatchObject({
+    decisionPending: true,
+    decisions: [
+      {
+        answeredBy: { kind: 'agent', threadId: leader.threadId },
+        audience: 'leader',
+        question: waiting.reason,
+        answer: decide.answer,
+        source: { threadId: first.threadId },
+      },
+    ],
+  });
+  await teams.execute(user, {
+    ...decide,
+    expectedVersion: 5,
+    requestKey: operationId(),
+    answer: 'PRIVATE_CORRECTION',
+  });
+  await expect(
+    teams.execute(leader, { ...decide, expectedVersion: 6, requestKey: operationId() }),
+  ).rejects.toMatchObject(denied);
+  expect((await task()).decisions?.at(-1)).toMatchObject({ answeredBy: user });
+  expect(codex).toMatchObject({ starts: 3, steers: 0, replies: 0, resumes: 0 });
+  expect(JSON.stringify(records)).not.toContain('PRIVATE_');
+});

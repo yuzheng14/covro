@@ -1,8 +1,14 @@
+import { logContext, withLogContext } from '../../logging/context.js';
+import { errorFields } from '../../logging/fields.js';
 import { AppError } from '../../shared/errors.js';
 import {
+  isUserWaiting,
   teamCommandSchema,
   type TeamActor,
   type TeamCommand,
+  type TeamDispatch,
+  type TeamDispatchCommand,
+  type TeamDispatchOutcome,
   type TeamReceipt,
   type TeamResultRevision,
   type TeamsSnapshot,
@@ -10,16 +16,13 @@ import {
 } from '../../shared/teams.js';
 import type { TeamSession, TeamSessions } from './sessions.js';
 import type { TeamRepository } from './store.js';
-
-type Caller =
-  | { kind: 'user'; assertCurrent?: () => void }
-  | {
-      kind: 'agent';
-      threadId: string;
-      turnId: string;
-      callId: string;
-      assertCurrent: (threadId: string) => void;
-    };
+import {
+  assignmentMessage,
+  unsettled,
+  type TeamCaller as Caller,
+  type TeamTransport,
+  type TeamDelivery,
+} from './dispatch.js';
 
 function forbidden(): never {
   throw new AppError('TEAM_FORBIDDEN', 'Teams access denied.', 403);
@@ -41,12 +44,14 @@ async function each<T>(items: Iterable<T>, work: (item: T) => Promise<void>) {
 export class TeamService {
   private stopped = false;
   private generation = 0;
+  private readonly sending = new Set<string>();
 
   constructor(
     private readonly store: TeamRepository,
     private readonly sessions: TeamSessions,
-    private readonly issued: (assertCurrent: (threadId: string) => void) => boolean,
+    private readonly issued: (caller: Extract<Caller, { kind: 'agent' }>) => boolean,
     private readonly assertWritable: () => void,
+    private readonly transport: TeamTransport,
   ) {}
 
   close() {
@@ -66,7 +71,7 @@ export class TeamService {
     const generation = this.generation;
     const actor: TeamActor =
       caller.kind === 'user' ? { kind: 'user' } : { kind: 'agent', threadId: caller.threadId };
-    if (caller.kind === 'agent' && !this.issued(caller.assertCurrent)) forbidden();
+    if (caller.kind === 'agent' && !this.issued(caller)) forbidden();
     const verify =
       caller.kind === 'agent'
         ? caller.assertCurrent.bind(undefined, caller.threadId)
@@ -102,12 +107,36 @@ export class TeamService {
     const directory = await this.directory(ids, check);
     const files = await this.checkFiles(snapshot, actor, directory, check);
 
+    const deliveries = new Map<TeamDispatch, TeamSession>();
+    for (const team of snapshot.teams) {
+      for (const task of team.tasks) {
+        const d = task.dispatch;
+        if (!d || d.assigneeThreadId !== task.assigneeThreadId || !unsettled(d)) continue;
+        const session = directory.get(d.assigneeThreadId);
+        if (
+          session &&
+          team.members.some(
+            (m) => m.threadId === d.assigneeThreadId && m.projectId === session.member.projectId,
+          )
+        )
+          deliveries.set(d, session);
+      }
+    }
+    const observed = new Map<TeamDispatch, TeamDispatchOutcome>();
+    await each(deliveries, async ([dispatch, session]) => {
+      check();
+      if (this.status().version !== snapshot.version) changed();
+      observed.set(dispatch, await this.inspect(dispatch, session));
+    });
+
     // The store's version covers membership, assignments, revisions and read state.
     // Do not return a formerly authorized snapshot if it changed during I/O.
     check();
     if (this.status().version !== snapshot.version) changed();
     for (const [id, session] of directory) if (!session.current()) directory.delete(id);
     if (actor.kind === 'agent' && !directory.has(actor.threadId)) forbidden();
+    for (const [dispatch, outcome] of observed)
+      if (directory.has(dispatch.assigneeThreadId)) Object.assign(dispatch, outcome);
     for (const team of snapshot.teams) {
       team.members = team.members.map(({ threadId, projectId }) => {
         const live = directory.get(threadId)?.member;
@@ -154,6 +183,139 @@ export class TeamService {
     return verified;
   }
 
+  /** Both snapshot refresh and request-key replay are strictly observational. */
+  private async inspect(
+    dispatch: TeamDispatch,
+    session: TeamSession,
+  ): Promise<TeamDispatchOutcome> {
+    if (!unsettled(dispatch) || this.sending.has(dispatch.operationId)) return dispatch;
+    const evidence = this.transport.receipt(dispatch);
+    if (!evidence) return { status: 'unknown' };
+    if (evidence.turnId && dispatch.turnId && evidence.turnId !== dispatch.turnId)
+      return { status: 'unknown' };
+    if (evidence.status === 'delivered' || evidence.status === 'failed') return evidence;
+    const turnId = evidence.turnId ?? dispatch.turnId;
+    const found = await session.findDelivery(dispatch.operationId, turnId);
+    if (found) return { status: 'delivered', turnId: found };
+    return { status: evidence.status === 'queued' ? 'queued' : 'unknown', turnId };
+  }
+
+  private async dispatch(
+    caller: Caller,
+    actor: TeamActor,
+    command: TeamDispatchCommand,
+    check: () => void,
+  ) {
+    const { teamId, taskId } = command;
+    const team = this.store.read(actor).teams.find((t) => t.id === teamId);
+    if (actor.kind === 'agent' && team?.leaderThreadId !== actor.threadId) forbidden();
+    const task = team?.tasks.find((t) => t.id === taskId);
+    if (!task) throw new AppError('TEAM_NOT_FOUND', 'Task not found.', 404);
+    const target = task.assigneeThreadId;
+    if (!target)
+      throw new AppError('TEAM_DISPATCH_CONFLICT', 'Assign this task before dispatch.', 409);
+    if (actor.kind === 'agent' && target === actor.threadId) forbidden();
+    const ids = new Set([target]);
+    if (actor.kind === 'agent') ids.add(actor.threadId);
+    const directory = await this.directory(ids, check);
+    const verify = () => {
+      check();
+      if (directory.size !== ids.size) forbidden();
+      for (const session of directory.values()) if (!session.current()) forbidden();
+    };
+    verify();
+    const members = [...directory.values()].map((session) => session.member);
+    const read = () => this.store.readDispatch(actor, command, members);
+    const prior = read();
+    if (!prior && task.version !== command.expectedVersion) changed();
+    const reservation = prior ?? this.store.reserveDispatch(actor, command, members);
+    const { dispatch, replayed, version } = reservation;
+    const { operationId } = dispatch;
+    if (dispatch.assigneeThreadId !== target) changed();
+    if (prior || replayed) {
+      const evidence = await this.inspect(dispatch, directory.get(target)!);
+      verify();
+      const latest = read();
+      if (!latest || latest.dispatch.operationId !== operationId) changed();
+      if (unsettled(latest.dispatch) && latest.version === version)
+        Object.assign(latest.dispatch, evidence);
+      return { ...latest, replayed: true };
+    }
+
+    // Called inside OperationStore.dispatch after the last asynchronous
+    // lookup. A reservation may have changed while acquiring the writer.
+    const reservedAt = this.status().version;
+    const assertCurrent = () => {
+      verify();
+      const current = read();
+      if (
+        current?.dispatch.operationId !== operationId ||
+        current.version !== version ||
+        current.dispatch.status !== 'pending'
+      )
+        changed();
+      if (this.status().version !== reservedAt) {
+        // An upstream evidence withdrawal can change eligibility independently
+        // of the task's own version.
+        const fresh = this.store
+          .read(actor)
+          .teams.find((t) => t.id === teamId)
+          ?.tasks.find((t) => t.id === taskId);
+        if (
+          fresh?.version !== version ||
+          fresh.unmetDependencies?.length ||
+          fresh.deferredUntil ||
+          fresh.status !== 'assigned'
+        )
+          changed();
+      }
+    };
+    const outcome = await this.deliver({
+      caller,
+      dispatch,
+      message: assignmentMessage(teamId, task),
+      assertCurrent,
+    });
+    verify();
+    return this.store.finishDispatch(actor, command, members, outcome);
+  }
+
+  private async deliver(delivery: TeamDelivery): Promise<TeamDispatchOutcome> {
+    const { caller, dispatch, assertCurrent } = delivery;
+    const { operationId } = dispatch;
+    const context = {
+      operationId,
+      threadId: dispatch.assigneeThreadId,
+      ...(caller.kind === 'agent' ? { sourceThreadId: caller.threadId } : {}),
+    };
+    const log = this.transport.logger.child({ ...logContext(), ...context });
+    const start = performance.now();
+    this.sending.add(operationId);
+    log.info('teams.dispatch_started', { kind: caller.kind });
+    let outcome: TeamDispatchOutcome;
+    try {
+      assertCurrent();
+      outcome = await withLogContext(context, () => this.transport.send(delivery));
+    } catch (error) {
+      outcome = this.transport.receipt(dispatch) ?? {
+        status: error instanceof AppError ? 'failed' : 'unknown',
+      };
+      log.warn('teams.dispatch_interrupted', { ...errorFields(error), state: outcome.status });
+    } finally {
+      this.sending.delete(operationId);
+    }
+    const fields = {
+      outcome: outcome.status,
+      turnId: outcome.turnId,
+      durationMs: Math.round(performance.now() - start),
+    };
+    log[outcome.status === 'delivered' || outcome.status === 'queued' ? 'info' : 'warn'](
+      'teams.dispatch_finished',
+      fields,
+    );
+    return outcome;
+  }
+
   async execute(caller: Caller, input: TeamCommand): Promise<TeamReceipt> {
     const { actor, check } = this.request(caller, true);
     const command = teamCommandSchema.parse(input);
@@ -166,23 +328,45 @@ export class TeamService {
     }
     if (!before.enabled) throw new AppError('TEAMS_DISABLED', 'Teams is disabled.', 403);
 
+    if (command.type === 'dispatchTask') return this.dispatch(caller, actor, command, check);
+
     const ids = new Set<string>();
     if (actor.kind === 'agent') {
-      if (!['createTask', 'updateTask', 'publishResult'].includes(command.type)) forbidden();
+      // Reject attempts to route member input to the user before any lookups.
+      // The store checks the live role and decision history again at commit.
+      const leaderOnly =
+        command.type === 'setResultAudience' ||
+        command.type === 'setWaitingAudience' ||
+        command.type === 'decideTask' ||
+        (command.type === 'publishResult' && command.audience === 'user') ||
+        (command.type === 'updateTask' && isUserWaiting(command.waiting));
+      if (leaderOnly) {
+        const team = this.store.read(actor).teams.find((t) => t.id === command.teamId);
+        if (team?.leaderThreadId !== actor.threadId) forbidden();
+      } else if (!['createTask', 'updateTask', 'publishResult'].includes(command.type)) forbidden();
       ids.add(actor.threadId);
     }
     if (command.type === 'createTeam' || command.type === 'updateTeam') {
       ids.add(command.leaderThreadId);
       for (const id of command.memberThreadIds) ids.add(id);
+      if (command.memberRoles?.some((role) => !ids.has(role.threadId)))
+        throw new AppError('TEAM_INVALID', 'Roles require current team members.', 400);
     }
     if ('assigneeThreadId' in command && command.assigneeThreadId) {
       const target = command.assigneeThreadId;
       // Do not let an agent use a proposed assignment as a directory probe.
       if (actor.kind === 'agent') {
         const team = this.store.read(actor).teams.find((t) => t.id === command.teamId);
+        const selfSubtask =
+          command.type === 'createTask' &&
+          target === actor.threadId &&
+          team?.tasks.some(
+            (task) => task.id === command.parentTaskId && task.assigneeThreadId === actor.threadId,
+          );
         if (
-          team?.leaderThreadId !== actor.threadId ||
-          !team.members.some((m) => m.threadId === target)
+          !selfSubtask &&
+          (team?.leaderThreadId !== actor.threadId ||
+            !team.members.some((m) => m.threadId === target))
         )
           forbidden();
       }
