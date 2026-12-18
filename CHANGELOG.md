@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.31.0](https://github.com/yuzheng14/covro/compare/v0.30.0...v0.31.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** let managed sessions report progress and deliver results ([#638](https://github.com/yuzheng14/covro/pull/638)) ([96c743e](https://github.com/yuzheng14/covro/commit/96c743e2df29abe901e73a5b8f75b70eac5d58a9)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** authorize team requests against live sessions ([#637](https://github.com/yuzheng14/covro/pull/637)) ([4296011](https://github.com/yuzheng14/covro/commit/429601183770778c0bd67b5ea424b8c10e764bda)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** choose a leader and members from existing sessions ([#641](https://github.com/yuzheng14/covro/pull/641)) ([16cb7b3](https://github.com/yuzheng14/covro/commit/16cb7b359905505b6b8707af321a222e02c1de31)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** persist team tasks and versioned results in schema 16 ([#636](https://github.com/yuzheng14/covro/pull/636)) ([8cb17d9](https://github.com/yuzheng14/covro/commit/8cb17d9e5ace9dbb6a59d8e70159619ee297e440)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** read and copy versioned results from the board ([#642](https://github.com/yuzheng14/covro/pull/642)) ([aa17a2a](https://github.com/yuzheng14/covro/commit/aa17a2a9794e30ec89e8231a2f2dbbee105e1d93)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** track assignments and open the source of a blocker ([#640](https://github.com/yuzheng14/covro/pull/640)) ([ac01190](https://github.com/yuzheng14/covro/commit/ac0119068275518a1d0218d1afadceec046d093b)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **web:** opt in to Teams in experimental settings ([#639](https://github.com/yuzheng14/covro/pull/639)) ([2f3c35c](https://github.com/yuzheng14/covro/commit/2f3c35cd8ad210e11d20f0ff2288725368e43b7f)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+
+
+### Bug Fixes
+
+* **web:** keep the Teams notice tappable after closing approvals ([#643](https://github.com/yuzheng14/covro/pull/643)) ([bdf7a84](https://github.com/yuzheng14/covro/commit/bdf7a843c38edbc97376021d2004f04a9cefa9bc)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+* **workspace:** position the quote button above selected text ([#644](https://github.com/yuzheng14/covro/pull/644)) ([4d8bb58](https://github.com/yuzheng14/covro/commit/4d8bb5803b1d4344a1e16be4e24bbfb561077e95)), refs [#624](https://github.com/yuzheng14/covro/issues/624)
+
 ## [0.30.0](https://github.com/yuzheng14/covro/compare/v0.29.0...v0.30.0) (2026-12-17)
 
 
