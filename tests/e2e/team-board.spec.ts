@@ -190,3 +190,151 @@ test('opens only the original question, stops when the member becomes unavailabl
   await expect(page.getByRole('dialog', { name: 'Edit task' })).toHaveCount(0);
   expect(commands).toEqual([]);
 });
+
+const first = {
+  id: 'release',
+  taskId: 'item',
+  version: 1,
+  title: 'Launch copy',
+  summary: 'One\n\nTwo  ',
+  readVersion: 0,
+  source: { ...author, itemId: 'post' },
+  history: [],
+  url: 'https://example.org/release',
+  filePath: 'demo/release.txt',
+};
+const published: Team = {
+  ...team,
+  tasks: [{ ...team.tasks[0]!, status: 'blocked', waiting: { kind: 'user', reason: 'Cover?' } }],
+  results: [first],
+};
+
+test('a live revision never moves the reader, acknowledges a successor or resolves a wait', async ({
+  page,
+}) => {
+  let copied = '';
+  await page.exposeFunction('writeSummary', (text: string) => {
+    copied = text;
+  });
+  await page.addInitScript(
+    "Object.defineProperty(navigator,'clipboard',{value:{writeText:window.writeSummary}})",
+  );
+  const { commands, sources } = await mount(page, published);
+  const card = page.locator('.tb-results>button');
+  await expect(card).toHaveCount(1);
+  expect(commands).toEqual([]);
+  await card.click();
+  const dialog = page.locator('.team-board-dialog');
+  await expect(dialog.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect
+    .poll(() => commands)
+    .toEqual([
+      {
+        type: 'markRead',
+        version: 1,
+        resultId: first.id,
+        teamId: team.id,
+        requestKey: expect.any(String),
+      },
+    ]);
+  const second = {
+    ...first,
+    version: 2,
+    title: 'Final copy',
+    summary: 'Ready',
+    source: lead,
+    history: [first],
+  };
+  await render(page, { ...published, results: [second] });
+  await expect(dialog.getByRole('combobox')).toHaveValue('1');
+  await dialog.getByText('Copy summary').click();
+  await expect.poll(() => copied).toBe(first.summary);
+  await render(page, { ...published, results: [{ ...second, readVersion: 1 }] });
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText(second.title);
+  expect(commands).toHaveLength(1);
+  await dialog.getByRole('combobox').selectOption('2');
+  await expect(dialog.getByText('Ready')).toBeVisible();
+  await expect.poll(() => commands.map((c) => c.type === 'markRead' && c.version)).toEqual([1, 2]);
+  await dialog.getByRole('combobox').selectOption('1');
+  await expect(dialog.getByText('Copy summary')).toBeVisible();
+  await expect(dialog.getByRole('status')).toHaveText('Read');
+  await dialog.getByText(/Open message/).click();
+  await expect.poll(() => sources).toEqual([first.source]);
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Cover?', { exact: true })).toBeVisible();
+  expect(commands).toHaveLength(2);
+});
+
+test('hidden details wait for visibility and a failed read retries only the displayed version', async ({
+  page,
+}) => {
+  const { commands } = await mount(page, published, 1);
+  await page.evaluate(() =>
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }),
+  );
+  await page.locator('.tb-results>button').click();
+  await expect(page.locator('.tb-summary')).toBeVisible();
+  expect(commands).toEqual([]);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect.poll(() => commands).toHaveLength(2);
+  expect(commands[1]).toEqual(commands[0]);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+for (const width of [1280, 320]) {
+  test(`file access uses the revision source and closes safely at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 });
+    const reads: string[] = [];
+    await page.route('**/api/threads/**', (route) => {
+      reads.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ json: { content: 'Original source', path: first.filePath } });
+    });
+    await mount(page, published);
+    await page.locator('.tb-results>button').click();
+    const open = page.getByRole('button', { name: 'release.txt' });
+    await open.click();
+    await expect(page.getByText('Original source')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.file-preview')).toHaveCount(0);
+    await expect(open).toBeFocused();
+    await open.click();
+    await expect(page.getByText('Original source')).toBeVisible();
+    expect(new Set(reads)).toEqual(new Set(['/api/threads/author/text']));
+    await render(page, {
+      ...published,
+      results: [
+        { ...first, filePath: undefined, fileUnavailable: true, url: 'javascript:alert(1)' },
+      ],
+    });
+    await expect(page.locator('.file-preview')).toHaveCount(0);
+    await expect(page.getByText(/File missing/)).toBeVisible();
+    await expect(page.getByRole('link')).toHaveCount(0);
+    await expect(page.locator('.tb-summary')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Open message/ })).toBeEnabled();
+  });
+}
+
+test('wraps long content and keeps the conclusion when copy and attachment preview are unavailable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript("Object.defineProperty(navigator,'clipboard',{value:undefined})");
+  const line = 'w'.repeat(300);
+  const { commands } = await mount(page, {
+    ...team,
+    results: [{ ...first, title: line, summary: line, filePath: 'release.bin', readVersion: 1 }],
+  });
+  await page.locator('.tb-results>button').click();
+  const dialog = page.locator('.team-board-dialog');
+  await dialog.getByText('Copy summary').click();
+  await expect(dialog.getByRole('alert')).toContainText('manually');
+  await expect(dialog.getByText(/Preview unavailable/)).toBeVisible();
+  await expect(dialog.locator('.tb-summary')).toHaveText(line);
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(commands).toEqual([]);
+});

@@ -29,10 +29,21 @@ export function BoardDialog({
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (!busy) onClose();
+        if (event.target !== event.currentTarget || busy) return;
+        onClose();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') event.stopPropagation();
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+        // Desktop readers are non-modal. Let nested modal previews handle their own Escape.
+        const panel = event.currentTarget.querySelector<HTMLDialogElement>(
+          'dialog[open]:not(:modal)',
+        );
+        if (panel && !event.currentTarget.querySelector('dialog:modal, [popover]:popover-open')) {
+          event.preventDefault();
+          panel.requestClose();
+        }
       }}
     >
       <div className="tb-bar">

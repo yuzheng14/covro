@@ -18,7 +18,7 @@
 .tb-highlights:empty {
   display: none;
 }
-.tb-highlights section {
+.tb-highlights > section {
   min-width: 0;
   padding: 14px 16px 4px;
   border-radius: 12px;
@@ -40,7 +40,7 @@
   font-size: 13px;
   margin: 0;
 }
-.tb-highlights button,
+.tb-highlights > section > button,
 .tb-edit,
 .tb-links button {
   background: transparent;
@@ -50,19 +50,24 @@
   color: inherit;
   overflow-wrap: anywhere;
 }
-.tb-highlights button,
+.tb-highlights > section > button,
 .tb-edit {
   display: grid;
   width: 100%;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
-.tb-highlights button {
-  padding: 6px 0 10px;
+.tb-highlights > section > button {
+  /* Keep the focus ring clear of the heading when the reader closes. */
+  margin-inline: -6px;
+  padding: 6px 6px 10px;
+  width: calc(100% + 12px);
+  border-radius: 6px;
+  outline-offset: -1px;
   color: var(--text-secondary);
   font-size: 13px;
 }
-.tb-highlights button + button {
+.tb-highlights > section > button + button {
   border-top: 1px solid var(--control-border);
   padding-top: 10px;
 }
@@ -71,12 +76,12 @@
   font-size: 15px;
   font-weight: 600;
 }
-.tb-highlights button:hover:not(:disabled) strong,
+.tb-highlights > section > button:hover:not(:disabled) strong,
 .tb-edit:hover strong {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.tb-highlights button:disabled {
+.tb-highlights > section > button:disabled {
   opacity: 1;
 }
 .tb-bar {
@@ -185,14 +190,15 @@
 .team-board-dialog fieldset > :not(.tb-half) {
   grid-column: 1/-1;
 }
-.team-board-dialog label {
+.team-board-dialog fieldset label {
   display: grid;
   gap: 6px;
   min-width: 0;
   font-size: 13px;
   font-weight: 550;
 }
-.team-board-dialog :is(input, textarea, select) {
+.team-board-dialog fieldset :is(input, textarea, select),
+.team-board-dialog .tb-version select {
   scroll-margin-block: 80px;
   width: 100%;
   min-width: 0;
@@ -206,7 +212,7 @@
   font-weight: 400;
   resize: vertical;
 }
-.team-board-dialog p {
+.team-board-dialog fieldset p {
   margin: 0;
   font-size: 13px;
   color: var(--text-secondary);
@@ -237,13 +243,121 @@
   .team-board-dialog fieldset {
     padding: 16px 16px 0;
   }
-  .team-board-dialog :is(input, textarea, select) {
+  .team-board-dialog fieldset :is(input, textarea, select) {
     font-size: 16px;
   }
-  .team-board-dialog .button {
+  .team-board-dialog > .tb-bar .button,
+  .team-board-dialog form .button {
     min-height: 40px;
   }
   .tb-links button {
     min-height: 40px;
+  }
+}
+.tb-results {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tb-results strong span {
+  font-size: 12px;
+  color: var(--accent);
+}
+.tb-snippet {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tb-version,
+.tb-copy {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.tb-version {
+  padding: 14px 18px 0;
+}
+.team-board-dialog .tb-version select {
+  width: auto;
+  max-width: 65%;
+  font-size: 13px;
+}
+.tb-revision {
+  padding: 16px 18px;
+}
+.tb-summary {
+  white-space: pre-wrap;
+  line-height: 1.7;
+  font-size: 15px;
+  user-select: text;
+}
+.tb-copy {
+  margin: 14px 0 16px;
+  flex-wrap: wrap;
+}
+.tb-sources {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: grid;
+  justify-items: start;
+  font-size: 13px;
+}
+.tb-sources a,
+.tb-sources > .button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--accent);
+  min-height: 40px;
+  white-space: normal;
+  text-align: left;
+  padding: 4px 0;
+  text-decoration: none;
+  max-width: 100%;
+}
+.tb-sources a:hover,
+.tb-sources > .button:hover:not(:disabled) {
+  text-decoration: underline;
+  background: transparent;
+}
+@media (width >= 1180px) {
+  .team-board-dialog:has(.file-preview[open]) {
+    margin-inline-start: calc((100vw - 510px - clamp(338px, 32vw, 460px)) / 2);
+  }
+  .team-board-dialog .file-preview {
+    position: fixed;
+    inset: 0 0 0 auto;
+    height: 100dvh;
+  }
+}
+@media (max-width: 380px) and (max-height: 700px) {
+  .tb-highlights {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .tb-highlights > section {
+    padding: 9px 14px 2px;
+  }
+  .tb-highlights > section > button {
+    padding-block: 4px 6px;
+    gap: 2px;
+  }
+  .team-board > .tb-bar {
+    margin-bottom: 4px;
+  }
+  .tb-task {
+    padding-bottom: 2px;
+  }
+  .tb-edit {
+    min-height: 32px;
+    padding-top: 8px;
+  }
+  .tb-edit > svg {
+    top: 12px;
+  }
+  .tb-links button {
+    min-height: 36px;
   }
 }
