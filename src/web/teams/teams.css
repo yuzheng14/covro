@@ -205,8 +205,7 @@
   font-size: 14px;
   margin: 0;
 }
-.teams-fields input:not([type='radio']),
-.teams-fields select {
+.teams-fields input:not([type='radio']) {
   width: 100%;
   min-width: 0;
   height: 40px;
@@ -217,6 +216,15 @@
   background: var(--surface);
   font-size: 14px;
   font-weight: 400;
+}
+.teams-directory .select-trigger {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 9px;
+}
+.teams-project-menu {
+  width: var(--radix-select-trigger-width);
+  font-size: 14px;
 }
 .teams-columns {
   display: grid;
@@ -334,7 +342,7 @@
     flex: 1;
   }
   .teams-fields input:not([type='radio']),
-  .teams-fields select {
+  .teams-directory .select-trigger {
     font-size: 16px;
   }
   .teams-editor :is(header, footer) {

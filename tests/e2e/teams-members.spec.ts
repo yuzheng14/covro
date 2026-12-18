@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 import type { TeamCommand, TeamMember, TeamsSnapshot } from '../../src/shared/teams';
-import { confirmCompatibility, controlRuntime, trackOperationPosts } from './helpers';
+import {
+  chooseSelectOption,
+  confirmCompatibility,
+  controlRuntime,
+  trackOperationPosts,
+} from './helpers';
 
 test('pick existing sessions across projects, reconcile a lost receipt and reject stale edits', async ({
   page,
@@ -24,7 +29,11 @@ test('pick existing sessions across projects, reconcile a lost receipt and rejec
     teams: [],
   };
   const commands: TeamCommand[] = [];
-  await page.route('**/api/teams**', (route) => {
+  let release!: () => void;
+  const saving = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/teams**', async (route) => {
     const req = route.request();
     if (req.method() === 'GET') {
       const { teams: _teams, ...status } = snapshot;
@@ -45,6 +54,7 @@ test('pick existing sessions across projects, reconcile a lost receipt and rejec
         results: [],
       });
       snapshot.version++;
+      await saving;
       return route.abort();
     }
     if (c.type === 'updateTeam') {
@@ -88,20 +98,32 @@ test('pick existing sessions across projects, reconcile a lost receipt and rejec
   await page.locator('.teams-create').click();
   const editor = page.locator('.teams-editor');
   const submit = editor.locator('[type="submit"]');
-  const project = editor.locator('select');
+  const project = editor.getByRole('combobox', { name: '添加现有会话' });
   const options = editor.locator('.teams-option');
   await editor.getByRole('textbox').fill('发版团队');
   await expect(submit).toBeDisabled();
   await editor.getByRole('button', { name: '加载更多会话' }).click();
   await expect(options).toHaveCount(2);
   await options.filter({ hasText: 'session-1' }).click();
-  await project.selectOption('fixture-other');
+  await project.focus();
+  await page.keyboard.press('Space');
+  const menu = editor.getByRole('listbox');
+  await expect(menu.getByRole('option')).toHaveCount(3);
+  await expect(menu.getByRole('option', { name: '测试项目' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('option', { name: '另一个项目' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(project).toBeFocused();
+  await expect(project).toHaveText('另一个项目');
   await options.first().click();
-  await project.selectOption('@unassigned');
+  await chooseSelectOption(page, project, '未关联项目');
   await options.first().click();
   await expect(editor.locator('.teams-member')).toHaveCount(3);
   await submit.click();
+  await expect(project).toBeDisabled();
+  release();
   await expect(editor.getByRole('alert')).toBeVisible();
+  await expect(project).toBeEnabled();
   await submit.click();
   await expect(editor).toHaveCount(0);
   expect(commands[0]).toEqual({
@@ -113,6 +135,11 @@ test('pick existing sessions across projects, reconcile a lost receipt and rejec
   });
   expect(commands[1]).toEqual(commands[0]);
   await page.locator('.teams-manage').click();
+  await project.click();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(project).toBeFocused();
+  await expect(menu).toBeHidden();
   const team = snapshot.teams[0]!;
   team.version++;
   team.members[0]!.available = false;

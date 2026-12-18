@@ -231,7 +231,13 @@ export function TeamEditor({
                 );
               })}
             </div>
-            <SessionPicker projects={projects} projectId={projectId} roster={roster} onAdd={add} />
+            <SessionPicker
+              disabled={saving}
+              projects={projects}
+              projectId={projectId}
+              roster={roster}
+              onAdd={add}
+            />
           </div>
         </fieldset>
         <footer>
