@@ -18,6 +18,10 @@ export const managedSessionToolNames = [
   'create_team_task',
   'update_team_task',
   'publish_team_result',
+  'dispatch_team_task',
+  'set_team_result_audience',
+  'set_team_waiting_audience',
+  'answer_team_internal_question',
 ] as const;
 export type ManagedSessionTool = (typeof managedSessionToolNames)[number];
 
@@ -46,8 +50,13 @@ export class ManagedMcpCalls {
     }
     // Bound storage to small, currently executing managed tool calls.
     const args = item.arguments ?? {};
-    // A result may contain 32,000 characters plus escaped text, identifiers and links.
-    const limit = item.tool === 'publish_team_result' ? 256 * 1024 : 32_768;
+    // Full evidence replacements may approach the MCP listener's 512 KiB request limit.
+    const limit =
+      item.tool === 'create_team_task' || item.tool === 'update_team_task'
+        ? 512 * 1024
+        : item.tool === 'publish_team_result'
+          ? 256 * 1024
+          : 32_768;
     if (JSON.stringify(args).length > limit) return;
     if (this.calls.size >= 256) this.calls.delete(this.calls.keys().next().value!);
     this.calls.set(key, { threadId, turnId, tool: item.tool, arguments: args });
