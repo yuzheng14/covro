@@ -25,6 +25,7 @@
   "unlimited": "無制限",
   "balance": "残高：{{value}}",
   "balanceUnknown": "残高は未報告",
+  "creditsRemaining": "残り {{value}} クレジット",
   "creditsAvailable": "クレジットあり",
   "creditsDepleted": "利用可能なクレジットなし",
   "individualLimit": "個人の支出上限",

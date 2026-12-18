@@ -51,3 +51,33 @@ export function quotaSpendDetails({
   if (remainingPercent !== null) details.push(formatQuotaRemaining(remainingPercent));
   return details;
 }
+
+export function quotaCredits(credits: UsageGroup['credits']) {
+  if (!credits) return;
+  const label = t('account:credits');
+  const { unlimited, hasCredits, balance } = credits;
+  if (unlimited) {
+    return { detail: `${label} · ${t('account:unlimited')}`, badge: { label: `∞ ${label}` } };
+  }
+
+  // Keep the reported decimal string intact, even beyond JS number precision.
+  const amount = balance?.trim();
+  if (amount) {
+    const detail = t('account:creditsRemaining', { value: amount });
+    if (hasCredits === false) return { detail: `${detail} · ${t('account:creditsDepleted')}` };
+    if (/^\d+(?:\.\d+)?$/.test(amount) && /[1-9]/.test(amount)) {
+      return { detail, badge: { amount, label } };
+    }
+    return { detail };
+  }
+  if (hasCredits) {
+    const available = t('account:creditsAvailable');
+    return { detail: available, badge: { label: available } };
+  }
+  return {
+    detail:
+      hasCredits === false
+        ? t('account:creditsDepleted')
+        : `${label} · ${t('account:balanceUnknown')}`,
+  };
+}
