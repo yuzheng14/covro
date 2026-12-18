@@ -193,6 +193,7 @@ export function App() {
   const approvalsOpen = approvals.view !== 'counts' && !workspace.authRequired;
   const approvalButton = (
     <ApprovalsButton
+      open={approvalsOpen}
       total={approvals.snapshot?.total}
       disabled={workspace.authRequired}
       onOpen={() => approvals.setView('current')}

@@ -16,10 +16,12 @@ import { Button } from './ui/button';
 import './approvals.css';
 
 export function ApprovalsButton({
+  open,
   total,
   disabled,
   onOpen,
 }: {
+  open: boolean;
   total?: number;
   disabled: boolean;
   onOpen: () => void;
@@ -27,13 +29,14 @@ export function ApprovalsButton({
   const ShieldIcon = total === undefined ? Shield : total ? ShieldAlert : ShieldCheck;
   const label = t('approvals:entry_count', { total: total ?? '–' });
   return (
-    <ControlHint asChild content={label} side="bottom">
+    <ControlHint asChild content={label} side="bottom" suppressed={open}>
       <Button
         className="approvals-trigger"
         variant="ghost"
         size="icon"
         aria-label={label}
         aria-haspopup="dialog"
+        aria-expanded={open}
         onClick={onOpen}
         disabled={disabled}
       >
