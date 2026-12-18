@@ -1303,15 +1303,38 @@ export class GatewayService {
     this.publishThread(threadId);
   }
 
-  async readTurnCompletion(threadId: string, turnId: string): Promise<ThreadMutationResult> {
-    await this.loadThread(threadId);
+  async changeThreadReadState(
+    threadId: string,
+    change: 'unread' | { turnId: string | null; unreadMarkId?: string },
+  ): Promise<ThreadMutationResult> {
+    await this.loadThread(threadId, { raw: true, waitForExecution: false });
+    if (!this.accepting) throw new AppError('GATEWAY_STOPPING', 'Gateway is stopping', 503);
+    if (this.isInMaintenance()) throw this.maintenanceError();
+    // Recheck the live projection after loading. There must be no await between
+    // selecting the current completion, committing the change and taking its cursor.
     const thread = this.projection.get(threadId)!;
     this.workspaces.assertOwnership(thread.projectId, thread.cwd, threadId);
-    const summary = this.threadSummary(this.threadView(thread, false));
-    if (completedTurnId(summary) === turnId) {
-      if (this.turnCompletionReads.record(threadId, turnId))
-        this.logger.info('completion.read', { threadId, turnId });
-      summary.lastTurnRead = true;
+    const view = this.threadView(thread, false);
+    let summary = this.threadSummary(view);
+    const turnId = completedTurnId(summary);
+    let changed = false;
+    try {
+      if (change === 'unread') {
+        this.turnCompletionReads.markUnread(threadId, turnId);
+        changed = true;
+      } else if (change.turnId === null || change.turnId === turnId) {
+        changed = this.turnCompletionReads.record(threadId, change.turnId, change.unreadMarkId);
+      }
+    } catch (error) {
+      this.logger.error('thread.read_state_failed', { threadId, ...errorFields(error) });
+      throw new AppError('READ_STATE_WRITE_FAILED', 'Could not save session read state', 500);
+    }
+    if (changed) {
+      this.logger.info(change === 'unread' ? 'thread.marked_unread' : 'completion.read', {
+        threadId,
+        turnId: change === 'unread' ? turnId : (change.turnId ?? undefined),
+      });
+      summary = this.threadSummary(view);
       this.publishThreadSummary(summary, true);
     }
     return { threadId, summary, cursor: this.events.cursor() };
@@ -4602,7 +4625,9 @@ export class GatewayService {
     );
     summary.hasActiveLoops = this.loops.hasActive(view.id);
     const turnId = completedTurnId(summary);
-    if (turnId) summary.lastTurnRead = this.turnCompletionReads.has(view.id, turnId);
+    const mark = this.turnCompletionReads.unreadMarkId(view.id);
+    if (mark) summary.unreadMarkId = mark;
+    if (turnId) summary.lastTurnRead = !mark && this.turnCompletionReads.has(view.id, turnId);
     return summary;
   }
 
