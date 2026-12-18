@@ -22,9 +22,11 @@
   background: var(--nav-hover);
 }
 .sidebar-quota svg {
+  flex: none;
   width: 22px;
   height: 22px;
 }
+.quota-credits,
 .quota-remaining {
   color: var(--nav-secondary);
   font-size: 12px;
@@ -33,7 +35,26 @@
 .sidebar-quota[data-exhausted] .quota-remaining {
   color: var(--destructive);
 }
-.workspace-navigation[data-rail] .quota-remaining {
+.workspace-navigation:not([data-rail])
+  .navigation-preferences:has(.quota-credits)
+  .sidebar-settings-trigger {
+  flex: 1 0 auto;
+}
+.quota-credits {
+  min-width: 0;
+  line-height: 1.25;
+  text-align: start;
+  white-space: normal;
+}
+.quota-balance {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--nav-text);
+  font-weight: 550;
+}
+.workspace-navigation[data-rail] :is(.quota-remaining, .quota-credits) {
   display: none;
 }
 .sidebar-quota-track {
