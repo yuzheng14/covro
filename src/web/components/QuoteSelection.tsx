@@ -21,7 +21,9 @@ function selectedReply() {
   return {
     text: text.replace(/^/gm, '> ') + '\n\n',
     x: Math.min(bounds.right - 84, Math.max(bounds.left + 84, rect.left + rect.width / 2)),
-    y: rect.bottom + 50 <= bounds.bottom ? rect.bottom + 6 : Math.max(bounds.top, rect.top - 50),
+    // The range starts at the same upper edge in either selection direction.
+    // Leave a 6px gap above the selection until the 44px button reaches the reader top.
+    y: Math.max(bounds.top, rect.top - 44 - 6),
   };
 }
 
