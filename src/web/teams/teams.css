@@ -68,8 +68,7 @@
   padding-inline: var(--workspace-gutter);
 }
 .teams-bar > div,
-.teams-heading,
-.teams-picker {
+.teams-heading {
   display: flex;
   gap: 12px;
   align-items: center;
@@ -93,10 +92,8 @@
   margin-bottom: 22px;
   justify-content: space-between;
 }
-.teams-picker {
-  width: fit-content;
-  position: relative;
-  gap: 6px;
+.teams-heading > div {
+  min-width: 0;
 }
 .teams-page h1 {
   font-size: clamp(20px, 3vw, 26px);
@@ -104,17 +101,19 @@
   overflow-wrap: anywhere;
   line-height: 1.35;
 }
-.teams-picker select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
+.teams-heading .teams-picker {
+  display: flex;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
 }
-.teams-picker:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 4px;
+.teams-picker.select-trigger > [data-slot='select-value'] {
+  white-space: normal;
+}
+.teams-picker .select-chevron {
+  flex: none;
 }
 .teams-heading p {
   margin: 4px 0 0;

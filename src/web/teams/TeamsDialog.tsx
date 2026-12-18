@@ -1,7 +1,14 @@
 import { isUserWaiting } from '../../shared/teams';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, Plus, Users } from 'lucide-react';
+import { ArrowLeft, Plus, Users } from 'lucide-react';
 import type { Team, TeamSource } from '../../shared/teams';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
 import { Button } from '../components/ui/button';
 import { t } from '../i18n';
 import type { Project } from '../../shared/types';
@@ -123,30 +130,32 @@ export function TeamsDialog({
           <>
             <div className="teams-heading">
               <div>
-                <div className="teams-picker">
-                  <h1>{current.name}</h1>
-                  {list.length > 1 && (
-                    <>
-                      <ChevronDown size={18} aria-hidden />
-                      <select
-                        aria-label={t('teams:switch')}
-                        value={current.id}
-                        onChange={(event) => {
-                          navigation.current++;
-                          setSourceFailed(false);
-                          setSelected(event.target.value);
-                        }}
-                      >
+                <h1 aria-label={current.name}>
+                  {list.length > 1 ? (
+                    <Select
+                      value={current.id}
+                      onValueChange={(value) => {
+                        navigation.current++;
+                        setSourceFailed(false);
+                        setSelected(value);
+                      }}
+                    >
+                      <SelectTrigger className="teams-picker" aria-label={t('teams:switch')}>
+                        <SelectValue>{current.name}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent align="start">
                         {list.map((team) => (
-                          <option key={team.id} value={team.id}>
+                          <SelectItem key={team.id} value={team.id}>
                             {team.name}
                             {hasUnread(team) || needsInput(team) ? ' •' : ''}
-                          </option>
+                          </SelectItem>
                         ))}
-                      </select>
-                    </>
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    current.name
                   )}
-                </div>
+                </h1>
                 <p>
                   {t(current.members.length === 2 ? 'teams:oneMember' : 'teams:members', {
                     n: current.members.length - 1,
