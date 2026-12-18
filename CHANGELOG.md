@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.30.0](https://github.com/yuzheng14/covro/compare/v0.29.0...v0.30.0) (2026-12-17)
+
+
+### Features
+
+* **settings:** make new-session model defaults an explicit choice ([#621](https://github.com/yuzheng14/covro/issues/621)) ([ae916ca](https://github.com/yuzheng14/covro/commit/ae916ca4882cc862777f4d0f37558c028893fc2c)), closes [#612](https://github.com/yuzheng14/covro/issues/612)
+
+
+### Bug Fixes
+
+* **composer:** keep model controls visible as the workspace resizes ([#622](https://github.com/yuzheng14/covro/issues/622)) ([2c25b40](https://github.com/yuzheng14/covro/commit/2c25b403075ce5cdb15225bcdd15e14124ba5890)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+
 ## [0.29.0](https://github.com/yuzheng14/covro/compare/v0.28.0...v0.29.0) (2026-12-17)
 
 ### Features
