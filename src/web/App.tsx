@@ -952,7 +952,14 @@ export function App() {
           </>
         }
         collapsedActions={<UpdateShortcut {...updateShortcut} compact />}
-        accountUsage={<SidebarAccountUsage system={system} offline={offline} />}
+        accountUsage={
+          <SidebarAccountUsage
+            system={system}
+            offline={offline}
+            settingsOpen={settingsOpen}
+            onOpen={() => openSettings('account')}
+          />
+        }
         settingsAction={<SettingsTrigger open={settingsOpen} onOpen={() => openSettings()} />}
         appActions={
           <>

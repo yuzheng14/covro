@@ -58,16 +58,29 @@ function QuotaRing({ ring, inner }: { ring: Ring; inner: boolean }) {
   );
 }
 
-function QuotaIndicator({ rings, status, details, source }: UsageIndicator & { source?: string }) {
+export function SidebarAccountUsage({
+  system,
+  offline,
+  settingsOpen,
+  onOpen,
+}: {
+  system?: SystemInfo;
+  offline: boolean;
+  settingsOpen: boolean;
+  onOpen: () => void;
+}) {
+  const { rings, status, details, source } = usageIndicator(system, offline);
   const values = rings?.flatMap(({ remaining }) => (remaining === null ? [] : [remaining]));
   const tightest = values?.length ? Math.min(...values) : null;
   const title = t('account:title');
   return (
+    // Keep the visible tooltip on the wrapper so Radix does not append a
+    // second copy to the button's persistent accessible description.
     <ControlHint
-      asChild
+      className="sidebar-quota-hint"
       side="top"
       tooltipClassName="sidebar-quota-tooltip"
-      toggleOnClick
+      suppressed={settingsOpen}
       content={
         rings ? (
           <>
@@ -87,6 +100,8 @@ function QuotaIndicator({ rings, status, details, source }: UsageIndicator & { s
         className="sidebar-quota"
         type="button"
         aria-label={title}
+        aria-haspopup="dialog"
+        onClick={onOpen}
         data-exhausted={tightest === 0 || undefined}
       >
         {rings ? (
@@ -160,33 +175,25 @@ function groupIndicator(group: UsageGroup | undefined): UsageIndicator {
   };
 }
 
-export function SidebarAccountUsage({
-  system,
-  offline,
-}: {
-  system?: SystemInfo;
-  offline: boolean;
-}) {
+function usageIndicator(
+  system: SystemInfo | undefined,
+  offline: boolean,
+): UsageIndicator & { source?: string } {
   const usage = system?.accountUsage;
-  if (!system) return <QuotaIndicator status="loading" details={[t('account:loading')]} />;
+  if (!system) return { status: 'loading', details: [t('account:loading')] };
   if (offline || system.connection === 'unavailable')
-    return <QuotaIndicator status="unknown" details={[t('account:offline')]} />;
+    return { status: 'unknown', details: [t('account:offline')] };
   if (system.connection === 'starting' || usage?.status === 'loading')
-    return <QuotaIndicator status="loading" details={[t('account:loading')]} />;
-  if (usage?.status === 'error')
-    return <QuotaIndicator status="error" details={[t('account:refreshFailed')]} />;
+    return { status: 'loading', details: [t('account:loading')] };
+  if (usage?.status === 'error') return { status: 'error', details: [t('account:refreshFailed')] };
   if (usage?.status !== 'ready')
-    return (
-      <QuotaIndicator status="unknown" details={[t(`account:${usage?.status ?? 'unsupported'}`)]} />
-    );
+    return { status: 'unknown', details: [t(`account:${usage?.status ?? 'unsupported'}`)] };
 
   const group =
     usage.groups.find(({ limitId }) => limitId === 'codex') ??
     (usage.groups.length === 1 ? usage.groups[0] : undefined);
-  return (
-    <QuotaIndicator
-      {...groupIndicator(group)}
-      source={group?.limitName ?? group?.limitId ?? undefined}
-    />
-  );
+  return {
+    ...groupIndicator(group),
+    source: group?.limitName ?? group?.limitId ?? undefined,
+  };
 }
