@@ -8,9 +8,9 @@ In an existing session, expand an entry and select **Read instructions**. Covro 
 
 已有会话中，展开技能并选择**阅读说明**，即可按当前会话的文件权限打开原始 Markdown。关闭预览会回到原来的搜索结果。尚未创建会话的草稿可以查看技能目录和路径。
 
-Discovery uses native `skills/list` from Codex 0.164.0. The gateway resolves the real server cwd and never scans the browser's filesystem or accepts a browser-supplied cwd. Unassigned drafts reserve a dedicated server directory reused by first-message creation. Conversation/project/runtime changes invalidate visible results; offline and unavailable reads retain a refresh entry point.
+Discovery uses the native Codex `skills/list` request. The gateway resolves the real server cwd and never scans the browser's filesystem or accepts a browser-supplied cwd. Unassigned drafts reserve a dedicated server directory reused by first-message creation. Conversation/project/runtime changes invalidate visible results; offline and unavailable reads retain a refresh entry point.
 
-技能发现使用 Codex 0.164.0 原生 `skills/list`。网关解析服务器真实 cwd，不扫描浏览器本机，也不接受浏览器传入任意 cwd。未关联项目的草稿预留独立服务器目录，首条消息创建时沿用。切换会话、项目或运行实例后旧结果立即失效；离线或不可用时保留刷新入口。
+技能发现使用 Codex 原生 `skills/list`。网关解析服务器真实 cwd，不扫描浏览器本机，也不接受浏览器传入任意 cwd。未关联项目的草稿预留独立服务器目录，首条消息创建时沿用。切换会话、项目或运行实例后旧结果立即失效；离线或不可用时保留刷新入口。
 
 ## Explicit references / 显式引用
 
@@ -26,9 +26,15 @@ First messages and subsequent idle-conversation messages send `$<name>` text plu
 
 首条消息和已有空闲会话均发送 `$<name>` 文本及原生 `{ type: "skill", name, path }`。网关发送前刷新同一原生发现源，拒绝不可用或禁用项、变化的 cwd、缺失标记和任意主机路径。普通字面量 `$`、无匹配或取消选择均保持可编辑文本；slash 命令不能携带已选引用。
 
-Protocol: [official App Server skills](https://learn.chatgpt.com/docs/app-server) and [0.164.0 steering implementation](https://github.com/openai/codex/blob/rust-v0.164.0/codex-rs/app-server/src/request_processors/turn_processor.rs). A real 0.164.0 turn/start smoke test selected the second of two same-name probe skills and received only that path's hidden instruction marker. Although the steering schema maps skill items through `V2UserInput::into_core`, a separate real active-steering test did not inject the selected skill's instructions. Covro therefore blocks active submissions containing selected skill references, with an explicit message, and retains the draft until the current task ends. The gateway also rejects such requests before dispatch; ordinary text/image steering remains available.
+If a task is already running, the composer preserves your draft. Wait for the task to finish and send the draft yourself to use the selected skills. To send a follow-up immediately, remove the skill references. Text and images can still be sent. The gateway rejects active submissions with selected skills before dispatch (HTTP 409, `SKILL_STEER_UNSUPPORTED`).
 
-真实 0.164.0 的 turn/start 验证已确认同名技能的第二个实际路径生效；但运行中 turn/steer 虽接受 skill 输入项，独立真机验证没有注入其指令。因此运行中携带已选技能引用时明确提示等待任务结束，并保留草稿；网关在派发前也拒绝这类请求。普通文本/图片追加仍可使用。
+任务运行期间，输入框会保留草稿。要使用选中的技能，请等任务结束后手动发送。要立即追加文字或图片，可以先移除选中的技能。网关会在派发前拒绝带技能引用的追加请求（HTTP 409，`SKILL_STEER_UNSUPPORTED`）。
+
+**Verification history / 历史验证记录**
+
+In isolated tests of Codex 0.164.0 and 0.178.0, `turn/start` included the selected skill instructions. An active `turn/steer` accepted the follow-up without including those instructions. See the [App Server documentation](https://learn.chatgpt.com/docs/app-server) and the [0.164.0 implementation](https://github.com/openai/codex/blob/rust-v0.164.0/codex-rs/app-server/src/request_processors/turn_processor.rs).
+
+在 Codex 0.164.0 和 0.178.0 的隔离验证中，`turn/start` 带入了选中技能的指令。运行时通过 `turn/steer` 追加的文字能送达，但技能指令没有带入。这两个版本号只记录当时的测试环境。
 
 Workspace file references use a separate `@` picker and path-text protocol, and can accompany text/image steering. See [file references / 文件引用](file-references.md).
 

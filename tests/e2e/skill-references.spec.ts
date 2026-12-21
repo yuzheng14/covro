@@ -41,7 +41,10 @@ test('submits exact skill identity on first and existing messages while preservi
   await choose(page, 0);
   await input(page).pressSequentially('continue');
   await expect(page.getByRole('button', { name: '追加要求', exact: true })).toBeDisabled();
-  await expect(page.locator('.composer-region')).toContainText('请等待当前任务结束');
+  await expect(page.locator('.composer-region')).toContainText(
+    '当前任务还在运行。请等任务结束后再发送，或移除所选技能后立即追加消息。',
+  );
+  await expect(page.locator('.composer-region')).not.toContainText(/Codex \d+\.\d+/);
   await page.getByRole('button', { name: '中断', exact: true }).click();
   await expect(page.getByRole('button', { name: '发送任务', exact: true })).toBeEnabled();
   const continued = page.waitForRequest(
@@ -52,6 +55,51 @@ test('submits exact skill identity on first and existing messages while preservi
   await expect(input(page)).toHaveValue('');
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
 });
+test('rejects active skill references at the gateway and lets the user remove them to send text', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await input(page).fill('[approval] review');
+  const started = page.waitForRequest('**/api/threads/*/turns');
+  await input(page).press('Enter');
+  const thread = (await started).url().replace(/\/turns$/, '');
+  await expect(page.locator('.action-card')).toBeVisible();
+  await expect(input(page)).toHaveValue('');
+  await choose(page);
+  const current = await (await request.get(thread)).json();
+  const rejected = await request.post(thread + '/steer', {
+    headers: { Origin: new URL(thread).origin },
+    data: {
+      clientOperationId: crypto.randomUUID(),
+      expectedTurnId: current.turns.at(-1).id,
+      text: await input(page).inputValue(),
+      skills: [
+        {
+          name: 'review-code',
+          cwd: current.cwd,
+          path: await selectedSkills(page).getAttribute('data-skill-path'),
+        },
+      ],
+    },
+  });
+  expect(rejected.status()).toBe(409);
+  const { error } = await rejected.json();
+  expect(error.code).toBe('SKILL_STEER_UNSUPPORTED');
+  expect(error.message).toContain('remove the selected skills');
+  expect(error.message).not.toMatch(/\d+\.\d+\.\d+/);
+  await input(page).press('Backspace');
+  await expect(selectedSkills(page)).toHaveCount(0);
+  await input(page).fill('continue');
+  const sent = page.waitForRequest('**/api/threads/*/steer');
+  await input(page).press('Enter');
+  const data = (await sent).postDataJSON();
+  expect(data.text).toBe('continue');
+  expect(data.skills ?? []).toEqual([]);
+  await expect(input(page)).toHaveValue('');
+});
+
 test('isolates project and conversation drafts and removes both marker and identity', async ({
   page,
 }) => {
