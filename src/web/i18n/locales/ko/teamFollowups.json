@@ -53,5 +53,18 @@
   "context": "배경",
   "impact": "영향",
   "recommendation": "제안",
-  "original": "원래 질문"
+  "original": "원래 질문",
+  "inboxTitle": "리더 받은편지함 · {{n}}",
+  "inboxHistory": "처리 내역",
+  "inbox_question": "내부 질문",
+  "inbox_collaboration": "협업 요청",
+  "inbox_result": "자료",
+  "inbox_pending": "리더 확인 대기",
+  "inbox_claimed": "담당 중",
+  "inbox_needs_info": "멤버의 추가 정보 대기",
+  "inbox_kept": "참고용으로 보관",
+  "inbox_forwarded": "사용자 결정 대기",
+  "inbox_shared": "사용자에게 공유됨",
+  "inbox_answered": "답변 완료",
+  "inbox_withdrawn": "철회됨"
 }

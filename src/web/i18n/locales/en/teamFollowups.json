@@ -53,5 +53,18 @@
   "context": "Background",
   "impact": "Impact",
   "recommendation": "Recommendation",
-  "original": "Original question"
+  "original": "Original question",
+  "inboxTitle": "Leader inbox · {{n}}",
+  "inboxHistory": "Activity",
+  "inbox_question": "Question",
+  "inbox_collaboration": "Coordination",
+  "inbox_result": "Material",
+  "inbox_pending": "Awaiting leader",
+  "inbox_claimed": "Claimed",
+  "inbox_needs_info": "Awaiting member details",
+  "inbox_kept": "Kept for reference",
+  "inbox_forwarded": "Awaiting user",
+  "inbox_shared": "Shared with user",
+  "inbox_answered": "Answered",
+  "inbox_withdrawn": "Withdrawn"
 }

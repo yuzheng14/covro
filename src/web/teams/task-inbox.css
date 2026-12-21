@@ -1,0 +1,82 @@
+.ti-inbox {
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.ti-inbox summary {
+  cursor: pointer;
+  color: var(--accent);
+  width: fit-content;
+  padding-block: 10px;
+}
+.ti-inbox > section {
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--border);
+}
+.ti-inbox > section:last-child {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+.ti-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.ti-state {
+  border-radius: 6px;
+  padding: 2px 7px;
+  background: var(--surface-muted);
+}
+.ti-inbox :is([data-state='pending'], [data-state='needs_info']) .ti-state {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.ti-inbox [data-state='claimed'] .ti-state {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.ti-inbox p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-size: 14px;
+  color: var(--text);
+}
+.ti-inbox .ti-note {
+  color: var(--text-secondary);
+  border-inline-start: 2px solid var(--control-border);
+  padding-inline-start: 10px;
+}
+.ti-line > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 0;
+  border: none;
+  color: var(--accent);
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.ti-line > button:disabled {
+  color: var(--muted);
+}
+.ti-line > button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.ti-history[open] {
+  width: 100%;
+}
+.ti-history ol {
+  margin: 0;
+  padding-inline-start: 22px;
+}
+.ti-history li {
+  margin-block-end: 12px;
+}
+@media (pointer: coarse) {
+  .ti-inbox :is(summary, button) {
+    min-height: 44px;
+  }
+}

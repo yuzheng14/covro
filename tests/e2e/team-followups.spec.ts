@@ -539,6 +539,11 @@ test('keeps user answers, audience and handoff state across reloads with a fixtu
   const preview = page.locator('.tf-question');
   await expect(preview).toHaveCount(0);
   await page.locator('.tb-row').click();
+  const inbox = page.locator('.ti-inbox');
+  await inbox.locator(':scope > summary').press('Enter');
+  await expect(inbox).toContainText('待负责人查收');
+  await expect(inbox).toContainText('封面底色？');
+  expect(writes).toEqual(['updateTeam']);
   const detail = page.locator('.tf-task-decision');
   await detail.locator('summary').first().click();
   await detail.getByRole('button', { name: '交给用户决定' }).click();
@@ -578,6 +583,12 @@ test('keeps user answers, audience and handoff state across reloads with a fixtu
     ['蓝色', 'user'],
     ['绿色', 'user'],
   ]);
+  await page.locator('.tb-row').click();
+  await inbox.locator(':scope > summary').click();
+  await expect(inbox).toContainText('决定待接手');
+  await inbox.locator('.ti-history > summary').click();
+  await expect(inbox.locator('li')).toHaveCount(3);
+  await expect(inbox.locator('li').last()).toContainText('绿色');
   expect(writes).toEqual([
     'updateTeam',
     'setWaitingAudience',

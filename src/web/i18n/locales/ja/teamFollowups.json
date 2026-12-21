@@ -53,5 +53,18 @@
   "context": "背景",
   "impact": "影響",
   "recommendation": "提案",
-  "original": "元の質問"
+  "original": "元の質問",
+  "inboxTitle": "リーダーの受信箱（{{n}}）",
+  "inboxHistory": "対応履歴",
+  "inbox_question": "質問",
+  "inbox_collaboration": "協力依頼",
+  "inbox_result": "資料",
+  "inbox_pending": "確認待ち",
+  "inbox_claimed": "対応中",
+  "inbox_needs_info": "メンバーの補足待ち",
+  "inbox_kept": "参考資料として保管",
+  "inbox_forwarded": "ユーザーの判断待ち",
+  "inbox_shared": "ユーザーに共有済み",
+  "inbox_answered": "回答済み",
+  "inbox_withdrawn": "取り下げ済み"
 }
