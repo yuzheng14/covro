@@ -1,0 +1,208 @@
+.tb-forest {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  align-items: start;
+}
+.tb-root {
+  min-width: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 14px;
+  padding: 0 16px 6px;
+}
+.tb-root[data-expanded] {
+  grid-column: 1/-1;
+}
+.tb-root > .tb-task:first-child {
+  border-top: 0;
+}
+.tb-root .tb-task:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.tb-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tb-heading .tb-pencil {
+  width: 36px;
+  padding: 0;
+  min-height: 40px;
+  flex: none;
+  border-radius: 8px;
+}
+.tb-heading .tb-pencil svg {
+  right: 9px;
+  top: 13px;
+}
+.tb-root > article:first-child .tb-heading strong {
+  font-size: 17px;
+}
+.tb-toggle,
+.tb-metrics button,
+.tb-target {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  padding: 0;
+  border-radius: 7px;
+}
+.tb-toggle {
+  flex: 1;
+  padding-block: 12px;
+}
+.tb-toggle:hover strong,
+.tb-target:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tb-target {
+  color: var(--accent);
+}
+.tb-metrics {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.tb-buckets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-block: 6px;
+}
+.tb-buckets button {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: start;
+  text-align: center;
+  gap: 2px;
+  padding: 6px 2px;
+}
+.tb-buckets b {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.tb-metrics button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.tb-buckets button:disabled b {
+  color: var(--muted);
+}
+.tb-progress,
+.tb-signals,
+.tb-signals button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-progress progress {
+  appearance: none;
+  background: var(--surface-muted);
+  color: var(--accent);
+  border: none;
+  border-radius: 4px;
+  overflow: hidden;
+  height: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.tb-progress progress::-webkit-progress-bar {
+  background: var(--surface-muted);
+}
+.tb-progress progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 4px;
+}
+.tb-progress progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.tb-progress button {
+  padding: 4px 5px;
+}
+.tb-signals:not(:empty) {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-block: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.tb-signals button {
+  padding: 6px 8px;
+  gap: 5px;
+}
+.tb-signals [data-kind='questions'] {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.tb-signals [data-kind='deliveries'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.tb-metrics button:hover:not(:disabled),
+.tb-heading .tb-pencil:hover,
+.tb-metrics button[aria-pressed='true'] {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+.tb-matches {
+  display: grid;
+  padding: 6px 10px;
+  background: var(--surface-muted);
+  border-radius: 8px;
+  margin-top: 8px;
+}
+.tb-matches .tb-bar button {
+  padding: 6px;
+  display: grid;
+}
+.tb-matches > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding-block: 8px;
+}
+.tb-matches > button b {
+  grid-column: 1;
+  font-weight: 500;
+  color: var(--text);
+}
+.tb-matches > button svg {
+  grid-column: 2;
+  grid-row: 1/3;
+  align-self: center;
+}
+.tb-matches > button:hover span {
+  color: var(--accent);
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  .tb-forest {
+    gap: 10px;
+  }
+  .tb-root {
+    padding-inline: 10px;
+  }
+  .tb-signals button {
+    min-height: 38px;
+  }
+  .tb-buckets {
+    font-size: 12px;
+    margin-block: 2px;
+  }
+  .tb-toggle {
+    padding-block: 8px;
+  }
+
+  .tb-signals:not(:empty) {
+    padding-top: 4px;
+  }
+}

@@ -1,22 +1,41 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { TeamTask, TeamTaskStatus } from '../../shared/teams';
 import { Button } from '../components/ui/button';
 import { t } from '../i18n';
+import { unmetPrerequisites } from '../../shared/team-plan';
+import { DispatchChoice, type Handoff } from './TaskDispatch';
+import { TaskPlanFields, WaitingOptions } from './TaskPlanFields';
+import { taskPlanError } from './task-plan';
 import { BoardDialog } from './BoardDialog';
 import { label, memberName, taskChange, taskDraft, type TeamBoardProps } from './board';
 
 export function TaskEditor({
   team,
   task,
+  parentTaskId,
+  onDispatch,
+  onParentSaved,
   onCommand,
   onClose,
   onReload,
 }: Pick<TeamBoardProps, 'team' | 'onCommand'> & {
   task?: TeamTask;
+  parentTaskId?: string;
+  onParentSaved: (id: string) => void;
+  onDispatch: (handoff: Handoff) => void;
   onClose: () => void;
   onReload: (task: TeamTask) => void;
 }) {
-  const [draft, setDraft] = useState(() => taskDraft(task));
+  const [draft, setDraft] = useState(() => taskDraft(task, parentTaskId));
+  const [handoff, setHandoff] = useState(false);
+  const [registered, setRegistered] = useState(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const pending = useRef(false);
@@ -28,9 +47,19 @@ export function TaskEditor({
   const latest = task && team.tasks.find((t) => t.id === task.id);
   const stale = task && latest?.version !== task.version;
   const change = taskChange(team.id, task, draft);
-  const disabled = !change || !!stale || !!unavailable || busy;
+  const problem = taskPlanError(team, latest ?? task, draft);
+  const choice = (!task || reassigned) && assigned && !unavailable;
+  const reason = task?.deferredUntil
+    ? label('deferred')
+    : unmetPrerequisites(new Map(team.tasks.map((item) => [item.id, item])), draft.dependencies)
+          .length
+      ? label('dispatchBlocked')
+      : undefined;
+  const sending = choice && handoff && !reason;
+  const disabled = registered || !!problem || !change || !!stale || !!unavailable || busy;
   function edit(patch: Partial<typeof draft>) {
     setFailed(false);
+    if ('assigneeThreadId' in patch || 'dependencies' in patch) setHandoff(false);
     setDraft({ ...draft, ...patch });
   }
   async function save() {
@@ -41,7 +70,23 @@ export function TaskEditor({
     try {
       const body = JSON.stringify(change);
       if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() };
-      await onCommand({ ...change, requestKey: attempt.current.key });
+      const receipt = await onCommand({ ...change, requestKey: attempt.current.key });
+      if (!mounted.current) return;
+      if (sending && assigned) {
+        if (
+          !receipt.taskId ||
+          receipt.teamId !== team.id ||
+          receipt.requestKey !== attempt.current.key ||
+          (task && receipt.taskId !== task.id) ||
+          receipt.type !== change.type
+        ) {
+          setRegistered(true);
+          return;
+        }
+        onDispatch({ taskId: receipt.taskId, version: receipt.version, owner: assigned });
+      }
+      if (draft.parentTaskId && draft.parentTaskId !== task?.parentTaskId)
+        onParentSaved(draft.parentTaskId);
       onClose();
     } catch {
       setFailed(true);
@@ -58,7 +103,7 @@ export function TaskEditor({
           void save();
         }}
       >
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || registered}>
           <label>
             {label('title')}
             <textarea
@@ -67,6 +112,15 @@ export function TaskEditor({
               maxLength={300}
               value={draft.title}
               onChange={(e) => edit({ title: e.target.value })}
+            />
+          </label>
+          <label>
+            {label('deliverable')}
+            <textarea
+              rows={2}
+              maxLength={2000}
+              value={draft.deliverable}
+              onChange={(e) => edit({ deliverable: e.target.value })}
             />
           </label>
           <label className={task && !reassigned ? 'tb-half' : undefined}>
@@ -118,7 +172,13 @@ export function TaskEditor({
                   value={draft.kind}
                   onChange={(e) => edit({ kind: e.target.value === 'user' ? 'user' : 'other' })}
                 >
-                  <option value="user">{label('user')}</option>
+                  <option value="user">
+                    {label(
+                      task?.waiting?.kind === 'user' && task.waiting.audience !== 'user'
+                        ? 'awaitLeader'
+                        : 'user',
+                    )}
+                  </option>
                   <option value="other">{label('other')}</option>
                 </select>
               </label>
@@ -143,6 +203,7 @@ export function TaskEditor({
                   onChange={(e) => edit({ reason: e.target.value })}
                 />
               </label>
+              {draft.kind === 'user' && <WaitingOptions draft={draft} edit={edit} />}
             </>
           )}
           <label>
@@ -154,15 +215,27 @@ export function TaskEditor({
               onChange={(e) => edit({ nextStep: e.target.value })}
             />
           </label>
-          {(!task || reassigned) && <p>{label('recordOnly')}</p>}
+          <TaskPlanFields team={team} task={task} draft={draft} edit={edit} />
+          {choice ? (
+            <DispatchChoice
+              checked={!!sending}
+              name={memberName(team, assigned)}
+              onChange={setHandoff}
+              reason={reason}
+            />
+          ) : (
+            (!task || reassigned) && <p>{label('recordOnly')}</p>
+          )}
+        </fieldset>
+        <div className="tb-actions">
+          {registered && <p role="alert">{label('registeredOnly')}</p>}
+          {problem && !stale && <p role="alert">{problem}</p>}
           {unavailable && <p role="alert">{label('replace')}</p>}
           {stale ? (
             <p role="alert">{label('stale')}</p>
           ) : (
             failed && <p role="alert">{label('failed')}</p>
           )}
-        </fieldset>
-        <div className="tb-actions">
           <Button variant="secondary" disabled={busy} onClick={onClose}>
             {t('common:cancel')}
           </Button>
@@ -172,7 +245,9 @@ export function TaskEditor({
             </Button>
           ) : (
             <Button type="submit" disabled={disabled}>
-              {busy ? t('common:saving') : label(task ? 'save' : 'create')}
+              {busy
+                ? t('common:saving')
+                : label(sending ? 'saveAndSend' : task ? 'save' : 'create')}
             </Button>
           )}
         </div>

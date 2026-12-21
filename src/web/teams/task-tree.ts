@@ -1,0 +1,77 @@
+import { isUserWaiting } from '../../shared/teams';
+import type { Team, TeamTask } from '../../shared/teams';
+import { unmetPrerequisites } from '../../shared/team-plan';
+import { taskRows } from './task-plan';
+
+type Row = ReturnType<typeof taskRows>[number];
+type Entry = { task: TeamTask; result?: Team['results'][number] };
+export type Category = TeamTask['status'] | 'waiting' | 'questions' | 'deliveries';
+export type TaskGroup = {
+  root: TeamTask;
+  rows: Row[];
+  groups: Record<Category, Entry[]>;
+  total: number;
+};
+
+function category(task: TeamTask, tasks: Map<string, TeamTask>): Category {
+  if (task.status === 'done' || task.status === 'cancelled') return task.status;
+  if (isUserWaiting(task.waiting)) return 'blocked';
+  if (
+    task.waiting ||
+    task.deferredUntil ||
+    task.unmetDependencies?.length ||
+    unmetPrerequisites(tasks, task.dependencies ?? []).length
+  )
+    return 'waiting';
+  return task.status;
+}
+
+// Prerequisites affect readiness only. A cross-project edge must never
+// reparent a task or count it under both releases.
+export function taskForest(team: Team, tasks: Map<string, TeamTask>) {
+  const roots: TaskGroup[] = [];
+  const owners = new Map<string, TaskGroup>();
+  for (const row of taskRows(team.tasks)) {
+    const { task, depth, children } = row;
+    if (!depth)
+      roots.push({
+        root: task,
+        rows: [],
+        total: 0,
+        groups: {
+          assigned: [],
+          in_progress: [],
+          blocked: [],
+          waiting: [],
+          done: [],
+          cancelled: [],
+          unassigned: [],
+          questions: [],
+          deliveries: [],
+        },
+      });
+    const root = roots.at(-1)!;
+    root.rows.push(row);
+    owners.set(task.id, root);
+    if (isUserWaiting(task.waiting)) root.groups.questions.push({ task });
+    if (!children.length) {
+      root.groups[category(task, tasks)].push({ task });
+      if (task.status !== 'cancelled') root.total++;
+    }
+  }
+  for (const result of team.results) {
+    if (result.audience !== 'user') continue;
+    const task = tasks.get(result.taskId);
+    if (task) owners.get(task.id)?.groups.deliveries.push({ task, result });
+  }
+  return roots;
+}
+
+export function visibleRows(rows: Row[], expanded: Set<string>) {
+  let limit = 0;
+  return rows.filter(({ task, depth }) => {
+    if (depth > limit) return false;
+    limit = depth + Number(expanded.has(task.id));
+    return true;
+  });
+}

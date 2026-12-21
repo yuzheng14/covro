@@ -1,3 +1,4 @@
+import { isUserWaiting } from '../../shared/teams';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, Plus, Users } from 'lucide-react';
 import type { Team, TeamSource } from '../../shared/teams';
@@ -9,10 +10,12 @@ import { TeamBoard } from './TeamBoard';
 import type { Teams } from './useTeams';
 
 function hasUnread(team: Team) {
-  return team.results.some((result) => result.version > result.readVersion);
+  return team.results.some(
+    (result) => result.audience === 'user' && result.version > result.readVersion,
+  );
 }
 function needsInput(team: Team) {
-  return team.tasks.some((task) => task.waiting?.kind === 'user');
+  return team.tasks.some((task) => isUserWaiting(task.waiting));
 }
 
 export function TeamsDialog({
@@ -160,7 +163,12 @@ export function TeamsDialog({
                 <span>{t('teams:manage')}</span>
               </Button>
             </div>
-            <TeamBoard team={current} onCommand={client.command} onOpenSource={openSource} />
+            <TeamBoard
+              team={current}
+              onCommand={client.command}
+              onOpenSource={openSource}
+              onRefresh={client.refresh}
+            />
           </>
         ) : (
           <div className="teams-empty">
