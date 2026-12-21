@@ -83,6 +83,7 @@ import { useConversationHistory } from './hooks/useConversationHistory';
 import { useUpdates } from './hooks/useUpdates';
 import { useShell } from './hooks/useShell';
 import { shellContext } from './lib/shell-context';
+import { usePendingApprovalFocus } from './hooks/usePendingApprovalFocus';
 import { useCompactHeader } from './hooks/useCompactHeader';
 import { useMobileInputViewport } from './hooks/useMobileInputViewport';
 import { usesMobileInput } from './lib/mobile-input';
@@ -163,6 +164,7 @@ export function App() {
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   const header = useRef<HTMLElement>(null);
   const compactHeader = useCompactHeader(header);
+  const pendingApprovalFocus = usePendingApprovalFocus(workspace.selectedId, header);
   const moreActions = useRef<HTMLButtonElement>(null);
   const diagnosticsTrigger = useRef<HTMLButtonElement>(null);
   const diagnosticsReturn = useRef<HTMLElement | null>(null);
@@ -1610,7 +1612,11 @@ export function App() {
         )}
         <div className="bottom-region">
           {actions.length > 0 && (
-            <div className="pending-actions" aria-label={t('workspace:pending_requests')}>
+            <div
+              className="pending-actions"
+              aria-label={t('workspace:pending_requests')}
+              {...pendingApprovalFocus}
+            >
               {actions.map((action) => (
                 <div className="action-recovery-group" key={action.actionId}>
                   <ActionCard
