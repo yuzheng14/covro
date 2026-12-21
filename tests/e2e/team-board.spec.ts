@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
+import { chooseSelectOption } from './helpers';
 import {
   teamCommandSchema,
   type Team,
@@ -93,7 +94,7 @@ test('registration retries use the original key, and assignment does not start w
   await page.getByRole('button', { name: 'Add task' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add task' });
   await dialog.getByRole('textbox').first().fill('  Release notes  ');
-  await dialog.getByRole('combobox').selectOption({ label: 'Editor · Unassigned · author' });
+  await chooseSelectOption(page, dialog.getByRole('combobox'), 'Editor · Unassigned · author');
   const save = dialog.getByRole('button', { name: 'Add task' });
   await save.click();
   await expect(dialog.getByRole('alert')).toBeVisible();
@@ -116,7 +117,7 @@ test('records pickup explicitly and discards a stale edit only on request', asyn
   const edit = page.getByRole('button', { name: /Edit task/ });
   await edit.click();
   const dialog = page.getByRole('dialog', { name: 'Edit task' });
-  await dialog.getByLabel('Status').selectOption('in_progress');
+  await chooseSelectOption(page, dialog.getByLabel('Status'), 'In progress');
   await dialog.getByText('Save').click();
   await expect(dialog).toHaveCount(0);
   expect(commands[0]).toMatchObject({
@@ -134,7 +135,7 @@ test('records pickup explicitly and discards a stale edit only on request', asyn
   await expect(dialog.getByLabel('Next step')).toHaveValue('Draft');
   await dialog.getByText('Open latest').click();
   await expect(dialog.getByLabel('Next step')).toHaveValue('Updated');
-  await dialog.getByLabel('Assignee').selectOption('author');
+  await chooseSelectOption(page, dialog.getByLabel('Assignee'), 'Editor · Unassigned · author');
   await dialog.getByText('Save').click();
   await expect(dialog).toHaveCount(0);
   expect(commands[1]).toEqual({
@@ -145,6 +146,33 @@ test('records pickup explicitly and discards a stale edit only on request', asyn
     assigneeThreadId: 'author',
     requestKey: expect.any(String),
   });
+});
+
+test('keyboard changes to a wait stay inside the task dialog on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const { commands } = await mount(page);
+  await page.getByRole('button', { name: /Edit task/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit task' });
+  await chooseSelectOption(page, dialog.getByLabel('Status'), 'Blocked');
+  const wait = dialog.getByRole('combobox', { name: 'Waiting for' });
+  await wait.press('Space');
+  await expect(dialog.getByRole('option', { name: 'Needs your input' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('option', { name: 'Waiting on others' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(wait).toBeFocused();
+  await dialog.getByLabel('Who can unblock this?').fill('Reviewer');
+  await dialog.getByLabel('What’s blocking this task?').fill('Review notes');
+  await dialog.getByText('Save').click();
+  await expect(dialog).toHaveCount(0);
+  expect(commands).toMatchObject([
+    {
+      type: 'updateTask',
+      expectedVersion: 4,
+      status: 'blocked',
+      waiting: { kind: 'other', target: 'Reviewer', reason: 'Review notes' },
+    },
+  ]);
 });
 
 test('opens only the original question, stops when the member becomes unavailable and clears drafts on team switch', async ({
@@ -193,6 +221,13 @@ test('opens only the original question, stops when the member becomes unavailabl
   await page.getByRole('button', { name: /Edit task/ }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByText('Save')).toBeDisabled();
+  const assignee = page.getByRole('combobox', { name: 'Assignee' });
+  await expect(assignee).toHaveText('Session unavailable');
+  await assignee.click();
+  await expect(page.getByRole('option', { name: 'Session unavailable' })).toBeDisabled();
+  await page.getByRole('option', { name: 'Unassigned', exact: true }).click();
+  await expect(assignee).toHaveText('Unassigned');
+  await expect(page.getByText('Save')).toBeEnabled();
   await render(page, { ...team, id: 'other', tasks: [] });
   await expect(page.getByRole('dialog', { name: 'Edit task' })).toHaveCount(0);
   expect(commands).toEqual([]);
@@ -260,17 +295,22 @@ test('a live revision never moves the reader, acknowledges a successor or resolv
     history: [first],
   };
   await render(page, { ...published, results: [second] });
-  await expect(dialog.getByRole('combobox')).toHaveValue('1');
+  const versions = dialog.getByRole('combobox', { name: 'Version history' });
+  await expect(versions).toHaveText('Version 1');
+  await versions.click();
+  await expect(dialog.getByRole('option', { name: 'Version 1' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(versions).toBeFocused();
   await dialog.getByText('Copy summary').click();
   await expect.poll(() => copied).toBe(first.summary);
   await render(page, { ...published, results: [{ ...second, readVersion: 1 }] });
   await expect(card).toHaveCount(1);
   await expect(card).toContainText(second.title);
   expect(commands).toHaveLength(1);
-  await dialog.getByRole('combobox').selectOption('2');
+  await chooseSelectOption(page, versions, 'Latest · v2');
   await expect(dialog.getByText('Ready')).toBeVisible();
   await expect.poll(() => commands.map((c) => c.type === 'markRead' && c.version)).toEqual([1, 2]);
-  await dialog.getByRole('combobox').selectOption('1');
+  await chooseSelectOption(page, versions, 'Version 1');
   await expect(dialog.getByText('Copy summary')).toBeVisible();
   await expect(dialog.getByRole('status')).toHaveText('Read');
   await dialog.getByText(/Open message/).click();
