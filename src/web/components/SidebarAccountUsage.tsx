@@ -1,20 +1,22 @@
+import { useEffect, useState } from 'react';
 import type { UsageGroup, UsageWindow } from '../../shared/account-usage';
 import type { SystemInfo } from '../../shared/types';
 import {
   formatQuotaDuration,
   formatQuotaPercent,
   formatQuotaRemaining,
+  formatQuotaReset,
   quotaCredits,
   quotaSpendDetails,
   remainingQuotaPercent,
 } from '../lib/account-usage';
-import { formatDate, t } from '../i18n';
+import { t } from '../i18n';
 import { ControlHint } from './ControlHint';
 import './sidebar-account-usage.css';
 
 type Ring = {
   label: string;
-  description: string;
+  resetsAt: number | null;
   remaining: number | null;
 };
 type UsageIndicator =
@@ -59,6 +61,38 @@ function QuotaRing({ ring, inner }: { ring: Ring; inner: boolean }) {
   );
 }
 
+function useQuotaClock(outer?: number | null, inner?: number | null) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (outer == null && inner == null) return;
+    let timer: number | undefined;
+    function tick() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      const time = Date.now();
+      setNow(time);
+      // Each window crosses minute boundaries at its own offset. Wake just
+      // after the next boundary, or at expiry, without polling the account.
+      const delays = [outer, inner].flatMap((seconds) => {
+        if (seconds == null || !Number.isFinite(seconds)) return [];
+        const left = seconds * 1000 - time;
+        if (left <= 0) return [];
+        return left < 60_000 ? left : (left % 60_000) + 1;
+      });
+      if (delays.length) timer = window.setTimeout(tick, Math.min(...delays));
+    }
+    tick();
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('pageshow', tick);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('pageshow', tick);
+    };
+  }, [outer, inner]);
+  return { now, refresh: () => setNow(Date.now()) };
+}
+
 export function SidebarAccountUsage({
   system,
   offline,
@@ -71,6 +105,7 @@ export function SidebarAccountUsage({
   onOpen: () => void;
 }) {
   const { rings, status, details, source, credits } = usageIndicator(system, offline);
+  const { now, refresh } = useQuotaClock(rings?.[0].resetsAt, rings?.[1]?.resetsAt);
   const values = rings?.flatMap(({ remaining }) => (remaining === null ? [] : [remaining]));
   const tightest = values?.length ? Math.min(...values) : null;
   const badge = tightest === 0 ? credits?.badge : undefined;
@@ -90,7 +125,14 @@ export function SidebarAccountUsage({
               <strong>{source ?? title}</strong>
               {rings.map((ring) => (
                 <span key={ring.label}>
-                  {ring.label} · {ring.description}
+                  {ring.label} · {formatQuotaRemaining(ring.remaining)}
+                  {ring.remaining === 0 && (
+                    <>
+                      {' '}
+                      · <span className="quota-exhausted">{t('account:exhausted')}</span>
+                    </>
+                  )}{' '}
+                  · <span className="quota-reset">{formatQuotaReset(ring.resetsAt, now)}</span>
                 </span>
               ))}
             </>
@@ -107,6 +149,8 @@ export function SidebarAccountUsage({
         aria-label={title}
         aria-haspopup="dialog"
         onClick={onOpen}
+        onPointerEnter={refresh}
+        onFocus={refresh}
         data-exhausted={tightest === 0 || undefined}
       >
         {rings ? (
@@ -139,18 +183,7 @@ function windowRing(window: UsageWindow, fallbackLabel: string, ringLabel?: stri
   const remaining = remainingQuotaPercent(window);
   return {
     label: ringLabel ? `${ringLabel} · ${duration}` : duration,
-    description: [
-      formatQuotaRemaining(remaining),
-      ...(remaining === 0 ? [t('account:exhausted')] : []),
-      window.resetsAt == null
-        ? t('account:resetUnknown')
-        : t('account:resetsAt', {
-            time: formatDate(new Date(window.resetsAt * 1000), {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            }),
-          }),
-    ].join(' · '),
+    resetsAt: window.resetsAt,
     remaining,
   };
 }

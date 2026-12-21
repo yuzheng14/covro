@@ -478,3 +478,141 @@ test('a long balance stays readable in all locales and does not cover the settin
   await expect(button).toHaveText('!');
   await expect(button).not.toHaveAccessibleDescription(new RegExp(amount));
 });
+
+test('each ring counts down while focused, then waits for a new snapshot after expiry', async ({
+  page,
+  request,
+}) => {
+  const start = Date.parse('2027-01-01T15:59:00Z');
+  await page.clock.install({ time: start });
+  await controlRuntime(request, {
+    accountUsage: {
+      account,
+      limits: {
+        rateLimits: {
+          primary: { ...hourWindow, usedPercent: 64, resetsAt: start / 1000 + 105 },
+          secondary: { ...weekWindow, usedPercent: 100, resetsAt: start / 1000 + 150 },
+          credits: { balance: '128.5' },
+        },
+      },
+    },
+  });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await navigationToggle(page).click();
+  await page.locator('.navigation-theme').focus();
+  await page.keyboard.press('Tab');
+  const button = indicator(page);
+  await expect(button).toBeFocused();
+  await expect(tooltip(page)).toContainText(
+    /外环.*7天.*剩余 0%.*2分钟后重置.*内环.*5小时.*剩余 36%.*1分钟后重置/,
+  );
+  await page.clock.pauseAt(start + 60_000);
+  await expect(tooltip(page)).toContainText(/外环.*1分钟后重置.*内环.*即将重置/);
+  await page.clock.fastForward(45_000);
+  await expect(tooltip(page)).toContainText(/外环.*即将重置.*内环.*重置时间已过/);
+  await expect(button).toHaveAccessibleDescription(/即将重置.*重置时间已过.*Credits 剩余 128.5/);
+  await page.clock.fastForward(45_000);
+  await expect(tooltip(page)).toContainText(/外环.*重置时间已过.*内环.*重置时间已过/);
+  await expect(button).toHaveAttribute('data-exhausted', 'true');
+  await expect(button.locator('.sidebar-quota-fill')).toHaveAttribute('stroke-dasharray', '36 100');
+  await expect(tooltip(page)).not.toContainText(/已恢复|2027|GMT|-[0-9]/);
+});
+
+test('reopening a single ring and restoring the tab refresh elapsed time without a quota read', async ({
+  page,
+  request,
+}) => {
+  const start = Date.parse('2026-12-31T23:59:00Z');
+  await page.clock.setFixedTime(start);
+  await controlRuntime(request, {
+    accountUsage: {
+      account,
+      limits: {
+        rateLimits: {
+          secondary: { ...weekWindow, usedPercent: 100, resetsAt: start / 1000 + 7200 },
+        },
+      },
+    },
+  });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const button = indicator(page);
+  const reads: string[] = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/account/usage') reads.push(r.url());
+  });
+  await button.hover();
+  await expect(tooltip(page)).toContainText(/7天.*约 2小时后重置/);
+  // Move through and out of the hover corridor between the button and hint.
+  await page.mouse.move(600, 120, { steps: 8 });
+  await expect(tooltip(page)).toHaveCount(0);
+  await page.clock.setFixedTime(start + 4_800_000);
+  await button.hover();
+  await expect(tooltip(page)).toContainText('约 40分钟后重置');
+  await page.clock.setFixedTime(start + 7_160_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(tooltip(page)).toContainText('即将重置');
+  await page.clock.setFixedTime(start + 7_200_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await expect(button).toHaveAccessibleDescription(/剩余 0%.*重置时间已过/);
+  expect(reads).toEqual([]);
+});
+
+test('all four locales expose relative times on narrow screens and precise times in Account', async ({
+  page,
+  request,
+}) => {
+  const start = Date.parse('2026-12-31T23:59:27Z');
+  await page.clock.setFixedTime(start);
+  const shortReset = start / 1000 + 7200;
+  const longReset = start / 1000 + 345600;
+  await controlRuntime(request, {
+    accountUsage: {
+      account,
+      limits: {
+        rateLimits: {
+          primary: { ...hourWindow, usedPercent: 64, resetsAt: shortReset },
+          secondary: { ...weekWindow, usedPercent: 100, resetsAt: longReset },
+          credits: { balance: '128.5' },
+        },
+      },
+    },
+  });
+  await page.setViewportSize({ width: 320, height: 620 });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  for (const [locale, days, hours] of [
+    ['en', 'Resets in about 4 days', 'Resets in about 2 hours'],
+    ['ja', '約4 日後にリセット', '約2 時間後にリセット'],
+    ['ko', '약 4일 후 초기화', '약 2시간 후 초기화'],
+    ['zh-Hans', '约 4天后重置', '约 2小时后重置'],
+  ] as const) {
+    await selectInterfaceLocale(page, locale);
+    const button = indicator(page);
+    await page.locator('.navigation-theme').focus();
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    await expect(tooltip(page)).toBeInViewport({ ratio: 1 });
+    await expect(tooltip(page)).toContainText(days);
+    await expect(tooltip(page)).toContainText(hours);
+    await expect(button).toHaveAccessibleDescription(new RegExp(days + '.*' + hours + '.*128'));
+    await expect(button).not.toHaveAccessibleDescription(/128\.5.*128\.5/);
+    await expect(tooltip(page)).not.toContainText(/2026|2027|\d+:\d+/);
+    await page.keyboard.press('Enter');
+    const exact = await page.evaluate(
+      (times) =>
+        times.map((time) =>
+          new Intl.DateTimeFormat(document.documentElement.lang, {
+            dateStyle: 'medium',
+            timeStyle: 'long',
+          }).format(time * 1000),
+        ),
+      [shortReset, longReset],
+    );
+    const resets = page.locator('.account-dialog .account-reset');
+    await expect(resets.first()).toContainText(exact[0]!);
+    await expect(resets.last()).toContainText(exact[1]!);
+    await page.keyboard.press('Escape');
+  }
+});

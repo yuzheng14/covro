@@ -5,6 +5,14 @@
 .sidebar-quota-tooltip {
   pointer-events: none;
 }
+.tooltip-content.sidebar-quota-tooltip {
+  max-width: min(360px, var(--radix-tooltip-content-available-width));
+}
+.quota-exhausted,
+.quota-reset {
+  display: inline-block;
+  max-width: 100%;
+}
 .sidebar-quota {
   display: flex;
   justify-content: center;
