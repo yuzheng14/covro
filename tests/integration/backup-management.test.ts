@@ -252,6 +252,7 @@ it('restores Teams with its switch, receipts, history and read position but no e
         name: 'Release',
         leaderThreadId: 'release',
         memberThreadIds: [],
+        memberRoles: [{ threadId: 'release', role: 'Editor' }],
       },
       members,
     ).teamId!;
@@ -262,12 +263,14 @@ it('restores Teams with its switch, receipts, history and read position but no e
         teamId,
         requestKey: 'plan',
         title: 'Plan',
+        deliverable: 'Release notes',
         assigneeThreadId: 'release',
       },
       members,
     ).taskId!;
     const publish = {
       type: 'publishResult',
+      audience: 'user',
       teamId,
       taskId,
       requestKey: 'first',
@@ -284,6 +287,49 @@ it('restores Teams with its switch, receipts, history and read position but no e
       { ...publish, resultId, expectedVersion: 1, requestKey: 'second', summary: 'Update' },
       members,
     );
+    teams.execute(
+      agent,
+      {
+        type: 'updateTask',
+        teamId,
+        taskId,
+        expectedVersion: 1,
+        requestKey: 'ask',
+        status: 'blocked',
+        waiting: { kind: 'user', reason: 'Include mobile?', options: ['Yes', 'No'] },
+      },
+      members,
+    );
+    teams.execute(user, {
+      type: 'decideTask',
+      teamId,
+      taskId,
+      expectedVersion: 2,
+      requestKey: 'decide',
+      answer: 'Yes',
+    });
+    const dispatch = {
+      type: 'dispatchTask',
+      teamId,
+      taskId,
+      expectedVersion: 3,
+      requestKey: 'dispatch',
+    } as const;
+    const reservation = teams.reserveDispatch(user, dispatch, members);
+    teams.execute(
+      agent,
+      {
+        type: 'createTask',
+        requestKey: 'subtask',
+        title: 'Review',
+        teamId,
+        parentTaskId: taskId,
+        assigneeThreadId: 'release',
+        deferredUntil: '2028-02-22',
+        evidence: [{ milestone: 'merged', url: 'https://example.org/review' }],
+      },
+      members,
+    );
     const view = teams.read(user);
     const manifest = await store.create({ id: 'teams', trigger: 'manual' });
     expect(manifest.files.map((file) => file.name).sort()).toEqual(['app.sqlite', 'config.json']);
@@ -293,9 +339,9 @@ it('restores Teams with its switch, receipts, history and read position but no e
       enabled: false,
       expectedVersion: view.version,
     });
-    return { view, publish, receipt };
+    return { view, publish, receipt, dispatch, reservation };
   };
-  const { view, publish, receipt } = await prepare().finally(db.close);
+  const { view, publish, receipt, dispatch, reservation } = await prepare().finally(db.close);
   await rm(filePath);
   await restoreBackup(store, 'teams', 'teams');
   const copy = openDatabase(filename);
@@ -306,7 +352,12 @@ it('restores Teams with its switch, receipts, history and read position but no e
     expect(restored.read(user).teams[0]?.results[0]).toMatchObject({
       version: 2,
       readVersion: 1,
-      history: [{ version: 1, filePath }],
+      audience: 'user',
+      history: [{ version: 1, filePath, audience: 'user' }],
+    });
+    expect(restored.reserveDispatch(user, dispatch, members)).toEqual({
+      ...reservation,
+      replayed: true,
     });
     expect(restored.execute(agent, publish, members)).toEqual({ ...receipt, replayed: true });
     await expect(readFile(filePath)).rejects.toMatchObject({ code: 'ENOENT' });

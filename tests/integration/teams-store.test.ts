@@ -188,6 +188,14 @@ it('binds role, current assignment and verified identity before returning any ol
 
 it('keeps waiting, delivery and per-revision reads independent across clients', () => {
   const { store, run, filename, teamId, patch, publish } = release();
+  run(user, {
+    type: 'updateTeam',
+    ...roster,
+    leaderThreadId: 'worker',
+    expectedVersion: 1,
+    requestKey: 'lead-worker',
+    teamId,
+  });
   const other = openDatabase(filename);
   cleanup.push(other.close);
   const phone = new TeamsStore(other.database);
@@ -213,7 +221,7 @@ it('keeps waiting, delivery and per-revision reads independent across clients', 
   expect(() => phone.execute(owner, { ...patch, requestKey: 'stale' }, directory)).toThrowError(
     expect.objectContaining({ code: 'TEAM_VERSION_CONFLICT' }),
   );
-  const first = { ...publish, expectedTaskVersion: 2 };
+  const first = { ...publish, expectedTaskVersion: 2, audience: 'user' as const };
   const receipt = run(owner, first);
   const resultId = receipt.resultId!;
   expect(phone.execute(owner, first, directory)).toEqual({ ...receipt, replayed: true });
@@ -244,6 +252,7 @@ it('keeps waiting, delivery and per-revision reads independent across clients', 
       taskId: patch.taskId,
       title: first.title,
       summary: 'Revised',
+      audience: 'user',
       version: 2,
       readVersion: 1,
       source: { threadId: 'worker', projectId: 'two' },
@@ -252,6 +261,7 @@ it('keeps waiting, delivery and per-revision reads independent across clients', 
           version: 1,
           title: first.title,
           summary: first.summary,
+          audience: 'user',
           filePath: first.filePath,
           url: first.url,
           source: { threadId: 'worker', projectId: 'two' },
@@ -265,7 +275,7 @@ it('keeps waiting, delivery and per-revision reads independent across clients', 
   run(user, { ...read, requestKey: 'late' });
   expect(after).toMatchObject({ unreadCount: 0, waitingCount: 1 });
   expect(store.status()).toEqual(after);
-  expect(store.read(lead).teams[0]?.tasks[0]).toMatchObject({
+  expect(store.read(user).teams[0]?.tasks[0]).toMatchObject({
     status: 'blocked',
     version: 2,
     waiting: blocked.waiting,
@@ -343,11 +353,11 @@ it('isolates five assignments and keeps twenty progress writes out of session in
   for (const { actor, id } of jobs) {
     const view = store.read(actor);
     expect(view.teams[0]?.tasks.map((task) => task.id)).toEqual([id]);
-    expect(view.unreadCount).toBe(id === taskId ? 1 : 0);
+    expect(view.unreadCount).toBe(0);
     expect(view.teams[0]?.tasks[0]).toMatchObject({ version: 6, status: 'in_progress' });
   }
   expect(store.read(lead).teams[0]?.tasks).toHaveLength(5);
-  expect(store.read(user).unreadCount).toBe(1);
+  expect(store.read(user).unreadCount).toBe(0);
   for (const name of [
     'session_messages',
     'operations',
@@ -403,7 +413,7 @@ it('rejects stale membership edits, identity substitution and references across 
   const [firstTeam, secondTeam] = store.read(lead).teams;
   expect(firstTeam).toMatchObject({ version: 2, leaderThreadId: 'other', tasks: [], results: [] });
   expect(secondTeam?.tasks.map((t) => t.id)).toEqual([otherTask]);
-  expect(store.status().unreadCount).toBe(1);
+  expect(store.status().unreadCount).toBe(0);
 });
 
 it('distinguishes a lost creation receipt from a fresh command and ignores unchanged patches', () => {
@@ -489,4 +499,160 @@ it('limits implicit report locations to the verified member and falls back to th
     anchor,
   );
   expect(location()).toBeUndefined();
+});
+
+it('keeps role descriptions scoped to visible members and separate from permissions', () => {
+  const { run, store, teamId, assign, records } = release();
+  const role = { threadId: 'worker', role: 'Leader', responsibility: 'Private review' };
+  const update = {
+    type: 'updateTeam',
+    teamId,
+    ...roster,
+    memberRoles: [role, { threadId: 'other', role: 'Reviewer' }],
+    requestKey: 'roles',
+    expectedVersion: 1,
+  } as const;
+  const command = { ...update, memberRoles: [...update.memberRoles] };
+  const denied = expect.objectContaining({ code: 'TEAM_FORBIDDEN' });
+  expect(() => run(lead, command)).toThrowError(denied);
+  expect(() =>
+    run(user, { ...command, memberRoles: [{ ...role, threadId: 'unknown' }] }),
+  ).toThrowError(expect.objectContaining({ code: 'TEAM_INVALID' }));
+  expect(run(user, command).version).toBe(2);
+  expect(store.read(owner).teams[0]?.memberRoles).toEqual([role]);
+  expect(store.read(lead).teams[0]?.memberRoles).toEqual(command.memberRoles);
+  expect(() => run(owner, assign)).toThrowError(denied);
+  expect(
+    run(user, { ...command, requestKey: 'noop', expectedVersion: 2, memberRoles: undefined })
+      .version,
+  ).toBe(2);
+  run(user, {
+    ...command,
+    requestKey: 'drop',
+    expectedVersion: 2,
+    memberThreadIds: ['other'],
+    memberRoles: undefined,
+  });
+  expect(store.read(user).teams[0]?.memberRoles).toEqual([command.memberRoles[1]]);
+  run(user, { ...command, requestKey: 'clear', expectedVersion: 3, memberRoles: [] });
+  expect(store.read(user).teams[0]?.memberRoles).toBeUndefined();
+  expect(JSON.stringify(records)).not.toContain('Private review');
+});
+
+it('routes every revision explicitly, keeping the inbox separate from leader work and late reads', () => {
+  const { store, run, publish, teamId, filename } = release();
+  const phoneDb = openDatabase(filename);
+  cleanup.push(phoneDb.close);
+  const phone = new TeamsStore(phoneDb.database);
+  const internal = { ...publish, audience: undefined };
+  const resultId = run(owner, internal).resultId!;
+  const card = () => store.read(user).teams[0]!.results[0]!;
+  const counts = (n: number) => {
+    expect(store.status().unreadCount).toBe(n);
+    expect(phone.read(user).unreadCount).toBe(n);
+  };
+  const mark = { type: 'markRead', teamId, resultId, requestKey: 'mark', version: 1 } as const;
+  const route = {
+    type: 'setResultAudience',
+    teamId,
+    resultId,
+    requestKey: 'forward',
+    expectedVersion: 1,
+    audience: 'user',
+  } as const;
+  const denied = expect.objectContaining({ code: 'TEAM_FORBIDDEN' });
+  expect(card()).toMatchObject({ audience: 'leader', summary: publish.summary, readVersion: 0 });
+  counts(0);
+  expect(() => run(user, mark)).toThrowError(denied);
+  expect(() => run(owner, route)).toThrowError(denied);
+  const forward = run(lead, route);
+  expect(phone.execute(lead, route, directory)).toEqual({ ...forward, replayed: true });
+  expect(card()).toMatchObject({
+    version: 2,
+    audience: 'user',
+    readVersion: 0,
+    source: { threadId: 'worker' },
+    filePath: publish.filePath,
+    url: publish.url,
+    history: [{ version: 1, audience: 'leader' }],
+  });
+  counts(1);
+  expect(() => run(user, mark)).toThrowError(denied);
+  const before = store.status();
+  expect(run(user, { ...route, expectedVersion: 2 }).version).toBe(2);
+  expect(store.status()).toEqual(before);
+  const resend = {
+    ...internal,
+    expectedVersion: 2,
+    resultId,
+    requestKey: 'draft',
+    summary: 'New draft',
+  };
+  run(owner, resend);
+  expect(card()).toMatchObject({ version: 3, audience: 'leader', readVersion: 0 });
+  counts(0);
+  expect(() => phone.execute(user, { ...mark, version: 2 })).toThrowError(denied);
+  expect(() =>
+    phone.execute(user, { ...route, requestKey: 'late', expectedVersion: 2 }),
+  ).toThrowError(expect.objectContaining({ code: 'TEAM_VERSION_CONFLICT' }));
+  const direct = {
+    ...publish,
+    expectedVersion: 3,
+    resultId,
+    requestKey: 'deliver',
+    audience: 'user' as const,
+    summary: 'Final',
+  };
+  expect(() => run(owner, direct)).toThrowError(denied);
+  run(user, direct);
+  expect(card().audience).toBe('user');
+  counts(1);
+  expect(() => run(user, { ...mark, version: 3 })).toThrowError(denied);
+  run(user, { ...mark, version: 4 });
+  counts(0);
+  run(user, { ...route, expectedVersion: 4, audience: 'leader', requestKey: 'withdraw' });
+  expect(card()).toMatchObject({ version: 5, readVersion: 4, audience: 'leader' });
+  counts(0);
+  run(lead, { ...route, expectedVersion: 5, requestKey: 'forward-again' });
+  counts(1);
+  expect(phone.execute(user, { ...mark, version: 4, requestKey: 'late-read' }).version).toBe(4);
+  expect(card().history.map((r) => [r.version, r.audience])).toEqual([
+    [5, 'leader'],
+    [4, 'user'],
+    [3, 'leader'],
+    [2, 'user'],
+    [1, 'leader'],
+  ]);
+  counts(1);
+});
+
+it('rejects cross-team rerouting, stale publication and a demoted leader replay', () => {
+  const { run, store, publish, teamId } = release();
+  const resultId = run(user, { ...publish, audience: 'user' }).resultId!;
+  const route = {
+    type: 'setResultAudience',
+    teamId,
+    resultId,
+    requestKey: 'route',
+    expectedVersion: 1,
+    audience: 'leader',
+  } as const;
+  const second = run(user, { ...create, requestKey: 'second' }).teamId!;
+  expect(() => run(user, { ...route, teamId: second })).toThrowError(
+    expect.objectContaining({ code: 'TEAM_NOT_FOUND' }),
+  );
+  run(lead, route);
+  expect(() =>
+    run(owner, { ...publish, requestKey: 'replace', expectedVersion: 1, resultId }),
+  ).toThrowError(expect.objectContaining({ code: 'TEAM_VERSION_CONFLICT' }));
+  expect(store.status().unreadCount).toBe(0);
+  run(user, {
+    ...roster,
+    type: 'updateTeam',
+    requestKey: 'demote',
+    teamId,
+    leaderThreadId: 'worker',
+    expectedVersion: 1,
+  });
+  expect(() => run(lead, route)).toThrowError(expect.objectContaining({ code: 'TEAM_FORBIDDEN' }));
 });

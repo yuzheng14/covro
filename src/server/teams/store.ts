@@ -6,11 +6,15 @@ import { teamCommandSchema } from '../../shared/teams.js';
 import type { AppDatabase } from '../db/index.js';
 import { requestDigest } from '../db/operations.js';
 import { teamReceipts, teamsState } from '../db/schema.js';
-import { authorize, invalid, type TeamReportAnchor } from './store-commands.js';
+import { dispatchTask, type DispatchAction } from './store-dispatch.js';
+import { authorize, dispatchTarget, invalid, type TeamReportAnchor } from './store-commands.js';
 import { disabled, snapshot, state, status } from './store-read.js';
 import type {
   TeamActor,
   TeamCommand,
+  TeamDispatchCommand,
+  TeamDispatchOutcome,
+  TeamDispatchReceipt,
   TeamMember,
   TeamReceipt,
   TeamsSnapshot,
@@ -18,7 +22,30 @@ import type {
 } from '../../shared/teams.js';
 
 /** Synchronous boundary. Gateway resolves real threads and filters links before returning data. */
-export interface TeamRepository {
+export interface TeamDispatchRepository {
+  /** Only a fresh reservation (replayed=false) permits one submission with dispatch.operationId.
+   * Supply current identities for the assignee and any agent caller to all three methods. */
+  reserveDispatch(
+    actor: TeamActor,
+    command: TeamDispatchCommand,
+    members: readonly TeamMember[],
+  ): TeamDispatchReceipt;
+  /** Inspect this exact request without reserving or submitting. */
+  readDispatch(
+    actor: TeamActor,
+    command: TeamDispatchCommand,
+    members: readonly TeamMember[],
+  ): TeamDispatchReceipt | undefined;
+  /** Record transport state for a live reservation. Never implies acceptance. */
+  finishDispatch(
+    actor: TeamActor,
+    command: TeamDispatchCommand,
+    members: readonly TeamMember[],
+    outcome: TeamDispatchOutcome,
+  ): TeamDispatchReceipt;
+}
+
+export interface TeamRepository extends TeamDispatchRepository {
   status(): TeamsStatus;
   /** Stored identities only. Fill titles and availability from the live directory. */
   read(actor: TeamActor): TeamsSnapshot;
@@ -29,6 +56,14 @@ export interface TeamRepository {
     members?: readonly TeamMember[],
     anchor?: TeamReportAnchor,
   ): TeamReceipt;
+}
+
+function requestConflict(): never {
+  throw new AppError(
+    'TEAM_REQUEST_CONFLICT',
+    'Request key already used with different arguments.',
+    409,
+  );
 }
 
 function actorKey(actor: TeamActor) {
@@ -62,16 +97,56 @@ export class TeamsStore implements TeamRepository {
     return this.db.transaction((tx) => snapshot(tx, actor));
   }
 
+  reserveDispatch(actor: TeamActor, command: TeamDispatchCommand, members: readonly TeamMember[]) {
+    return this.dispatch(actor, command, members, 'reserve')!;
+  }
+
+  readDispatch(actor: TeamActor, command: TeamDispatchCommand, members: readonly TeamMember[]) {
+    return this.dispatch(actor, command, members, 'read');
+  }
+
+  finishDispatch(
+    actor: TeamActor,
+    command: TeamDispatchCommand,
+    members: readonly TeamMember[],
+    outcome: TeamDispatchOutcome,
+  ) {
+    return this.dispatch(actor, command, members, { outcome })!;
+  }
+
+  private dispatch(
+    actor: TeamActor,
+    command: TeamDispatchCommand,
+    members: readonly TeamMember[],
+    action: DispatchAction,
+  ): TeamDispatchReceipt | undefined {
+    const result = this.transact(actor, command, members, undefined, action);
+    if (!result) return;
+    const { type, teamId, taskId } = command;
+    return { ...result, type, teamId, taskId, dispatch: result.dispatch! };
+  }
+
   execute(
     actor: TeamActor,
     input: TeamCommand,
     members: readonly TeamMember[] = [],
     anchor?: TeamReportAnchor,
   ): TeamReceipt {
+    return this.transact(actor, input, members, anchor)!;
+  }
+
+  private transact(
+    actor: TeamActor,
+    input: TeamCommand,
+    members: readonly TeamMember[],
+    anchor?: TeamReportAnchor,
+    action?: DispatchAction,
+  ): TeamReceipt | undefined {
     const parsed = teamCommandSchema.safeParse(input);
     if (!parsed.success) invalid();
     const command = parsed.data;
     const { requestKey, type } = command;
+    if ((type === 'dispatchTask') !== (action !== undefined)) invalid();
     const operationId = requestDigest([actorKey(actor), requestKey]);
     const digest = requestDigest(command);
     const log = this.logger.child({
@@ -80,26 +155,30 @@ export class TeamsStore implements TeamRepository {
       ...(actor.kind === 'agent' ? { threadId: actor.threadId } : {}),
     });
     try {
-      const { receipt, replayed, changed } = this.db.transaction(
+      const result = this.db.transaction(
         (tx) => {
           const current = state(tx);
           if (!current.enabled && type !== 'setEnabled') disabled();
-          const apply = authorize(tx, actor, command, members, current, anchor);
           const prior = tx
             .select()
             .from(teamReceipts)
             .where(eq(teamReceipts.operationId, operationId))
             .get();
-          if (prior) {
-            if (prior.digest !== digest)
-              throw new AppError(
-                'TEAM_REQUEST_CONFLICT',
-                'Request key already used with different arguments.',
-                409,
-              );
-            return { receipt: prior.receipt, replayed: true, changed: false };
-          }
+          const apply = () => {
+            if (command.type === 'dispatchTask') {
+              const task = dispatchTarget(tx, actor, command, members, prior?.receipt.dispatch);
+              if (prior && prior.digest !== digest) requestConflict();
+              return dispatchTask(tx, command, task, action!, prior?.receipt.dispatch);
+            }
+            const run = authorize(tx, actor, command, members, current, anchor, prior?.receipt);
+            if (prior) {
+              if (prior.digest !== digest) requestConflict();
+              return { receipt: prior.receipt, replayed: true, changed: false };
+            }
+            return { ...run(), replayed: false };
+          };
           const mutation = apply();
+          if (!mutation || mutation.replayed) return mutation;
           if (mutation.changed) {
             const version = current.version + 1;
             const enabled = command.type === 'setEnabled' ? command.enabled : current.enabled;
@@ -108,12 +187,29 @@ export class TeamsStore implements TeamRepository {
               .onConflictDoUpdate({ target: teamsState.id, set: { enabled, version } })
               .run();
           }
-          tx.insert(teamReceipts).values({ operationId, digest, receipt: mutation.receipt }).run();
-          return { ...mutation, replayed: false };
+          if (!prior)
+            tx.insert(teamReceipts)
+              .values({ operationId, digest, receipt: mutation.receipt })
+              .run();
+          return mutation;
         },
-        { behavior: 'immediate' },
+        { behavior: action === 'read' ? 'deferred' : 'immediate' },
       );
-      if (changed)
+      if (!result) return;
+      const { receipt, changed, replayed } = result;
+      if (changed && receipt.dispatch) {
+        const state = receipt.dispatch.status;
+        log[state === 'unknown' || state === 'failed' ? 'warn' : 'info'](
+          'teams.dispatch_committed',
+          {
+            operationId: receipt.dispatch.operationId,
+            threadId: receipt.dispatch.assigneeThreadId,
+            state,
+            version: String(receipt.version),
+            outcome: state === 'unknown' ? 'uncertain' : 'success',
+          },
+        );
+      } else if (changed)
         log.info('teams.committed', {
           outcome: 'success',
           version: String(receipt.version),
@@ -121,7 +217,7 @@ export class TeamsStore implements TeamRepository {
             ? { state: command.enabled ? 'enabled' : 'disabled' }
             : {}),
         });
-      else log.debug('teams.unchanged', { outcome: 'success', replayed });
+      else if (action !== 'read') log.debug('teams.unchanged', { outcome: 'success', replayed });
       return { ...receipt, type, requestKey, replayed };
     } catch (error) {
       if (error instanceof AppError) {
