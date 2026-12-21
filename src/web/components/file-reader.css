@@ -25,13 +25,18 @@
   flex: none;
 }
 @media (any-pointer: coarse), (max-width: 760px) {
-  .file-path:has(> a.local-file-link) {
+  .markdown p:has(.file-path > a > svg) {
+    text-wrap: pretty;
+  }
+  .file-path:has(> a.local-file-link),
+  .file-path:has(> a.local-image-link > svg) {
     display: inline-flex;
     max-width: 100%;
     align-items: center;
     vertical-align: middle;
   }
-  .file-path > a.local-file-link {
+  .file-path > a.local-file-link,
+  .file-path > a.local-image-link:has(> svg) {
     min-width: 0;
   }
   .file-path-toggle {
@@ -87,6 +92,7 @@
   font-size: 12px;
 }
 
+.file-path > a > svg,
 .file-path-name > svg {
   margin-right: 5px;
   vertical-align: -2px;
