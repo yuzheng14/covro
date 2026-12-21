@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronRight, Inbox } from 'lucide-react';
 import type { TeamSource } from '../../shared/teams';
 import { isUserWaiting } from '../../shared/teams';
@@ -39,7 +39,9 @@ export function LeaderEntry({ teams }: { teams: Teams }) {
 export function LeaderInbox({
   teams,
   onSource,
+  approvals,
 }: {
+  approvals?: ReactNode;
   teams: Teams;
   onSource: (source: TeamSource) => void;
 }) {
@@ -74,6 +76,7 @@ export function LeaderInbox({
   return (
     <BoardDialog title={t('teams:inbox')} onClose={() => client.visit(false)}>
       <div className="leader-inbox">
+        {approvals}
         {readFailed ? (
           <div role="alert">
             {t('teams:readFailed')}{' '}
@@ -84,7 +87,7 @@ export function LeaderInbox({
         ) : !list ? (
           <p role="status">{t('common:loading_2')}</p>
         ) : (
-          !list.length && <p role="status">{t('teams:inboxEmpty')}</p>
+          !approvals && !list.length && <p role="status">{t('teams:inboxEmpty')}</p>
         )}
         {unavailable && <p role="alert">{t('teams:unavailable')}</p>}
         {list?.map((team) => {

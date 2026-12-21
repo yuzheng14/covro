@@ -53,5 +53,18 @@
   "context": "背景",
   "impact": "影响",
   "recommendation": "建议",
-  "original": "原始问题"
+  "original": "原始问题",
+  "inboxTitle": "负责人收件箱（{{n}}）",
+  "inboxHistory": "处理记录",
+  "inbox_question": "内部问题",
+  "inbox_collaboration": "协作请求",
+  "inbox_result": "材料",
+  "inbox_pending": "待负责人查收",
+  "inbox_claimed": "已认领",
+  "inbox_needs_info": "等成员补充",
+  "inbox_kept": "留作参考",
+  "inbox_forwarded": "等用户决定",
+  "inbox_shared": "已交给用户",
+  "inbox_answered": "已答复",
+  "inbox_withdrawn": "已撤回"
 }

@@ -11,6 +11,7 @@ import { TaskPlan } from './TaskPlan';
 import { TaskEditor } from './TaskEditor';
 import { boardView } from './board-view';
 import { Overview, FullTree } from './BoardViews';
+import { TaskInbox } from './TaskInbox';
 import { TaskResults } from './ResultDetails';
 import './team-board.css';
 
@@ -185,6 +186,7 @@ function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
               onRefresh={onRefresh}
             />
           </div>
+          <TaskInbox team={team} task={task} onOpenSource={onOpenSource} />
           <TaskDecision team={team} task={task} onCommand={onCommand} onOpenSource={onOpenSource} />
           <TaskResults team={team} task={task} onCommand={onCommand} onOpenSource={onOpenSource} />
           <details className="tb-info" open={!branch}>

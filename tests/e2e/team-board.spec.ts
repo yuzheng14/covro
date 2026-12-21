@@ -486,3 +486,59 @@ test('the same ids in another team do not inherit the tree, filter or reader', a
   );
   expect(commands).toEqual([]);
 });
+
+test.describe('leader activity in task details', () => {
+  test.use({ hasTouch: true });
+  test('keeps the original report, signed history and user read position separate at 320px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 680 });
+    const source = { ...author, turnId: 'original' };
+    const actor = { kind: 'agent', threadId: 'lead' } as const;
+    const task = {
+      ...team.tasks[0]!,
+      inbox: [
+        {
+          id: 'a',
+          version: 3,
+          kind: 'collaboration',
+          source,
+          text: 'Internal request',
+          state: 'needs_info',
+          history: [
+            { actor, state: 'claimed' },
+            { actor, state: 'needs_info', note: 'More details' },
+          ],
+        },
+        {
+          id: 'b',
+          version: 2,
+          kind: 'result',
+          source,
+          text: 'Second draft',
+          resultVersion: 2,
+          resultId: 'draft',
+          state: 'kept',
+          history: [{ actor, state: 'kept', note: 'x'.repeat(120) }],
+        },
+      ],
+    } satisfies Team['tasks'][number];
+    const data = { ...team, tasks: [task] };
+    const { commands, sources } = await mount(page, data);
+    await expect(page.getByText('Internal request')).toHaveCount(0);
+    await page.locator('.tb-row').tap();
+    const inbox = page.locator('.ti-inbox');
+    await inbox.locator(':scope > summary').press('Enter');
+    await expect(inbox).toContainText('Awaiting member details');
+    await expect(inbox).toContainText('Material · v2');
+    await inbox.locator('.ti-history > summary').first().tap();
+    await expect(inbox.locator('li').first()).toContainText('Claimed');
+    await expect(inbox.locator('li').first()).toContainText('lead');
+    expect(await inbox.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await inbox.getByRole('button').first().tap();
+    await expect.poll(() => sources).toEqual([source]);
+    await render(page, { ...data, members: [team.members[0]!] });
+    await expect(inbox.getByRole('button').first()).toBeDisabled();
+    expect(commands).toEqual([]);
+  });
+});
