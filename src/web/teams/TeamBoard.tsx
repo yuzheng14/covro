@@ -1,15 +1,16 @@
 import { isUserWaiting } from '../../shared/teams';
 import { useState } from 'react';
-import { ArrowUpRight, MessageCircleQuestion, Plus } from 'lucide-react';
+import { ArrowUpRight, Plus } from 'lucide-react';
 import type { Team, TeamTask } from '../../shared/teams';
 import { Button } from '../components/ui/button';
 import { canOpen, label, type TeamBoardProps } from './board';
 import { taskForest, visibleRows } from './task-tree';
 import { useTaskTree, TaskHeading, RootSummary } from './TaskTree';
 import { TaskDispatch, useTaskDispatch } from './TaskDispatch';
+import { TeamFollowups, TaskDecision } from './TeamFollowups';
 import { TaskPlan } from './TaskPlan';
 import { TaskEditor } from './TaskEditor';
-import { Results } from './ResultDetails';
+import { Results, TaskResults } from './ResultDetails';
 import './team-board.css';
 
 export type { TeamBoardProps } from './board';
@@ -35,40 +36,16 @@ function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
   const tasks = new Map(team.tasks.map((task) => [task.id, task]));
   const { expanded, toggle, locate, register } = useTaskTree(team);
   const forest = taskForest(team, tasks);
-  const questions = team.tasks.filter((task) => isUserWaiting(task.waiting));
   return (
     <div className="team-board">
       <div className="tb-highlights">
-        {/* Replace the question section with TeamFollowups({team,onCommand,onOpenSource,onLocateTask:locate}). */}
-        {questions.length > 0 && (
-          <section className="tb-questions">
-            <h3>
-              <MessageCircleQuestion size={16} />
-              {label('user')}
-            </h3>
-            {questions.map((task) => {
-              const { source, available, text } = taskLink(team, task);
-              return (
-                <button
-                  key={task.id}
-                  type="button"
-                  disabled={!available}
-                  onClick={() => onOpenSource(source)}
-                >
-                  <strong>{task.waiting!.reason}</strong>
-                  <span>
-                    {task.title} · {text} {available && <ArrowUpRight size={14} />}
-                  </span>
-                </button>
-              );
-            })}
-          </section>
-        )}
-        <Results
-          team={{ ...team, results: team.results.filter((item) => item.audience === 'user') }}
+        <TeamFollowups
+          team={team}
           onCommand={onCommand}
           onOpenSource={onOpenSource}
+          onLocateTask={locate}
         />
+        <Results team={team} onCommand={onCommand} onOpenSource={onOpenSource} />
       </div>
       <div className="tb-bar">
         <h2>{label('tasks')}</h2>
@@ -165,6 +142,18 @@ function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
                           </button>
                         )}
                       </div>
+                      <TaskDecision
+                        team={team}
+                        task={task}
+                        onCommand={onCommand}
+                        onOpenSource={onOpenSource}
+                      />
+                      <TaskResults
+                        team={team}
+                        task={task}
+                        onCommand={onCommand}
+                        onOpenSource={onOpenSource}
+                      />
                     </>
                   )}
                 </article>

@@ -352,3 +352,48 @@ test('wraps long content and keeps the conclusion when copy and attachment previ
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   expect(commands).toEqual([]);
 });
+
+test('only two personal deliveries surface among seven cards and handoffs never send a read receipt', async ({
+  page,
+}) => {
+  const notes = Array.from({ length: 5 }, (_, i) => ({
+    ...first,
+    id: 'note-' + i,
+    title: 'Internal check ' + i,
+    audience: i === 0 ? undefined : ('leader' as const),
+  }));
+  const articles = [...notes, first, { ...first, id: 'roles', title: 'Role guide' }];
+  const { commands } = await mount(page, { ...team, results: articles });
+  const inbox = page.locator('.tb-results');
+  await expect(inbox.getByRole('button')).toHaveCount(2);
+  await expect(inbox).toContainText('Role guide');
+  await expect(inbox).toContainText('Launch copy');
+  await expect(page.getByText('Internal check 1', { exact: false })).not.toBeVisible();
+  await page.locator('.tb-handoffs summary').click();
+  await page.locator('.tb-handoffs button').filter({ hasText: 'Internal check 1' }).click();
+  const dialog = page.locator('.team-board-dialog');
+  await expect(dialog.locator('.tb-summary')).toBeVisible();
+  await expect(dialog.getByText('Read', { exact: true })).toHaveCount(0);
+  await dialog.getByText('Show in For you').click();
+  await expect
+    .poll(() => commands)
+    .toEqual([
+      {
+        type: 'setResultAudience',
+        teamId: team.id,
+        resultId: 'note-1',
+        expectedVersion: 1,
+        audience: 'user',
+        requestKey: expect.any(String),
+      },
+    ]);
+  await render(page, {
+    ...team,
+    results: articles.map((r) =>
+      r.id === 'note-1' ? { ...r, audience: 'user', version: 2, history: [r] } : r,
+    ),
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(inbox.getByRole('button')).toHaveCount(3);
+  expect(commands).toHaveLength(1);
+});

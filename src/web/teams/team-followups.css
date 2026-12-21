@@ -1,0 +1,185 @@
+:is(.tf, .tf-task-decision) {
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.tf-filters,
+.tf-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.tf-filters {
+  gap: 4px;
+  margin-inline-start: -6px;
+}
+.tf-filters .button {
+  color: inherit;
+  padding-inline: 8px;
+  min-height: 36px;
+}
+.tf-filters .button span {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.tf-filters [aria-expanded='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.tf article {
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+}
+.tf article:last-child {
+  border-bottom: 1px solid var(--border);
+}
+:is(.tf, .tf-task-decision) p,
+.tf-line {
+  margin: 4px 0;
+}
+.tf-warning {
+  color: var(--warning);
+}
+:is(.tf, .tf-task-decision) .tb-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+:is(.tf, .tf-task-decision) .tb-links .button {
+  padding-inline: 12px;
+  background: var(--surface-muted);
+  border-radius: 8px;
+}
+@media (max-width: 640px) {
+  .tf-filters .button {
+    min-height: 40px;
+  }
+}
+.tb-highlights > .tf {
+  grid-column: 1 / -1;
+  order: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.tf-question h3 .button {
+  margin-left: auto;
+}
+.tf-question > button > :is(strong, span) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.tf .tf-actions {
+  display: flex;
+  margin-left: auto;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+:is(.tf, .tf-task-decision) summary {
+  padding-block: 10px;
+  cursor: pointer;
+  color: var(--accent);
+}
+.tf-root {
+  border-top: 1px solid var(--border);
+}
+.tf-path {
+  color: var(--muted);
+}
+.tf-record {
+  white-space: pre-wrap;
+  padding-left: 12px;
+  border-inline-start: 2px solid var(--control-border);
+  margin-top: 8px;
+}
+.tf-record p {
+  color: var(--text);
+}
+.tf-decision fieldset strong {
+  white-space: pre-wrap;
+}
+.tf-decision .select-trigger {
+  max-width: 100%;
+  min-height: 40px;
+}
+/* Keep the send target and any stale warning above the actions, even for long briefs. */
+.tf-decision .tb-actions {
+  position: static;
+}
+.tf-decision .button {
+  min-height: 40px;
+}
+.tb-highlights:has(> .tf) > section:only-of-type {
+  grid-column: 1 / -1;
+}
+@media (max-width: 640px) {
+  .tf-question h3 .button {
+    min-height: 40px;
+  }
+}
+.tf-embedded:not(:has(.tb-questions, .tf)) {
+  display: none;
+}
+.tf-embedded .tf:not(:has(button, [role='status'])) {
+  display: none;
+}
+.tf-task-decision {
+  margin-bottom: 0;
+}
+.tf-task-decision [role='alert'] {
+  color: var(--destructive);
+}
+.tf-brief {
+  font-size: 14px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.tf-brief dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: inherit;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.tf-brief dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.tf-brief dt {
+  min-width: 3em;
+  color: var(--text-secondary);
+  font-weight: 550;
+}
+.tf-brief dd {
+  color: var(--text);
+  margin: 0;
+  flex: 1 1 13em;
+}
+.tf-brief dd,
+.tf-brief p {
+  white-space: pre-wrap;
+}
+.tf-brief summary {
+  width: fit-content;
+  color: var(--accent);
+  font-size: 13px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+@media (max-width: 360px) {
+  .tf-decision fieldset {
+    padding-top: 12px;
+    gap: 8px;
+  }
+  .tf-decision .tf-brief dl {
+    margin-top: 6px;
+    gap: 4px;
+  }
+  .tf-decision .tb-actions {
+    padding-block: 8px;
+  }
+}

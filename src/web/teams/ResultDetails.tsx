@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Check, ChevronRight, Copy, ExternalLink, Files } from 'lucide-react';
-import type { TeamResult, TeamResultRevision } from '../../shared/teams';
+import type { TeamResult, TeamResultRevision, TeamTask } from '../../shared/teams';
 import { Button } from '../components/ui/button';
 import { useCopyText } from '../hooks/useCopyText';
 import { t } from '../i18n';
@@ -10,37 +10,69 @@ import { BoardDialog } from './BoardDialog';
 
 type Selection = { id: string; version: number };
 
-export function Results({ team, onOpenSource, onCommand }: TeamBoardProps) {
+export function Results(props: TeamBoardProps) {
+  const cards = props.team.results.filter((row) => row.audience === 'user');
+  const unread = cards.filter((row) => row.readVersion < row.version);
+  const seen = cards.filter((row) => row.readVersion >= row.version);
+  return <ResultList {...props} rows={[...unread, ...seen]} />;
+}
+
+export function TaskResults({ task, ...props }: TeamBoardProps & { task: TeamTask }) {
+  const rows = props.team.results.filter(
+    (row) => row.taskId === task.id && row.audience !== 'user',
+  );
+  return <ResultList {...props} rows={rows} handoffs />;
+}
+
+function ResultList({
+  team,
+  onOpenSource,
+  onCommand,
+  rows,
+  handoffs = false,
+}: TeamBoardProps & { rows: TeamResult[]; handoffs?: boolean }) {
   const [selected, setSelected] = useState<Selection>();
-  const result = team.results.find((row) => row.id === selected?.id);
-  // A refresh may move the open revision into history. Do not silently open its successor.
+  const result = rows.find((row) => row.id === selected?.id);
   const revision =
     result?.version === selected?.version
       ? result
       : result?.history.find((r) => r.version === selected?.version);
-  if (!team.results.length) return null;
-  const unread = team.results.filter((row) => row.readVersion < row.version);
-  const seen = team.results.filter((row) => row.readVersion >= row.version);
+  // A reclassification or removal closes the reader. Do not reopen it if the item returns.
+  useEffect(() => {
+    if (selected && !revision) setSelected(undefined);
+  }, [selected, revision]);
+  if (!rows.length) return null;
+  const entries = rows.map((row) => (
+    <button
+      type="button"
+      key={row.id}
+      onClick={() => setSelected({ id: row.id, version: row.version })}
+    >
+      <strong>
+        {row.title} {!handoffs && row.version > row.readVersion && <span>{label('new')}</span>}{' '}
+        <ChevronRight size={15} />
+      </strong>
+      {!handoffs && (
+        <span className="tb-snippet">{row.summary.trim().split('\n', 1)[0]?.slice(0, 160)}</span>
+      )}
+    </button>
+  ));
   return (
-    <section className="tb-results">
-      <h3>
-        <Files size={16} />
-        {label(unread.length && !seen.length ? 'newResults' : 'results')}
-      </h3>
-      {[...unread, ...seen].map((row) => (
-        <button
-          type="button"
-          key={row.id}
-          onClick={() => setSelected({ id: row.id, version: row.version })}
-        >
-          <strong>
-            {row.title}{' '}
-            {seen.length > 0 && row.version > row.readVersion && <span>{label('new')}</span>}{' '}
-            <ChevronRight size={15} />
-          </strong>
-          <span className="tb-snippet">{row.summary.trim().split('\n', 1)[0]?.slice(0, 160)}</span>
-        </button>
-      ))}
+    <>
+      {handoffs ? (
+        <details className="tb-handoffs">
+          <summary>{label('handoffs', { count: rows.length })}</summary>
+          {entries}
+        </details>
+      ) : (
+        <section className="tb-results">
+          <h3>
+            <Files size={16} />
+            {label('forYou')}
+          </h3>
+          {entries}
+        </section>
+      )}
       {result && revision && (
         <BoardDialog title={revision.title} onClose={() => setSelected(undefined)}>
           <div className="tb-version">
@@ -74,7 +106,7 @@ export function Results({ team, onOpenSource, onCommand }: TeamBoardProps) {
           />
         </BoardDialog>
       )}
-    </section>
+    </>
   );
 }
 
@@ -94,7 +126,11 @@ function Revision({
   const [failed, setFailed] = useState(false);
   const sent = useRef(false);
   const requestKey = useRef<string>(undefined);
-  const unread = result.readVersion < version;
+  const personal = result.audience === 'user' && revision.audience === 'user';
+  const unread = personal && result.readVersion < version;
+  const [changing, setChanging] = useState(false);
+  const [changeFailed, setChangeFailed] = useState(false);
+  const changeKey = useRef<string>(undefined);
   const resultId = result.id;
   const teamId = team.id;
   // Wait for a visible, mounted detail. A preview, hidden tab or abandoned render sends nothing.
@@ -139,7 +175,7 @@ function Revision({
           {feedback === 'copied' ? <Check size={15} /> : <Copy size={15} />}
           {feedback === 'copied' ? t('common:copied') : label('copy')}
         </Button>
-        {!unread && <span role="status">{label('read')}</span>}
+        {personal && !unread && <span role="status">{label('read')}</span>}
         {feedback === 'failed' && <span role="alert">{label('copyFailed')}</span>}
         {failed && unread && (
           <span role="alert">
@@ -150,6 +186,37 @@ function Revision({
           </span>
         )}
       </div>
+      {version === result.version && (
+        <div className="tb-routing">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={changing}
+            onClick={async () => {
+              if (changing) return;
+              setChanging(true);
+              setChangeFailed(false);
+              try {
+                changeKey.current ??= crypto.randomUUID();
+                await onCommand({
+                  type: 'setResultAudience',
+                  teamId,
+                  resultId,
+                  expectedVersion: version,
+                  audience: personal ? 'leader' : 'user',
+                  requestKey: changeKey.current,
+                });
+              } catch {
+                setChangeFailed(true);
+                setChanging(false);
+              }
+            }}
+          >
+            {label(personal ? 'moveToTeam' : 'moveToInbox')}
+          </Button>
+          {changeFailed && <span role="alert">{label('routeFailed')}</span>}
+        </div>
+      )}
       <div className="tb-sources">
         {safeLink && (
           <a href={link.href} target="_blank" rel="noopener noreferrer">
