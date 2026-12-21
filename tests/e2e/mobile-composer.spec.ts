@@ -397,6 +397,79 @@ test.describe('mobile layout viewport', () => {
     await expect(input(page)).toHaveJSProperty('selectionEnd', 6);
     await expect(input(page)).toHaveJSProperty('selectionDirection', 'backward');
   });
+
+  test('changing resize modes during composition preserves the draft and action row', async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    if (browserName === 'chromium') {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } });
+    }
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const editor = input(page);
+    await editor.fill('[sticky-prompt] 阅读历史');
+    await send(page).tap();
+    await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+    const scroll = page.locator('.conversation-scroll');
+    await scroll.evaluate((el) => (el.scrollTop = 320));
+    const writes: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && /\/(turns|steer)$/.test(req.url())) writes.push(req.url());
+    });
+    const region = page.locator('.composer-region');
+    const restingPadding = await region.evaluate((el) => getComputedStyle(el).paddingBottom);
+    const draft = '第一行\n保留中文草稿';
+    await editor.fill(draft);
+    await editor.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(4, 8, 'backward'));
+    const check = async () => {
+      const gap = await page.locator('.composer-box').evaluate((box) => {
+        const viewport = window.visualViewport!;
+        return viewport.offsetTop + viewport.height - box.getBoundingClientRect().bottom;
+      });
+      expect(gap).toBeCloseTo(12, 0);
+      for (const control of [
+        send(page),
+        page.locator('.composer-attach'),
+        page.locator('.settings-model-toggle'),
+      ]) {
+        await control.tap({ trial: true });
+      }
+      await expect(editor).toBeFocused();
+      await expect(scroll).toHaveJSProperty('scrollTop', 320);
+    };
+
+    // The layout resize can lag the visual one. Neither transition ends an IME edit.
+    await editor.dispatchEvent('compositionstart');
+    await setVisualViewport(page, { height: 485, offsetTop: 20 });
+    await check();
+    await page.setViewportSize({ width: 390, height: 525 });
+    await flush(page);
+    await check();
+    await setVisualViewport(page, {});
+    await check();
+    await editor.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    await editor.dispatchEvent('compositionend');
+
+    // Reverse the order while closing, including a browser bar movement.
+    await setVisualViewport(page, { height: 500 });
+    await page.setViewportSize({ width: 390, height: 786 });
+    await flush(page);
+    await check();
+    await setVisualViewport(page, {});
+    await expect(region).toHaveCSS('padding-bottom', restingPadding);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.app-shell')).not.toHaveAttribute('data-mobile-input-viewport');
+    await expect(region).toHaveCSS('padding-bottom', restingPadding);
+    await expect(scroll).toHaveJSProperty('scrollTop', 320);
+    await expect(editor).toHaveValue(draft);
+    await expect(editor).toHaveJSProperty('selectionStart', 4);
+    await expect(editor).toHaveJSProperty('selectionEnd', 8);
+    await expect(editor).toHaveJSProperty('selectionDirection', 'backward');
+    expect(writes).toEqual([]);
+  });
 });
 
 test.describe('touch desktop at phone width', () => {
