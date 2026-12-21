@@ -654,3 +654,70 @@ it('sends only the latest member revision and never retries a failed capacity tu
   expect(native).toHaveBeenCalledTimes(1);
   expect(codex.starts).toBe(1);
 });
+
+it('limits automatic intake to the fresh batch, excluding manual claims, old work and superseded revisions', async () => {
+  const {
+    teams,
+    member,
+    taskId,
+    teamId,
+    leader,
+    start,
+    complete,
+    caller,
+    result,
+    updateTeam,
+    native,
+  } = await setup(false);
+  const request = {
+    type: 'submitRequest',
+    taskId,
+    teamId,
+    requestKey: operationId(),
+    kind: 'collaboration',
+    text: 'PRIVATE_OLD',
+    expectedTaskVersion: 1,
+  } as const;
+  await teams.execute(member, request);
+  await updateTeam(1, true);
+  const manual = await start(leader);
+  const take = await teams.execute(member, {
+    ...request,
+    requestKey: operationId(),
+    text: 'PRIVATE_MANUAL',
+  });
+  const claim = {
+    type: 'handleInbox',
+    taskId,
+    teamId,
+    requestKey: operationId(),
+    itemId: take.itemId!,
+    expectedTeamVersion: 2,
+    expectedTaskVersion: 1,
+    expectedVersion: 1,
+    resolution: { action: 'claim' },
+  } as const;
+  await teams.execute(manual, claim);
+  await advance(2000);
+  expect(native).not.toHaveBeenCalled();
+  complete();
+  await advance(1200);
+  expect(native).not.toHaveBeenCalled();
+  const fresh = await teams.execute(member, {
+    ...request,
+    requestKey: operationId(),
+    text: 'PRIVATE_NEW',
+  });
+  const { resultId } = await teams.execute(member, result());
+  await teams.execute(member, { ...result(), resultId, expectedVersion: 1 });
+  await advance();
+  expect(native).toHaveBeenCalledTimes(1);
+  const snapshot = await teams.read(caller(leader));
+  const inbox = snapshot.teams[0]!.tasks[0]!.inbox!;
+  expect(inbox).toHaveLength(4);
+  expect(snapshot.reviewItemIds).toEqual([fresh.itemId, inbox[3]!.id]);
+  await expect(
+    teams.execute(caller(leader), { ...claim, requestKey: operationId(), itemId: inbox[0]!.id }),
+  ).rejects.toMatchObject({ code: 'TEAM_INBOX_CONFLICT' });
+  expect(JSON.stringify(native.mock.calls)).not.toContain('PRIVATE_');
+});

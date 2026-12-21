@@ -330,6 +330,31 @@ it('restores Teams with its switch, receipts, history and read position but no e
       },
       members,
     );
+    const draft = teams.execute(
+      agent,
+      {
+        ...publish,
+        requestKey: 'private',
+        expectedTaskVersion: reservation.version,
+        audience: 'leader',
+      },
+      members,
+    );
+    const item = teams
+      .read(agent)
+      .teams[0]!.tasks[0]!.inbox!.find((i) => i.resultId === draft.resultId)!;
+    const take = {
+      type: 'handleInbox',
+      teamId,
+      taskId,
+      itemId: item.id,
+      expectedVersion: item.version,
+      expectedTaskVersion: reservation.version,
+      expectedTeamVersion: 1,
+      requestKey: 'take',
+      resolution: { action: 'claim' },
+    } as const;
+    teams.execute(agent, take, members);
     const view = teams.read(user);
     const manifest = await store.create({ id: 'teams', trigger: 'manual' });
     expect(manifest.files.map((file) => file.name).sort()).toEqual(['app.sqlite', 'config.json']);
@@ -339,9 +364,9 @@ it('restores Teams with its switch, receipts, history and read position but no e
       enabled: false,
       expectedVersion: view.version,
     });
-    return { view, publish, receipt, dispatch, reservation };
+    return { view, publish, receipt, dispatch, reservation, take };
   };
-  const { view, publish, receipt, dispatch, reservation } = await prepare().finally(db.close);
+  const { view, publish, receipt, dispatch, reservation, take } = await prepare().finally(db.close);
   await rm(filePath);
   await restoreBackup(store, 'teams', 'teams');
   const copy = openDatabase(filename);
@@ -349,7 +374,13 @@ it('restores Teams with its switch, receipts, history and read position but no e
     const restored = new TeamsStore(copy.database);
     expect(restored.read(user)).toEqual(view);
     expect(restored.status()).toMatchObject({ enabled: true, unreadCount: 1 });
-    expect(restored.read(user).teams[0]?.results[0]).toMatchObject({
+    expect(restored.execute(agent, take, members)).toMatchObject({ version: 2, replayed: true });
+    expect(restored.read(user).teams[0]?.tasks[0]?.inbox).toMatchObject([
+      { state: 'claimed', history: [{ state: 'claimed', actor: agent }] },
+    ]);
+    expect(
+      restored.read(user).teams[0]?.results.find((r) => r.id === receipt.resultId),
+    ).toMatchObject({
       version: 2,
       readVersion: 1,
       audience: 'user',

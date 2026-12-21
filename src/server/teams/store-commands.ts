@@ -19,7 +19,14 @@ import {
 type Command<T extends TeamCommand['type']> = Extract<TeamCommand, { type: T }>;
 type StoredTask = typeof teamTasks.$inferSelect;
 type Receipt = typeof teamReceipts.$inferSelect.receipt;
-type Mutation = { receipt: Receipt; changed: boolean; questionChanged?: boolean };
+type Mutation = {
+  receipt: Receipt;
+  changed: boolean;
+  questionChanged?: boolean;
+  reassigned?: boolean;
+  leaderChanged?: boolean;
+  correctedVersion?: number;
+};
 type Member = Pick<TeamMember, 'threadId' | 'projectId'>;
 type Roster = Map<string, Member>;
 
@@ -32,10 +39,10 @@ export interface TeamReportAnchor {
 export function invalid(): never {
   throw new AppError('TEAM_INVALID', 'Invalid Teams command.', 400);
 }
-function forbidden(): never {
+export function forbidden(): never {
   throw new AppError('TEAM_FORBIDDEN', 'Teams access denied.', 403);
 }
-function missing(): never {
+export function missing(): never {
   throw new AppError('TEAM_NOT_FOUND', 'Teams record not found.', 404);
 }
 export function match(expected: number, actual: number) {
@@ -75,6 +82,7 @@ function saveTeam(
     responsibility: roles.get(id)?.responsibility ?? null,
   }));
   let version = 1;
+  let leaderChanged = false;
   if (command.type === 'createTeam') {
     tx.insert(teams)
       .values({
@@ -112,6 +120,7 @@ function saveTeam(
       leaderThreadId === team.leaderThreadId
     )
       return { receipt: { teamId, version: team.version }, changed: false };
+    leaderChanged = team.leaderThreadId !== leaderThreadId;
     version = team.version + 1;
     tx.update(teams)
       .set({ name, leaderThreadId, version, autoReview })
@@ -142,7 +151,7 @@ function saveTeam(
       set: { role: sql`excluded.role`, responsibility: sql`excluded.responsibility` },
     })
     .run();
-  return { receipt: { teamId, version }, changed: true };
+  return { receipt: { teamId, version }, changed: true, leaderChanged };
 }
 
 function patchTask(task: StoredTask, command: Command<'updateTask'>, actor: TeamActor) {
@@ -236,7 +245,7 @@ function routeQuestion(
   return { changed, receipt: { teamId, taskId, version } };
 }
 
-function decide(
+export function decide(
   tx: AppTransaction,
   task: StoredTask,
   command: Command<'decideTask'>,
@@ -252,7 +261,7 @@ function decide(
         .from(teamDecisions)
         .where(eq(teamDecisions.taskId, taskId))
         .orderBy(desc(teamDecisions.version))
-        .get()?.body
+        .get()
     : undefined;
   const question =
     task.waiting?.kind === 'user'
@@ -263,7 +272,7 @@ function decide(
           options: task.waiting.options,
           source: task.waiting.source,
         }
-      : previous;
+      : previous?.body;
   if (!question || !task.assigneeThreadId)
     throw new AppError(
       'TEAM_DECISION_EXPIRED',
@@ -272,7 +281,7 @@ function decide(
     );
   if (
     actor.kind === 'agent' &&
-    (question.audience !== 'leader' || previous?.answeredBy?.kind === 'user')
+    (question.audience !== 'leader' || previous?.body.answeredBy?.kind === 'user')
   )
     forbidden();
   const version = task.version + 1;
@@ -304,7 +313,11 @@ function decide(
     })
     .where(eq(teamTasks.id, taskId))
     .run();
-  return { receipt: { teamId, taskId, version }, changed: true };
+  return {
+    receipt: { teamId, taskId, version },
+    changed: true,
+    correctedVersion: previous?.version,
+  };
 }
 
 function publish(
@@ -341,7 +354,7 @@ function publish(
   return { receipt: { teamId, taskId, resultId, version }, changed: true };
 }
 
-function currentResult(tx: AppTransaction, teamId: string, resultId: string) {
+export function currentResult(tx: AppTransaction, teamId: string, resultId: string) {
   return (
     tx
       .select({ card: teamResults, revision: teamResultRevisions })
@@ -360,7 +373,7 @@ function currentResult(tx: AppTransaction, teamId: string, resultId: string) {
 }
 
 /** A handoff revises only routing. The reporting session and its reference scope stay intact. */
-function setAudience(tx: AppTransaction, command: Command<'setResultAudience'>): Mutation {
+export function setAudience(tx: AppTransaction, command: Command<'setResultAudience'>): Mutation {
   const { teamId, resultId, audience, expectedVersion } = command;
   const { card, revision } = currentResult(tx, teamId, resultId);
   match(expectedVersion, card.version);
@@ -401,7 +414,7 @@ function markRead(
   };
 }
 
-function accessTeam(
+export function accessTeam(
   tx: AppTransaction,
   teamId: string,
   actor: TeamActor,
@@ -414,7 +427,7 @@ function accessTeam(
   const agent = actor.kind === 'agent' ? verified(directory, actor.threadId, roster) : undefined;
   const { leaderThreadId } = team;
   const manager = !agent || leaderThreadId === agent.threadId;
-  return { leaderThreadId, roster, agent, manager };
+  return { leaderThreadId, roster, agent, manager, teamVersion: team.version };
 }
 
 export function dispatchTarget(
@@ -455,6 +468,8 @@ export function authorize(
   prior?: Receipt,
 ): () => Mutation {
   switch (command.type) {
+    case 'submitRequest':
+    case 'handleInbox':
     case 'dispatchTask':
       return invalid();
     case 'setEnabled':
@@ -635,6 +650,11 @@ export function authorize(
         ? { ...wait, source: wait.source?.threadId, audience: wait.audience ?? 'leader' }
         : null;
     const questionChanged = !isDeepStrictEqual(question(task.waiting), question(next.waiting));
-    return { receipt: { teamId, taskId, version }, changed, questionChanged };
+    return {
+      receipt: { teamId, taskId, version },
+      changed,
+      questionChanged,
+      reassigned: task.assigneeThreadId !== next.assigneeThreadId,
+    };
   };
 }

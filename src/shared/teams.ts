@@ -112,7 +112,42 @@ export interface TeamMember {
   title: string;
   available: boolean;
 }
+export const inboxStateSchema = z.enum([
+  'pending',
+  'claimed',
+  'needs_info',
+  'answered',
+  'kept',
+  'forwarded',
+  'withdrawn',
+]);
+export type InboxState = z.infer<typeof inboxStateSchema>;
+export interface InboxEvent {
+  state: InboxState;
+  actor: TeamActor;
+  note?: string;
+  resultVersion?: number;
+  decisionVersion?: number;
+  brief?: TeamDecisionBrief;
+}
+export interface TeamInboxItem {
+  id: string;
+  version: number;
+  kind: 'question' | 'collaboration' | 'result';
+  state: InboxState;
+  text: string;
+  options?: string[] | null;
+  source: TeamSource;
+  /** The task's single current wait. Other requests retain independent identities. */
+  current?: boolean;
+  resultId?: string;
+  resultVersion?: number;
+  history: InboxEvent[];
+}
+
 export interface TeamTask {
+  /** Full task details only. Never included in the personal brief. */
+  inbox?: TeamInboxItem[];
   id: string;
   version: number;
   title: string;
@@ -176,6 +211,8 @@ export interface TeamsStatus {
   inbox?: { threadId: string; waitingCount: number; unreadCount: number };
 }
 export interface TeamsSnapshot extends TeamsStatus {
+  /** Only on a managed leader's automatic review turn. */
+  reviewItemIds?: string[];
   teams: Team[];
 }
 
@@ -225,7 +262,46 @@ export const teamDispatchCommandSchema = z.strictObject({
 });
 export type TeamDispatchCommand = z.infer<typeof teamDispatchCommandSchema>;
 
+export const inboxActionSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('claim') }),
+  z.strictObject({ action: z.literal('request_info'), note: text(2000) }),
+  z.strictObject({
+    action: z.literal('answer'),
+    answer: text(2000),
+    reason: text(2000).optional(),
+  }),
+  z.strictObject({ action: z.literal('keep'), note: text(2000).optional() }),
+  z.strictObject({
+    action: z.literal('forward'),
+    brief: decisionBriefSchema.optional(),
+    options: teamWaitingSchema.shape.options,
+  }),
+]);
+export const submitRequestSchema = z
+  .strictObject({
+    type: z.literal('submitRequest'),
+    requestKey,
+    teamId: id,
+    taskId: id,
+    expectedTaskVersion: version,
+    kind: z.enum(['question', 'collaboration']),
+    text: text(2000),
+    options: teamWaitingSchema.shape.options,
+    itemId: id.optional(),
+    expectedVersion: version.optional(),
+  })
+  .refine((c) => !!c.itemId === !!c.expectedVersion);
+export const handleInboxSchema = z.strictObject({
+  type: z.literal('handleInbox'),
+  ...taskCommand,
+  itemId: id,
+  expectedTeamVersion: version,
+  expectedTaskVersion: version,
+  resolution: inboxActionSchema,
+});
 export const teamCommandSchema = z.discriminatedUnion('type', [
+  submitRequestSchema,
+  handleInboxSchema,
   z.strictObject({
     type: z.literal('setEnabled'),
     requestKey,
@@ -332,6 +408,10 @@ export interface TeamReceipt {
   teamId?: string;
   taskId?: string;
   resultId?: string;
+  itemId?: string;
+  taskVersion?: number;
+  teamVersion?: number;
+  resultVersion?: number;
   /** Resource version, or the instance counter for setEnabled. */
   version: number;
   replayed: boolean;

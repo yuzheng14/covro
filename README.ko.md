@@ -79,7 +79,7 @@ Covro는 한 사람이 사용하도록 설계되었으며 기존 Codex 로그인
 
 macOS 또는 Linux에서 npm으로 전역 설치했다면 **설정 → 업데이트**에서 안정 버전, 미리 보기 버전(beta), 개발 버전(dev) 중 하나를 선택할 수 있습니다. 자동 업데이트는 기본적으로 꺼져 있습니다. [Covro](docs/distribution.md)와 [Codex CLI](docs/compatibility.md)는 각각 업데이트하세요.
 
-[백업](docs/backups.md)에는 데이터베이스와 서비스 설정만 포함됩니다. 프로젝트 파일, 첨부한 오디오와 동영상, Codex 기록, 인증 정보는 별도로 보관하세요. 이 버전은 DB Schema **18**를 사용합니다. 이전 버전으로 돌아가기 전에 [데이터베이스 호환성](docs/database.md)을 확인하세요.
+[백업](docs/backups.md)에는 데이터베이스와 서비스 설정만 포함됩니다. 프로젝트 파일, 첨부한 오디오와 동영상, Codex 기록, 인증 정보는 별도로 보관하세요. 이 버전은 DB Schema **19**를 사용합니다. 이전 버전으로 돌아가기 전에 [데이터베이스 호환성](docs/database.md)을 확인하세요.
 
 <a id="documentation"></a>
 

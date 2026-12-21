@@ -398,3 +398,21 @@ export const teamReceipts = sqliteTable('team_receipts', {
     .$type<Omit<import('../../shared/teams.js').TeamReceipt, 'type' | 'requestKey' | 'replayed'>>()
     .notNull(),
 });
+
+export const teamInbox = sqliteTable(
+  'team_inbox',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => teamTasks.id),
+    resultId: text('result_id')
+      .unique()
+      .references(() => teamResults.id),
+    version: integer('version').notNull(),
+    body: text('body', { mode: 'json' })
+      .$type<Omit<import('../../shared/teams.js').TeamInboxItem, 'id' | 'version' | 'resultId'>>()
+      .notNull(),
+  },
+  (t) => [index('team_inbox_task_idx').on(t.taskId)],
+);

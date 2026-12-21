@@ -7,6 +7,7 @@ import type { AppDatabase } from '../db/index.js';
 import { requestDigest } from '../db/operations.js';
 import { teamReceipts, teamsState } from '../db/schema.js';
 import { reviewMutation, type ReviewJob } from './review-store.js';
+import { authorizeInbox, syncInbox } from './store-inbox.js';
 import { dispatchTask, type DispatchAction } from './store-dispatch.js';
 import { authorize, dispatchTarget, invalid, type TeamReportAnchor } from './store-commands.js';
 import { disabled, snapshot, state, status } from './store-read.js';
@@ -173,7 +174,10 @@ export class TeamsStore implements TeamRepository {
               if (prior && prior.digest !== digest) requestConflict();
               return dispatchTask(tx, command, task, action!, prior?.receipt.dispatch);
             }
-            const run = authorize(tx, actor, command, members, current, anchor, prior?.receipt);
+            const run =
+              command.type === 'handleInbox' || command.type === 'submitRequest'
+                ? authorizeInbox(tx, actor, command, members, anchor, prior?.receipt)
+                : authorize(tx, actor, command, members, current, anchor, prior?.receipt);
             if (prior) {
               if (prior.digest !== digest) requestConflict();
               return { receipt: prior.receipt, replayed: true, changed: false };
@@ -183,12 +187,14 @@ export class TeamsStore implements TeamRepository {
           const mutation = apply();
           if (!mutation || mutation.replayed) return mutation;
           if (mutation.changed) {
+            const existingQuestion = syncInbox(tx, actor, command, mutation);
             review = reviewMutation(
               tx,
               actor,
               command,
               mutation.receipt,
               'questionChanged' in mutation && mutation.questionChanged === true,
+              existingQuestion,
             );
             const version = current.version + 1;
             const enabled = command.type === 'setEnabled' ? command.enabled : current.enabled;
@@ -238,6 +244,7 @@ export class TeamsStore implements TeamRepository {
         log.info('teams.committed', {
           outcome: 'success',
           version: String(receipt.version),
+          ...(command.type === 'handleInbox' ? { state: command.resolution.action } : {}),
           ...(command.type === 'setEnabled'
             ? { state: command.enabled ? 'enabled' : 'disabled' }
             : {}),

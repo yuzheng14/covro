@@ -345,6 +345,7 @@ export class TeamService {
       // Reject attempts to route member input to the user before any lookups.
       // The store checks the live role and decision history again at commit.
       const leaderOnly =
+        command.type === 'handleInbox' ||
         command.type === 'setResultAudience' ||
         command.type === 'setWaitingAudience' ||
         command.type === 'decideTask' ||
@@ -353,7 +354,10 @@ export class TeamService {
       if (leaderOnly) {
         const team = this.store.read(actor).teams.find((t) => t.id === command.teamId);
         if (team?.leaderThreadId !== actor.threadId) forbidden();
-      } else if (!['createTask', 'updateTask', 'publishResult'].includes(command.type)) forbidden();
+      } else if (
+        !['createTask', 'updateTask', 'publishResult', 'submitRequest'].includes(command.type)
+      )
+        forbidden();
       ids.add(actor.threadId);
     }
     if (command.type === 'createTeam' || command.type === 'updateTeam') {
@@ -395,7 +399,9 @@ export class TeamService {
     // Capture the verified reporting turn before I/O, outside the command digest.
     // The managed call ID identifies only the tool invocation.
     const anchor =
-      caller.kind === 'agent' && command.type === 'updateTask' && command.waiting && !source
+      caller.kind === 'agent' &&
+      (command.type === 'submitRequest' ||
+        (command.type === 'updateTask' && command.waiting && !source))
         ? { turnId: caller.turnId }
         : undefined;
     const directory = await this.directory(ids, check);

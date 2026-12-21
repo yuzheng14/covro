@@ -127,6 +127,13 @@
       "when": 1797586350633,
       "tag": "0017_thread_unread_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797841123372,
+      "tag": "0018_team_inbox",
+      "breakpoints": true
     }
   ]
 }

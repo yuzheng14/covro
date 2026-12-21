@@ -9,10 +9,12 @@ import type {
   TeamsSnapshot,
   TeamsStatus,
 } from '../../shared/teams.js';
+import { activeReview } from './review-store.js';
 import { taskGraph } from './store-graph.js';
 import type { AppTransaction } from '../db/index.js';
 import {
   teamsState,
+  teamInbox,
   teams,
   teamMembers,
   teamDecisions,
@@ -207,6 +209,50 @@ export function snapshot(
     (tasks.get(taskId)!.decisions ??= []).push({ ...body, version });
   }
 
+  if (!leaderThreadId) {
+    const batch = agent && activeReview(tx, agent);
+    if (batch) view.reviewItemIds = [];
+    // Never fetch internal processing records for the personal brief. Assignees
+    // only need their own outstanding requests for additional information.
+    const own =
+      agent === undefined
+        ? undefined
+        : or(
+            eq(teams.leaderThreadId, agent),
+            and(
+              sql`json_extract(${teamInbox.body}, '$.source.threadId') = ${agent}`,
+              sql`json_extract(${teamInbox.body}, '$.state') = 'needs_info'`,
+            ),
+          );
+    for (const { row, leader, teamId } of tx
+      .select({ row: teamInbox, leader: teams.leaderThreadId, teamId: teams.id })
+      .from(teamInbox)
+      .innerJoin(teamTasks, eq(teamTasks.id, teamInbox.taskId))
+      .innerJoin(teams, eq(teams.id, teamTasks.teamId))
+      .where(and(scope, own))
+      .orderBy(sql`${teamInbox}.rowid`)
+      .all()) {
+      const { id, version, body, taskId, resultId } = row;
+      const ticket = batch && batch.get(id);
+      const team = byId.get(teamId)!;
+      if (
+        ticket &&
+        team.autoReview &&
+        team.version === ticket.teamVersion &&
+        (version === ticket.version || (version === ticket.version + 1 && body.state === 'claimed'))
+      )
+        view.reviewItemIds!.push(id);
+      const history =
+        agent === undefined || agent === leader ? body.history : body.history.slice(-1);
+      (tasks.get(taskId)!.inbox ??= []).push({
+        ...body,
+        id,
+        version,
+        ...(resultId && { resultId }),
+        history,
+      });
+    }
+  }
   const results = new Map<string, TeamResult>();
   for (const { teamId, card, revision } of tx
     .select({ teamId: teams.id, card: teamResults, revision: teamResultRevisions })

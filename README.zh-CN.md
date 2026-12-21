@@ -79,7 +79,7 @@ Covro 供单人使用，沿用你电脑上的 Codex 登录和配置。命令在�
 
 在 macOS 或 Linux 上通过 npm 全局安装后，可在「设置 → 更新」里选择正式版、beta 或 dev。自动更新默认关闭。[Covro](docs/distribution.md) 和 [Codex CLI](docs/compatibility.md) 需要分别更新。
 
-[备份](docs/backups.md)只包含数据库和服务配置。项目文件、音视频附件、Codex 历史和凭据请另行保存。当前为 DB Schema **18**。回退到旧版本前，请先检查[数据库兼容性](docs/database.md)。
+[备份](docs/backups.md)只包含数据库和服务配置。项目文件、音视频附件、Codex 历史和凭据请另行保存。当前为 DB Schema **19**。回退到旧版本前，请先检查[数据库兼容性](docs/database.md)。
 
 <a id="文档导航"></a>
 
