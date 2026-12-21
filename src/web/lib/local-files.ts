@@ -1,6 +1,6 @@
 import { filePreviewFormat } from '../../shared/file-preview';
 
-const drivePath = /^[a-z]:\/(?!\/)/i;
+const drivePath = /^[a-z]:[\\/](?![\\/])/i;
 const scheme = /^[a-z][a-z\d+.-]*:/i;
 const unsafePath = (value: string) =>
   Array.from(value).some(
@@ -77,9 +77,12 @@ export function localLinkPath(destination: string): string | undefined {
 
 export function localPreviewPath(destination: string): string | undefined {
   const path = localLinkPath(destination);
-  if (!path) return;
+  return path && canPreviewFile(path) ? path : undefined;
+}
+
+export function canPreviewFile(path: string) {
   const format = filePreviewFormat(path);
-  if (format && (format === 'video' || format === 'audio' || !drivePath.test(path))) return path;
+  return !!format && (format === 'video' || format === 'audio' || !drivePath.test(path));
 }
 
 const absolute = (path: string) => /^(?:\/(?!\/)|[a-z]:[\\/])/i.test(path);

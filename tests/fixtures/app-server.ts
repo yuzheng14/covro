@@ -802,6 +802,8 @@ function markdownReply(
     | 'files'
     | 'skill-documents'
     | 'file-paths'
+    | 'file-citations'
+    | 'citation-examples'
     | 'json'
     | 'mermaid'
     | 'text'
@@ -881,6 +883,33 @@ function markdownReply(
       '已创建发布说明 Skill。打开 [SKILL.md](~/.codex/skills/release-notes/SKILL.md) 可以查看写作步骤和示例。\n\n' +
         '另附一份独立保存的[内部草稿](~/.codex/notes/draft.md)。',
     ];
+  if (kind === 'file-citations') {
+    const pdf = '/example/output/pdf/演示文件-50mm.pdf';
+    chunks = [
+      '交付文件已整理好。\n\n:codex-file-cit',
+      'ation{path="' + pdf + '" pur',
+      'pose="output"}\n\n' +
+        '请对照 :codex-file-citation{path="docs/说明 #1%20.md"} 和 :codex-file-citation{path="/example/图表.png"}。\n\n' +
+        `原始链接：[演示文件-50mm.pdf](${pdf})`,
+    ];
+  }
+  if (kind === 'citation-examples') {
+    const example = ':codex-file-citation{path="example.pdf"}';
+    chunks = [
+      '行内 `' +
+        example +
+        '`\n\n```text\n' +
+        example +
+        '\n```\n\n' +
+        ':codex-file-citation{path="https://example.org/a.md"}\n\n' +
+        ':codex-file-citation{path="broken" 后文 :codex-file-citation{path="missing.md"}\n\n' +
+        ':codex-file-citation{path="/example/受限.md" purpose="output"}\n\n' +
+        ':codex-file-citation{path="/example/' +
+        'archive/'.repeat(24) +
+        'result'.repeat(12) +
+        '.zip"}',
+    ];
+  }
   if (kind === 'file-paths')
     chunks = [
       '本次构建已完成，文件整理如下。\n\n' +
@@ -3141,6 +3170,10 @@ function receive(request: ClientRequest): void {
       else if (prompt.includes('[video-files]')) markdownReply(thread, turn, 'video');
       else if (prompt.includes('请整理这段录音和片头配音')) markdownReply(thread, turn, 'audio');
       else if (prompt.includes('[text-files]')) markdownReply(thread, turn, 'text');
+      else if (prompt.includes('请整理这次交付的图纸和说明'))
+        markdownReply(thread, turn, 'file-citations');
+      else if (prompt.includes('[citation-examples]'))
+        markdownReply(thread, turn, 'citation-examples');
       else if (prompt.includes('[markdown-files]')) markdownReply(thread, turn, 'files');
       else if (prompt.includes('帮我创建整理发布说明的 skill'))
         markdownReply(thread, turn, 'skill-documents');

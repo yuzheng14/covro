@@ -1,11 +1,13 @@
 import { t } from '../i18n';
-import { Children, createContext, isValidElement, useContext } from 'react';
-import { Globe } from 'lucide-react';
+import { Children, createContext, isValidElement, useContext, type ReactNode } from 'react';
+import { File, Globe } from 'lucide-react';
 import Markdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { parseFileCitation, remarkFileCitations } from '../lib/markdown-file-citation';
 import { remarkFormulas } from '../lib/markdown-math';
 import { MarkdownFormula } from './MarkdownFormula';
 import {
+  canPreviewFile,
   localLinkPath,
   localPreviewPath,
   localPreviewUrl,
@@ -49,14 +51,69 @@ function browserCompletionTitle(source: string) {
   }
 }
 
+function LocalFileLink({
+  path,
+  label,
+  title,
+}: {
+  path: string;
+  label?: ReactNode;
+  title?: string;
+}) {
+  const image = useImagePreview();
+  const preview = useFilePreview();
+  const imageThread = isImagePath(path) && image.threadId;
+  const target = imageThread
+    ? localImageUrl(imageThread, path)
+    : preview.threadId && canPreviewFile(path)
+      ? localPreviewUrl(preview.threadId, path)
+      : undefined;
+  const name = path.split(/[\\/]/).at(-1);
+  return (
+    <FilePath path={path} label={label}>
+      {target && (
+        <a
+          href={target}
+          className={imageThread ? 'local-image-link' : 'local-file-link'}
+          title={title}
+          onClick={(event) => {
+            event.preventDefault();
+            if (imageThread) {
+              image.open({
+                path,
+                label: typeof label === 'string' ? label : name || t('common:image'),
+              });
+            } else {
+              preview.open(path, event.currentTarget.closest('.file-preview-scroll')?.scrollTop);
+            }
+          }}
+        >
+          {label ?? (
+            <>
+              <File size={15} aria-hidden="true" />
+              {name}
+            </>
+          )}
+        </a>
+      )}
+    </FilePath>
+  );
+}
+
 // Stable renderer identities preserve table focus and image state while streaming.
 const markdownComponents: Components = {
-  span: ({ className, children }) =>
-    className === 'markdown-formula' && typeof children === 'string' ? (
+  span: function Inline({ className, children }) {
+    const linked = useContext(ImageLinkContext);
+    if (className === 'file-citation' && typeof children === 'string') {
+      const path = !linked && parseFileCitation(children);
+      return path ? <LocalFileLink key={path} path={path} /> : children;
+    }
+    return className === 'markdown-formula' && typeof children === 'string' ? (
       <MarkdownFormula key={children} source={children} />
     ) : (
       <span className={className}>{children}</span>
-    ),
+    );
+  },
   pre: function CodeBlock({ children, node }) {
     const { text, streaming } = useContext(SourceContext);
     const code = Children.toArray(children)[0];
@@ -88,49 +145,19 @@ const markdownComponents: Components = {
     );
   },
   a: function FileLink({ children, href, title }) {
-    const { threadId, open } = useImagePreview();
+    const { threadId } = useImagePreview();
     const baseFile = useContext(BaseFileContext);
     const preview = useFilePreview();
     const filePath = href && localLinkPath(href);
-    const imageThread = filePath && isImagePath(filePath) && threadId;
-    if (filePath && (preview.threadId || imageThread)) {
+    if (filePath && (preview.threadId || (isImagePath(filePath) && threadId))) {
       const path = relativeToFile(filePath, baseFile);
       const label =
         typeof children === 'string' && (children === filePath || children === href)
           ? filePath.split('/').filter(Boolean).at(-1) || children
           : children;
-      const target = imageThread
-        ? localImageUrl(imageThread, path)
-        : preview.threadId && localPreviewPath(href)
-          ? localPreviewUrl(preview.threadId, path)
-          : undefined;
       return (
         <ImageLinkContext value={true}>
-          <FilePath key={path} path={path} label={label}>
-            {target && (
-              <a
-                href={target}
-                className={imageThread ? 'local-image-link' : 'local-file-link'}
-                title={title}
-                onClick={(event) => {
-                  event.preventDefault();
-                  if (imageThread) {
-                    const label =
-                      typeof children === 'string'
-                        ? children
-                        : path.split('/').at(-1) || t('common:image');
-                    open({ path, label });
-                  } else
-                    preview.open(
-                      path,
-                      event.currentTarget.closest('.file-preview-scroll')?.scrollTop,
-                    );
-                }}
-              >
-                {label}
-              </a>
-            )}
-          </FilePath>
+          <LocalFileLink key={path} path={path} label={label} title={title} />
         </ImageLinkContext>
       );
     }
@@ -234,7 +261,11 @@ export function MarkdownContent({
         <div className="markdown">
           <Markdown
             skipHtml
-            remarkPlugins={[remarkGfm, remarkFormulas]}
+            remarkPlugins={
+              assistantMessage
+                ? [remarkGfm, remarkFormulas, remarkFileCitations]
+                : [remarkGfm, remarkFormulas]
+            }
             components={assistantMessage ? assistantMarkdownComponents : markdownComponents}
             urlTransform={
               externalBaseUrl
