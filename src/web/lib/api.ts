@@ -182,9 +182,9 @@ export const api = {
       undefined,
       signal,
     ),
-  approvals: (scope: string, view: ApprovalView, signal: AbortSignal) =>
+  approvals: (scope: string, view: ApprovalView, signal: AbortSignal, actionId?: string) =>
     request<ApprovalSnapshot>(
-      `/api/approvals?${new URLSearchParams({ scope, view })}`,
+      `/api/approvals?${new URLSearchParams({ scope, view, ...(actionId && { actionId }) })}`,
       undefined,
       signal,
     ),

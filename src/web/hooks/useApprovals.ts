@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ApprovalSnapshot, ApprovalView, ThreadSummary } from '../../shared/types';
+import type {
+  ApprovalReference,
+  ApprovalSnapshot,
+  ApprovalView,
+  ThreadSummary,
+} from '../../shared/types';
+import { matchesApproval } from '../lib/approval-reference';
 import { api, HttpError } from '../lib/api';
 
 /** A summary invalidates the snapshot. It never supplies rows or establishes a total. */
@@ -8,7 +14,9 @@ export function useApprovals(
   epoch: string | undefined,
   report: (error: unknown) => void,
 ) {
-  const [view, setView] = useState<ApprovalView>('counts');
+  const [view, setView] = useState<
+    ApprovalView | { reference: ApprovalReference; leader: string; scope: string }
+  >('counts');
   const [state, setState] = useState<{
     key: string;
     snapshot?: ApprovalSnapshot;
@@ -35,10 +43,17 @@ export function useApprovals(
       try {
         const snapshot = await api.approvals(
           scope,
-          view,
+          typeof view === 'string' ? view : 'all',
           AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+          typeof view === 'string' ? undefined : view.reference.actionId,
         );
         if (controller.signal.aborted) return;
+        if (typeof view !== 'string') {
+          // Even an old or out-of-order server must not substitute a sibling RPC.
+          snapshot.entries = snapshot.entries.filter((entry) =>
+            matchesApproval(view.reference, entry),
+          );
+        }
         total = snapshot.total;
         setState({ key, snapshot });
       } catch (error) {
