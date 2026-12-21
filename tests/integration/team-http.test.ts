@@ -715,3 +715,63 @@ it('only shows reviewed questions and deliverables in the matching leader sessio
   expect(JSON.stringify(await read(''))).toContain('PRIVATE_DRAFT');
   expect(JSON.stringify(records)).not.toMatch(/PRIVATE_|Select a channel|Preview first/);
 });
+
+it('adds only live, accessible member locators to the browser briefing and pins native reads', async () => {
+  const { post, app, service, codex, records } = setup();
+  await post(enable);
+  for (const project of ['project', null, 'project'])
+    await service.createThread(project, { clientOperationId: operationId() });
+  expect((await post(roster)).status).toBe(200);
+  const original = {
+    actionId: operationId(),
+    codexEpoch: codex.epoch,
+    rpcId: 12,
+    kind: 'network' as const,
+    threadId: 'thread-2',
+    turnId: 'turn',
+  };
+  const action = {
+    ...original,
+    status: 'pending' as const,
+    title: 'PRIVATE_HOST',
+    command: 'PRIVATE_COMMAND',
+    reason: 'PRIVATE_REASON',
+    details: { itemId: 'item', url: 'PRIVATE_URL' },
+    options: [{ id: 'accept', label: 'PRIVATE_SCOPE' }],
+  };
+  const second = { ...original, actionId: operationId(), rpcId: '12' };
+  for (const item of [
+    action,
+    { ...action, ...second },
+    { ...action, actionId: operationId(), rpcId: 14, threadId: 'thread-3' },
+    { ...action, actionId: operationId(), rpcId: 15, threadId: 'thread-1' },
+    { ...action, actionId: operationId(), rpcId: 16, kind: 'questions' as const },
+  ])
+    codex.emit({ type: 'action', action: item });
+  const read = async (path = '?leaderThreadId=thread-1') => (await app.request(url + path)).json();
+  expect((await read()).approvals).toEqual([
+    { ...original, projectId: null },
+    { ...second, projectId: null },
+  ]);
+  for (const view of [
+    await read(''),
+    await read('/status?leaderThreadId=thread-1'),
+    await read('?leaderThreadId=thread-2'),
+    await service.teams.read({ kind: 'user' }, 'thread-1'),
+  ]) {
+    expect(view).not.toHaveProperty('approvals');
+    expect(JSON.stringify(view)).not.toContain(original.actionId);
+  }
+  expect(JSON.stringify((await read()).approvals)).not.toMatch(/PRIVATE_|accept|itemId/);
+  const endpoint = origin + '/api/approvals?scope=project&view=all&actionId=' + original.actionId;
+  expect((await (await app.request(endpoint)).json()).entries).toMatchObject([
+    { action: original },
+  ]);
+  codex.emit({ type: 'actionResolved', actionId: original.actionId });
+  expect((await (await app.request(endpoint)).json()).entries).toEqual([]);
+  expect((await read()).approvals).toEqual([{ ...second, projectId: null }]);
+  codex.threads.get('thread-2')!.archived = true;
+  expect((await read()).approvals).toEqual([]);
+  expect(codex).toMatchObject({ starts: 0, steers: 0, replies: 0, resumes: 0 });
+  expect(JSON.stringify(records)).not.toContain('PRIVATE_');
+});

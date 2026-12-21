@@ -2,11 +2,15 @@ import { Hono } from 'hono';
 import { withLogContext } from '../../logging/context.js';
 import { AppError } from '../../shared/errors.js';
 import { teamCommandSchema } from '../../shared/teams.js';
+import type { ApprovalReference } from '../../shared/types.js';
 import type { Identity } from '../auth.js';
 import { requestDigest } from '../db/operations.js';
 import type { TeamService } from './service.js';
 
-export function teamRoutes(teams: TeamService) {
+export function teamRoutes(
+  teams: TeamService,
+  approvals: (members: ReadonlyMap<string, string | null>) => ApprovalReference[],
+) {
   const routes = new Hono<{
     Variables: {
       identity: Identity;
@@ -43,9 +47,23 @@ export function teamRoutes(teams: TeamService) {
     return id;
   };
   routes.get('/status', (c) => c.json(teams.status(leader(c.req.query('leaderThreadId')))));
-  routes.get('/', async (c) =>
-    c.json(await teams.read(c.get('teamUser'), leader(c.req.query('leaderThreadId')))),
-  );
+  routes.get('/', async (c) => {
+    const user = c.get('teamUser');
+    const threadId = leader(c.req.query('leaderThreadId'));
+    const snapshot = await teams.read(user, threadId);
+    user.assertCurrent();
+    // Only augment the authenticated browser response. Agent tools and review jobs
+    // share TeamService.read and must never receive approval data.
+    if (!threadId || !snapshot.enabled || !snapshot.teams.length) return c.json(snapshot);
+    const members = new Map<string, string | null>();
+    for (const team of snapshot.teams) {
+      for (const member of team.members) {
+        if (member.available && member.threadId !== threadId)
+          members.set(member.threadId, member.projectId);
+      }
+    }
+    return c.json({ ...snapshot, approvals: approvals(members) });
+  });
   routes.post('/', async (c) => {
     const command = teamCommandSchema.parse(await c.req.json());
     const operationId = requestDigest(['user', command.requestKey]);

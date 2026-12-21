@@ -449,6 +449,14 @@ export interface PendingAction {
   elicitation?: ElicitationRequest;
 }
 export type ApprovalView = 'counts' | 'current' | 'all';
+/** Web-only locator. Never include request parameters, options or display text. */
+export type ApprovalReference = Pick<
+  PendingAction,
+  'actionId' | 'codexEpoch' | 'rpcId' | 'turnId' | 'kind'
+> & {
+  threadId: string;
+  projectId: string | null;
+};
 export interface ApprovalEntry {
   threadId: string;
   projectId: string | null;
