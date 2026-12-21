@@ -398,6 +398,79 @@ test.describe('mobile layout viewport', () => {
     await expect(input(page)).toHaveJSProperty('selectionDirection', 'backward');
   });
 
+  test('rotating directly into a short layout keeps controls clear of the transcript', async ({
+    page,
+    context,
+    browserName,
+  }, info) => {
+    if (browserName === 'chromium') {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } });
+    }
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const editor = input(page);
+    await editor.fill('阅读历史 [sticky-prompt] [title-fail]');
+    await send(page).tap();
+    await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+    const scroll = page.locator('.conversation-scroll');
+    await scroll.evaluate((el) => (el.scrollTop = 320));
+    await expect(page.locator('.sticky-prompt')).toBeVisible();
+    const draft = '保留选区\n中文草稿';
+    await editor.fill(draft);
+    await editor.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1, 4, 'backward'));
+    await page.setViewportSize({ width: 390, height: 525 });
+    await expect(page.locator('.app-shell')).toHaveAttribute(
+      'data-mobile-input-viewport',
+      'layout',
+    );
+
+    // No full-height landscape frame. Width changes invalidate the resting keyboard height.
+    await page.setViewportSize({ width: 844, height: 240 });
+    await flush(page);
+    await page.screenshot({ path: info.outputPath('direct-landscape.png') });
+    const bottom = page.locator('.bottom-region');
+    await expect(bottom).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.composer-box')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.topbar .mobile-only')).toBeInViewport({ ratio: 1 });
+    for (const control of [
+      send(page),
+      page.locator('.composer-attach'),
+      page.locator('.settings-model-toggle'),
+    ]) {
+      // Check before Playwright can auto-scroll the control into view.
+      await expect(control).toBeInViewport({ ratio: 1 });
+      expect(
+        await control.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return [rect.top + 1, rect.bottom - 1].every((y) =>
+            el.contains(document.elementFromPoint(rect.left + rect.width / 2, y)),
+          );
+        }),
+      ).toBe(true);
+    }
+    await bottom.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(send(page)).toBeInViewport({ ratio: 1 });
+    await bottom.evaluate((el) => (el.scrollTop = 0));
+    await expect(editor).toBeInViewport({ ratio: 1 });
+    expect(
+      await editor.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.left + 30, rect.top + 12));
+      }),
+    ).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await flush(page);
+    // A width change can round the restored scroll offset by one CSS pixel in WebKit.
+    expect(await scroll.evaluate((el) => Math.abs(el.scrollTop - 320))).toBeLessThanOrEqual(1);
+    await expect(editor).toHaveValue(draft);
+    await expect(editor).toHaveJSProperty('selectionStart', 1);
+    await expect(editor).toHaveJSProperty('selectionEnd', 4);
+    await expect(editor).toHaveJSProperty('selectionDirection', 'backward');
+    if (browserName === 'chromium')
+      await expect(page.locator('.composer-region')).toHaveCSS('padding-bottom', '34px');
+  });
+
   test('changing resize modes during composition preserves the draft and action row', async ({
     page,
     context,
