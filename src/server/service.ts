@@ -65,6 +65,7 @@ import {
 } from '../shared/elicitation.js';
 import { completedTurnId, toThreadSummary } from '../shared/thread-summary.js';
 import type {
+  ApprovalReference,
   ApprovalSnapshot,
   ApprovalView,
   DismissQuestionsInput,
@@ -1638,8 +1639,7 @@ export class GatewayService {
   }
 
   /** Live RPCs are independent of sidebar pagination, subscriptions and notification policy. */
-  pendingApprovals(scope: string, view: ApprovalView): ApprovalSnapshot {
-    const result: ApprovalSnapshot = { total: 0, current: 0, entries: [] };
+  private *liveApprovals() {
     const authorized = new Map<string, boolean>();
     for (const action of this.projection.actions.values()) {
       if (
@@ -1660,10 +1660,36 @@ export class GatewayService {
           authorized.set(thread.id, false);
         }
       }
-      if (!authorized.get(thread.id)) continue;
+      if (authorized.get(thread.id)) yield { thread, action };
+    }
+  }
+
+  /** Intersect the live roster with the same user-visible RPCs as the approval center. */
+  approvalReferences(members: ReadonlyMap<string, string | null>): ApprovalReference[] {
+    const refs: ApprovalReference[] = [];
+    for (const { thread, action } of this.liveApprovals()) {
+      if (members.get(thread.id) !== thread.projectId) continue;
+      const { actionId, codexEpoch, rpcId, turnId, kind } = action;
+      refs.push({
+        threadId: thread.id,
+        projectId: thread.projectId,
+        actionId,
+        codexEpoch,
+        rpcId,
+        turnId,
+        kind,
+      });
+    }
+    return refs;
+  }
+
+  pendingApprovals(scope: string, view: ApprovalView, actionId?: string): ApprovalSnapshot {
+    const result: ApprovalSnapshot = { total: 0, current: 0, entries: [] };
+    for (const { thread, action } of this.liveApprovals()) {
       const current = scopeKey(thread.projectId) === scope;
       result.total++;
       if (current) result.current++;
+      if (actionId !== undefined && action.actionId !== actionId) continue;
       if (view === 'all' || (view === 'current' && current)) {
         result.entries.push({
           threadId: thread.id,
