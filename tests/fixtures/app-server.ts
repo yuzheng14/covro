@@ -3145,7 +3145,11 @@ function receive(request: ClientRequest): void {
           autoReview(thread, turn, 'approved', prompt);
         else approval(thread, turn, 'command');
       } else if (reviewStatus) autoReview(thread, turn, reviewStatus, prompt);
-      else if (kind) approval(thread, turn, kind);
+      else if (prompt.includes('[paired-approvals]')) {
+        const itemId = randomUUID();
+        approval(thread, turn, 'command', itemId);
+        approval(thread, turn, 'network', itemId);
+      } else if (kind) approval(thread, turn, kind);
       else if (prompt.includes('[remote-images]') || prompt.includes('[remote-image-errors]'))
         imageReply(thread, turn, prompt.includes('[remote-images]') ? 'remote' : 'remote-errors');
       else if (

@@ -341,6 +341,14 @@ Withdrawing an item cannot erase content already seen.
 
 ### Approvals and recovery
 
+In the leader's session, open **Team briefing** to see pending requests from
+accessible members. Choose a request to review it in the approval center.
+Return with **Team briefing** or Escape. Only the user can decide there.
+A task label means its dispatch was delivered in that turn. If the briefing
+has no unique matching receipt, it shows only the session and request.
+Requests from nonmembers stay in the approval center. Retries have separate
+entries. The briefing sends no request data to agents.
+
 Choose a unique `request_key` (for example, a UUID) **before** each write.
 Receipts contain the key, IDs, version and `replayed`. For a lost receipt or
 uncertain dispatch, repeat the same tool from the same session with identical
@@ -427,6 +435,8 @@ conversation history.
 负责人可以用 `set_team_result_audience` 将已有成果转给用户或收回到团队内。传入 `team_id`、`result_id`、当前成果版本 `expected_version`、`audience` 和 `request_key`。变更交付对象会生成内容相同的新版本，保留已读水位。只有当前版本明确为 `user` 时才计入用户未读。旧版未分类成果仍可随任务查看和手动分流。收回不会抹去用户已看到的内容。
 
 ### 审批和恢复
+
+在负责人会话打开**团队简报**，选择有权查看的成员请求，在审批中心核对原请求。只有用户可以在这里决定。点击**团队简报**或按 Esc 返回。任务名仅表示交办已在同一轮送达，简报中没有唯一匹配的回执时只显示会话和请求。未入队会话的请求仍在审批中心，重试会生成独立入口。简报不会把请求信息发送给 Agent。
 
 每次写入前生成唯一的 `request_key`，建议用 UUID。回执包含请求键、资源 ID、版本和 `replayed`。丢失回执或交办结果不明时，即使原生调用 ID 变化，也应在原会话用同一工具、相同参数和原键核对。更改参数可能触发 `TEAM_REQUEST_CONFLICT`。遇到 `TEAM_VERSION_CONFLICT` 先重读当前版本，再决定是否发起新变更。
 

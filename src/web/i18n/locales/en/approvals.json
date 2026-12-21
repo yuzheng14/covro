@@ -127,6 +127,8 @@
   "disconnected": "Connection lost. Requests will be checked again on reconnect.",
   "load_failed": "Could not load approvals. Refresh to check again.",
   "uncertain": "Decision unconfirmed. Refresh to check. It will not be sent again automatically.",
+  "retired": "This request was handled or is no longer available.",
+  "assignedInTurn": "Assigned in this turn · {{task}}",
   "stale": "This request was handled or expired. Refreshing approvals.",
   "submit_failed": "Could not submit the decision. Review the request again.",
   "allow_source_task": "Allow for source task only",

@@ -127,6 +127,8 @@
   "disconnected": "连接中断，恢复后将重新核对请求。",
   "load_failed": "暂时无法读取待审批请求，请刷新状态。",
   "uncertain": "提交结果待核对，请刷新状态。不会自动重新提交。",
+  "retired": "该请求已处理或失效。",
+  "assignedInTurn": "同轮交办 · {{task}}",
   "stale": "该请求已处理或失效，正在更新列表。",
   "submit_failed": "未能提交决定，请重新核对请求。",
   "allow_source_task": "仅允许来源任务",
