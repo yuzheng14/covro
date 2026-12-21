@@ -1571,9 +1571,26 @@ svg {
   min-height: 100px;
 }
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
-  .main-panel:has(.composer-region[data-mobile-input]) .conversation-area {
-    /* A short landscape viewport can run out of room even after the keyboard closes. */
-    min-height: 0;
+  /* A direct rotation may never expose the full landscape height. Keep the
+     transcript inside its remaining space and let the editor scroll locally. */
+  .app-shell:not([data-mobile-input-viewport])
+    .main-panel:has(.composer-region[data-mobile-input]) {
+    .conversation-area {
+      min-height: 0;
+    }
+    .conversation-viewport {
+      overflow: clip;
+    }
+    .bottom-region {
+      flex-shrink: 1;
+      padding-top: 4px;
+    }
+    .topbar[data-compact] {
+      /* Give up the header's extra space first, keeping its tap targets intact. */
+      flex: 0 2 var(--workspace-bar-height);
+      min-height: auto;
+      padding-block: 0;
+    }
   }
 }
 .conversation-viewport {
