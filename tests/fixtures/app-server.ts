@@ -121,6 +121,7 @@ export interface SimulatorOptions {
     | 'elicitation-openai-form'
     | 'elicitation-malformed';
   permissions?: RequestPermissionProfile;
+  retryCommandApproval?: boolean;
   replayApproval?: boolean;
   replayApprovalAfterResume?: boolean;
   withdrawApprovalAfterMs?: number;
@@ -1663,9 +1664,10 @@ function approval(
   thread: Thread,
   turn: Turn,
   kind: NonNullable<SimulatorOptions['approval']>,
+  retryItemId?: string,
 ): void {
   const id = nextRequestId++;
-  const common = { threadId: thread.id, turnId: turn.id, itemId: randomUUID() };
+  const common = { threadId: thread.id, turnId: turn.id, itemId: retryItemId ?? randomUUID() };
   let request: ServerRequest;
   if (kind === 'questions' || kind === 'questions-choice')
     request = {
@@ -1853,6 +1855,7 @@ function approval(
         startedAtMs: Date.now(),
         environmentId: null,
         reason: '执行测试命令',
+        approvalId: retryItemId === undefined ? null : randomUUID(),
         ...(kind === 'human-command'
           ? {
               approvalId: randomUUID(),
@@ -1893,6 +1896,12 @@ function approval(
     replayableApprovals.delete(thread.id);
     notify({ method: 'serverRequest/resolved', params: { threadId: thread.id, requestId: id } });
     thread.status = { type: 'active', activeFlags: [] };
+    if (kind === 'command' && options.retryCommandApproval) {
+      const accepted = (response.result as { decision?: string })?.decision === 'accept';
+      if (retryItemId === undefined && accepted) approval(thread, turn, kind, common.itemId);
+      else complete(thread, turn, accepted ? 'completed' : 'interrupted');
+      return;
+    }
     if (
       kind === 'human-command' &&
       (response.result as { decision?: string })?.decision !== 'accept'

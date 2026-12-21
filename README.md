@@ -41,7 +41,7 @@ On the computer that will run Covro, install **Node.js 24.x (at least 24.19.0)**
 
 <!-- codex-compatibility:start -->
 
-Recommended Codex CLI: **0.178.0**. Verified versions: `0.178.0`.
+Recommended Codex CLI: **0.179.0**. Verified versions: `0.179.0`.
 
 <!-- codex-compatibility:end -->
 

@@ -99,9 +99,9 @@
     "vitest": "5.0.3"
   },
   "covroCodex": {
-    "recommended": "0.178.0",
+    "recommended": "0.179.0",
     "verified": [
-      "0.178.0"
+      "0.179.0"
     ],
     "unsupported": []
   },
