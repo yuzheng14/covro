@@ -304,7 +304,10 @@ export function createApp({
   });
   const status = (op: Operation) =>
     op.status === 'dispatching' || op.status === 'accepted' ? (202 as const) : (200 as const);
-  app.route('/api/teams', teamRoutes(service.teams));
+  app.route(
+    '/api/teams',
+    teamRoutes(service.teams, (members) => service.approvalReferences(members)),
+  );
   app.get('/api/settings/preview-access', (c) => c.json(service.previewAccess.snapshot()));
   app.post('/api/settings/preview-access', async (c) =>
     c.json(await service.savePreviewAccess(await c.req.json())),
@@ -911,6 +914,7 @@ export function createApp({
       service.pendingApprovals(
         schemas.idSchema.parse(c.req.query('scope')),
         z.enum(['counts', 'current', 'all']).default('counts').parse(c.req.query('view')),
+        schemas.idSchema.optional().parse(c.req.query('actionId')),
       ),
     ),
   );
