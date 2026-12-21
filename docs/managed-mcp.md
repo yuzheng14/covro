@@ -112,37 +112,135 @@ failed tool calls automatically.
 
 ## Experimental Teams
 
-Teams starts off. Enable it in **Settings → Experimental features → Teams**,
-then select existing sessions as leader and members. Only the user can change
-the switch, manage membership or mark a result version read.
+[简体中文](#teams-实验功能)
 
-Managed sessions receive the four tool definitions even while Teams is off.
-Codex can cache its tool catalog. After enabling Teams, ask the same session to
-call `list_team_tasks` with `{}`. A session saved before the upgrade can resume
-normally on the upgraded gateway. Neither case requires a new conversation.
-If the definitions are missing, verify the running build with `get_instance_info`
-and check the [manual reload instructions](#reload-mcp-and-plugin-configuration).
-No tool refresh or model run is triggered by the switch.
+Enable **Settings → Experimental features → Teams** and choose existing sessions.
+Only the user controls the switch, membership, role descriptions, automatic
+review and result read state. Role descriptions confer no permissions. Teams starts off.
+Managed sessions can cache all eight tools even while disabled. Enabling Teams
+starts no model run or tool refresh. In the same or a resumed session, call
+`list_team_tasks` with `{}`. If a tool is missing, check `get_instance_info`
+and [manual reload](#reload-mcp-and-plugin-configuration).
 
 ### From assignment to delivery
 
-1. **Find the work.** `list_team_tasks` returns the caller's teams, assignments,
-   next steps, blockers and current result titles with IDs and versions. Leaders
-   also see the roster and all tasks in their teams. Filter with `team_id` or
-   `task_id`. Pass `result_id` to read the latest conclusion and available links.
-   An Agent read leaves the user's unread count unchanged.
-2. **Assign explicitly requested work.** The leader calls `create_team_task` with
-   `team_id`, `title`, `assignee_thread_id` (a member ID or `null`) and optionally
-   `next_step`. A new assignment starts as `assigned`. Use `send_session_message`
-   separately when the member should receive instructions. Creating or
-   reassigning a task never starts a turn or queues input.
-3. **Take the task.** The assignee calls `update_team_task` with `team_id`,
-   `task_id`, the current task `expected_version` and `status: "in_progress"`.
-   Update just the changed fields. Only a leader can change `title` or
-   `assignee_thread_id`. Report meaningful changes with `next_step`.
-4. **Share a usable result.** The current assignee calls `publish_team_result`
-   with the current task version. Publishing keeps the task running. For example,
-   after accepting a task at version 1, use the version returned by that update.
+1. **Find the work.** `list_team_tasks` returns assignments, blockers, result
+   titles, audiences and versions. Filter by `team_id` or `task_id`. Members see their
+   own work and roles. Leaders also see the roster and all team tasks. Use
+   `parent_task_id` to follow the hierarchy and `open_child_count` to check
+   for unfinished subtasks. Pass `result_id` for the latest conclusion and
+   available links. Reading through MCP leaves the user's unread count alone.
+2. **Plan.** For a release, start with the version, then create one task per
+   requirement or issue and split it into subtasks. The leader registers work
+   with `create_team_task`, passing `team_id`, `title`, `assignee_thread_id`
+   (a member ID or `null`) and a fresh `request_key`. Optional `deliverable`
+   describes the expected output. Members can split their own work using the
+   parent's ID and their **own** assignee ID. Any prerequisites they set at
+   creation must also belong to them. Registration and reassignment stay silent.
+3. **Dispatch only on explicit instruction.** The leader can call
+   `dispatch_team_task` separately with exactly `team_id`, `task_id`, the
+   current `expected_version` and `request_key`. The server sends the assigned
+   task to its current owner. This can start a turn or queue input. The task
+   must be `assigned`, with prerequisites satisfied and no deferral. Check
+   `dispatch.status` (`pending`, `queued`, `delivered`, `failed` or `unknown`)
+   separately from `dispatch.accepted`. Never resend automatically. Reassignment
+   invalidates the previous dispatch.
+4. **Take and report.** The assignee calls `update_team_task` with the same
+   four field names, a fresh key and `status: "in_progress"`. Use the latest
+   task version. Report changes in `next_step`. Among agents, only leaders may
+   change titles, assignees, parents, deliverables or prerequisites. Finish or
+   cancel open subtasks before closing the parent.
+
+For example, a member can create a subtask with `create_team_task`. Replace the
+sample IDs and use a unique key for each new write.
+
+```json
+{
+  "team_id": "release-team",
+  "parent_task_id": "guide",
+  "assignee_thread_id": "editor-session",
+  "request_key": "a88708f1-3db5-4939-962a-9ba8ad069ef7",
+  "title": "Check the install example",
+  "deliverable": "A tested command for the quick start",
+  "dependencies": [{ "task_id": "package", "milestone": "published" }]
+}
+```
+
+### Prerequisites and decisions
+
+- Each dependency names an upstream task in the same team and a `merged` or
+  `published` milestone. Cycles are rejected. On the **upstream** task, report
+  verified `evidence` such as `[{"milestone":"published","url":"https://example.org/releases/1","note":"Package available"}]`.
+  Use credential-free HTTP(S) links. Covro never infers a merge or publication
+  from a URL, task completion or result card.
+- Omit unchanged fields. `dependencies` and `evidence` each replace the full
+  list, so retain valid entries when adding one. Clear a list with `[]`.
+  Clear `parent_task_id`, `deliverable` or `deferred_until` with `null`.
+  Check `unmet_dependencies` before taking or completing work. Withdrawing
+  evidence can make downstream work need review. Changes never automatically
+  start or interrupt another session.
+- To defer work, set `deferred_until` to an ISO date or timestamp with a time
+  zone. Clear it explicitly when ready to proceed, even after the date passes.
+- Report `status: "blocked"` with `waiting`. For a user question, send e.g.
+  `{"kind":"user","reason":"Which edition first?","options":["English","Bilingual"]}`.
+  Choices are optional. For `kind: "other"` include `target` and `reason`.
+  The board links to the reporting turn. For an otherwise resolved wait,
+  update status and set `waiting: null`. Reading a result grants no approval
+  and resolves no blocker.
+
+### Review a question
+
+For a question about an assignment you have taken, use `update_team_task`
+with `status: "blocked"` and `waiting.kind: "user"`. Explain the context,
+impact and recommendation in `waiting.reason` and include the choices in
+`waiting.options`. Keep permissions, approvals and secrets in their original
+channels. An internal answer gives no user authorization.
+
+A member's `kind: "user"` question defaults to `waiting.audience: "leader"`.
+Existing calls can omit the audience. Members cannot request `user` directly.
+Older unclassified questions also stay internal. A leader's own question
+defaults to `user`. Only questions routed to `user` count as waiting on the user.
+
+Both leader tools below require `team_id`, `task_id`, current task
+`expected_version` and a new `request_key`.
+
+- For an internal question, the leader can call `answer_team_internal_question`
+  with `answer` and an optional `reason`. The leader can correct a pending
+  leader answer. The user can also act on the board.
+- For a choice the user needs to make, call `set_team_waiting_audience`
+  with `audience: "user"` and a self-contained `brief`. Include `context`,
+  `impact` and `recommendation` (each nonblank, up to 1,000 characters).
+  The original question and options stay attached. Return an open question
+  to internal review with `audience: "leader"` and omit `brief`. A leader
+  cannot answer while the question is with the user or overwrite a user
+  decision. Read the brief on `waiting` or `latest_decision` when present.
+
+To hand the answer back, verify the original member still owns the assignment.
+When explicitly authorized to send it, call `dispatch_team_task` separately with
+the new task version. Check `dispatch.status` and `dispatch.accepted` in
+`list_team_tasks`. When `decision_pending` is set, the assignee checks
+`latest_decision`, including
+`answered_by` (`leader` or `user` when recorded), then confirms with
+`status: "in_progress"`. Saving a decision alone does not dispatch work.
+
+### What to publish
+
+Keep internal progress, commit IDs, test notes and routine subtask handoffs
+on the task via `update_team_task`. Keep routine updates out of chat.
+Do not use `send_session_message` or `notify_user` to bypass leader review.
+
+Use `publish_team_result` for a self-contained deliverable on your assigned task.
+Choose the audience for **each version**.
+
+- `leader` (default, including revisions) keeps material for team review on
+  the task, outside the user's home feed and unread count.
+- Members can only submit material for internal review. The leader reads the
+  latest version with `list_team_tasks` and `result_id`, then decides whether to
+  continue the work or share the result. Questions stay with the original task.
+- Only a leader may publish their own assignment with `audience: "user"`.
+  Reserve it for material the user should read, use or evaluate directly.
+
+For example, a leader can share finished copy while layout work continues.
 
 ```json
 {
@@ -150,47 +248,101 @@ No tool refresh or model run is triggered by the switch.
   "task_id": "announcement",
   "expected_task_version": 2,
   "request_key": "05211735-fc71-4e62-90fb-91b1b6b68609",
+  "audience": "user",
   "title": "Release announcement",
-  "summary": "The announcement is ready to copy. The screenshots are still being reviewed."
+  "summary": "Open Teams to see which work is waiting for you. Choose a result to copy it or jump back to the conversation that produced it."
 }
 ```
 
-Replace the example IDs and key. Optional `url` and `file_path` fields link to
-an HTTP(S) page without embedded credentials or an accessible file in the
-publishing workspace. Covro stores a reference to the file. It does not copy
-the file into backups. Only the originating session can retrieve the path via
-MCP, even when two unassigned sessions both have a null project ID. An
-unavailable file can leave the summary visible with `file_unavailable: true`.
+Optional `url` and `file_path` link to a credential-free HTTP(S) page or an
+accessible workspace file. Backups retain the reference only. Only the
+originating session can retrieve the path over MCP, even across unassigned
+workspaces. An inaccessible file can leave the summary and `file_unavailable: true`.
 
-To revise the same card, include both `result_id` and the current **result**
-`expected_version`, keep `expected_task_version` current and supply the complete
-replacement content, including links to retain. Omit both result fields for
-a new card. Use `done` or `cancelled` in a separate task update when appropriate.
+To revise one card, include `result_id` and the current **result** `expected_version`
+alongside the current `expected_task_version` and replace the full content,
+including any links to keep. Omit both result fields for a new card. Publishing
+leaves the task open. Set `done` or `cancelled` separately when appropriate.
 
-For a blocker, set `status` to `blocked` and pass `waiting` with `kind` (`user`
-or `other`), a `reason` and a `target` for `other`. Open the blocker on the board to go back
-to the turn that reported it. A retry with the same key and arguments keeps
-the original location. After confirming resolution,
-set the new status and `waiting: null`. Reading a result never resolves a blocker
-or approves a request. Ordinary progress stays out of the leader's chat.
-Use `notify_user` for a deliberate alert and `send_session_message` for direct
-coordination. Both retain their existing behavior.
+A leader can share an existing result with the user or return it to team
+review using `set_team_result_audience` with `team_id`, `result_id`, the current
+**result** `expected_version`, `audience` and `request_key`. Changing the audience
+creates a new version with the same content. This preserves the read watermark.
+Only the current `user` version contributes to the user's unread count. Earlier
+unclassified results remain available by task and can be routed explicitly.
+Withdrawing an item cannot erase content already seen.
 
 ### Approvals and recovery
 
-Every Teams write requires a unique `request_key` chosen **before** the first
-call. Use a UUID. A receipt returns the key, resource IDs, the resulting version
-and `replayed`. If a reply is lost, repeat the same tool with identical arguments
-and key from the same session, even under a new native call ID. A changed payload
-can produce `TEAM_REQUEST_CONFLICT`. After `TEAM_VERSION_CONFLICT`, read current
-versions before deciding whether to submit a new change.
+Choose a unique `request_key` (for example, a UUID) **before** each write.
+Receipts contain the key, IDs, version and `replayed`. For a lost receipt or
+uncertain dispatch, repeat the same tool from the same session with identical
+arguments and key, even under a new native call ID. Changing the payload can
+cause `TEAM_REQUEST_CONFLICT`. After `TEAM_VERSION_CONFLICT`, read current
+versions before deciding on a new change.
 
-Normal Codex approvals apply, including when checking a receipt. Each call
-requires a matching native tool invocation and current access. Reassignment
-or removal revokes the former assignee's access to that work and its receipts.
-While disabled, Teams rejects reads, writes and receipt checks with
-`TEAMS_DISABLED`. Existing records remain stored for re-enabling. Text already
-returned to a conversation remains part of its history.
+Native approvals, active call matching and current access checks also apply to
+replays. Reassignment or removal revokes former assignee access to the work
+and receipts. Disabling Teams retains records and returns `TEAMS_DISABLED`
+for reads, writes and receipt checks. Previously delivered text remains in
+conversation history.
+
+## Teams 实验功能
+
+[English](#experimental-teams)
+
+在**设置 → 实验性功能 → Teams** 开启后，选择已有会话担任负责人和成员。开关默认关闭。只有用户能管理开关、成员、岗位和自动审阅设置，或标记成果已读。岗位只描述分工，不增加权限。
+
+受管会话可能在关闭期间就缓存了八个工具。开启功能不会启动模型或刷新工具。可在原会话或恢复后的会话用 `{}` 调用 `list_team_tasks`。工具缺失时先用 `get_instance_info` 核对运行版本，再参考[手动重载说明](#reload-mcp-and-plugin-configuration)。
+
+### 拆分、交办与接手
+
+1. **查任务。** `list_team_tasks` 返回自己的任务、岗位、阻塞、成果标题、交付对象和版本。负责人还可见名册及全队任务。用 `team_id` 或 `task_id` 筛选，通过 `parent_task_id` 看层级，用 `open_child_count` 核对未关闭的子项。传 `result_id` 获取最新结论和可用链接，用户未读状态保持不变。
+2. **登记工作。** 发版时按「版本 → 需求或 Issue → 子任务」拆分。负责人用 `create_team_task` 传入 `team_id`、`title`、`assignee_thread_id`（成员会话 ID 或 `null`）和新的 `request_key`，可用 `deliverable` 说明交付要求。成员可按[子任务示例](#from-assignment-to-delivery)填写本人任务的 `parent_task_id` 和本人 `assignee_thread_id`，创建时设置的前置也必须属于自己。登记和改派都不会发送消息。
+3. **明确交办。** 仅在明确要求交办时，由负责人单独调用 `dispatch_team_task`。只传 `team_id`、`task_id`、当前任务版本 `expected_version` 和 `request_key`。任务须为 `assigned`，已满足前置且未暂缓。系统向当前经办会话发送任务，可能开启新轮次或排队。`dispatch.status` 记录 `pending`、`queued`、`delivered`、`failed` 或 `unknown`，`dispatch.accepted` 单独记录本人接手。改派会使旧交办失效。不要自动重发。
+4. **接手与上报。** 经办成员用 `update_team_task` 传入上述四个字段，使用最新任务版本、新请求键和 `status: "in_progress"`。用 `next_step` 记录进展。受管会话中只有负责人能修改标题、经办成员、父项、交付要求和前置。关闭父项前先完成或取消未关闭的子项。
+
+### 前置条件和用户决定
+
+- `dependencies` 中每项指定本团队内的 `task_id` 和 `milestone`（`merged` 或 `published`），父子和依赖关系不能成环。在**上游任务**用 `evidence` 补充已核实的里程碑、无凭证的 HTTP(S) 链接及可选 `note`，见[前置示例](#prerequisites-and-decisions)。Covro 不会根据链接、任务完成或发布成果推断合并与发布状态。
+- 只传有变化的字段。`dependencies` 和 `evidence` 分别整组替换，追加时保留仍有效的条目，清空传 `[]`。清除 `parent_task_id`、`deliverable` 或 `deferred_until` 时传 `null`。接手或完成前核对 `unmet_dependencies`。撤回证据后下游可能需要复核，系统不会自动启动或中断会话。
+- 用 `deferred_until` 记录暂缓日期，格式为 ISO 日期或含时区的时间戳。到期后仍需显式清除才能继续。
+- 上报阻塞时传 `status: "blocked"` 和 `waiting`。等用户选择可传 `{"kind":"user","reason":"首发哪个版本？","options":["中文版","双语版"]}`，选项可省略。等其他人时传 `kind: "other"`、`target` 和 `reason`。看板能回到上报轮次。其他等待解除后更新状态并传 `waiting: null`。阅读成果不会批准请求或解除阻塞。
+
+### 负责人审阅问题
+
+对已接手的任务有疑问时，用 `update_team_task` 上报 `status: "blocked"` 和 `waiting.kind: "user"`。在 `waiting.reason` 写明背景、影响和建议，用 `waiting.options` 列出选项。权限、审批和秘密信息一律沿原有渠道处理。负责人的内部答复不代表用户授权。
+
+成员仍可用原有的 `kind: "user"` 提问，默认 `waiting.audience` 为 `leader`，不能直接指定 `user`。旧版未分类的问题也留在团队内。负责人自己提出的问题默认给用户。只有明确给用户的问题计入「等你处理」。
+
+下列两个受管工具仅负责人可用，均须传入 `team_id`、`task_id`、当前任务版本 `expected_version` 和新 `request_key`。
+
+- 能在团队内决定时，用 `answer_team_internal_question` 传 `answer` 和可选 `reason`。负责人能更正自己尚待接手的答复。用户也能在看板处理。
+- 确实需要用户选择时，用 `set_team_waiting_audience` 传 `audience: "user"` 和可独立读懂的 `brief`，写明背景 `context`、影响 `impact` 和建议 `recommendation`。三项均不能为空，每项最多 1000 字符。原问题和选项会保留。收回未答复的问题时传 `audience: "leader"`，不得传 `brief`。问题交给用户期间负责人不能代答，也不能覆盖用户已作出的决定。可在 `waiting` 或 `latest_decision` 中查看已有摘要。
+
+需把答复送回时，先确认任务仍由原成员经办。在明确要求交办的情况下，用新任务版本单独调用 `dispatch_team_task`，通过 `list_team_tasks` 分别核对 `dispatch.status` 和 `dispatch.accepted`。成员看到 `decision_pending` 后核对 `latest_decision`。记录了答复人时，`answered_by` 为 `leader` 或 `user`。经办成员再用 `status: "in_progress"` 确认接手。单独保存决定不会交办任务。
+
+### 哪些内容适合发布
+
+普通进度、局部提交号、测试记录和子任务内部交接用 `update_team_task` 写在任务卡，无需额外发消息。不要用 `send_session_message` 或 `notify_user` 绕过负责人审阅。
+
+经办成员用 `publish_team_result` 交付可独立使用或评审的内容。每版单独选择 `audience`。
+
+- `leader` 是新卡和修订的默认值。给负责人审阅的材料保留在任务内，不上用户首页，不计用户未读。
+- 成员只能交给团队内部。负责人通过 `list_team_tasks` 传入 `result_id` 读最新内容，再决定继续推进或转给用户。问题仍在原任务上通过 `waiting` 提出。
+- 负责人交付自己经办的任务时可指定 `audience: "user"`，仅用于明确给用户阅读、使用或评估的成品和材料，例如[可直接使用的发布文案](#what-to-publish)。
+
+传当前任务版本 `expected_task_version`。新卡省略 `result_id` 和 `expected_version`，修订同一卡时同时传入卡片 ID 和当前**成果版本**，完整替换正文和要保留的链接。发布不会关闭任务，需要时另行更新为 `done` 或 `cancelled`。
+
+`url` 可指向无凭证的 HTTP(S) 页面，`file_path` 可指向当前工作区可访问的文件。备份只保留文件引用。即使两个会话都未关联项目，也只有发布会话能通过 MCP 获取路径。失去访问权限时仍可保留结论并显示 `file_unavailable: true`。
+
+负责人可以用 `set_team_result_audience` 将已有成果转给用户或收回到团队内。传入 `team_id`、`result_id`、当前成果版本 `expected_version`、`audience` 和 `request_key`。变更交付对象会生成内容相同的新版本，保留已读水位。只有当前版本明确为 `user` 时才计入用户未读。旧版未分类成果仍可随任务查看和手动分流。收回不会抹去用户已看到的内容。
+
+### 审批和恢复
+
+每次写入前生成唯一的 `request_key`，建议用 UUID。回执包含请求键、资源 ID、版本和 `replayed`。丢失回执或交办结果不明时，即使原生调用 ID 变化，也应在原会话用同一工具、相同参数和原键核对。更改参数可能触发 `TEAM_REQUEST_CONFLICT`。遇到 `TEAM_VERSION_CONFLICT` 先重读当前版本，再决定是否发起新变更。
+
+重放同样受原生审批、活跃调用匹配和当前权限检查约束。改派或移除成员后，原经办成员失去相应任务和回执的访问权。关闭 Teams 会保留记录，读取、写入和核对回执都返回 `TEAMS_DISABLED`。已经送入会话的文字仍在历史中。
 
 ## Current-session loops
 

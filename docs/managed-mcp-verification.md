@@ -72,3 +72,24 @@ runs. The independent app-server check covers all injected tools.
 The integration tests also check unauthenticated access, changed MCP arguments
 and thread IDs, real-time turn ownership, duplicate receipts, version conflicts
 with browser control, and persistence across gateway restarts.
+
+## Managed Teams verification
+
+Pass `--teams` to the [local probe](#real-binary-local-model) to check the
+eight managed Teams tools with the installed CLI, isolated projects and the
+local Responses stub. The probe enables Teams only in its temporary database.
+
+- Registration and a declined dispatch leave the member's conversation alone.
+  Approving an explicit dispatch starts one turn. Only the assignee's subsequent
+  `in_progress` update records acceptance.
+- The member lists and splits the work, then publishes a result for leader
+  review. Declining the audience change leaves the user's unread count at zero.
+  Approving it adds one unread result.
+- A member question first goes to leader review. The probe declines and approves
+  referral to the user, then withdraws the question. It verifies that an approved
+  internal answer records the leader as its author. A separate dispatch sends the
+  decision back to the original member, who explicitly accepts it.
+
+Run `node_modules/.bin/vitest run tests/integration/managed-mcp` to check the
+managed catalog, native argument matching, actor permissions, leader dispatch
+replay, decision corrections, milestone evidence and result routing.
