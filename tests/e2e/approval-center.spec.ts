@@ -437,3 +437,59 @@ test('confirms cancellation of the named source task and restores focus without 
   await expect(panel(page)).toBeVisible();
   expect(posts).toHaveLength(1);
 });
+
+test('retiring the original approval follows its focus only while the user stays on the card', async ({
+  page,
+  request,
+}) => {
+  const composer = page.locator('.composer-box textarea');
+  for (const focus of ['composer', 'outside', 'card']) {
+    const { threadId } = await start(request, '构建检查', '[human-command]');
+    await expect(button(page)).toHaveText('1');
+    const action = (await readThread(request, threadId)).actions[0]!;
+    await button(page).press('Enter');
+    await cards(page).locator('.approval-source').press('Enter');
+    const card = page.locator(`.pending-actions [data-attention-id="${action.actionId}"]`);
+    await expect(card).toBeFocused();
+    if (focus === 'composer') await composer.fill('等待审批时继续编辑');
+    if (focus === 'outside') await card.blur();
+    // Another client handled the request while this tab was reading it.
+    await submit(request, `/api/actions/${action.actionId}/resolve`, {
+      resolution: { decision: 'decline' },
+    });
+    await expect(card).toHaveCount(0);
+    if (focus === 'composer') await expect(composer).toBeFocused();
+    else await expect(page.locator(focus === 'card' ? '.topbar' : 'body')).toBeFocused();
+  }
+});
+
+test('a slow decision keeps focus on its card until the reader moves away', async ({
+  page,
+  request,
+}) => {
+  await start(request, '构建检查', '[human-command]');
+  await expect(button(page)).toHaveText('1');
+  await button(page).press('Enter');
+  await cards(page).locator('.approval-source').press('Enter');
+  const card = page.locator('.pending-actions .action-card');
+  await expect(card).toBeFocused();
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(resolveUrl, async (route) => {
+    await hold;
+    await route.continue();
+  });
+  const decline = card.locator('[data-decision="decline"]');
+  try {
+    await decline.press('Enter');
+    await expect(decline).toBeDisabled();
+    await expect(card).toBeFocused();
+    await button(page).focus();
+  } finally {
+    release();
+  }
+  await expect(card).toHaveCount(0);
+  await expect(button(page)).toBeFocused();
+});
