@@ -115,5 +115,20 @@
   "handoffs": "团队交接（{{count}}）",
   "moveToTeam": "移到团队交接",
   "moveToInbox": "放进给我的成果",
-  "routeFailed": "未能确认更改，请刷新后重试。"
+  "routeFailed": "未能确认更改，请刷新后重试。",
+  "overview": "总览",
+  "tree": "任务树",
+  "locateTree": "在树中定位「{{title}}」",
+  "onlyIssues": "只看异常",
+  "noIssues": "当前没有异常任务",
+  "issueCount": "{{count}} 项异常",
+  "leafProgress": "子任务已完成 {{done}} / {{total}}",
+  "readResults": "已读成果（{{count}}）",
+  "reviewDue": "已到复核时间",
+  "expandAll": "全部展开",
+  "collapseAll": "全部收起",
+  "expand": "展开「{{title}}」",
+  "collapse": "收起「{{title}}」",
+  "moreIssues": "另有 {{count}} 项异常",
+  "tracking": "{{name}} 跟进"
 }

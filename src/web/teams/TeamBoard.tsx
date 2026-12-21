@@ -9,7 +9,9 @@ import { TaskDispatch, useTaskDispatch } from './TaskDispatch';
 import { TeamFollowups, TaskDecision } from './TeamFollowups';
 import { TaskPlan } from './TaskPlan';
 import { TaskEditor } from './TaskEditor';
-import { Results, TaskResults } from './ResultDetails';
+import { boardView } from './board-view';
+import { Overview, FullTree } from './BoardViews';
+import { TaskResults } from './ResultDetails';
 import './team-board.css';
 
 export type { TeamBoardProps } from './board';
@@ -35,7 +37,8 @@ function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
   const tasks = new Map(team.tasks.map((task) => [task.id, task]));
 
   const forest = taskForest(team, tasks);
-  const { current, parent, visible, group, locate, register, back } = useTaskTree(team, forest);
+  const nav = useTaskTree(team, forest);
+  const { current, parent, visible, group, locate, register, back } = nav;
   const task = current?.task;
   const branch = !!current?.children.length;
   const owner = team.members.find((m) => m.threadId === task?.assigneeThreadId);
@@ -53,18 +56,6 @@ function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
     </Button>
   );
   const home = !task;
-  const priority = forest.some(({ groups }) => groups.questions.length || groups.deliveries.length);
-  const highlights = home && (
-    <div key="followups" className="tb-highlights">
-      <TeamFollowups
-        team={team}
-        onCommand={onCommand}
-        onOpenSource={onOpenSource}
-        onLocateTask={locate}
-      />
-      <Results team={team} onCommand={onCommand} onOpenSource={onOpenSource} />
-    </div>
-  );
   return (
     <div
       className="team-board tb-browser"
@@ -82,17 +73,57 @@ function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
         }
       }}
     >
-      {priority && highlights}
       {home && (
         <>
           <div className="tb-bar">
-            <h2>{label('tasks')}</h2>
+            <div className="tv-switch" role="group" aria-label={label('tasks')}>
+              <button
+                type="button"
+                ref={!nav.tree ? nav.switchButton : undefined}
+                aria-pressed={!nav.tree}
+                onClick={nav.showOverview}
+              >
+                {label('overview')}
+              </button>
+              <button
+                type="button"
+                ref={nav.tree ? nav.switchButton : undefined}
+                aria-pressed={nav.tree}
+                onClick={() => nav.showTree()}
+              >
+                {label('tree')}
+              </button>
+            </div>
             <Button variant="ghost" onClick={() => setEditor({})}>
               <Plus size={16} />
               {label('create')}
             </Button>
           </div>
           {!team.tasks.length && <p className="tb-empty">{label('empty')}</p>}
+          <TeamFollowups
+            team={team}
+            onCommand={onCommand}
+            onOpenSource={onOpenSource}
+            onLocateTask={locate}
+          >
+            {(data, answer) => {
+              const view = boardView(forest, data);
+              if (nav.tree && forest.length)
+                return <FullTree forest={forest} view={view} nav={nav} />;
+              if (!team.tasks.length && !team.results.some((row) => row.audience === 'user'))
+                return null;
+              return (
+                <Overview
+                  team={team}
+                  onCommand={onCommand}
+                  onOpenSource={onOpenSource}
+                  view={view}
+                  answer={answer}
+                  nav={nav}
+                />
+              );
+            }}
+          </TeamFollowups>
         </>
       )}
       {task && link && (
@@ -106,12 +137,15 @@ function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
           <div className="tb-bar tb-nav">
             <Button className="tb-back" variant="ghost" onClick={() => back()}>
               <ArrowLeft size={16} aria-hidden />
-              <span>{parent?.title ?? label('tasks')}</span>
+              <span>{nav.fromTree ? label('tree') : (parent?.title ?? label('tasks'))}</span>
             </Button>
             {parent && (
-              <Button variant="ghost" onClick={() => back(true)}>
+              <Button
+                variant="ghost"
+                onClick={() => (nav.fromTree ? locate(parent.id) : back(true))}
+              >
                 <ListTree size={16} aria-hidden />
-                {label('tasks')}
+                {nav.fromTree ? label('parentTask') : label(nav.tree ? 'tree' : 'tasks')}
               </Button>
             )}
           </div>
@@ -185,14 +219,13 @@ function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
           {group && branch && <RootSummary group={group} team={team} locate={locate} />}
         </article>
       )}
-      {!!visible.length && (
-        <div className="tb-forest" data-home={home || undefined}>
+      {!home && !!visible.length && (
+        <div className="tb-forest">
           {visible.map((row) => (
             <TaskRow key={row.task.id} row={row} locate={locate} register={register} />
           ))}
         </div>
       )}
-      {!priority && highlights}
       {editor && (
         <TaskEditor
           key={editor.task?.version ?? 'new'}

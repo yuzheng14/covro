@@ -300,7 +300,7 @@ test('gaps prevent sending, and a replacement question invalidates an open answe
   expect(commands).toEqual([]);
 });
 
-test('keeps one question above the fold and groups other questions by release', async ({
+test('shows each question once under its own root and retains the grouped decision filter', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
@@ -324,8 +324,13 @@ test('keeps one question above the fold and groups other questions by release', 
     ],
     () => {},
   );
-  await expect(page.locator('.tf-question')).toHaveCount(1);
-  await expect(page.locator('.tf-question')).toContainText('使用哪版封面');
+  await expect(page.locator('.tf-question')).toHaveCount(2);
+  await expect(page.getByRole('article', { name: '0.32' }).locator('.tf-question')).toContainText(
+    '使用哪版封面',
+  );
+  await expect(page.getByRole('article', { name: '0.33' }).locator('.tf-question')).toContainText(
+    '翻译成哪些语言？',
+  );
   await expect(bar.getByRole('article')).toHaveCount(0);
   await bar.getByRole('button', { name: /等你决定/ }).click();
   await expect(bar.locator('.tf-root')).toHaveCount(2);

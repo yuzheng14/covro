@@ -1,6 +1,7 @@
 import { isUserWaiting } from '../../shared/teams';
 import type { Team, TeamTask } from '../../shared/teams';
 import { unmetPrerequisites } from '../../shared/team-plan';
+import { reviewDate } from './followups';
 import { taskRows } from './task-plan';
 
 type Row = ReturnType<typeof taskRows>[number];
@@ -13,8 +14,9 @@ export type TaskGroup = {
   total: number;
 };
 
-function category(task: TeamTask, tasks: Map<string, TeamTask>): Category {
+function category(task: TeamTask, tasks: Map<string, TeamTask>, deferred: boolean): Category {
   if (task.status === 'done' || task.status === 'cancelled') return task.status;
+  if (deferred) return 'waiting';
   if (isUserWaiting(task.waiting)) return 'blocked';
   if (
     task.waiting ||
@@ -28,7 +30,7 @@ function category(task: TeamTask, tasks: Map<string, TeamTask>): Category {
 
 // Prerequisites affect readiness only. A cross-project edge must never
 // reparent a task or count it under both releases.
-export function taskForest(team: Team, tasks: Map<string, TeamTask>) {
+export function taskForest(team: Team, tasks: Map<string, TeamTask>, now = Date.now()) {
   const roots: TaskGroup[] = [];
   const owners = new Map<string, TaskGroup>();
   for (const row of taskRows(team.tasks)) {
@@ -53,9 +55,11 @@ export function taskForest(team: Team, tasks: Map<string, TeamTask>) {
     const root = roots.at(-1)!;
     root.rows.push(row);
     owners.set(task.id, root);
-    if (isUserWaiting(task.waiting)) root.groups.questions.push({ task });
+    const deferred = !!task.deferredUntil && reviewDate(task.deferredUntil).getTime() > now;
+    if (!deferred && task.status === 'blocked' && isUserWaiting(task.waiting))
+      root.groups.questions.push({ task });
     if (!children.length) {
-      root.groups[category(task, tasks)].push({ task });
+      root.groups[category(task, tasks, deferred)].push({ task });
       if (task.status !== 'cancelled') root.total++;
     }
   }

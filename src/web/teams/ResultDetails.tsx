@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Check, ChevronRight, Copy, ExternalLink, Files } from 'lucide-react';
 import type { TeamResult, TeamResultRevision, TeamTask } from '../../shared/teams';
 import {
@@ -17,7 +17,9 @@ import { BoardDialog } from './BoardDialog';
 
 type Selection = { id: string; version: number };
 
-export function Results(props: TeamBoardProps) {
+type ResultContent = { children?: (open: (row: TeamResult) => void) => ReactNode };
+
+export function Results(props: TeamBoardProps & ResultContent) {
   const cards = props.team.results.filter((row) => row.audience === 'user');
   const unread = cards.filter((row) => row.readVersion < row.version);
   const seen = cards.filter((row) => row.readVersion >= row.version);
@@ -25,10 +27,21 @@ export function Results(props: TeamBoardProps) {
 }
 
 export function TaskResults({ task, ...props }: TeamBoardProps & { task: TeamTask }) {
-  const rows = props.team.results.filter(
-    (row) => row.taskId === task.id && row.audience !== 'user',
+  const rows = props.team.results.filter((row) => row.taskId === task.id);
+  return (
+    <>
+      <ResultList
+        {...props}
+        rows={rows.filter((row) => row.audience === 'user')}
+        section="forYou"
+      />
+      <ResultList
+        {...props}
+        rows={rows.filter((row) => row.audience !== 'user')}
+        section="handoffs"
+      />
+    </>
   );
-  return <ResultList {...props} rows={rows} handoffs />;
 }
 
 function ResultList({
@@ -36,39 +49,44 @@ function ResultList({
   onOpenSource,
   onCommand,
   rows,
-  handoffs = false,
-}: TeamBoardProps & { rows: TeamResult[]; handoffs?: boolean }) {
+  section,
+  children,
+}: TeamBoardProps & ResultContent & { rows: TeamResult[]; section?: 'handoffs' | 'forYou' }) {
   const [selected, setSelected] = useState<Selection>();
   const result = rows.find((row) => row.id === selected?.id);
+  // Mixed revision histories stay accessible only in the owning task.
+  const history = result?.history.filter((item) => section || item.audience === 'user') ?? [];
   const revision =
     result?.version === selected?.version
       ? result
-      : result?.history.find((r) => r.version === selected?.version);
+      : history.find((r) => r.version === selected?.version);
   // A reclassification or removal closes the reader. Do not reopen it if the item returns.
   useEffect(() => {
     if (selected && !revision) setSelected(undefined);
   }, [selected, revision]);
-  if (!rows.length) return null;
-  const entries = rows.map((row) => (
-    <button
-      type="button"
-      key={row.id}
-      onClick={() => setSelected({ id: row.id, version: row.version })}
-    >
-      <strong>
-        {row.title} {!handoffs && row.version > row.readVersion && <span>{label('new')}</span>}{' '}
-        <ChevronRight size={15} />
-      </strong>
-      {!handoffs && (
-        <span className="tb-snippet">{row.summary.trim().split('\n', 1)[0]?.slice(0, 160)}</span>
-      )}
-    </button>
-  ));
+  if (!rows.length && !children) return null;
+  const open = (row: TeamResult) => setSelected({ id: row.id, version: row.version });
+  const entries =
+    !children &&
+    rows.map((row) => (
+      <button type="button" key={row.id} onClick={() => open(row)}>
+        <strong>
+          {row.title}{' '}
+          {section !== 'handoffs' && row.version > row.readVersion && <span>{label('new')}</span>}{' '}
+          <ChevronRight size={15} />
+        </strong>
+        {!section && (
+          <span className="tb-snippet">{row.summary.trim().split('\n', 1)[0]?.slice(0, 160)}</span>
+        )}
+      </button>
+    ));
   return (
     <>
-      {handoffs ? (
-        <details className="tb-handoffs">
-          <summary>{label('handoffs', { count: rows.length })}</summary>
+      {children ? (
+        children(open)
+      ) : section ? (
+        <details className="tb-handoffs" data-section={section}>
+          <summary>{label(section, { count: rows.length })}</summary>
           {entries}
         </details>
       ) : (
@@ -84,7 +102,7 @@ function ResultList({
         <BoardDialog title={revision.title} onClose={() => setSelected(undefined)}>
           <div className="tb-version">
             <span>{team.tasks.find((task) => task.id === result.taskId)?.title}</span>
-            {result.history.length > 0 && (
+            {history.length > 0 && (
               <Select
                 value={String(revision.version)}
                 onValueChange={(value) => setSelected({ id: result.id, version: Number(value) })}
@@ -93,7 +111,7 @@ function ResultList({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {[result, ...result.history].map((item) => (
+                  {[result, ...history].map((item) => (
                     <SelectItem key={item.version} value={String(item.version)}>
                       {label(item.version === result.version ? 'latest' : 'revision', {
                         version: item.version,

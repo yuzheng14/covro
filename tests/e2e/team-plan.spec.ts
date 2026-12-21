@@ -235,7 +235,7 @@ test('shows one level at a time, restores focus and locates cross-root matches',
   ]);
   const titles = page.locator('.tb-heading strong');
   const toggle = async (name: string) => page.getByRole('button', { name, exact: true }).click();
-  await expect(titles).toHaveText(['0.31.0', '0.32.0']);
+  await expect(titles).toHaveText(['0.32.0', '0.31.0']);
   await toggle('0.31.0');
   await expect(titles).toHaveText(['0.31.0', '表单']);
   await toggle('表单');
@@ -270,7 +270,7 @@ test('shows one level at a time, restores focus and locates cross-root matches',
   await page.locator('.teams-back').click();
   await page.locator('.teams-entry:visible').click();
   // Reopening with an outstanding user question prioritizes the inbox.
-  await expect(titles).toHaveText(['0.31.0', '0.32.0']);
+  await expect(titles).toHaveText(['0.32.0', '0.31.0']);
   await expect(page.locator('.tf-question')).toBeVisible();
   expect(
     await page.locator('.teams-dialog').evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -325,7 +325,7 @@ test('locating a question on the current root returns focus to its details', asy
     },
     upstream,
   ]);
-  await expect(page.locator('.tb-highlights + .tb-bar')).toBeVisible();
+  await expect(page.locator('.tv-overview .tf-question')).toBeVisible();
   await page.locator('.tb-row').click();
   await page.locator('[data-kind="questions"]').click();
   await page.locator('.tb-matches > button').click();
@@ -417,7 +417,7 @@ test('locates a deep user delivery without exposing internal revisions or markin
   ];
   snapshot.version++;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page.locator('.tb-highlights:has(.tb-results) + .tb-bar')).toBeVisible();
+  await expect(page.locator('.tv-overview .tb-results')).toBeVisible();
   await page.locator('.tb-row').click();
   const count = page.locator('.tb-signals [data-kind="deliveries"]');
   await expect(count).toContainText('1');
@@ -440,5 +440,150 @@ test('locates a deep user delivery without exposing internal revisions or markin
   expect(
     await page.locator('.teams-dialog').evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBe(0);
+  expect(commands).toEqual([]);
+});
+
+test('a narrow tree keeps the entire path and returns to the selected row without writes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const tasks: TeamTask[] = Array.from({ length: 15 }, (_, i) => ({
+    ...root,
+    id: String(i),
+    parentTaskId: i ? String(i - 1) : undefined,
+    title: i === 13 ? 'veryLongParent'.repeat(16) : '环节 ' + i,
+    status: 'in_progress',
+    nextStep: '复核',
+  }));
+  const gate: TeamTask = {
+    ...root,
+    id: 'gate',
+    parentTaskId: '14',
+    title: '定稿',
+    status: 'blocked',
+    waiting: { kind: 'user', audience: 'leader', reason: '需要翻译吗？' },
+  };
+  const sibling = { ...root, id: 'sibling', parentTaskId: '0', title: '插图' };
+  const { snapshot, commands } = await openBoard(page, [...tasks, gate, sibling]);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const rows = page.locator('.tv-task');
+  const item = rows.filter({ hasText: '定稿' });
+  const change = async () => {
+    snapshot.version++;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  };
+  await expect(page.locator('.team-board')).not.toContainText('需要翻译吗？');
+  await button('任务树').click();
+  await button('全部收起').click();
+  await expect(rows).toHaveCount(1);
+  await button('全部展开').click();
+  await expect(rows).toHaveCount(17);
+  await button('收起「环节 1」').click();
+  await expect(rows).toHaveCount(3);
+  await button('只看异常').click();
+  await expect(rows).toHaveCount(16);
+  await expect(item).toContainText('等团队负责人');
+  await expect(item.locator('.tv-path')).toBeVisible();
+  await expect(page.locator('.tv-tree')).not.toContainText('需要翻译吗？');
+  await button('只看异常').click();
+  await expect(rows).toHaveCount(3);
+  await button('总览').click();
+  gate.waiting!.audience = 'user';
+  gate.version++;
+  await change();
+  await expect(page.locator('.tf-question')).toContainText('需要翻译吗？');
+  await button('在树中定位「定稿」').press('Enter');
+  await expect(item).toBeFocused();
+  await expect(item).toBeInViewport();
+  const top = (await item.boundingBox())!.y;
+  await item.press('Enter');
+  await expect(page.locator('.tb-current')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(item).toBeFocused();
+  expect(Math.abs((await item.boundingBox())!.y - top)).toBeLessThan(3);
+  expect(
+    await page.locator('.teams-dialog').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0);
+  await button('只看异常').click();
+  await item.click();
+  gate.parentTaskId = '0';
+  gate.waiting = null;
+  gate.status = 'in_progress';
+  gate.version++;
+  await change();
+  await expect(page.locator('.tf-task-decision')).toHaveCount(0);
+  await page.locator('.tb-back').click();
+  await expect(page.locator('.tv-tree')).toHaveCount(0);
+  await button('只看异常').click();
+  await expect(item).toHaveCount(1);
+  await item.click();
+  snapshot.teams[0]!.tasks = tasks;
+  await change();
+  await expect(page.locator('.tb-current')).toHaveCount(0);
+  await expect(rows).toHaveCount(15);
+  expect(commands).toEqual([]);
+});
+
+test('other waits fold below fresh results, while tree navigation never opens or reads them', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const items: TeamTask[] = [
+    { ...root, status: 'in_progress', nextStep: '确认出版时间' },
+    upstream,
+    {
+      ...downstream,
+      dependencies: [],
+      status: 'blocked',
+      waiting: { kind: 'user', reason: '仅供内部评审' },
+    },
+    {
+      ...root,
+      id: 'external',
+      title: '设备',
+      parentTaskId: root.id,
+      status: 'blocked',
+      waiting: { kind: 'other', target: '测试组', reason: '暂缺样机' },
+    },
+  ];
+  const { snapshot, commands } = await openBoard(page, items);
+  const result = {
+    id: 'fresh',
+    taskId: upstream.id,
+    title: '封面设计',
+    summary: '定稿',
+    version: 1,
+    readVersion: 0,
+    source,
+    history: [],
+    audience: 'user' as const,
+  };
+  snapshot.teams[0]!.results = [
+    result,
+    { ...result, id: 'seen', title: '已读文档', readVersion: 1 },
+    { ...result, id: 'private', title: '内部笔记', audience: 'leader' },
+  ];
+  snapshot.version++;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('封面设计')).toBeInViewport();
+  await expect(page.getByText('已读文档')).toBeHidden();
+  await expect(page.locator('.team-board')).not.toContainText('内部笔记');
+  await expect(page.locator('.tv-blocker:visible')).toContainText('暂缺样机');
+  await page.getByText('另有 1 项异常').click();
+  await expect(page.locator('.tv-blocker:visible')).toHaveCount(2);
+  await expect(page.locator('.tv-overview')).not.toContainText('仅供内部评审');
+  await page.getByText('已读成果（1）').click();
+  await expect(page.getByText('已读文档')).toBeVisible();
+  await page.locator('.tv-seen .tv-locate').last().click();
+  await expect(page.locator('.tv-task:focus')).toContainText('接口');
+  await page.getByRole('button', { name: '只看异常' }).click();
+  await expect(page.locator('.tv-task')).toHaveCount(3);
+  await page.getByRole('button', { name: '总览' }).click();
+  await page.locator('.tv-delivery:visible .tv-locate').click();
+  await expect(page.locator('.tv-task:focus')).toContainText('接口');
+  await expect(page.getByRole('button', { name: '只看异常' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
   expect(commands).toEqual([]);
 });

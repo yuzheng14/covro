@@ -80,6 +80,7 @@ export function followups(team: Team, now: number) {
   });
   return {
     tasks,
+    rows,
     questions: rows.filter(
       (r) => r.task.status === 'blocked' && isUserWaiting(r.task.waiting) && (!r.deferred || r.due),
     ),
