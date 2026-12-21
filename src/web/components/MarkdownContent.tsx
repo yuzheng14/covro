@@ -3,7 +3,10 @@ import { Children, createContext, isValidElement, useContext, type ReactNode } f
 import { File, Globe } from 'lucide-react';
 import Markdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { parseFileCitation, remarkFileCitations } from '../lib/markdown-file-citation';
+import { remarkAssistantReferences } from '../lib/markdown-assistant-references';
+import { parseFileCitation } from '../lib/markdown-file-citation';
+import { parseAutomationReference } from '../lib/genui';
+import { AutomationCard } from './AutomationCard';
 import { remarkFormulas } from '../lib/markdown-math';
 import { MarkdownFormula } from './MarkdownFormula';
 import {
@@ -104,6 +107,10 @@ function LocalFileLink({
 const markdownComponents: Components = {
   span: function Inline({ className, children }) {
     const linked = useContext(ImageLinkContext);
+    if (className === 'genui' && typeof children === 'string') {
+      const id = !linked && parseAutomationReference(children);
+      return id ? <AutomationCard key={id} automationId={id} /> : children;
+    }
     if (className === 'file-citation' && typeof children === 'string') {
       const path = !linked && parseFileCitation(children);
       return path ? <LocalFileLink key={path} path={path} /> : children;
@@ -263,7 +270,7 @@ export function MarkdownContent({
             skipHtml
             remarkPlugins={
               assistantMessage
-                ? [remarkGfm, remarkFormulas, remarkFileCitations]
+                ? [remarkGfm, remarkFormulas, remarkAssistantReferences]
                 : [remarkGfm, remarkFormulas]
             }
             components={assistantMessage ? assistantMarkdownComponents : markdownComponents}

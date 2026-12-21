@@ -809,6 +809,8 @@ function markdownReply(
     | 'text'
     | 'browser-completion'
     | 'visualization'
+    | 'automation'
+    | 'genui-examples'
     | 'audio'
     | 'video',
 ): void {
@@ -962,6 +964,32 @@ function markdownReply(
         '\\[\nf(x)=\\begin{cases}\n0 & x\\leq 0\\\\\ne^{-1/x^2} & x>0\n\\end{cases}\n\\',
       ']\n\n也可以写成 $C^\\infty$。\n\n$$\ny=\\sin x\n$$\n\n[阅读推导](proof.md)',
     ];
+  if (kind === 'automation' || kind === 'genui-examples') {
+    const marker =
+      '\uE200genui\uE202{"display_automation":{"automation_id":"Automation_00000000000000000000000000000001"}}\uE201';
+    if (kind === 'automation') {
+      chunks = [
+        '这是你提到的周报提醒。\n\n' + marker.slice(0, 12),
+        marker.slice(12, -1),
+        marker.slice(-1) + '\n\n核对任务时，可以复制上方的 ID。',
+      ];
+    } else {
+      const path = join(thread.cwd, 'sample.html');
+      writeFileSync(path, '<h3>样例图表</h3>');
+      chunks = [
+        '行内 `' +
+          marker +
+          '`\n\n```text\n' +
+          marker +
+          '\n```\n\n' +
+          '\uE200genui\uE202{"other":"![x](bad.png)"}\uE201\n\n' +
+          '\uE200genui\uE202{invalid: *![x](bad.png)*}\uE201\n\n' +
+          '\uE200genui\uE202{"display_automation":\n\n' +
+          `第一项${marker}后文。\n\n${marker.replace('01"', '02"')}\n\n` +
+          `\uE200visualize\uE202${JSON.stringify({ path, title: '样例图表' })}\uE201`,
+      ];
+    }
+  }
   if (kind === 'visualization') {
     const path = join(thread.cwd, 'training.html');
     writeFileSync(
@@ -3188,6 +3216,8 @@ function receive(request: ClientRequest): void {
       else if (prompt.includes('[markdown-highlight]')) markdownReply(thread, turn, 'highlight');
       else if (prompt.includes('[markdown-math]')) markdownReply(thread, turn, 'math');
       else if (prompt.includes('[mermaid]')) markdownReply(thread, turn, 'mermaid');
+      else if (prompt.includes('请帮我查看周报提醒')) markdownReply(thread, turn, 'automation');
+      else if (prompt.includes('[genui-examples]')) markdownReply(thread, turn, 'genui-examples');
       else if (prompt.includes('[visualization]')) markdownReply(thread, turn, 'visualization');
       else if (prompt.includes('[browser-completion]'))
         markdownReply(thread, turn, 'browser-completion');
