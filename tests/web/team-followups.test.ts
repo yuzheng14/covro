@@ -54,6 +54,22 @@ describe('task follow-ups', () => {
     expect(ids(data.ready)).toEqual(['0', '6']);
     expect(ids(data.checks)).toEqual(['0', '2', '3', '4', '5', '6']);
   });
+  it('checks missing results on leaves without evidence, not on grouping tasks or merged work', () => {
+    const done = { status: 'done' as const };
+    const data = collect(
+      done,
+      { ...done, parentTaskId: '0' },
+      { ...done, evidence: [{ milestone: 'merged', url: 'https://example.org/pr' }] },
+      { ...done, evidence: [{ milestone: 'published', url: 'https://example.org/release' }] },
+      {
+        ...done,
+        dependencies: [dependency],
+        evidence: [{ milestone: 'merged', url: 'https://example.org/downstream' }],
+      },
+    );
+    expect(ids(data.checks)).toEqual(['4', '1']);
+    expect(data.checks.map((row) => row.missingResult)).toEqual([false, true]);
+  });
   it('rechecks downstream work after evidence is withdrawn without changing status', () => {
     const upstream = {
       status: 'done' as const,

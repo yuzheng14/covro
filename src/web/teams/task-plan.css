@@ -1,13 +1,6 @@
-.tb-task[data-subtask] {
-  border-inline-start: 2px solid var(--control-border);
-  padding-inline-start: 12px;
-}
-.tb-count,
 .tb-detail {
   color: var(--text-secondary);
   font-size: 13px;
-}
-.tb-detail {
   display: flex;
   gap: 4px 10px;
   flex-wrap: wrap;
@@ -81,9 +74,6 @@
   border-color: var(--destructive);
 }
 @media (max-width: 480px) {
-  .tb-task[data-subtask] {
-    padding-inline-start: 8px;
-  }
   .tb-edge {
     grid-template-columns: minmax(0, 1fr) auto;
   }

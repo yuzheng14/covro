@@ -94,11 +94,13 @@ test('records a cross-project prerequisite on a child, checking for mixed cycles
   const rows = page.locator('.tb-task');
   await expect(rows.locator('strong')).toHaveText(['发布指南', '接口', '使用手册']);
   await expect(rows.first()).toContainText('已完成 1 / 2');
+  await page.getByRole('button', { name: '使用手册', exact: true }).click();
   const manual = rows.last();
   await expect(manual).toContainText('中英双语');
   await expect(manual).toContainText('接口 · 开发 · app');
   await expect(manual.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
-  await rows.first().getByText('添加子任务').click();
+  await page.locator('.tb-back').click();
+  await rows.first().getByRole('button', { name: '添加子任务' }).click();
   const dialog = page.locator('.team-board-dialog');
   const save = dialog.getByRole('button', { name: '登记任务' });
   await expect(dialog.getByRole('combobox', { name: '父任务' })).toContainText('发布指南');
@@ -138,6 +140,7 @@ test('withdraws evidence without starting or interrupting downstream work on a p
   await page.setViewportSize({ width: 320, height: 640 });
   const { commands, snapshot } = await openBoard(page);
   await page.getByRole('button', { name: '发布指南', exact: true }).click();
+  await page.getByRole('button', { name: '接口', exact: true }).click();
   await page.getByRole('button', { name: '编辑任务「接口」' }).click();
   const dialog = page.locator('.team-board-dialog');
   await dialog.getByRole('button', { name: '移除依据' }).click();
@@ -168,6 +171,8 @@ test('withdraws evidence without starting or interrupting downstream work on a p
   ];
   snapshot.version++;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.locator('.tb-back').click();
+  await page.getByRole('button', { name: '使用手册', exact: true }).click();
   await expect(page.locator('.tb-task').last()).toContainText('缺少依据');
   await expect(page.locator('.tb-task').last()).toContainText('进行中');
   expect(commands).toHaveLength(1);
@@ -187,6 +192,7 @@ test('edits choices on a user blocker without submitting a decision', async ({ p
       },
     },
   ]);
+  await page.locator('.tb-row').click();
   await page.locator('.tb-edit').click();
   const dialog = page.locator('.team-board-dialog');
   await dialog.getByLabel('选项 1').fill('正式版');
@@ -208,7 +214,7 @@ test('edits choices on a user blocker without submitting a decision', async ({ p
   ]);
 });
 
-test('expands one level at a time, restores independent branches and locates cross-root matches', async ({
+test('shows one level at a time, restores focus and locates cross-root matches', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 650 });
@@ -231,20 +237,27 @@ test('expands one level at a time, restores independent branches and locates cro
   const toggle = async (name: string) => page.getByRole('button', { name, exact: true }).click();
   await expect(titles).toHaveText(['0.31.0', '0.32.0']);
   await toggle('0.31.0');
-  await expect(titles).toHaveText(['0.31.0', '表单', '0.32.0']);
+  await expect(titles).toHaveText(['0.31.0', '表单']);
   await toggle('表单');
+  await expect(titles).toHaveText(['表单', '选择框']);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '表单', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '0.31.0', exact: true })).toBeFocused();
   await toggle('0.32.0');
-  await toggle('0.31.0');
-  await expect(titles).toHaveText(['0.31.0', '0.32.0', '使用手册', '文档范围']);
+  await expect(titles).toHaveText(['0.32.0', '使用手册', '文档范围']);
+  await toggle('使用手册');
   await page.locator('.tb-target').click();
   await expect(page.getByRole('article', { name: '选择框' })).toBeFocused();
-  await expect(titles).toHaveCount(6);
+  await expect(titles).toHaveCount(1);
   snapshot.teams[0]!.tasks = snapshot.teams[0]!.tasks.map((item) =>
     item.id === 'api' ? { ...item, title: '选择框测试' } : item,
   );
   snapshot.version++;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByRole('article', { name: '选择框测试' })).toBeVisible();
+  await toggle('任务');
+  await expect(page.getByRole('button', { name: '0.31.0', exact: true })).toBeFocused();
   await toggle('0.32.0');
   await page.locator('[data-kind="questions"]').click();
   const match = page.locator('.tb-matches>button');
@@ -256,10 +269,69 @@ test('expands one level at a time, restores independent branches and locates cro
   await expect(page.getByRole('article', { name: '文档范围' })).toBeFocused();
   await page.locator('.teams-back').click();
   await page.locator('.teams-entry:visible').click();
-  await expect(titles).toHaveCount(6);
+  // Reopening with an outstanding user question prioritizes the inbox.
+  await expect(titles).toHaveText(['0.31.0', '0.32.0']);
+  await expect(page.locator('.tf-question')).toBeVisible();
   expect(
     await page.locator('.teams-dialog').evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBe(0);
+  expect(commands).toEqual([]);
+});
+
+test('a quiet phone overview keeps proof in details and restores the last level', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  const longTitle = '使用手册' + 'Documentation'.repeat(6);
+  const { commands } = await openBoard(page, [
+    { ...root, status: 'in_progress', nextStep: '核对发布说明', evidence: upstream.evidence },
+    upstream,
+    { ...downstream, title: longTitle, status: 'done', evidence: upstream.evidence },
+    { ...upstream, id: 'past', title: '旧版本', parentTaskId: undefined, nextStep: '已发布' },
+  ]);
+  const rows = page.locator('.tb-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('核对发布说明');
+  await expect(rows.last()).not.toContainText('已发布');
+  await expect(page.locator('.tb-metrics, .tb-info, .tf-filters .button span')).toHaveCount(0);
+  await rows.first().click();
+  await expect(page.locator('.tb-metrics button')).toHaveCount(1);
+  await expect(page.locator('.tb-info a')).toBeHidden();
+  await page.locator('.tb-info summary').click();
+  await expect(page.locator('.tb-info a')).toBeVisible();
+  await expect(
+    page.locator('.teams-dialog').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).resolves.toBe(0);
+  await rows.last().click();
+  await expect(page.locator('.tb-info')).toContainText('中英双语');
+  await page.locator('.teams-back').click();
+  await page.locator('.teams-entry:visible').click();
+  await expect(page.getByRole('article', { name: longTitle })).toBeFocused();
+  await page.locator('.tb-back').click();
+  await expect(rows.last()).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.tb-info a')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(rows.first()).toBeFocused();
+  expect(commands).toEqual([]);
+});
+
+test('locating a question on the current root returns focus to its details', async ({ page }) => {
+  const { commands } = await openBoard(page, [
+    {
+      ...root,
+      status: 'blocked',
+      waiting: { kind: 'user', audience: 'user', reason: '需要翻译吗？' },
+    },
+    upstream,
+  ]);
+  await expect(page.locator('.tb-highlights + .tb-bar')).toBeVisible();
+  await page.locator('.tb-row').click();
+  await page.locator('[data-kind="questions"]').click();
+  await page.locator('.tb-matches > button').click();
+  await expect(page.getByRole('article', { name: root.title })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tb-row')).toBeFocused();
   expect(commands).toEqual([]);
 });
 
@@ -268,6 +340,7 @@ test('can file an existing task under a parent without changing its assignee', a
     root,
     { ...downstream, parentTaskId: undefined, dependencies: [] },
   ]);
+  await page.getByRole('button', { name: '使用手册', exact: true }).click();
   await page.getByRole('button', { name: '编辑任务「使用手册」' }).click();
   await page.getByRole('combobox', { name: '父任务' }).click();
   await page.getByRole('option', { name: /发布指南/ }).click();
@@ -296,6 +369,7 @@ test('a legacy question stays with the leader when its options change', async ({
     },
   ]);
   await expect(page.locator('.team-board')).not.toContainText('仅供内部评审');
+  await page.locator('.tb-row').click();
   await expect(page.locator('.tb-signals [data-kind=questions]')).toHaveCount(0);
   await page.locator('.tb-buckets [data-kind=waiting]').click();
   await expect(page.locator('.tb-matches')).toContainText('等团队负责人');
@@ -343,6 +417,8 @@ test('locates a deep user delivery without exposing internal revisions or markin
   ];
   snapshot.version++;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('.tb-highlights:has(.tb-results) + .tb-bar')).toBeVisible();
+  await page.locator('.tb-row').click();
   const count = page.locator('.tb-signals [data-kind="deliveries"]');
   await expect(count).toContainText('1');
   await count.click();
@@ -352,7 +428,15 @@ test('locates a deep user delivery without exposing internal revisions or markin
   await expect(matches).toContainText('需求 12 / 验收清单');
   await matches.click();
   await expect(page.getByRole('article', { name: '验收清单' })).toBeFocused();
-  await expect(page.locator('.tb-task')).toHaveCount(14);
+  await expect(page.locator('.tb-task')).toHaveCount(1);
+  await expect(page.locator('.tb-back')).toContainText('需求 12');
+  expect(
+    await page.locator('.teams-dialog').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0);
+  await page.locator('.teams-back').click();
+  await page.locator('.teams-entry:visible').click();
+  await expect(page.locator('.tb-results')).toContainText('发布清单');
+  await expect(page.locator('.tb-row')).toHaveCount(1);
   expect(
     await page.locator('.teams-dialog').evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBe(0);

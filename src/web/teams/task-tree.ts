@@ -67,11 +67,13 @@ export function taskForest(team: Team, tasks: Map<string, TeamTask>) {
   return roots;
 }
 
-export function visibleRows(rows: Row[], expanded: Set<string>) {
-  let limit = 0;
-  return rows.filter(({ task, depth }) => {
-    if (depth > limit) return false;
-    limit = depth + Number(expanded.has(task.id));
-    return true;
-  });
+export function taskLevel(forest: TaskGroup[], id?: string) {
+  const rows = new Map(
+    forest.flatMap((group) => group.rows.map((row) => [row.task.id, row] as const)),
+  );
+  const current = id ? rows.get(id) : undefined;
+  const parent = current?.task.parentTaskId ? rows.get(current.task.parentTaskId)?.task : undefined;
+  const visible = current ? current.children : forest.map((group) => group.root);
+  const group = forest.find((group) => group.root.id === current?.task.id);
+  return { current, parent, group, visible: visible.map((task) => rows.get(task.id)!) };
 }

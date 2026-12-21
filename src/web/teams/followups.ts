@@ -15,6 +15,7 @@ export function followups(team: Team, now: number) {
   const tasks = new Map(team.tasks.map((task) => [task.id, task]));
   const available = new Set(team.members.filter((m) => m.available).map((m) => m.threadId));
   // A leader-only or legacy result still counts as a delivery on its own task.
+  const parents = new Set(team.tasks.map((task) => task.parentTaskId));
   const delivered = new Set(team.results.map((result) => result.taskId));
   // A previous user decision does not make a newer internal question public.
   const rows = team.tasks.map((task) => {
@@ -43,7 +44,12 @@ export function followups(team: Team, now: number) {
       !task.waiting &&
       !missing.length &&
       !task.dispatch?.accepted;
-    const missingResult = task.status === 'done' && !delivered.has(task.id);
+    // Grouping work and recording milestones don't require a separate result card.
+    const missingResult =
+      task.status === 'done' &&
+      !parents.has(task.id) &&
+      !task.evidence?.length &&
+      !delivered.has(task.id);
     const check =
       missingResult ||
       review ||

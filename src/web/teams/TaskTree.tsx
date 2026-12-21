@@ -1,119 +1,122 @@
 import { isUserWaiting } from '../../shared/teams';
-import { useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Files, MessageCircleQuestion, Pencil, X } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Check, ChevronRight, Files, MessageCircleQuestion, X } from 'lucide-react';
 import type { Team, TeamTask } from '../../shared/teams';
 import { taskPath } from '../../shared/team-plan';
 import { label, memberName } from './board';
-import { type Category, type TaskGroup } from './task-tree';
+import { taskLevel, type Category, type TaskGroup } from './task-tree';
 import './task-tree.css';
 
-function savedBranches(key: string): Set<string> {
+function savedLocation(key: string, team: Team) {
+  // Opening Teams from a new question or delivery must show the inbox first.
+  if (
+    team.tasks.some((t) => isUserWaiting(t.waiting)) ||
+    team.results.some((r) => r.audience === 'user' && r.version > r.readVersion)
+  )
+    return;
   try {
-    const ids: unknown = JSON.parse(sessionStorage.getItem(key) ?? '[]');
-    if (Array.isArray(ids)) return new Set(ids.filter((id) => typeof id === 'string'));
+    return sessionStorage.getItem(key) ?? undefined;
   } catch {
-    /* Storage can be disabled in a private tab. */
+    return;
   }
-  return new Set();
 }
 
-export function useTaskTree(team: Team) {
-  const key = 'covro:team-branches:' + team.id;
-  const [expanded, setExpanded] = useState(() => savedBranches(key));
-  const refs = useRef(new Map<string, HTMLElement>());
-  const destination = useRef<string>(undefined);
+export function useTaskTree(team: Team, forest: TaskGroup[]) {
+  const key = 'covro:team-location:' + team.id;
+  // A return selects the parent but focuses the child we just left.
+  const [location, navigate] = useState(() => {
+    const id = savedLocation(key, team);
+    return { id, focusId: id };
+  });
+  const level = taskLevel(forest, location.id);
+  const current = level.current?.task.id;
+  const elements = useRef(new Map<string, HTMLElement>());
+  function register(id: string, element: HTMLElement | null) {
+    if (element) elements.current.set(id, element);
+    else elements.current.delete(id);
+  }
   useLayoutEffect(() => {
-    // Store only expanded IDs in this tab. Polls can replace every row object.
     try {
-      sessionStorage.setItem(key, JSON.stringify([...expanded]));
+      if (current) sessionStorage.setItem(key, current);
+      else sessionStorage.removeItem(key);
     } catch {
-      /* In-memory expansion still works. */
+      // Storage can be disabled in a private tab.
     }
-    const id = destination.current;
-    if (!id) return;
-    const element = refs.current.get(id);
-    if (!element) return;
-    destination.current = undefined;
-    element.focus({ preventScroll: true });
-    element.scrollIntoView({ block: 'center' });
-  }, [expanded, key, team.tasks]);
-  function toggle(id: string) {
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  }
+    const { focusId } = location;
+    if (!focusId) return;
+    const el = elements.current.get(focusId);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: current === focusId ? 'start' : 'nearest' });
+  }, [current, key, location]);
   function locate(id: string) {
-    destination.current = id;
-    const path = taskPath(team.tasks, id).map((task) => task.id);
-    setExpanded((current) => new Set([...current, ...path]));
+    navigate({ id, focusId: id });
   }
-  function register(id: string, el: HTMLElement | null) {
-    if (el) refs.current.set(id, el);
-    else refs.current.delete(id);
+  function back(home = false) {
+    const focusId = home
+      ? forest.find((g) => g.rows.some((r) => r.task.id === current))?.root.id
+      : current;
+    navigate({ id: home ? undefined : level.parent?.id, focusId });
   }
-  return { expanded, toggle, locate, register };
+  return { ...level, locate, register, back };
 }
 
-export function TaskHeading({
-  task,
-  team,
-  children,
-  expanded,
-  toggle,
-  edit,
-}: {
-  task: TeamTask;
-  team: Team;
-  children: TeamTask[];
-  expanded: boolean;
-  toggle: () => void;
-  edit: () => void;
-}) {
-  const branch = !!children.length;
-  const Icon = expanded ? ChevronDown : ChevronRight;
-  const name = label('editTask', { title: task.title });
+export function TaskState({ task }: { task: TeamTask }) {
   return (
-    <div className="tb-heading">
+    <span className="tb-state" data-state={task.status}>
+      {task.status === 'done' && <Check size={15} aria-hidden />}
+      {label(
+        task.waiting?.kind === 'user' && !isUserWaiting(task.waiting)
+          ? 'awaitLeader'
+          : (task.waiting?.kind ?? task.status),
+      )}
+    </span>
+  );
+}
+
+export function TaskRow({
+  row,
+  locate,
+  register,
+}: {
+  row: TaskGroup['rows'][number];
+  locate: (id: string) => void;
+  register: (id: string, el: HTMLElement | null) => void;
+}) {
+  const { task, depth, children } = row;
+  const description = useId();
+  const finished = task.status === 'done' || task.status === 'cancelled';
+  const summary = !depth && !finished && !task.waiting && task.nextStep.trim();
+  return (
+    <article className="tb-task" aria-label={task.title} data-finished={finished || undefined}>
       <button
         type="button"
-        className={branch ? 'tb-toggle' : 'tb-edit'}
-        aria-label={branch ? task.title : name}
-        aria-expanded={branch ? expanded : undefined}
-        onClick={branch ? toggle : edit}
+        className="tb-row"
+        aria-label={task.title}
+        aria-describedby={description}
+        ref={(el) => register(task.id, el)}
+        onClick={() => locate(task.id)}
       >
-        <span className="tb-line">
-          {branch && <Icon size={17} aria-hidden />}
-          <strong>{task.title}</strong>
-          <span className="tb-state" data-state={task.status}>
-            {label(
-              task.waiting?.kind === 'user' && !isUserWaiting(task.waiting)
-                ? 'awaitLeader'
-                : (task.waiting?.kind ?? task.status),
-            )}
-          </span>
-          {task.assigneeThreadId && (
-            <span className="tb-owner">{memberName(team, task.assigneeThreadId)}</span>
-          )}
-          {branch && task.parentTaskId && (
-            <span className="tb-count">
-              {label('childCount', {
-                closed: children.filter((item) => ['done', 'cancelled'].includes(item.status))
-                  .length,
-                total: children.length,
-              })}
+        {!!depth && task.status === 'done' && <Check size={17} aria-hidden />}
+        <span className="tb-row-content">
+          <span className="tb-heading">
+            <strong>{task.title}</strong>
+            <span id={description} className="tb-row-meta">
+              {!!depth && task.status === 'done' ? (
+                <span className="sr-only">{label('done')}</span>
+              ) : (
+                <TaskState task={task} />
+              )}
+              {!!depth && !!children.length && (
+                <span className="tb-count">{label('childCount', { total: children.length })}</span>
+              )}
             </span>
-          )}
+          </span>
+          {summary && <span className="tb-note">{summary}</span>}
         </span>
-        {!branch && <Pencil size={15} aria-hidden />}
+        <ChevronRight size={17} aria-hidden />
       </button>
-      {branch && (
-        <button className="tb-edit tb-pencil" type="button" aria-label={name} onClick={edit}>
-          <Pencil size={15} aria-hidden />
-        </button>
-      )}
-    </div>
+    </article>
   );
 }
 
@@ -132,11 +135,11 @@ export function RootSummary({
   const selected = filter && groups[filter].length ? filter : undefined;
   function metric(key: Category) {
     const count = groups[key].length;
+    if (!count) return null;
     return (
       <button
         type="button"
         key={key}
-        disabled={!count}
         aria-pressed={key === selected}
         data-kind={key}
         onClick={() => setFilter(selected === key ? undefined : key)}
@@ -149,18 +152,16 @@ export function RootSummary({
   }
   return (
     <div className="tb-metrics">
-      <div className="tb-progress">
-        <progress max={total || 1} value={done} aria-label={label('done')} />
-        <button
-          type="button"
-          disabled={!done}
-          aria-pressed={selected === 'done'}
-          onClick={() => setFilter(selected === 'done' ? undefined : 'done')}
-        >
-          {label('progress', { done, total })}
-        </button>
-      </div>
       <div className="tb-buckets">
+        {done > 0 && (
+          <button
+            type="button"
+            aria-pressed={selected === 'done'}
+            onClick={() => setFilter(selected === 'done' ? undefined : 'done')}
+          >
+            {label('progress', { done, total })}
+          </button>
+        )}
         {metric('in_progress')}
         {metric('assigned')}
         {metric('waiting')}

@@ -51,14 +51,14 @@ export function TaskEditor({
   task,
   parentTaskId,
   onDispatch,
-  onParentSaved,
+  onLocateTask,
   onCommand,
   onClose,
   onReload,
 }: Pick<TeamBoardProps, 'team' | 'onCommand'> & {
   task?: TeamTask;
   parentTaskId?: string;
-  onParentSaved: (id: string) => void;
+  onLocateTask: (id: string) => void;
   onDispatch: (handoff: Handoff) => void;
   onClose: () => void;
   onReload: (task: TeamTask) => void;
@@ -121,9 +121,10 @@ export function TaskEditor({
           return;
         }
         onDispatch({ taskId: receipt.taskId, version: receipt.version, owner: assigned });
+        onLocateTask(receipt.taskId);
       }
-      if (draft.parentTaskId && draft.parentTaskId !== task?.parentTaskId)
-        onParentSaved(draft.parentTaskId);
+      if (!sending && draft.parentTaskId && draft.parentTaskId !== task?.parentTaskId)
+        onLocateTask(draft.parentTaskId);
       onClose();
     } catch {
       setFailed(true);

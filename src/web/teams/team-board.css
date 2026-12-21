@@ -28,7 +28,6 @@
   color: var(--warning);
 }
 .tb-highlights h3,
-.tb-line,
 .tb-links,
 .tb-bar,
 .tb-actions {
@@ -41,7 +40,6 @@
   margin: 0;
 }
 .tb-highlights > section > button,
-.tb-edit,
 .tb-links > button {
   background: transparent;
   border: 0;
@@ -50,14 +48,10 @@
   color: inherit;
   overflow-wrap: anywhere;
 }
-.tb-highlights > section > button,
-.tb-edit {
+.tb-highlights > section > button {
   display: grid;
-  width: 100%;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
-}
-.tb-highlights > section > button {
   /* Keep the focus ring clear of the heading when the reader closes. */
   margin-inline: -6px;
   padding: 6px 6px 10px;
@@ -76,8 +70,7 @@
   font-size: 15px;
   font-weight: 600;
 }
-.tb-highlights > section > button:hover:not(:disabled) strong,
-.tb-edit:hover strong {
+.tb-highlights > section > button:hover:not(:disabled) strong {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -100,22 +93,6 @@
   padding: 24px 0;
   border-top: 1px solid var(--border);
 }
-.tb-task {
-  border-top: 1px solid var(--border);
-  padding-bottom: 6px;
-}
-.tb-edit {
-  padding: 12px 24px 0 0;
-  position: relative;
-  min-height: 38px;
-}
-.tb-edit > svg {
-  position: absolute;
-  right: 0;
-  top: 18px;
-  color: var(--muted);
-}
-.tb-line,
 .tb-links,
 .tb-actions {
   flex-wrap: wrap;
@@ -136,7 +113,6 @@
   color: var(--accent);
 }
 .tb-block,
-.tb-owner,
 .tb-links {
   font-size: 13px;
   color: var(--text-secondary);
@@ -352,16 +328,6 @@
   }
   .team-board > .tb-bar {
     margin-bottom: 4px;
-  }
-  .tb-task {
-    padding-bottom: 2px;
-  }
-  .tb-edit {
-    min-height: 32px;
-    padding-top: 8px;
-  }
-  .tb-edit > svg {
-    top: 12px;
   }
   .tb-links > button {
     min-height: 36px;

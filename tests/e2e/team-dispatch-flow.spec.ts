@@ -66,14 +66,18 @@ test('fixture gateway and DB dispatch a recorded task across projects exactly on
   await page.reload();
   await page.locator('.teams-entry:visible').click();
   await page.getByRole('button', { name: '发布', exact: true }).click();
+  await page.getByRole('button', { name: '指南', exact: true }).click();
   const row = page.getByRole('article', { name: '指南' });
   await expect(row).toContainText('缺少依据');
   await expect(row.locator('.tb-send')).toHaveCount(0);
+  await row.locator('.tb-target').click();
   await page.getByRole('button', { name: '编辑任务「合并」' }).click();
   const editor = page.locator('.team-board-dialog');
   await editor.getByText('添加依据').click();
   await editor.getByLabel('依据链接').fill('https://example.org/merge/9');
   await editor.getByRole('button', { name: '保存', exact: true }).click();
+  await page.locator('.tb-back').click();
+  await page.getByRole('button', { name: '指南', exact: true }).click();
   await expect(row.locator('.tb-send')).toBeVisible();
   const writes: string[] = [];
   page.on('request', (r) => {

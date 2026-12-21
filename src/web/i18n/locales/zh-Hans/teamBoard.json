@@ -1,4 +1,5 @@
 {
+  "taskDetails": "任务详情",
   "tasks": "任务",
   "empty": "还没有任务",
   "create": "登记任务",
@@ -52,7 +53,7 @@
   "parentTask": "父任务",
   "noParent": "无父任务",
   "addChild": "添加子任务",
-  "childCount": "子任务已结束 {{closed}}/{{total}}",
+  "childCount": "{{total}} 项",
   "dependencies": "前置条件",
   "prerequisite": "前置任务",
   "chooseTask": "选择任务",
