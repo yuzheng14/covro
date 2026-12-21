@@ -25,6 +25,7 @@
   "unlimited": "Unlimited",
   "balance": "Balance: {{value}}",
   "balanceUnknown": "Balance not reported",
+  "creditsRemaining": "{{value}} Credits remaining",
   "creditsAvailable": "Credits available",
   "creditsDepleted": "No credits available",
   "individualLimit": "Individual spend limit",

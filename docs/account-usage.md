@@ -4,6 +4,8 @@ Click or tap the quota indicator to open **Settings → Account**. You can also 
 
 The desktop sidebar and phone drawer show the lowest known remaining percentage across quota windows. The rings stay visible when you collapse the sidebar. Hover over the indicator or focus it with the keyboard to see the quota group, each window’s remaining percentage, and its reset time. The longer window uses the outer ring and the shorter window uses the inner ring. With one reported window, there is one ring. The rail shows the Codex quota group, falling back to the sole group when the response has no Codex group. A dotted ring marks an unknown percentage, and a solid unfilled ring marks 0% remaining. When the quota read fails, the rail shows the error and Settings can still show the last successful snapshot.
 
+When a window runs out, the expanded sidebar shows the same group’s reported Credits balance, availability or unlimited status beside the rings. The rings still measure the quota windows. Hover or focus for the full balance, including any digits that do not fit, or to check whether credits are depleted or unreported. The percentage returns when the window recovers. These values do not tell you whether credits are being charged.
+
 **Refresh** reads the account and its quotas again. The displayed data time is the last successful complete read. A failed refresh preserves that snapshot with an explicit failure message; an offline connection hides the snapshot. Account and app-server changes invalidate the previous account's data and in-flight reads. A passed reset time asks you to refresh; it never resets a progress bar or claims quota has recovered. Unlimited credits apply only to the reported credits field, not to other quota windows. Missing fields remain unknown, rather than becoming zero or unlimited.
 
 This is a read-only view. It does not sign in, change credentials, buy credits, redeem resets, or expose billing controls. It does not call `account/usage/read` or add `/usage`. Thread tokens and context size are separate session metrics tracked in #266.
@@ -13,6 +15,8 @@ This is a read-only view. It does not sign in, change credentials, buy credits, 
 点击或轻触侧栏额度入口即可打开「设置 → 账户」，也可以聚焦后按 Enter 或空格键。数据属于当前运行的 Codex 实例，不随会话切换。面板分别展示上游报告的各额度分组、主/次窗口、计划与模型名称。有使用比例的窗口以文字和进度条展示剩余比例，下方保留重置时间，沿用界面语言和浏览器时区。Credits、个人支出限制、订阅内用量许可和已获重置次数仅在上游报告时显示。支出值保留原始精度，并标明 USD 或 credits。无上限时展示已用金额和无限额度。
 
 桌面侧栏和手机抽屉会显示各窗口中已知的最低剩余百分比。收起桌面侧栏后仍可查看圆环。悬停或用键盘聚焦圆环，可查看额度分组、各窗口的剩余百分比和重置时间。较长的窗口在外环，较短的在内环。只报告一个窗口时显示单环。侧栏优先显示 Codex 额度分组，未报告该分组时使用返回的唯一分组。虚线环表示比例未知，无填充的实线环表示剩余 0%。读取失败时，侧栏显示错误，设置中仍可查看上次成功读取的快照。
+
+任一窗口耗尽后，展开的侧栏在圆环旁显示同一分组报告的 Credits 余额、可用或无限状态。圆环仍只表示窗口剩余比例。悬停或聚焦可以查看完整余额，包括侧栏放不下的位数，也能区分已耗尽和未报告余额。窗口恢复后重新显示百分比。仅凭这些数值无法判断是否正在扣费。
 
 「刷新」重新读取账户与额度。数据时间代表最近一次完整读取成功的时间；刷新失败会保留该次快照并标明失败，离线则隐藏旧快照。账户或 app-server 变化会清空旧数据，并丢弃过期请求结果。重置时间经过后提示刷新确认，不自动归零或宣称恢复。无限 credits 只适用于该 credits 字段，不代表其他窗口无限；缺失字段保持未知，不当作零或无限。
 

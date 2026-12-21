@@ -25,6 +25,7 @@
   "unlimited": "무제한",
   "balance": "잔액: {{value}}",
   "balanceUnknown": "잔액이 보고되지 않음",
+  "creditsRemaining": "{{value}} 크레딧 남음",
   "creditsAvailable": "크레딧 사용 가능",
   "creditsDepleted": "사용 가능한 크레딧 없음",
   "individualLimit": "개인 지출 한도",

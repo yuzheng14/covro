@@ -25,6 +25,7 @@
   "unlimited": "无限额度",
   "balance": "余额：{{value}}",
   "balanceUnknown": "未报告余额",
+  "creditsRemaining": "Credits 剩余 {{value}}",
   "creditsAvailable": "Credits 可用",
   "creditsDepleted": "无可用 credits",
   "individualLimit": "个人支出限制",

@@ -4,6 +4,7 @@ import {
   formatQuotaDuration,
   formatQuotaPercent,
   formatQuotaRemaining,
+  quotaCredits,
   quotaSpendDetails,
   remainingQuotaPercent,
 } from '../lib/account-usage';
@@ -69,9 +70,10 @@ export function SidebarAccountUsage({
   settingsOpen: boolean;
   onOpen: () => void;
 }) {
-  const { rings, status, details, source } = usageIndicator(system, offline);
+  const { rings, status, details, source, credits } = usageIndicator(system, offline);
   const values = rings?.flatMap(({ remaining }) => (remaining === null ? [] : [remaining]));
   const tightest = values?.length ? Math.min(...values) : null;
+  const badge = tightest === 0 ? credits?.badge : undefined;
   const title = t('account:title');
   return (
     // Keep the visible tooltip on the wrapper so Radix does not append a
@@ -82,18 +84,21 @@ export function SidebarAccountUsage({
       tooltipClassName="sidebar-quota-tooltip"
       suppressed={settingsOpen}
       content={
-        rings ? (
-          <>
-            <strong>{source ?? title}</strong>
-            {rings.map((ring) => (
-              <span key={ring.label}>
-                {ring.label} · {ring.description}
-              </span>
-            ))}
-          </>
-        ) : (
-          details.map((detail) => <span key={detail}>{detail}</span>)
-        )
+        <>
+          {rings ? (
+            <>
+              <strong>{source ?? title}</strong>
+              {rings.map((ring) => (
+                <span key={ring.label}>
+                  {ring.label} · {ring.description}
+                </span>
+              ))}
+            </>
+          ) : (
+            details.map((detail) => <span key={detail}>{detail}</span>)
+          )}
+          {credits && <span>{credits.detail}</span>}
+        </>
       }
     >
       <button
@@ -115,8 +120,14 @@ export function SidebarAccountUsage({
             {statusSymbols[status]}
           </span>
         )}
-        {tightest !== null && (
-          <span className="quota-remaining">{formatQuotaPercent(tightest)}</span>
+        {badge ? (
+          <span className="quota-credits">
+            {badge.amount && <span className="quota-balance">{badge.amount}</span>} {badge.label}
+          </span>
+        ) : (
+          tightest !== null && (
+            <span className="quota-remaining">{formatQuotaPercent(tightest)}</span>
+          )
         )}
       </button>
     </ControlHint>
@@ -130,6 +141,7 @@ function windowRing(window: UsageWindow, fallbackLabel: string, ringLabel?: stri
     label: ringLabel ? `${ringLabel} · ${duration}` : duration,
     description: [
       formatQuotaRemaining(remaining),
+      ...(remaining === 0 ? [t('account:exhausted')] : []),
       window.resetsAt == null
         ? t('account:resetUnknown')
         : t('account:resetsAt', {
@@ -168,17 +180,16 @@ function groupIndicator(group: UsageGroup | undefined): UsageIndicator {
   const spend = group?.individualLimit;
   const details = spend ? [t('account:individualLimit'), ...quotaSpendDetails(spend)] : [];
   const unlimitedCredits = group?.credits?.unlimited === true;
-  if (unlimitedCredits) details.push(`${t('account:credits')} · ${t('account:unlimited')}`);
   return {
     status: spend?.limit === 'unlimited' || unlimitedCredits ? 'unlimited' : 'unknown',
-    details: details.length ? details : [t('account:noWindows')],
+    details: details.length || group?.credits ? details : [t('account:noWindows')],
   };
 }
 
 function usageIndicator(
   system: SystemInfo | undefined,
   offline: boolean,
-): UsageIndicator & { source?: string } {
+): UsageIndicator & { source?: string; credits?: ReturnType<typeof quotaCredits> } {
   const usage = system?.accountUsage;
   if (!system) return { status: 'loading', details: [t('account:loading')] };
   if (offline || system.connection === 'unavailable')
@@ -194,6 +205,7 @@ function usageIndicator(
     (usage.groups.length === 1 ? usage.groups[0] : undefined);
   return {
     ...groupIndicator(group),
+    credits: quotaCredits(group?.credits ?? null),
     source: group?.limitName ?? group?.limitId ?? undefined,
   };
 }

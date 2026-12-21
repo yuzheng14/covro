@@ -354,3 +354,127 @@ test('the empty ring and percentage open Account regardless of the last category
   }
   expect(reads).toHaveLength(4);
 });
+
+test('only reports Credits for the selected group and reverts to the limiting percentage on recovery', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const empty = { ...weekWindow, usedPercent: 100 };
+  const other = { primary: empty, credits: { balance: '999', hasCredits: true } };
+  const notify = (limits: object) =>
+    controlRuntime(request, { accountUsage: { account, notification: 'limits', limits } });
+  const update = (codex: object) => notify({ rateLimitsByLimitId: { model: other, codex } });
+  const button = indicator(page);
+  await update({ primary: hourWindow, secondary: empty });
+  await expect(button).toHaveText('0%');
+  await button.hover();
+  await expect(tooltip(page)).toContainText('额度已耗尽');
+  await expect(tooltip(page)).not.toContainText(/999|Credits/);
+  await update({
+    primary: hourWindow,
+    secondary: empty,
+    credits: { balance: '128.5', hasCredits: true },
+  });
+  await expect(button).toHaveText('128.5 Credits');
+  await expect(button.locator('[data-quota-ring=outer] .sidebar-quota-fill')).toHaveCount(0);
+  await expect(button.locator('[data-quota-ring=inner] .sidebar-quota-fill')).toHaveCount(1);
+  await expect(tooltip(page)).toContainText('Credits 剩余 128.5');
+  await expect(button).toHaveAccessibleDescription(
+    /外环.*剩余 0%.*内环.*剩余 100%.*Credits 剩余 128.5/,
+  );
+  await button.locator('.quota-balance').click();
+  await expect(
+    page.locator('.account-dialog').getByRole('region', { name: 'codex', exact: true }),
+  ).toContainText('余额：128.5');
+  await page.keyboard.press('Escape');
+  await update({
+    primary: { ...hourWindow, usedPercent: 64 },
+    secondary: weekWindow,
+    credits: { balance: '111' },
+  });
+  await expect(button).toHaveText('36%');
+  await expect(button).toHaveAccessibleDescription(/Credits 剩余 111/);
+  await navigationToggle(page).click();
+  await update({ secondary: empty, credits: { hasCredits: true } });
+  await expect(button.locator('[data-quota-ring]')).toHaveCount(1);
+  await expect(button.locator('.quota-credits')).toBeHidden();
+  await page.locator('.navigation-theme').focus();
+  await page.keyboard.press('Tab');
+  await expect(button).toBeFocused();
+  await expect(tooltip(page)).toContainText('Credits 可用');
+  await navigationToggle(page).click();
+  await expect(button).toHaveText('Credits 可用');
+  await notify({
+    rateLimitsByLimitId: { alternative: { primary: empty, credits: { unlimited: true } } },
+  });
+  await expect(button).toHaveText('∞ Credits');
+  await expect(button).toHaveAccessibleDescription(/剩余 0%.*Credits · 无限额度/);
+  await update({ primary: empty, credits: { hasCredits: false, balance: '0' } });
+  await expect(button).toHaveText('0%');
+  await expect(button).toHaveAccessibleDescription(/Credits 剩余 0 · 无可用 credits/);
+  await update({ primary: empty, credits: {} });
+  await expect(button).toHaveAccessibleDescription(/未报告余额/);
+  await expect(button).not.toHaveAccessibleDescription(/Credits 剩余 0/);
+  await notify({ rateLimitsByLimitId: { first: other, second: other } });
+  await expect(button).toHaveText('?');
+  await expect(button).not.toHaveAccessibleDescription(/999|Credits/);
+});
+
+test('a long balance stays readable in all locales and does not cover the settings or theme controls', async ({
+  page,
+  request,
+}) => {
+  const amount = '123456789012345678901234567890123456789.987654321';
+  await controlRuntime(request, {
+    accountUsage: {
+      account,
+      limits: {
+        rateLimits: { primary: { ...hourWindow, usedPercent: 100 }, credits: { balance: amount } },
+      },
+    },
+  });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const button = indicator(page);
+  for (const [locale, unit] of [
+    ['en', 'Credits'],
+    ['ja', 'クレジット'],
+    ['ko', '크레딧'],
+    ['zh-Hans', 'Credits'],
+  ] as const) {
+    await selectInterfaceLocale(page, locale);
+    for (const width of [1080, 320]) {
+      await page.setViewportSize({ width, height: 680 });
+      await page.emulateMedia({ colorScheme: width === 320 ? 'dark' : 'light' });
+      await openNavigationDrawer(page);
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await expect(button.locator('.quota-credits')).toHaveText(amount + ' ' + unit);
+      await button.hover();
+      await expect(tooltip(page)).toContainText(amount);
+      await expect(tooltip(page)).toContainText(unit);
+      await expect(tooltip(page)).toBeInViewport({ ratio: 1 });
+      await expect(button).toHaveAccessibleDescription(new RegExp(amount));
+      const footer = page.locator('.navigation-preferences');
+      expect(
+        await footer.evaluate((el) => {
+          const [settings, theme, quota] = [...el.querySelectorAll('button')].map((item) =>
+            item.getBoundingClientRect(),
+          );
+          return (
+            el.scrollWidth <= el.clientWidth &&
+            settings!.right <= theme!.left &&
+            theme!.right <= quota!.left &&
+            quota!.right <= el.getBoundingClientRect().right + 1
+          );
+        }),
+      ).toBe(true);
+    }
+  }
+  await controlRuntime(request, {
+    accountUsage: { account, notification: 'limits', failure: true },
+  });
+  await expect(button).toHaveText('!');
+  await expect(button).not.toHaveAccessibleDescription(new RegExp(amount));
+});
