@@ -62,9 +62,9 @@ export class TeamService {
     if (this.stopped) throw new AppError('GATEWAY_STOPPING', 'Gateway is stopping', 503);
   }
 
-  status(): TeamsStatus {
+  status(threadId?: string): TeamsStatus {
     this.assertOpen();
-    return this.store.status();
+    return this.store.status(threadId);
   }
 
   private request(caller: Caller, write = false) {
@@ -97,10 +97,11 @@ export class TeamService {
     return directory;
   }
 
-  async read(caller: Caller): Promise<TeamsSnapshot> {
+  async read(caller: Caller, leaderThreadId?: string): Promise<TeamsSnapshot> {
     const { actor, check } = this.request(caller);
     // The store scopes membership, tasks, revisions and counts before any lookups.
-    const snapshot = this.store.read(actor);
+    if (leaderThreadId && actor.kind !== 'user') forbidden();
+    const snapshot = this.store.read(actor, leaderThreadId);
     if (!snapshot.enabled) return snapshot;
     const ids = new Set(snapshot.teams.flatMap((team) => team.members.map((m) => m.threadId)));
     if (actor.kind === 'agent') ids.add(actor.threadId);
@@ -151,6 +152,15 @@ export class TeamService {
         Object.assign(revision, { fileUnavailable: true });
       }
     }
+    if (
+      leaderThreadId &&
+      snapshot.teams.some(
+        (t) =>
+          t.leaderThreadId !== leaderThreadId ||
+          !t.members.some((m) => m.threadId === leaderThreadId && m.available),
+      )
+    )
+      forbidden();
     return snapshot;
   }
 

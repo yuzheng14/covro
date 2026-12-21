@@ -22,6 +22,7 @@ import { GuardianDenialsDialog } from './components/GuardianDenialsDialog';
 import { WorkspaceDiffDialog } from './components/WorkspaceDiffDialog';
 import type { TeamSource } from '../shared/teams';
 import { TeamSourceJump } from './teams/TeamSourceJump';
+import { LeaderInbox, LeaderEntry } from './teams/LeaderInbox';
 import { TeamsEntry } from './teams/TeamsEntry';
 import { TeamsDialog } from './teams/TeamsDialog';
 import { useTeams } from './teams/useTeams';
@@ -130,7 +131,10 @@ function WorkspaceLayout({
 export function App() {
   useInterfaceLocale();
   const workspace = useWorkspace();
-  const teams = useTeams(workspace.connection === 'connected' && !workspace.authRequired);
+  const teams = useTeams(
+    workspace.connection === 'connected' && !workspace.authRequired,
+    workspace.selectedId ?? undefined,
+  );
   const diagnosticThreads = useMemo(
     () => Object.values(workspace.projectThreads).flatMap((page) => page.data),
     [workspace.projectThreads],
@@ -1196,7 +1200,11 @@ export function App() {
             </HeaderActions>
           </div>
         </header>
-        {compactHeader && <TeamsEntry teams={teams} strip />}
+        {teams.status?.inbox && teams.status.inbox.threadId === workspace.selectedId ? (
+          <LeaderEntry teams={teams} />
+        ) : (
+          compactHeader && <TeamsEntry teams={teams} strip />
+        )}
         {!workspace.authRequired && <AgentNotifications notifications={workspace.notifications} />}
         {approvalsOpen && (
           <ApprovalsDialog
@@ -1950,7 +1958,21 @@ export function App() {
             });
         }}
       />
-      {teams.open && (
+      {teams.open &&
+        teams.inbox &&
+        teams.inbox === workspace.selectedId &&
+        !workspace.authRequired && (
+          <LeaderInbox
+            teams={teams}
+            onSource={(source) => {
+              teams.client.visit(false);
+              workspace.clearNotificationTarget();
+              if (source.turnId || source.itemId) setTeamSource(source);
+              void workspace.selectThread(source.threadId, scopeKey(source.projectId));
+            }}
+          />
+        )}
+      {teams.open && !teams.inbox && (
         <TeamsDialog
           projects={workspace.projects}
           projectId={workspace.projectId}

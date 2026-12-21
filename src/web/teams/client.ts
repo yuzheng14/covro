@@ -5,6 +5,7 @@ interface TeamsState {
   status?: TeamsStatus;
   snapshot?: TeamsSnapshot;
   open?: boolean;
+  inbox?: string;
   saving?: boolean;
   saveFailed?: boolean;
   readFailed?: boolean;
@@ -19,6 +20,7 @@ export class TeamsClient {
   private state: TeamsState = {};
   private listeners = new Set<() => void>();
   private active = false;
+  private threadId?: string;
   private visible = false;
   private timer?: ReturnType<typeof setTimeout>;
   private read?: AbortController;
@@ -54,9 +56,29 @@ export class TeamsClient {
     if (this.visible) void this.refresh();
     else this.cancelRead();
   };
-  visit = (open: boolean) => {
+  select = (threadId?: string) => {
+    if (this.threadId === threadId) return;
+    this.threadId = threadId;
+    if (this.state.open && !this.state.inbox) return;
+    this.cancelRead();
+    if (this.state.inbox) this.invalidate();
+    const status = this.state.status;
+    this.publish({
+      ...this.state,
+      status: status && { ...status, inbox: undefined },
+      inbox: undefined,
+      open: false,
+      snapshot: undefined,
+    });
+    if (status?.enabled !== false) void this.refresh();
+  };
+  visit = (open: boolean, inbox?: string) => {
+    if (inbox && (!open || inbox !== this.threadId || inbox !== this.state.status?.inbox?.threadId))
+      return;
     if (open && !this.state.status?.enabled) return;
-    this.publish({ ...this.state, open, snapshot: undefined });
+    this.cancelRead();
+    this.invalidate();
+    this.publish({ ...this.state, open, inbox, snapshot: undefined });
     void this.refresh();
   };
 
@@ -67,16 +89,23 @@ export class TeamsClient {
     this.read = controller;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]);
     try {
-      const status = await request<TeamsStatus>(path + '/status', undefined, signal);
+      const query = this.threadId ? '?leaderThreadId=' + encodeURIComponent(this.threadId) : '';
+      const status = await request<TeamsStatus>(path + '/status' + query, undefined, signal);
       if (controller.signal.aborted) return;
       if (!status.enabled) {
         this.invalidate();
         this.publish({ status, saveFailed: this.state.saveFailed });
         return;
       }
+      const { inbox } = this.state;
+      if (inbox && status.inbox?.threadId !== inbox) {
+        this.invalidate();
+        this.publish({ status });
+        return;
+      }
       let { snapshot } = this.state;
       if (this.state.open && (force || snapshot?.version !== status.version)) {
-        snapshot = await request<TeamsSnapshot>(path, undefined, signal);
+        snapshot = await request<TeamsSnapshot>(path + (inbox ? query : ''), undefined, signal);
         if (controller.signal.aborted) return;
         if (!snapshot.enabled) {
           this.invalidate();
@@ -85,8 +114,21 @@ export class TeamsClient {
         }
         // A result may have been published between the two reads.
         status.version = snapshot.version;
-        status.unreadCount = snapshot.unreadCount;
-        status.waitingCount = snapshot.waitingCount;
+        if (inbox) {
+          if (!snapshot.teams.length || snapshot.teams.some((t) => t.leaderThreadId !== inbox)) {
+            this.invalidate();
+            this.publish({ status: { ...status, inbox: undefined } });
+            return;
+          }
+          status.inbox = {
+            threadId: inbox,
+            unreadCount: snapshot.unreadCount,
+            waitingCount: snapshot.waitingCount,
+          };
+        } else {
+          status.unreadCount = snapshot.unreadCount;
+          status.waitingCount = snapshot.waitingCount;
+        }
       }
       this.publish({ ...this.state, status, snapshot, readFailed: false });
       return snapshot;
@@ -136,7 +178,13 @@ export class TeamsClient {
       !this.active ||
       !this.state.open ||
       !this.state.status?.enabled ||
-      command.type === 'setEnabled'
+      command.type === 'setEnabled' ||
+      (this.state.inbox &&
+        (!('teamId' in command) ||
+          !['markRead', 'decideTask', 'dispatchTask', 'setResultAudience'].includes(command.type) ||
+          !this.state.snapshot?.teams.some(
+            (t) => t.id === command.teamId && t.leaderThreadId === this.threadId,
+          )))
     )
       throw new DOMException('Teams unavailable', 'AbortError');
     try {

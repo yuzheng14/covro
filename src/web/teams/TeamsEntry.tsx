@@ -7,7 +7,7 @@ import './teams.css';
 export function TeamsEntry({ teams, strip = false }: { teams: Teams; strip?: boolean }) {
   const { status } = teams;
   if (!status?.enabled || teams.saving) return null;
-  const { unreadCount, waitingCount } = status;
+  const { unreadCount, waitingCount } = status.inbox ? { unreadCount: 0, waitingCount: 0 } : status;
   const attention = unreadCount > 0 || waitingCount > 0;
   if (strip && !attention) return null;
   return (

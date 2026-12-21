@@ -27,12 +27,29 @@ export function state(tx: AppTransaction) {
 }
 
 /** The polling path never materializes task bodies or historical revisions. */
-export function status(tx: AppTransaction): TeamsStatus {
+export function status(tx: AppTransaction, threadId?: string): TeamsStatus {
   const current = state(tx);
   if (!current.enabled) return { ...current, unreadCount: 0, waitingCount: 0 };
+  const all = countFor(tx);
+  if (
+    !threadId ||
+    !tx.select({ id: teams.id }).from(teams).where(eq(teams.leaderThreadId, threadId)).get()
+  )
+    return { ...current, ...all };
+  return { ...current, ...all, inbox: { threadId, ...countFor(tx, threadId) } };
+}
+
+function countFor(tx: AppTransaction, threadId?: string) {
+  const scope = threadId
+    ? inArray(
+        teamTasks.teamId,
+        tx.select({ id: teams.id }).from(teams).where(eq(teams.leaderThreadId, threadId)),
+      )
+    : undefined;
   const unreadCount = tx
     .select({ n: count() })
     .from(teamResults)
+    .innerJoin(teamTasks, eq(teamTasks.id, teamResults.taskId))
     .innerJoin(
       teamResultRevisions,
       and(
@@ -42,6 +59,7 @@ export function status(tx: AppTransaction): TeamsStatus {
     )
     .where(
       and(
+        scope,
         eq(teamResultRevisions.audience, 'user'),
         gt(teamResults.version, teamResults.readVersion),
       ),
@@ -52,20 +70,25 @@ export function status(tx: AppTransaction): TeamsStatus {
     .from(teamTasks)
     .where(
       and(
+        scope,
         eq(teamTasks.status, 'blocked'),
         sql`json_extract(${teamTasks.waiting}, '$.kind') = 'user'`,
         sql`json_extract(${teamTasks.waiting}, '$.audience') = 'user'`,
       ),
     )
     .get()!.n;
-  return { ...current, unreadCount, waitingCount };
+  return { unreadCount, waitingCount };
 }
 
 export function disabled(): never {
   throw new AppError('TEAMS_DISABLED', 'Teams is disabled.', 403);
 }
 
-export function snapshot(tx: AppTransaction, actor: TeamActor): TeamsSnapshot {
+export function snapshot(
+  tx: AppTransaction,
+  actor: TeamActor,
+  leaderThreadId?: string,
+): TeamsSnapshot {
   const current = state(tx);
   const view: TeamsSnapshot = { ...current, teams: [], unreadCount: 0, waitingCount: 0 };
   if (!current.enabled) {
@@ -76,7 +99,9 @@ export function snapshot(tx: AppTransaction, actor: TeamActor): TeamsSnapshot {
   const agent = actor.kind === 'agent' ? actor.threadId : undefined;
   const visible =
     agent === undefined
-      ? undefined
+      ? leaderThreadId
+        ? eq(teams.leaderThreadId, leaderThreadId)
+        : undefined
       : inArray(
           teams.id,
           tx
@@ -201,6 +226,22 @@ export function snapshot(tx: AppTransaction, actor: TeamActor): TeamsSnapshot {
       results.set(card.id, result);
       byId.get(teamId)!.results.push(result);
       if (revision.audience === 'user' && card.readVersion < card.version) view.unreadCount++;
+    }
+  }
+  if (leaderThreadId && agent === undefined) {
+    for (const team of view.teams) {
+      // Never send an internal revision, including a prior draft of a shared result.
+      team.results = team.results.filter((r) => r.audience === 'user');
+      const relevant = new Set(team.results.map((r) => r.taskId));
+      for (const result of team.results)
+        result.history = result.history.filter((v) => v.audience === 'user');
+      for (const task of team.tasks) {
+        if (!isUserWaiting(task.waiting)) task.waiting = null;
+        if (task.decisions?.at(-1)?.audience !== 'user') delete task.decisionPending;
+        if (task.decisions) task.decisions = task.decisions.filter((d) => d.audience === 'user');
+        if (task.waiting || task.decisionPending) relevant.add(task.id);
+      }
+      team.tasks = team.tasks.filter((task) => relevant.has(task.id));
     }
   }
   return view;

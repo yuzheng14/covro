@@ -172,6 +172,8 @@ export interface TeamsStatus {
   version: number;
   unreadCount: number;
   waitingCount: number;
+  /** Only the selected leader's totals. Never includes message bodies or other team IDs. */
+  inbox?: { threadId: string; waitingCount: number; unreadCount: number };
 }
 export interface TeamsSnapshot extends TeamsStatus {
   teams: Team[];

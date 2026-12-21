@@ -100,3 +100,59 @@ it('uses the instance version and reconciles an unknown toggle with a read only'
   expect(client.getState().status).toEqual(on);
   expect(client.getState().saveFailed).toBe(true);
 });
+
+it('drops a late leader view on navigation and cannot write from a closed inbox', async () => {
+  const status = { ...on, inbox: { threadId: 'leader', waitingCount: 1, unreadCount: 0 } };
+  let resolve!: (response: Response) => void;
+  const late = new Promise<Response>((r) => {
+    resolve = r;
+  });
+  send
+    .mockResolvedValueOnce(reply(status))
+    .mockResolvedValueOnce(reply(status))
+    .mockReturnValueOnce(late)
+    .mockResolvedValueOnce(reply(on));
+  client.select('leader');
+  client.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  client.visit(true, 'other');
+  expect(client.getState().open).toBeFalsy();
+  client.visit(true, 'leader');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(send.mock.calls[2]?.[0]).toBe('/api/teams?leaderThreadId=leader');
+  client.select('member');
+  resolve(reply({ ...on, teams: [{ id: 'team', leaderThreadId: 'leader' }] }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.getState().snapshot).toBeUndefined();
+  expect(client.getState().inbox).toBeUndefined();
+  await expect(
+    client.command({
+      type: 'decideTask',
+      teamId: 'team',
+      taskId: 't',
+      answer: 'Ship',
+      requestKey: 'test',
+      expectedVersion: 2,
+    }),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(send).toHaveBeenCalledTimes(4);
+});
+
+it('replaces the first status read when startup restores a thread before the server replies', async () => {
+  let resolve!: (response: Response) => void;
+  const late = new Promise<Response>((r) => {
+    resolve = r;
+  });
+  const inbox = { threadId: 'lead', waitingCount: 1, unreadCount: 1 };
+  send.mockReturnValueOnce(late).mockResolvedValueOnce(reply({ ...on, inbox }));
+  client.resume();
+  client.select('lead');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(send.mock.calls.map((args) => args[0])).toEqual([
+    '/api/teams/status',
+    '/api/teams/status?leaderThreadId=lead',
+  ]);
+  resolve(reply(off));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.getState().status?.inbox).toEqual(inbox);
+});
