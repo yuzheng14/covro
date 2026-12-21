@@ -1,9 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import type { TeamMember } from '../../shared/teams';
 import type { Project } from '../../shared/types';
 import { scopeKey, UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
 import { Button } from '../components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
 import { t } from '../i18n';
 import { api, workspaceReadTimeout } from '../lib/api';
 
@@ -40,10 +47,12 @@ export function SessionName({
 interface PickerProps {
   projects: Project[];
   projectId: string;
+  disabled: boolean;
   roster: TeamMember[];
   onAdd: (member: TeamMember) => void;
 }
-export function SessionPicker({ projects, projectId, roster, onAdd }: PickerProps) {
+export function SessionPicker({ projects, projectId, roster, disabled, onAdd }: PickerProps) {
+  const triggerId = useId();
   const [scope, setScope] = useState(projectId);
   const available = projects.filter((project) => project.available);
   const active =
@@ -52,17 +61,20 @@ export function SessionPicker({ projects, projectId, roster, onAdd }: PickerProp
       : (available[0]?.id ?? UNASSIGNED_SCOPE);
   return (
     <div className="teams-directory">
-      <label>
-        {t('teams:choose')}
-        <select value={active} onChange={(event) => setScope(event.target.value)}>
+      <label htmlFor={triggerId}>{t('teams:choose')}</label>
+      <Select disabled={disabled} value={active} onValueChange={setScope}>
+        <SelectTrigger id={triggerId}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="teams-project-menu" align="start">
           {available.map((project) => (
-            <option key={project.id} value={project.id}>
+            <SelectItem key={project.id} value={project.id}>
               {project.name}
-            </option>
+            </SelectItem>
           ))}
-          <option value={UNASSIGNED_SCOPE}>{t('common:unassigned')}</option>
-        </select>
-      </label>
+          <SelectItem value={UNASSIGNED_SCOPE}>{t('common:unassigned')}</SelectItem>
+        </SelectContent>
+      </Select>
       <SessionList key={active} scope={active} roster={roster} onAdd={onAdd} />
     </div>
   );
