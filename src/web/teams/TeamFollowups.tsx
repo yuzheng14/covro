@@ -210,7 +210,7 @@ function Followups({
                 }}
               >
                 {key === 'checks' && <ListChecks size={16} aria-hidden />}
-                {t('teamFollowups:' + key)} <span>{formatNumber(count)}</span>
+                {t('teamFollowups:' + key)} {count > 0 && <span>{formatNumber(count)}</span>}
               </Button>
             );
           })}

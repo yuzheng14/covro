@@ -1,4 +1,5 @@
 {
+  "taskDetails": "タスクの詳細",
   "tasks": "タスク",
   "empty": "まだタスクはありません",
   "create": "タスクを登録",
@@ -52,7 +53,7 @@
   "parentTask": "親タスク",
   "noParent": "親タスクなし",
   "addChild": "サブタスクを追加",
-  "childCount": "終了したサブタスク {{closed}}/{{total}}",
+  "childCount": "{{total}} 件",
   "dependencies": "前提条件",
   "prerequisite": "先行タスク",
   "chooseTask": "タスクを選択",

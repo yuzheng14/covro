@@ -91,6 +91,7 @@ test('lost handoff receipts only trigger reads, and delivery never implies picku
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   const { commands, team, status } = await board(page, [task], 'dispatchTask');
+  await page.locator('.tb-row').click();
   await button(page, '交办').click();
   expect(commands).toEqual([]);
   await button(page, '确认交办').click();
@@ -130,6 +131,7 @@ test('only a confirmed failure can be retried and a stale confirmation never red
 }) => {
   const failed = { ...task, dispatch: { ...delivery, status: 'failed' as const } };
   const { commands, team, status } = await board(page, [failed]);
+  await page.locator('.tb-row').click();
   await button(page, '重新交办').click();
   team.tasks = [{ ...task, version: 5, assigneeThreadId: 'lead' }];
   status.version++;
@@ -155,10 +157,12 @@ test('does not offer dispatch for a deferral, missing evidence, an unavailable o
     { ...task, id: 'unavailable', assigneeThreadId: 'lost' },
     { ...task, id: 'queued', dispatch: { ...delivery, status: 'queued' } },
   ]);
-  await expect(button(page, '交办')).toHaveCount(0);
-  await expect(page.locator('.team-board')).toContainText('前置条件未满足');
-  await expect(page.locator('.team-board')).toContainText('解除暂缓');
-  await expect(page.locator('.team-board')).toContainText('已排队');
+  for (const [index, reason] of ['解除暂缓', '前置条件未满足', '会话不可用', '已排队'].entries()) {
+    await page.locator('.tb-row').nth(index).click();
+    await expect(button(page, '交办')).toHaveCount(0);
+    await expect(page.locator('.tb-current')).toContainText(reason);
+    await page.locator('.tb-back').click();
+  }
   expect(commands).toEqual([]);
 });
 

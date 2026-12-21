@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Team, TeamTask } from '../../src/shared/teams';
 import { taskPath } from '../../src/shared/team-plan';
-import { taskForest, visibleRows } from '../../src/web/teams/task-tree';
+import { taskForest, taskLevel } from '../../src/web/teams/task-tree';
 
 const source = { threadId: 'owner', projectId: 'docs' };
 function task(id: string, parentTaskId?: string): TeamTask {
@@ -75,8 +75,12 @@ it('finds deep paths iteratively and never exposes a descendant of a closed bran
   const [root] = forest(tasks);
   expect(taskPath(tasks, '4999')).toEqual(tasks);
   expect(taskPath(tasks, 'missing')).toEqual([]);
-  expect(visibleRows(root!.rows, new Set(['0', '1', '3']))).toHaveLength(3);
-  expect(visibleRows(root!.rows, new Set(tasks.map((t) => t.id)))).toHaveLength(5000);
+  expect(taskLevel([root!]).visible.map((r) => r.task.id)).toEqual(['0']);
+  const branch = taskLevel([root!], '4998');
+  expect(branch.parent?.id).toBe('4997');
+  expect(branch.visible.map((r) => r.task.id)).toEqual(['4999']);
+  expect(taskLevel([root!], '4999').visible).toHaveLength(0);
+  expect(taskLevel([root!], 'removed').visible.map((r) => r.task.id)).toEqual(['0']);
 });
 
 it('keeps internal and legacy questions out of the user count until forwarded', () => {

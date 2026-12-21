@@ -1,4 +1,5 @@
 {
+  "taskDetails": "작업 세부 정보",
   "tasks": "작업",
   "empty": "아직 작업이 없습니다",
   "create": "작업 등록",
@@ -52,7 +53,7 @@
   "parentTask": "상위 작업",
   "noParent": "상위 작업 없음",
   "addChild": "하위 작업 추가",
-  "childCount": "종료된 하위 작업 {{closed}}/{{total}}",
+  "childCount": "{{total}}개",
   "dependencies": "선행 조건",
   "prerequisite": "선행 작업",
   "chooseTask": "작업 선택",

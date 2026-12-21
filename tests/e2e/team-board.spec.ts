@@ -114,6 +114,7 @@ test('registration retries use the original key, and assignment does not start w
 
 test('records pickup explicitly and discards a stale edit only on request', async ({ page }) => {
   const { commands } = await mount(page);
+  await page.locator('.tb-row').click();
   const edit = page.getByRole('button', { name: /Edit task/ });
   await edit.click();
   const dialog = page.getByRole('dialog', { name: 'Edit task' });
@@ -151,6 +152,7 @@ test('records pickup explicitly and discards a stale edit only on request', asyn
 test('keyboard changes to a wait stay inside the task dialog on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const { commands } = await mount(page);
+  await page.locator('.tb-row').click();
   await page.getByRole('button', { name: /Edit task/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit task' });
   await chooseSelectOption(page, dialog.getByLabel('Status'), 'Blocked');
@@ -218,6 +220,7 @@ test('opens only the original question, stops when the member becomes unavailabl
     members: [team.members[0]!, { ...team.members[1]!, available: false }],
   });
   await expect(question).toBeDisabled();
+  await page.locator('.tb-row').click();
   await page.getByRole('button', { name: /Edit task/ }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByText('Save')).toBeDisabled();
@@ -409,6 +412,7 @@ test('only two personal deliveries surface among seven cards and handoffs never 
   await expect(inbox).toContainText('Role guide');
   await expect(inbox).toContainText('Launch copy');
   await expect(page.getByText('Internal check 1', { exact: false })).not.toBeVisible();
+  await page.locator('.tb-row').click();
   await page.locator('.tb-handoffs summary').click();
   await page.locator('.tb-handoffs button').filter({ hasText: 'Internal check 1' }).click();
   const dialog = page.locator('.team-board-dialog');
@@ -434,6 +438,7 @@ test('only two personal deliveries surface among seven cards and handoffs never 
     ),
   });
   await expect(dialog).toHaveCount(0);
+  await page.locator('.tb-back').click();
   await expect(inbox.getByRole('button')).toHaveCount(3);
   expect(commands).toHaveLength(1);
 });

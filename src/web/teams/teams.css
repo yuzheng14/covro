@@ -86,10 +86,10 @@
   padding-left: 20px;
 }
 .teams-page {
-  padding-block: clamp(20px, 4vw, 40px) max(36px, env(safe-area-inset-bottom));
+  padding-block: clamp(14px, 2vw, 26px) max(36px, env(safe-area-inset-bottom));
 }
 .teams-heading {
-  margin-bottom: 22px;
+  margin-bottom: 12px;
   justify-content: space-between;
 }
 .teams-heading > div {

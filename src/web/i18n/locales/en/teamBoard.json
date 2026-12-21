@@ -1,4 +1,5 @@
 {
+  "taskDetails": "Task details",
   "tasks": "Tasks",
   "empty": "No tasks yet",
   "create": "Add task",
@@ -52,7 +53,7 @@
   "parentTask": "Parent task",
   "noParent": "No parent",
   "addChild": "Add subtask",
-  "childCount": "Subtasks closed {{closed}}/{{total}}",
+  "childCount": "Subtasks ({{total}})",
   "dependencies": "Prerequisites",
   "prerequisite": "Prerequisite task",
   "chooseTask": "Choose a task",
