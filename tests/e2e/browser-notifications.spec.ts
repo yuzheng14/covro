@@ -1035,9 +1035,10 @@ test('manual unread changes do not replay a notification or suppress the next re
   await expect.poll(() => captured(page)).toMatchObject([{ title: 'Agent 已完成' }]);
   const row = page.locator(`[data-thread-id="${id}"]`).locator('..');
   await row.locator('.thread-details-trigger').click();
-  await row.getByRole('button', { name: '标记为已读' }).click();
-  await row.getByRole('button', { name: '标记为未读' }).click();
-  await expect(row.getByRole('button', { name: '标记为已读' })).toBeEnabled();
+  await page.getByRole('menuitem', { name: '标记为已读' }).click();
+  await row.locator('.thread-details-trigger').click();
+  await page.getByRole('menuitem', { name: '标记为未读' }).click();
+  await expect(row.getByLabel('已完成 · 未读', { exact: true })).toBeVisible();
   expect(await captured(page)).toHaveLength(1);
   await start(request, id, '检查新的结果');
   await waitStatus(request, id, 'completed');

@@ -1,8 +1,3 @@
-.thread-detail-actions .thread-continue {
-  grid-column: 1 / -1;
-  color: var(--accent);
-  text-wrap: balance;
-}
 .continue-dialog .project-dialog-body {
   line-height: 1.5;
   gap: 12px;

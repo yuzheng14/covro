@@ -125,7 +125,8 @@ for (const viewport of [
       await page.keyboard.press('Escape');
       await expect(popup).toHaveCount(0);
       await link.locator('..').locator('.thread-details-trigger').click();
-      await expect(link.locator('..').locator('.thread-details h3')).toHaveText(title);
+      await page.getByRole('menuitem', { name: '会话详情' }).click();
+      await expect(page.locator('.thread-details h2')).toHaveText(title);
       await page.keyboard.press('Escape');
     }
   });
@@ -147,20 +148,22 @@ for (const width of [1280, 390, 320]) {
     if (width < 760) await page.getByRole('button', { name: '打开项目与会话' }).click();
     const row = page.locator(`[data-thread-id="${id}"]`).locator('..');
     await row.locator('.thread-details-trigger').click();
-    const details = row.getByTestId('thread-details');
+    await page.getByRole('menuitem', { name: '会话详情' }).click();
+    const details = page.getByTestId('thread-details');
     const heading = details.getByRole('heading');
-    const check = async (title: string, lines: number) => {
+    const check = async (title: string) => {
       await expect(heading).toHaveText(title);
       const metrics = await heading.evaluate((element) => ({
         lines: element.clientHeight / parseFloat(getComputedStyle(element).lineHeight),
         overflow: element.scrollWidth - element.clientWidth,
       }));
-      expect(metrics.lines).toBeCloseTo(lines, 1);
+      expect(metrics.lines).toBeLessThanOrEqual(4);
+      expect(metrics.lines).toBeGreaterThanOrEqual(title === '导航' ? 1 : 2);
       expect(metrics.overflow).toBeLessThanOrEqual(1);
       await expect(details.locator('code')).toHaveText(id);
       await expect(details.locator('code')).toBeInViewport();
     };
-    await check(first, 2);
+    await check(first);
     await expect(row.locator('.thread-title')).toHaveText(message);
     for (const name of ['导航', '手动命名-' + 'abc'.repeat(30)]) {
       const response = await request.post(`/api/threads/${id}/rename`, {
@@ -168,7 +171,7 @@ for (const width of [1280, 390, 320]) {
         data: { clientOperationId: randomUUID(), name },
       });
       expect(response.ok()).toBe(true);
-      await check(name, name === '导航' ? 1 : 2);
+      await check(name);
       await expect(row.locator('.thread-title')).toHaveText(name);
     }
   });

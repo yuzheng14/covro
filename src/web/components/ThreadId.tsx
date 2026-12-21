@@ -12,7 +12,7 @@ export function ThreadId({ id, placeholder }: { id?: string; placeholder?: strin
   );
 }
 
-function CopyableThreadId({ id }: { id: string }) {
+export function useCopyThreadId(id: string) {
   const [feedback, setFeedback] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copying = useRef(false);
   const mounted = useRef(true);
@@ -42,6 +42,11 @@ function CopyableThreadId({ id }: { id: string }) {
     }
   }
 
+  return { feedback, copy };
+}
+
+function CopyableThreadId({ id }: { id: string }) {
+  const { feedback, copy } = useCopyThreadId(id);
   return (
     <div className="thread-id">
       <div className="thread-id-value">

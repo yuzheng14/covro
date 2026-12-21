@@ -35,9 +35,9 @@ async function start(page: Page, unassigned = false) {
 }
 async function open(page: Page) {
   const row = selectedRow(page);
-  await row.locator('.thread-details-trigger').press('Enter');
-  const trigger = row.locator('.thread-continue');
+  const trigger = row.locator('.thread-details-trigger');
   await trigger.press('Enter');
+  await page.getByRole('menuitem', { name: '在其他项目继续' }).press('Enter');
   await expect(form(page)).toBeVisible();
   await expect(submit(page)).toBeDisabled();
   await expect(form(page).locator('input[value="fixture-unavailable"]')).toBeDisabled();
@@ -63,7 +63,7 @@ test('adds a project from Unassigned, confirms a new session and returns to the 
   await expect(form(page).getByRole('radio').first()).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
-  await page.keyboard.press('Enter');
+  await open(page);
   await expect(form(page)).toContainText('原会话和文件留在原处');
   await expect(form(page)).toContainText('指令、附件内容和链接');
   const path = await mkdtemp(join(tmpdir(), 'discussion-'));
@@ -182,7 +182,8 @@ test('lost HTTP and live receipts recover in the target project without another 
   await expect(submit(page)).toHaveCount(0);
   await shot(page, 'lost');
   await page.keyboard.press('Escape');
-  await expect(selectedRow(page).locator('.thread-continue')).toBeDisabled();
+  await selectedRow(page).locator('.thread-details-trigger').click();
+  await expect(page.locator('.thread-continue')).toBeDisabled();
   await expect(selected(page)).toHaveAttribute('data-thread-id', source);
   await page.locator('.diagnostics-trigger').click();
   await expect(page.getByRole('article', { name: /在其他项目继续/ })).toContainText(
@@ -216,8 +217,9 @@ test.describe('touch', () => {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await openNavigationDrawer(page);
       await selectedRow(page).locator('.thread-details-trigger').tap();
-      const trigger = selectedRow(page).getByRole('button', { name: label });
+      const trigger = page.getByRole('menuitem', { name: label });
       expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await shot(page, `menu-${width}-${lang}`);
       await trigger.tap();
       await expect(form(page)).toHaveAccessibleName(label);
       await expect(submit(page)).toBeDisabled();
@@ -258,13 +260,13 @@ test('a delayed result cannot replace a newer selection or be submitted twice', 
   await page.keyboard.press('Space');
   await submit(page).press('Enter');
   await expect(submit(page)).toBeDisabled();
-  await expect(selectedRow(page).locator('.thread-continue')).toHaveAttribute('aria-busy', 'true');
-  await expect(
-    selectedRow(page).getByRole('button', { name: 'Fork 会话', exact: true }),
-  ).toBeDisabled();
   await shot(page, 'pending');
   await page.keyboard.press('Escape');
-  await expect(selectedRow(page).locator('.thread-continue')).toBeDisabled();
+  await selectedRow(page).locator('.thread-details-trigger').click();
+  await expect(page.locator('.thread-continue')).toBeDisabled();
+  await expect(page.locator('.thread-continue')).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByRole('menuitem', { name: 'Fork 会话' })).toBeDisabled();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '新建会话（无需项目）', exact: true }).click();
   await input(page).fill('新位置的输入');
   release();

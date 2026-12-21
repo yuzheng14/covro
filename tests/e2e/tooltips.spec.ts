@@ -26,7 +26,7 @@ async function conversation(request: APIRequestContext, text: string) {
   return id;
 }
 
-test('archive hints keep the next action clear, stay hoverable, dismiss with Escape and fit narrow screens', async ({
+test('archive reasons stay readable and dismiss with their menu at narrow widths', async ({
   page,
   request,
 }) => {
@@ -47,53 +47,27 @@ test('archive hints keep the next action clear, stay hoverable, dismiss with Esc
   const row = group
     .locator('.thread-row')
     .filter({ has: page.locator(`[data-thread-id="${active}"]`) });
-  await row.locator('.thread-details-trigger').click();
-  const archive = row.getByRole('button', { name: '归档会话', exact: true });
-  const popup = page.locator('[data-slot="tooltip-content"]');
+  const trigger = row.locator('.thread-details-trigger');
+  const menu = page.getByRole('menu');
+  const archive = menu.getByRole('menuitem', { name: '归档会话', exact: true });
   const reason = '任务结束并处理完待办后可归档';
-  await expect(archive).toBeDisabled();
-  await expect(archive).toHaveAccessibleDescription(reason);
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 844 });
     if (width === 320) await page.getByRole('button', { name: '打开项目与会话' }).click();
+    await trigger.press('Enter');
+    await expect(archive).toBeDisabled();
+    await expect(archive).toHaveAccessibleDescription(reason);
+    await expect(menu.getByText(reason)).toBeInViewport({ ratio: 1 });
     await archive.hover();
-    await expect(popup).toHaveText(reason);
-    const hint = (await popup.boundingBox())!;
-    expect(hint.x).toBeGreaterThanOrEqual(0);
-    expect(hint.x + hint.width).toBeLessThanOrEqual(width);
-    expect(hint.y + hint.height).toBeLessThanOrEqual(844);
-    // The next row is actionable. Float over the title and keep the action reachable.
-    const nextAction = (await row.locator('.thread-continue').boundingBox())!;
-    expect(hint.y + hint.height).toBeLessThanOrEqual(nextAction.y);
-    const adjacent = (await row.locator('.thread-details h3').boundingBox())!;
-    const x = Math.max(hint.x, adjacent.x) + 2;
-    const y = Math.max(hint.y, adjacent.y) + 2;
-    expect(x).toBeLessThan(Math.min(hint.x + hint.width, adjacent.x + adjacent.width));
-    expect(y).toBeLessThan(Math.min(hint.y + hint.height, adjacent.y + adjacent.height));
-    expect(
-      await page.evaluate(
-        ({ x, y }) =>
-          Boolean(document.elementFromPoint(x, y)?.closest('[data-slot="tooltip-content"]')),
-        { x, y },
-      ),
-    ).toBe(true);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
     await page.screenshot({
       path: `${evidence}/archive-${width}.png`,
-      clip: { x: 0, y: 0, width: 320, height: 844 },
       animations: 'disabled',
     });
-    await page.mouse.move(hint.x + hint.width / 2, hint.y + hint.height / 2, { steps: 5 });
-    await expect(popup).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(popup).toHaveCount(0);
-    await archive.focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Tab');
-    await expect(archive).toBeFocused();
-    await expect(popup).toHaveText(reason);
-    await archive.press('Escape');
-    await expect(popup).toHaveCount(0);
-    await page.mouse.move(0, 0);
+    await expect(menu).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(row).toBeInViewport();
   }
   await page.setViewportSize({ width: 320, height: 380 });
   await group
@@ -101,13 +75,10 @@ test('archive hints keep the next action clear, stay hoverable, dismiss with Esc
     .locator('..')
     .locator('.thread-details-trigger')
     .click();
-  const olderArchive = group
-    .locator('.thread-row')
-    .filter({ has: page.locator(`[data-thread-id="${older}"]`) })
-    .getByRole('button', { name: '归档会话', exact: true });
-  await olderArchive.scrollIntoViewIfNeeded();
-  await olderArchive.hover();
-  await expect(popup).toHaveText('归档会话');
+  await archive.scrollIntoViewIfNeeded();
+  await archive.hover();
+  await expect(archive).toBeEnabled();
+  const popup = menu;
   const edge = (await popup.boundingBox())!;
   expect(edge.y).toBeGreaterThanOrEqual(0);
   expect(edge.y + edge.height).toBeLessThanOrEqual(380);
