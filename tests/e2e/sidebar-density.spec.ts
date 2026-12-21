@@ -583,18 +583,28 @@ test.describe('long lists on touch screens', () => {
     await page.getByRole('button', { name: '打开项目与会话' }).tap();
     const rows = page.locator('.thread-row');
     await expect(rows).toHaveCount(16);
+    const drawer = page.locator('#workspace-navigation');
     const list = page.locator('.project-list');
-    const metrics = () => list.evaluate((node) => [node.scrollTop, node.scrollHeight]);
+    const metrics = () =>
+      list.evaluate((node) => ({
+        scrollTop: node.scrollTop,
+        scrollHeight: node.scrollHeight,
+        shellScrollTop: node.closest('.app-shell')!.scrollTop,
+      }));
     for (const [edge, row] of [
       ['first', rows.first()],
       ['last', rows.last()],
     ] as const) {
+      // The button enters the viewport before the drawer settles. A tap retry can
+      // otherwise scroll both the list and the shell before dispatching touch input.
+      await expect(drawer).toBeInViewport({ ratio: 1 });
       await row.evaluate((node) => node.scrollIntoView({ block: 'nearest' }));
       const trigger = row.locator('.thread-details-trigger');
       await expect(trigger).toBeInViewport({ ratio: 1 });
+      await trigger.tap({ trial: true, scroll: 'none' });
       const before = await metrics();
       const height = (await row.boundingBox())!.height;
-      await trigger.tap();
+      await trigger.tap({ scroll: 'none' });
       const menu = page.getByRole('menu');
       await expect(menu).toBeInViewport({ ratio: 1 });
       await expect(row).toHaveJSProperty('offsetHeight', height);
@@ -603,6 +613,7 @@ test.describe('long lists on touch screens', () => {
       await page.keyboard.press('Escape');
       await expect(trigger).toBeFocused();
       await expect(page.locator('.sidebar')).toBeInViewport();
+      await expect(row).toHaveJSProperty('offsetHeight', height);
       expect(await metrics()).toEqual(before);
     }
   });
