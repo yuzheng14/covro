@@ -9,6 +9,8 @@
   "agent_message_delivered": "전달됨",
   "agent_message_failed": "전달 실패",
   "agent_message_unknown": "전달 결과 미확인",
+  "automation_unavailable": "자동화 작업 · 지금은 세부 정보를 불러올 수 없습니다",
+  "copy_automation_id": "ID 복사",
   "activities": "활동 {{v0}}개",
   "includes_automatic_reviews": "자동 검토 {{v0}}건 포함",
   "aborted": "중단됨",

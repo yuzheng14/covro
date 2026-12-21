@@ -9,6 +9,8 @@
   "agent_message_delivered": "Delivered",
   "agent_message_failed": "Delivery failed",
   "agent_message_unknown": "Unconfirmed",
+  "automation_unavailable": "Automation · Details temporarily unavailable",
+  "copy_automation_id": "Copy ID",
   "activities": "{{v0}} activities",
   "includes_automatic_reviews": "Includes {{v0}} automatic reviews",
   "aborted": "Aborted",
