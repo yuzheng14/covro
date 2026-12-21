@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.32.0](https://github.com/yuzheng14/covro/compare/v0.31.0...v0.32.0) (2026-12-21)
+
+
+### Features
+
+* **mcp:** let leaders answer team questions or refer them with context ([#663](https://github.com/yuzheng14/covro/issues/663)) ([6890e3d](https://github.com/yuzheng14/covro/commit/6890e3d4962d1389440d20fc1f9b2cb7e61ebf38)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **sidebar:** mark sessions unread and return to them later ([#664](https://github.com/yuzheng14/covro/issues/664)) ([7406cd9](https://github.com/yuzheng14/covro/commit/7406cd92b28daa8cb235127e19f5b7ef95019f87)), closes [#627](https://github.com/yuzheng14/covro/issues/627)
+* **sidebar:** open Account from the quota indicator ([#656](https://github.com/yuzheng14/covro/issues/656)) ([b80108f](https://github.com/yuzheng14/covro/commit/b80108fd26d564cd4e39813e206a8c8340c402b8)), closes [#630](https://github.com/yuzheng14/covro/issues/630)
+* **sidebar:** show how long until each quota window resets ([#658](https://github.com/yuzheng14/covro/issues/658)) ([e51ba7b](https://github.com/yuzheng14/covro/commit/e51ba7bcc3dd3c5dbef7c312e8603429a295c86b)), closes [#634](https://github.com/yuzheng14/covro/issues/634)
+* **sidebar:** show remaining Credits when a quota window is exhausted ([#657](https://github.com/yuzheng14/covro/issues/657)) ([faab04e](https://github.com/yuzheng14/covro/commit/faab04ea88b4f7030745565b87340de0f0851a2d)), closes [#633](https://github.com/yuzheng14/covro/issues/633)
+* **teams:** batch automatic reviews for idle managed leaders ([#665](https://github.com/yuzheng14/covro/issues/665)) ([ae0675c](https://github.com/yuzheng14/covro/commit/ae0675cac8fbe4799d1c3a57488ccb8d910c40b5)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** dispatch work explicitly and reconcile delivery receipts ([#662](https://github.com/yuzheng14/covro/issues/662)) ([76ad9b5](https://github.com/yuzheng14/covro/commit/76ad9b578d7068553dc1b1c1c8d00a482728521d)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** edit member roles and opt into leader review ([#666](https://github.com/yuzheng14/covro/issues/666)) ([8fd5490](https://github.com/yuzheng14/covro/commit/8fd549022d7432e95b7b82cca5494201170b93aa)), closes [#653](https://github.com/yuzheng14/covro/issues/653)
+* **teams:** focus the board on root tasks and user decisions ([#675](https://github.com/yuzheng14/covro/issues/675)) ([be5344c](https://github.com/yuzheng14/covro/commit/be5344c982e46439b6f7746b03a3ad615fec66de)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** group work by root task and show explicit handoffs ([#667](https://github.com/yuzheng14/covro/issues/667)) ([4541043](https://github.com/yuzheng14/covro/commit/45410435ee3a73a3b54ff805026bd8008a97e80b)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** keep internal handoffs in task details and present decisions ([#668](https://github.com/yuzheng14/covro/issues/668)) ([43a6e1b](https://github.com/yuzheng14/covro/commit/43a6e1bb3cca7f03f853fa78690422a9d14f08d9)), closes [#654](https://github.com/yuzheng14/covro/issues/654)
+* **teams:** persist task trees and route member questions to leaders ([#661](https://github.com/yuzheng14/covro/issues/661)) ([054db45](https://github.com/yuzheng14/covro/commit/054db45d4fbc38b011a2c3bf312d3c06c15d48f9)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** read results and answer questions in the leader session ([#669](https://github.com/yuzheng14/covro/issues/669)) ([8d8d5ec](https://github.com/yuzheng14/covro/commit/8d8d5ec87a7483aeaf8017e58cb37e4906ac1e6a)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+
+
+### Bug Fixes
+
+* **codex:** validate Codex CLI 0.179.0 compatibility ([#631](https://github.com/yuzheng14/covro/issues/631)) ([85e4e57](https://github.com/yuzheng14/covro/commit/85e4e57463c6f7f5f0e4ec7eba424703bb0cfc82))
+* **composer:** keep mobile controls reachable with the keyboard open ([#659](https://github.com/yuzheng14/covro/issues/659)) ([9dd7814](https://github.com/yuzheng14/covro/commit/9dd7814ee83233b7f9c762f5aff798aa39b9f189)), closes [#648](https://github.com/yuzheng14/covro/issues/648)
+* **skills:** explain how to send selected skills after the active turn ([#655](https://github.com/yuzheng14/covro/issues/655)) ([52b5322](https://github.com/yuzheng14/covro/commit/52b5322bb7ff3f62561ddb31ccf7ee1a3c8a8501)), closes [#625](https://github.com/yuzheng14/covro/issues/625)
+* **teams:** keep long session lists clear of the editor actions ([#650](https://github.com/yuzheng14/covro/issues/650)) ([9351363](https://github.com/yuzheng14/covro/commit/93513638ca3d7dca7aa95e83224e44200ac9d466)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** use shared selects for tasks, revisions and team switching ([#651](https://github.com/yuzheng14/covro/issues/651)) ([8a58e1c](https://github.com/yuzheng14/covro/commit/8a58e1c5006aa05643e0446f6ff6db8c59c8184a)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** use the shared project picker for existing sessions ([#649](https://github.com/yuzheng14/covro/issues/649)) ([2da8481](https://github.com/yuzheng14/covro/commit/2da84814c57ce3626e93af06cade0df14a3c253a)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **workspace:** restore focus after Teams and approval navigation ([#660](https://github.com/yuzheng14/covro/issues/660)) ([67a1c8a](https://github.com/yuzheng14/covro/commit/67a1c8a5934befa20546f899b8bdea78b0f86e7a)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
+
 ## [0.31.0](https://github.com/yuzheng14/covro/compare/v0.30.0...v0.31.0) (2026-12-18)
 
 
