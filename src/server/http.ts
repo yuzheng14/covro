@@ -403,6 +403,13 @@ export function createApp({
     );
     return c.json(op, status(op));
   });
+  app.post('/api/threads/:threadId/shell', async (c) => {
+    const op = await service.startThreadShell(
+      id(c.req.param('threadId')),
+      await parse(c, startShellSchema),
+    );
+    return c.json(op, status(op));
+  });
   app.post('/api/shell/:commandId/interrupt', async (c) => {
     const op = await service.interruptShell(
       id(c.req.param('commandId')),

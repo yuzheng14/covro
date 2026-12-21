@@ -2,8 +2,9 @@ import { displayMessage } from '../i18n/messages';
 import { t, formatList } from '../i18n';
 import { ShieldCheck, FolderOpen, ChevronUp, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { Project } from '../../shared/types';
-import { shellActive, type ShellCommand } from '../../shared/shell';
+import type { ThreadSummary } from '../../shared/types';
+import type { ShellContext } from '../lib/shell-context';
+import { shellActive, shellKey, type ShellCommand } from '../../shared/shell';
 import type { useShell } from '../hooks/useShell';
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
@@ -32,7 +33,8 @@ const statusText: Record<ShellCommand['status'], string> = {
 };
 export function ShellPanel({
   open,
-  project,
+  context,
+  threads,
   shell,
   canExecute,
   collapsed,
@@ -40,7 +42,8 @@ export function ShellPanel({
   onClose,
 }: {
   open: boolean;
-  project?: Project;
+  context: ShellContext;
+  threads: ThreadSummary[];
   shell: ReturnType<typeof useShell>;
   canExecute: boolean;
   collapsed: boolean;
@@ -55,16 +58,13 @@ export function ShellPanel({
   useEffect(() => {
     if (open && !collapsed) heading.current?.focus({ preventScroll: true });
   }, [open, collapsed]);
-  const projectId = project?.id ?? '';
-  const runs = shell.commands.filter((run) => run.projectId === projectId);
-  const run = runs.find((entry) => entry.id === selected[projectId]) ?? runs[0];
+  const key = context.target ? shellKey(context.target) : '';
+  const runs = shell.commands.filter((run) => shellKey(run) === key);
+  const run = runs.find((entry) => entry.id === selected[key]) ?? runs[0];
   const active = runs.find(shellActive);
-  const elsewhere = shell.commands.filter(
-    (entry) => entry.projectId !== projectId && shellActive(entry),
-  );
-  const draft = drafts[projectId] ?? '';
-  const changeDraft = (value: string) =>
-    setDrafts((current) => ({ ...current, [projectId]: value }));
+  const elsewhere = shell.commands.filter((entry) => shellKey(entry) !== key && shellActive(entry));
+  const draft = drafts[key] ?? '';
+  const changeDraft = (value: string) => setDrafts((current) => ({ ...current, [key]: value }));
   useEffect(() => {
     if (output.current && run)
       output.current.scrollTop =
@@ -80,8 +80,8 @@ export function ShellPanel({
         <div className="shell-heading">
           <Icon name="terminal" size={17} />
           <strong>Shell</strong>
-          <span className="shell-project" title={project?.name}>
-            {project?.name ?? t('shell:select_a_project')}
+          <span className="shell-project" title={context.name}>
+            {context.name}
           </span>
           {!shell.connected ? (
             <span className="shell-offline">{t('shell:result_unknown')}</span>
@@ -138,7 +138,7 @@ export function ShellPanel({
           <div className="shell-location">
             <FolderOpen aria-hidden="true" size={15} />
             <span className="sr-only">{t('common:working_directory')}</span>
-            <code>{project?.canonicalRoot ?? '—'}</code>
+            <code>{context.cwd ?? '—'}</code>
           </div>
           <details className="shell-help">
             <summary aria-label={t('shell:command_details')}>
@@ -149,9 +149,21 @@ export function ShellPanel({
           </details>
           {elsewhere.length > 0 && (
             <p className="shell-background" role="status">
-              {t('shell:still_running_in_other_projects_switch_to_view', {
-                v0: formatList(elsewhere.map((entry) => entry.projectName)),
-              })}
+              {t(
+                elsewhere.some((entry) => entry.projectId === null)
+                  ? 'shell:running_elsewhere'
+                  : 'shell:still_running_in_other_projects_switch_to_view',
+                {
+                  v0: formatList(
+                    elsewhere.map((entry) =>
+                      entry.projectId === null
+                        ? threads.find((thread) => thread.id === entry.threadId)?.title ||
+                          t('common:unassigned')
+                        : entry.projectName,
+                    ),
+                  ),
+                },
+              )}
             </p>
           )}
           {!shell.connected && (
@@ -186,7 +198,7 @@ export function ShellPanel({
                   value={run?.id ?? ''}
                   disabled={!runs.length}
                   onValueChange={(value) =>
-                    setSelected((current) => ({ ...current, [projectId]: value }))
+                    setSelected((current) => ({ ...current, [key]: value }))
                   }
                 >
                   <SelectTrigger aria-label={t('shell:recent_shell_commands')}>
@@ -257,8 +269,14 @@ export function ShellPanel({
             ) : (
               <div className="shell-empty">
                 <Icon name="terminal" size={25} />
-                <p>{t('shell:run_commands_in_the_project_directory_and_view')}</p>
-                <span>{t('shell:for_example_git_status_pwd_or_project_tests')}</span>
+                {context.unavailable ? (
+                  <p role="status">{context.unavailable}</p>
+                ) : (
+                  <>
+                    <p>{t('shell:run_in_directory')}</p>
+                    <span>{t('shell:command_examples')}</span>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -267,7 +285,7 @@ export function ShellPanel({
             onSubmit={(event) => {
               event.preventDefault();
               if (
-                !project ||
+                !context.target ||
                 !canExecute ||
                 !shell.connected ||
                 active ||
@@ -275,13 +293,12 @@ export function ShellPanel({
                 !draft.trim()
               )
                 return;
-              const target = project.id;
-              void shell.execute(target, draft).then((accepted) => {
+              void shell.execute(draft).then((accepted) => {
                 if (accepted) {
                   setDrafts((current) =>
-                    current[target] === draft ? { ...current, [target]: '' } : current,
+                    current[key] === draft ? { ...current, [key]: '' } : current,
                   );
-                  setSelected((current) => ({ ...current, [target]: '' }));
+                  setSelected((current) => ({ ...current, [key]: '' }));
                 }
               });
             }}
@@ -296,7 +313,7 @@ export function ShellPanel({
               value={draft}
               onChange={(event) => changeDraft(event.target.value)}
               placeholder={t('shell:enter_a_command')}
-              disabled={!project?.available}
+              disabled={!context.target}
               onKeyDown={(event) => {
                 if (
                   !event.nativeEvent.isComposing &&
@@ -331,6 +348,7 @@ export function ShellPanel({
                   type="submit"
                   size="sm"
                   disabled={
+                    !context.target ||
                     !canExecute ||
                     !shell.connected ||
                     !draft.trim() ||

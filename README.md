@@ -54,7 +54,7 @@ covro
 
 Open <http://127.0.0.1:8787>, choose **Add project**, and enter the path to a project folder or [clone a repository](docs/project-clone.md). Try asking “How do I run the tests for this project?”
 
-To start without a project, click **+** next to **Unassigned**. Later, [continue in another project](docs/continue-in-project.md#english) with the saved history in a new session. The original session and files stay in place.
+To start without a project, click **+** next to **Unassigned**. After the first message, **Shell** runs commands in that session’s own directory. Later, [continue in another project](docs/continue-in-project.md#english) with the saved history in a new session. The original session and files stay in place.
 
 Covro runs in the background. Run `covro stop` to shut it down or `covro --help` to see all commands.
 

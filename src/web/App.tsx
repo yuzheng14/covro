@@ -81,6 +81,7 @@ import {
 import { useConversationHistory } from './hooks/useConversationHistory';
 import { useUpdates } from './hooks/useUpdates';
 import { useShell } from './hooks/useShell';
+import { shellContext } from './lib/shell-context';
 import { useCompactHeader } from './hooks/useCompactHeader';
 import { useMobileInputViewport } from './hooks/useMobileInputViewport';
 import { usesMobileInput } from './lib/mobile-input';
@@ -141,7 +142,6 @@ export function App() {
   );
   const [focusedOperationId, setFocusedOperationId] = useState<string>();
   const [shellOpen, setShellOpen] = useState(false);
-  const shell = useShell(shellOpen);
   const [shellCollapsed, setShellCollapsed] = useState(false);
   const updates = useUpdates();
   const backgroundTasks = useBackgroundTasks(!workspace.authRequired);
@@ -186,6 +186,8 @@ export function App() {
   const [compatibilityDialogOpen, setCompatibilityDialogOpen] = useState(false);
   const compatibilityAttempt = useRef(false);
   const project = workspace.projects.find((entry) => entry.id === workspace.projectId);
+  const shellWorkspace = shellContext(workspace, project);
+  const shell = useShell(shellOpen, shellWorkspace.target);
   const managedProject =
     projectDialog?.kind === 'manage'
       ? workspace.projects.find((entry) => entry.id === projectDialog.id)
@@ -976,7 +978,7 @@ export function App() {
         drawerTrigger={drawerTrigger}
         projectActions={
           <>
-            <ControlHint asChild content={project?.name ?? t('shell:select_a_project')} side="top">
+            <ControlHint asChild content={shellWorkspace.name} side="top">
               <Button
                 ref={shellTrigger}
                 variant="ghost"
@@ -1851,7 +1853,8 @@ export function App() {
         </div>
         <ShellPanel
           open={shellOpen}
-          project={project}
+          context={shellWorkspace}
+          threads={diagnosticThreads}
           shell={shell}
           canExecute={canOperate && Boolean(system?.capabilities.includes('command/exec'))}
           collapsed={shellCollapsed}

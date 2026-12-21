@@ -1,6 +1,6 @@
 {
   "collapsing_does_not_stop_commands": "折りたたんでもコマンドは停止しません{{v0}}",
-  "commands_use_the_codex_server_sandbox_independently_of": "コマンドはセッション権限とは独立した Codex サーバーのサンドボックスで、プロジェクトのルートから実行されます。対話入力はできません。折りたたみ、パネル終了、プロジェクト切替でもコマンドは停止しません。",
+  "commands_use_the_codex_server_sandbox_independently_of": "各コマンドは上記のディレクトリから、セッション権限とは独立した Codex サーバーのサンドボックスで実行されます。対話入力はできません。パネルを折りたたんだり閉じたりしても、セッションを切り替えても、コマンドは停止しません。",
   "still_running_in_other_projects_switch_to_view": "他のプロジェクトで実行中：{{v0}}。表示や中断には該当プロジェクトに切り替えてください。",
   "shell_disconnected_reconnecting_received_output_is_preserved_and": "Shell が切断され、再接続中です。受信済みの出力は保持されていますが、状態の確認が必要です。ブラウザーの切断でコマンドは停止しません。",
   "checking_command_submission": "コマンドの送信結果を確認中：",
@@ -10,8 +10,6 @@
   "reuse_command": "コマンドを再利用",
   "exit_code": "終了コード {{v0}}",
   "output_truncated_64_kib_maximum": "出力を省略（上限 64 KiB）",
-  "run_commands_in_the_project_directory_and_view": "プロジェクトディレクトリでコマンドを実行し、出力をリアルタイムで確認できます。",
-  "for_example_git_status_pwd_or_project_tests": "例：git status、pwd、プロジェクトのテスト",
   "shell_command": "Shell コマンド",
   "interrupting": "中断中",
   "result_unknown": "結果不明",
@@ -20,7 +18,7 @@
   "expand_shell": "Shell を展開",
   "collapse_shell": "Shell を折りたたむ",
   "close_shell_panel": "Shell パネルを閉じる",
-  "running_in_other_projects": " · 他の {{v0}} プロジェクトで実行中",
+  "running_in_other_projects": " · 他に {{v0}} 件のコマンドを実行中",
   "recent_shell_commands": "最近の Shell コマンド",
   "shell_output": "Shell 出力",
   "waiting_for_output": "出力を待機中…",
@@ -39,8 +37,12 @@
   "interrupt_failed_please_retry": "中断に失敗しました。再試行してください。",
   "still_running_in_other_projects_switch_to_view_other": "他のプロジェクトで実行中：{{v0}}。表示や中断には該当プロジェクトに切り替えてください。",
   "still_running_in_other_projects_switch_to_view_one": "他のプロジェクトで実行中：{{v0}}。表示や中断には該当プロジェクトに切り替えてください。",
-  "running_in_other_projects_other": " · 他の {{v0}} プロジェクトで実行中",
-  "running_in_other_projects_one": " · 他の {{v0}} プロジェクトで実行中",
+  "running_in_other_projects_other": " · 他に {{v0}} 件のコマンドを実行中",
+  "running_in_other_projects_one": " · 他に {{v0}} 件のコマンドを実行中",
   "server_sandbox": "サーバーサンドボックス",
-  "command_details": "コマンドの実行について"
+  "command_details": "コマンドの実行について",
+  "run_in_directory": "上記のディレクトリでコマンドを実行し、出力をリアルタイムで確認できます。",
+  "command_examples": "例：pwd、git status",
+  "session_required": "セッションの作業ディレクトリがまだありません。既存のセッションを開くか、最初のメッセージを送信してください。",
+  "running_elsewhere": "{{v0}} で実行中です。表示や中断には元のセッションまたはプロジェクトに戻ってください。"
 }
