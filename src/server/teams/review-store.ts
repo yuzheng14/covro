@@ -7,6 +7,7 @@ import {
   executionMarkers,
   operations,
   teamMembers,
+  teamInbox,
   teamResultRevisions,
   teamResults,
   teams,
@@ -22,11 +23,14 @@ export interface ReviewEvent {
   sourceThreadId: string;
   taskId: string;
   resultId?: string;
-  kind: 'question' | 'result';
+  kind: 'question' | 'result' | 'request';
+  itemId?: string;
   version: number;
 }
 
 export interface ReviewJob extends ReviewEvent {
+  itemId: string;
+  itemVersion: number;
   id: string;
   leaderThreadId: string;
   teamVersion: number;
@@ -61,7 +65,25 @@ function eligible(tx: AppTransaction, event: ReviewEvent, fresh = false) {
     )
     .get();
   if (!task || task.status === 'cancelled') return;
-  if (event.kind === 'result') {
+  const item = tx
+    .select()
+    .from(teamInbox)
+    .where(
+      and(
+        eq(teamInbox.taskId, taskId),
+        event.itemId
+          ? eq(teamInbox.id, event.itemId)
+          : resultId
+            ? eq(teamInbox.resultId, resultId)
+            : sql`json_extract(${teamInbox.body}, '$.current') = 1`,
+      ),
+    )
+    .get();
+  if (!item || item.body.state !== 'pending' || item.body.source.threadId !== sourceThreadId)
+    return;
+  if (event.kind === 'request') {
+    if (item.version !== version || item.resultId) return;
+  } else if (event.kind === 'result') {
     if (
       !resultId ||
       !tx
@@ -94,6 +116,8 @@ function eligible(tx: AppTransaction, event: ReviewEvent, fresh = false) {
   )
     return;
   return {
+    itemId: item.id,
+    itemVersion: item.version,
     leaderThreadId: team.leaderThreadId,
     teamVersion: team.version,
     leaderProjectId: leader.projectId,
@@ -108,7 +132,11 @@ export function registerTeamReview(tx: AppTransaction, event: ReviewEvent): Revi
   if (
     !Number.isSafeInteger(version) ||
     version < 1 ||
-    (kind === 'question' ? resultId !== undefined : kind !== 'result' || !resultId)
+    (kind === 'request'
+      ? !event.itemId || !!resultId
+      : kind === 'question'
+        ? resultId !== undefined
+        : kind !== 'result' || !resultId)
   )
     return;
   const target = eligible(tx, event, true);
@@ -129,7 +157,11 @@ export function registerTeamReview(tx: AppTransaction, event: ReviewEvent): Revi
       .get()
   )
     return;
-  const fingerprint = requestDigest([teamId, kind, resultId ?? taskId]);
+  const fingerprint = requestDigest([
+    teamId,
+    kind,
+    kind === 'request' ? event.itemId : (resultId ?? taskId),
+  ]);
   const id = 'review:' + requestDigest([fingerprint, event.version]);
   const job = { teamId, taskId, sourceThreadId, kind, resultId, version, ...target, id };
   const saved = tx
@@ -146,6 +178,7 @@ export function reviewMutation(
   command: TeamCommand,
   receipt: Omit<TeamReceipt, 'requestKey' | 'replayed' | 'type'>,
   questionChanged: boolean,
+  existingQuestion = false,
 ) {
   if (command.type === 'setEnabled' && !command.enabled) {
     expireReviews(tx);
@@ -166,9 +199,16 @@ export function reviewMutation(
     taskId: receipt.taskId,
     version: receipt.version,
   };
+  if (command.type === 'submitRequest' && receipt.itemId)
+    return registerTeamReview(tx, { ...source, kind: 'request', itemId: receipt.itemId });
   if (command.type === 'publishResult' && receipt.resultId)
     return registerTeamReview(tx, { ...source, kind: 'result', resultId: receipt.resultId });
-  if (command.type === 'updateTask' && questionChanged && command.waiting?.kind === 'user')
+  if (
+    !existingQuestion &&
+    command.type === 'updateTask' &&
+    questionChanged &&
+    command.waiting?.kind === 'user'
+  )
     return registerTeamReview(tx, { ...source, kind: 'question' });
 }
 
@@ -192,6 +232,7 @@ export function currentReview(tx: AppTransaction, job: ReviewJob) {
   const now = eligible(tx, job);
   return (
     now?.teamVersion === job.teamVersion &&
+    now.itemVersion === job.itemVersion &&
     now.leaderThreadId === job.leaderThreadId &&
     now.sourceProjectId === job.sourceProjectId &&
     now.leaderProjectId === job.leaderProjectId
@@ -201,7 +242,15 @@ export function currentReview(tx: AppTransaction, job: ReviewJob) {
 /** Compare-and-set each identity in the same transaction as the execution marker.
  * Tombstones survive opt-out, restart, failed sends and missing acknowledgments. */
 export function settleReview(tx: AppTransaction, job: ReviewJob, operationId?: string) {
-  const snapshot = operationId ? { id: job.id, operationId } : null;
+  const snapshot = operationId
+    ? {
+        id: job.id,
+        operationId,
+        itemId: job.itemId,
+        itemVersion: job.itemVersion,
+        teamVersion: job.teamVersion,
+      }
+    : null;
   return (
     tx
       .update(backgroundTasks)
@@ -209,4 +258,37 @@ export function settleReview(tx: AppTransaction, job: ReviewJob, operationId?: s
       .where(and(eq(backgroundTasks.id, job.id), eq(backgroundTasks.kind, queued)))
       .run().changes === 1
   );
+}
+
+/** During an automatic turn, restrict the inbox to the exact revisions reserved
+ * for this turn. Startup and manual review never infer work from old tickets. */
+export function activeReview(tx: AppTransaction, threadId: string) {
+  const operation = tx
+    .select({ id: executionMarkers.operationId })
+    .from(executionMarkers)
+    .innerJoin(operations, eq(operations.clientOperationId, executionMarkers.operationId))
+    .where(
+      and(
+        eq(executionMarkers.threadId, threadId),
+        isNull(executionMarkers.endedAt),
+        eq(operations.kind, reviewOperation),
+      ),
+    )
+    .get();
+  if (!operation) return;
+  const batch = tx
+    .select({
+      id: sql<string>`json_extract(${backgroundTasks.snapshot}, '$.itemId')`,
+      version: sql<number>`json_extract(${backgroundTasks.snapshot}, '$.itemVersion')`,
+      teamVersion: sql<number>`json_extract(${backgroundTasks.snapshot}, '$.teamVersion')`,
+    })
+    .from(backgroundTasks)
+    .where(
+      and(
+        eq(backgroundTasks.kind, reviewOperation),
+        sql`json_extract(${backgroundTasks.snapshot}, '$.operationId') = ${operation.id}`,
+      ),
+    )
+    .all();
+  return new Map(batch.map((row) => [row.id, row]));
 }

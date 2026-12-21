@@ -263,3 +263,39 @@ it('preserves existing completion receipts without creating any manual unread ma
   ]);
   expect(db.prepare('SELECT * FROM thread_unread_marks').all()).toEqual([]);
 });
+
+it('indexes current internal work from schema 18 once without waking a leader or changing a task', () => {
+  const db = openDatabase(':memory:');
+  try {
+    const sql = db.database.$client;
+    migrateSqlite(sql, migrations.slice(0, 18));
+    sql.exec(`
+    INSERT INTO teams_state VALUES (1,1,5);
+    INSERT INTO teams VALUES ('t','Release','lead',1,1);
+    INSERT INTO team_members(team_id,thread_id) VALUES ('t','lead'),('t','member');
+    INSERT INTO team_tasks(id,team_id,version,title,assignee_thread_id,status,next_step,waiting,source)
+    VALUES ('task','t',4,'Guide','member','blocked','','{"kind":"user","reason":"A?","options":["A","B"],"source":{"threadId":"member","projectId":null}}','{"threadId":"lead","projectId":null}');
+    INSERT INTO team_results VALUES ('draft','task',2,1),('shared','task',1,0);
+    INSERT INTO team_result_revisions VALUES
+      ('draft',1,'{"title":"Prior","summary":"v1","source":{"threadId":"member","projectId":null}}','user'),
+      ('draft',2,'{"title":"Now","summary":"v2","source":{"threadId":"member","projectId":null}}','leader'),
+      ('shared',1,'{"title":"Shared","summary":"Done","source":{"threadId":"member","projectId":null}}','user');
+  `);
+    migrateSqlite(sql, migrations);
+    migrateSqlite(sql, migrations);
+    const store = new TeamsStore(db.database);
+    const view = store.read({ kind: 'user' });
+    expect(view).toMatchObject({ unreadCount: 1, waitingCount: 0, version: 5 });
+    expect(view.teams[0]?.tasks[0]).toMatchObject({
+      version: 4,
+      inbox: [
+        { kind: 'question', state: 'pending', options: ['A', 'B'], source: { threadId: 'member' } },
+        { kind: 'result', text: 'Now', resultVersion: 2, state: 'pending' },
+      ],
+    });
+    expect(sql.prepare('SELECT * FROM background_tasks').all()).toEqual([]);
+    expect(sql.pragma('foreign_key_check')).toEqual([]);
+  } finally {
+    db.close();
+  }
+});
