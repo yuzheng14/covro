@@ -226,3 +226,389 @@ it.each(['read', 'write'])(
     expect(service.teams.status().version).toBe(version);
   },
 );
+
+it('validates roles, dependencies, evidence and decisions without sending a message', async () => {
+  const { app, post, service, codex, records } = setup();
+  await post(enable);
+  await service.createThread('project', { clientOperationId: operationId() });
+  await service.createThread(null, { clientOperationId: operationId() });
+  const role = { threadId: 'thread-2', role: 'PRIVATE_ROLE', responsibility: 'PRIVATE_SCOPE' };
+  const metadata = vi.spyOn(codex, 'readThreadMetadata');
+  for (const memberRoles of [
+    [role, role],
+    [{ ...role, threadId: 'outsider' }],
+    [{ ...role, leader: true }],
+  ]) {
+    expect((await post({ ...roster, memberRoles })).status).toBe(400);
+  }
+  expect(metadata).not.toHaveBeenCalled();
+  const { teamId } = await (await post({ ...roster, memberRoles: [role] })).json();
+  const task = {
+    type: 'createTask',
+    teamId,
+    title: 'PRIVATE_TASK',
+    assigneeThreadId: 'thread-2',
+    requestKey: operationId(),
+    deliverable: 'PRIVATE_OUTPUT',
+  };
+  for (const fields of [
+    { dependencies: [{ taskId: 'a', milestone: 'done' }] },
+    { evidence: [{ milestone: 'merged', url: 'file:///PRIVATE_EVIDENCE' }] },
+    { deferredUntil: 'someday' },
+    { dispatch: { status: 'delivered' } },
+    { decisions: [] },
+  ])
+    expect((await post({ ...task, ...fields })).status).toBe(400);
+  const { taskId } = await (await post(task)).json();
+  const block = {
+    type: 'updateTask',
+    teamId,
+    taskId,
+    expectedVersion: 1,
+    requestKey: operationId(),
+    status: 'blocked',
+    waiting: { kind: 'user', reason: 'PRIVATE_QUESTION', options: ['A', 'B'] },
+  };
+  expect((await post({ ...block, waiting: { ...block.waiting, options: [' '] } })).status).toBe(
+    400,
+  );
+  expect((await post(block)).status).toBe(200);
+  const answer = {
+    type: 'decideTask',
+    teamId,
+    taskId,
+    expectedVersion: 2,
+    requestKey: operationId(),
+    answer: 'A',
+    reason: 'PRIVATE_REASON',
+  };
+  expect((await post({ ...answer, send: true })).status).toBe(400);
+  expect((await post({ ...answer, expectedVersion: 1 })).status).toBe(409);
+  expect((await post(answer)).status).toBe(200);
+  expect(await (await post(answer)).json()).toMatchObject({ replayed: true });
+  expect(await (await app.request(url)).json()).toMatchObject({
+    teams: [
+      {
+        memberRoles: [role],
+        tasks: [
+          {
+            id: taskId,
+            status: 'assigned',
+            decisionPending: true,
+            deliverable: task.deliverable,
+            decisions: [
+              {
+                question: block.waiting.reason,
+                options: block.waiting.options,
+                answer: 'A',
+                reason: answer.reason,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  expect(codex).toMatchObject({ starts: 0, steers: 0, resumes: 0, replies: 0 });
+  expect(JSON.stringify(records)).not.toContain('PRIVATE_');
+});
+
+it('allows only the current task and version at dispatch and includes the complete latest decision', async () => {
+  const { post, app, codex, service, records } = setup();
+  await post(enable);
+  await service.createThread('project', { clientOperationId: operationId() });
+  await service.createThread(null, { clientOperationId: operationId() });
+  const { teamId } = await (await post(roster)).json();
+  const { taskId } = await (
+    await post({
+      type: 'createTask',
+      teamId,
+      title: 'PRIVATE_TITLE',
+      deliverable: '🌱'.repeat(1000),
+      assigneeThreadId: 'thread-2',
+      requestKey: operationId(),
+    })
+  ).json();
+  const command = {
+    type: 'dispatchTask',
+    teamId,
+    taskId,
+    expectedVersion: 1,
+    requestKey: 'PRIVATE_DISPATCH',
+  };
+  const metadata = vi.spyOn(codex, 'readThreadMetadata');
+  for (const fields of [
+    { message: 'PRIVATE_OVERRIDE' },
+    { sourceThreadId: 'thread-1' },
+    { targetThreadId: 'thread-1' },
+    { assigneeThreadId: 'thread-1' },
+    { actor: { kind: 'agent' } },
+    { settings: { approvalPolicy: 'never' } },
+    { expectedVersion: 0 },
+    { requestKey: '' },
+  ]) {
+    const response = await post({ ...command, ...fields });
+    expect(response.status).toBe(400);
+    expect(await response.text()).not.toContain('PRIVATE_');
+  }
+  expect(metadata).not.toHaveBeenCalled();
+  expect(
+    (
+      await post({
+        ...command,
+        type: 'updateTask',
+        status: 'blocked',
+        waiting: { kind: 'user', reason: 'PRIVATE_QUESTION' },
+        requestKey: operationId(),
+      })
+    ).status,
+  ).toBe(200);
+  const answer = 'A'.repeat(2000);
+  for (const [version, text] of [
+    [2, 'PRIVATE_OLD'],
+    [3, answer],
+  ] as const) {
+    expect(
+      (
+        await post({
+          ...command,
+          type: 'decideTask',
+          requestKey: operationId(),
+          expectedVersion: version,
+          answer: text,
+        })
+      ).status,
+    ).toBe(200);
+  }
+  expect((await post(command)).status).toBe(409);
+  expect(codex.starts).toBe(0);
+  const current = { ...command, expectedVersion: 4 };
+  const sent = await post(current);
+  expect(sent.status).toBe(200);
+  const receipt = await sent.json();
+  expect(receipt.dispatch).toMatchObject({
+    assigneeThreadId: 'thread-2',
+    status: 'delivered',
+    accepted: false,
+  });
+  const turn = codex.threads.get('thread-2')!.turns[0]!;
+  const text = turn.items[0]!.text!;
+  expect(text).toContain('Decision from user: ' + answer);
+  expect(text).not.toContain('PRIVATE_OLD');
+  expect(text.length).toBeLessThanOrEqual(4000);
+  expect(text.endsWith('…')).toBe(true);
+  expect((await (await post(current)).json()).replayed).toBe(true);
+  expect((await (await app.request(url)).json()).teams[0].tasks[0].dispatch).toEqual(
+    receipt.dispatch,
+  );
+  expect(codex).toMatchObject({ starts: 1, steers: 0, replies: 0 });
+  expect(codex.threads.get('thread-1')!.turns).toHaveLength(0);
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      event: 'teams.dispatch_finished',
+      requestId: sent.headers.get('x-request-id'),
+      operationId: receipt.dispatch.operationId,
+      outcome: 'delivered',
+    }),
+  );
+  expect(JSON.stringify(records)).not.toContain('PRIVATE_');
+});
+
+it('withholds the receipt after login revocation and lets the next login check it without resending', async () => {
+  const listeners = new Set<() => void>();
+  const { post, service, codex } = setup(async () => ({
+    onRevoked: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  }));
+  await post(enable);
+  await service.createThread('project', { clientOperationId: operationId() });
+  await service.createThread(null, { clientOperationId: operationId() });
+  const { teamId } = await (await post(roster)).json();
+  const { taskId } = await (
+    await post({
+      type: 'createTask',
+      teamId,
+      title: 'PRIVATE_TITLE',
+      assigneeThreadId: 'thread-2',
+      requestKey: operationId(),
+    })
+  ).json();
+  const command = {
+    type: 'dispatchTask',
+    teamId,
+    taskId,
+    expectedVersion: 1,
+    requestKey: operationId(),
+  };
+  codex.onStart = () => {
+    for (const revoke of listeners) revoke();
+  };
+  const response = await post(command);
+  expect(response.status).toBe(401);
+  expect(await response.text()).not.toContain('assigneeThreadId');
+  expect(listeners.size).toBe(0);
+  const version = service.teams.status().version;
+  expect(await (await post(command)).json()).toMatchObject({
+    replayed: true,
+    dispatch: { assigneeThreadId: 'thread-2', status: 'delivered', accepted: false },
+  });
+  expect(service.teams.status().version).toBe(version);
+  expect(codex.starts).toBe(1);
+});
+
+it('checks audience inputs and keeps read versions separate from manual routing', async () => {
+  const { post, app, codex, service, records } = setup();
+  await post(enable);
+  await service.createThread('project', { clientOperationId: operationId() });
+  await service.createThread(null, { clientOperationId: operationId() });
+  const { teamId } = await (await post(roster)).json();
+  const { taskId } = await (
+    await post({
+      type: 'createTask',
+      teamId,
+      assigneeThreadId: 'thread-2',
+      title: 'PRIVATE_TASK',
+      requestKey: operationId(),
+    })
+  ).json();
+  const publish = {
+    type: 'publishResult',
+    teamId,
+    taskId,
+    expectedTaskVersion: 1,
+    title: 'PRIVATE_RESULT',
+    summary: 'PRIVATE_SUMMARY',
+    requestKey: operationId(),
+  };
+  expect((await post({ ...publish, audience: 'everyone' })).status).toBe(400);
+  const { resultId } = await (await post(publish)).json();
+  const route = {
+    type: 'setResultAudience',
+    teamId,
+    resultId,
+    expectedVersion: 1,
+    audience: 'user',
+    requestKey: operationId(),
+  };
+  for (const fields of [
+    { audience: undefined },
+    { audience: 'all' },
+    { actor: { kind: 'agent' } },
+    { summary: 'PRIVATE_REPLACEMENT' },
+  ]) {
+    expect((await post({ ...route, ...fields })).status).toBe(400);
+  }
+  expect(service.teams.status().unreadCount).toBe(0);
+  expect(await (await post(route)).json()).toMatchObject({ version: 2, replayed: false });
+  expect((await post({ ...route, audience: 'leader' })).status).toBe(409);
+  expect(service.teams.status().unreadCount).toBe(1);
+  expect(
+    (await post({ type: 'markRead', teamId, resultId, version: 2, requestKey: operationId() }))
+      .status,
+  ).toBe(200);
+  expect(
+    (await post({ ...route, audience: 'leader', requestKey: operationId(), expectedVersion: 2 }))
+      .status,
+  ).toBe(200);
+  const view = await (await app.request(url)).json();
+  expect(view).toMatchObject({
+    unreadCount: 0,
+    teams: [
+      {
+        results: [
+          {
+            id: resultId,
+            summary: publish.summary,
+            version: 3,
+            readVersion: 2,
+            audience: 'leader',
+            history: [
+              { version: 2, audience: 'user' },
+              { version: 1, audience: 'leader' },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  expect(codex).toMatchObject({ starts: 0, steers: 0, replies: 0, resumes: 0 });
+  expect(JSON.stringify(records)).not.toContain('PRIVATE_');
+});
+
+it('validates user routing and records the login as the decision author without sending', async () => {
+  const { post, app, service, codex, records } = setup();
+  await post(enable);
+  await service.createThread('project', { clientOperationId: operationId() });
+  await service.createThread(null, { clientOperationId: operationId() });
+  expect((await post({ ...roster, autoReview: 'true' })).status).toBe(400);
+  const { teamId } = await (await post({ ...roster, autoReview: true })).json();
+  const { taskId } = await (
+    await post({
+      type: 'createTask',
+      teamId,
+      assigneeThreadId: 'thread-2',
+      title: 'PRIVATE_TASK',
+      requestKey: operationId(),
+    })
+  ).json();
+  const waiting = { kind: 'user', reason: 'PRIVATE_QUESTION', audience: 'leader' };
+  const block = {
+    type: 'updateTask',
+    teamId,
+    taskId,
+    status: 'blocked',
+    expectedVersion: 1,
+    requestKey: operationId(),
+    waiting,
+  };
+  for (const extra of [{ kind: 'other', target: 'team' }, { audience: 'everyone' }])
+    expect((await post({ ...block, waiting: { ...waiting, ...extra } })).status).toBe(400);
+  expect((await post(block)).status).toBe(200);
+  expect(service.teams.status().waitingCount).toBe(0);
+  const route = {
+    type: 'setWaitingAudience',
+    teamId,
+    taskId,
+    audience: 'user',
+    expectedVersion: 2,
+    requestKey: operationId(),
+  };
+  for (const extra of [{ audience: undefined }, { audience: 'everyone' }, { waiting }])
+    expect((await post({ ...route, ...extra })).status).toBe(400);
+  expect((await post({ ...route, expectedVersion: 1 })).status).toBe(409);
+  expect((await post(route)).status).toBe(200);
+  expect(service.teams.status().waitingCount).toBe(1);
+  const decide = {
+    type: 'decideTask',
+    teamId,
+    taskId,
+    answer: 'PRIVATE_ANSWER',
+    expectedVersion: 3,
+    requestKey: operationId(),
+  };
+  for (const extra of [
+    { audience: 'leader' },
+    { answeredBy: { kind: 'agent', threadId: 'thread-1' } },
+  ])
+    expect((await post({ ...decide, ...extra })).status).toBe(400);
+  expect((await post(decide)).status).toBe(200);
+  expect(await (await app.request(url)).json()).toMatchObject({
+    waitingCount: 0,
+    teams: [
+      {
+        autoReview: true,
+        tasks: [
+          {
+            id: taskId,
+            decisionPending: true,
+            decisions: [{ answeredBy: { kind: 'user' }, audience: 'user', answer: decide.answer }],
+          },
+        ],
+      },
+    ],
+  });
+  expect(codex).toMatchObject({ starts: 0, steers: 0, replies: 0, resumes: 0 });
+  expect(JSON.stringify(records)).not.toContain('PRIVATE_');
+});

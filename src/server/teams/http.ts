@@ -43,9 +43,11 @@ export function teamRoutes(teams: TeamService) {
     const command = teamCommandSchema.parse(await c.req.json());
     const operationId = requestDigest(['user', command.requestKey]);
     c.set('operationId', operationId);
-    return c.json(
-      await withLogContext({ operationId }, () => teams.execute(c.get('teamUser'), command)),
-    );
+    const user = c.get('teamUser');
+    const receipt = await withLogContext({ operationId }, () => teams.execute(user, command));
+    // A send can outlive the login that authorized it.
+    user.assertCurrent();
+    return c.json(receipt);
   });
   return routes;
 }
