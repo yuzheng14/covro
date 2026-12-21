@@ -1,6 +1,6 @@
 {
   "collapsing_does_not_stop_commands": "Collapsing does not stop commands{{v0}}",
-  "commands_use_the_codex_server_sandbox_independently_of": "Commands use the Codex server sandbox, independently of session permissions. Each starts at the project root without interactive input. Collapsing, closing or switching projects does not stop commands.",
+  "commands_use_the_codex_server_sandbox_independently_of": "Commands start in the directory shown above and use the Codex server sandbox independently of session permissions. Interactive input is unavailable. Collapsing or closing the panel or switching sessions keeps commands running.",
   "still_running_in_other_projects_switch_to_view": "Still running in other projects: {{v0}}. Switch to view or interrupt them.",
   "shell_disconnected_reconnecting_received_output_is_preserved_and": "Shell disconnected; reconnecting. Received output is preserved and status needs checking. Disconnecting the browser does not stop commands.",
   "checking_command_submission": "Checking command submission:",
@@ -10,8 +10,6 @@
   "reuse_command": "Reuse command",
   "exit_code": "Exit code {{v0}}",
   "output_truncated_64_kib_maximum": "Output truncated (64 KiB maximum)",
-  "run_commands_in_the_project_directory_and_view": "Run commands in the project directory and view output live.",
-  "for_example_git_status_pwd_or_project_tests": "For example: git status, pwd, or project tests",
   "shell_command": "Shell command",
   "interrupting": "Interrupting",
   "result_unknown": "Result unknown",
@@ -20,7 +18,7 @@
   "expand_shell": "Expand Shell",
   "collapse_shell": "Collapse Shell",
   "close_shell_panel": "Close Shell panel",
-  "running_in_other_projects": " · Running in {{v0}} other projects",
+  "running_in_other_projects": " · {{v0}} other commands running",
   "recent_shell_commands": "Recent Shell commands",
   "shell_output": "Shell output",
   "waiting_for_output": "Waiting for output…",
@@ -39,8 +37,12 @@
   "interrupt_failed_please_retry": "Interrupt failed. Please retry.",
   "still_running_in_other_projects_switch_to_view_other": "Still running in other projects: {{v0}}. Switch to view or interrupt them.",
   "still_running_in_other_projects_switch_to_view_one": "Still running in other project: {{v0}}. Switch to view or interrupt them.",
-  "running_in_other_projects_other": " · Running in {{v0}} other projects",
-  "running_in_other_projects_one": " · Running in {{v0}} other project",
+  "running_in_other_projects_other": " · {{v0}} other commands running",
+  "running_in_other_projects_one": " · {{v0}} other command running",
   "server_sandbox": "Server sandbox",
-  "command_details": "How commands run"
+  "command_details": "How commands run",
+  "run_in_directory": "Run commands in the directory above and see live output.",
+  "command_examples": "Try pwd or git status",
+  "session_required": "No session directory yet. Open an existing session or send your first message.",
+  "running_elsewhere": "Still running in {{v0}}. Switch back to the session or project to view or interrupt commands."
 }

@@ -2,23 +2,53 @@ import { errorMessage } from '../lib/error-message';
 import { message } from '../i18n/messages';
 import { t } from '../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { shellActive, type ShellCommand, type ShellSnapshot } from '../../shared/shell';
+import {
+  SHELL_HISTORY_LIMIT,
+  shellActive,
+  shellKey,
+  type ShellCommand,
+  type ShellSnapshot,
+  type ShellTarget,
+} from '../../shared/shell';
 import type { Operation } from '../../shared/types';
 import { HttpError, request } from '../lib/api';
 
+interface Submission {
+  id: string;
+  target: ShellTarget;
+  command: string;
+}
+interface ShellState {
+  pending?: Submission;
+  submitting?: boolean;
+  interrupting?: string;
+  error?: string;
+}
+
+function shellPath(target: ShellTarget) {
+  return target.projectId === null
+    ? `/api/threads/${encodeURIComponent(target.threadId)}/shell`
+    : `/api/projects/${encodeURIComponent(target.projectId)}/shell`;
+}
+
 /** HTTP polling shares the gateway's authentication and Origin checks. */
-export function useShell(visible: boolean) {
+export function useShell(visible: boolean, target?: ShellTarget) {
   const [commands, setCommands] = useState<ShellCommand[]>([]);
   const [connected, setConnected] = useState(false);
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState<{ id: string; projectId: string; command: string }>();
-  const [submitting, setSubmitting] = useState(false);
-  const [interrupting, setInterrupting] = useState<string>();
+  const [states, setStates] = useState<Record<string, ShellState>>({});
+  const key = target ? shellKey(target) : '';
+  const { error, pending, submitting, interrupting } = states[key] ?? {};
+  const update = useCallback((owner: string, state: ShellState) => {
+    setStates((current) => ({ ...current, [owner]: { ...current[owner], ...state } }));
+  }, []);
   const cursor = useRef<{ epoch?: string; revision: number }>({ revision: 0 });
-  const reconcile = useRef(pending);
-  reconcile.current = pending;
+  const reconcile = useRef<Submission[]>([]);
+  reconcile.current = Object.values(states).flatMap((state) =>
+    state.pending && !state.submitting ? [state.pending] : [],
+  );
   const pollDelay = useRef(5000);
-  pollDelay.current = visible || commands.some(shellActive) || pending ? 500 : 5000;
+  pollDelay.current =
+    visible || commands.some(shellActive) || reconcile.current.length ? 500 : 5000;
   const merge = useCallback((incoming: ShellCommand[], reset = false) => {
     setCommands((previous) => {
       const entries = new Map(
@@ -35,14 +65,18 @@ export function useShell(visible: boolean) {
       );
       for (const entry of incoming) {
         const existing = entries.get(entry.id);
-        if (!existing || reset || existing.revision <= entry.revision) entries.set(entry.id, entry);
+        if (!existing || reset || existing.revision < entry.revision) entries.set(entry.id, entry);
       }
-      return [...entries.values()].sort((a, b) => b.startedAt - a.startedAt).slice(0, 20);
+      // Keep controls for long-running commands when other workspaces fill the history.
+      const recent = [...entries.values()].sort((a, b) => b.startedAt - a.startedAt);
+      let remaining = SHELL_HISTORY_LIMIT - recent.filter(shellActive).length;
+      return recent.filter((entry) => shellActive(entry) || remaining-- > 0);
     });
   }, []);
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
       const current = cursor.current;
+      const checking = reconcile.current;
       const query = new URLSearchParams({
         after: String(current.revision),
         ...(current.epoch ? { epoch: current.epoch } : {}),
@@ -52,29 +86,34 @@ export function useShell(visible: boolean) {
         undefined,
         signal ?? AbortSignal.timeout(5000),
       );
-      if (signal?.aborted) return;
+      if (signal?.aborted || current !== cursor.current) return;
       const reset = Boolean(current.epoch && current.epoch !== snapshot.epoch);
       if (snapshot.commands.length || reset) merge(snapshot.commands, reset);
       cursor.current = { epoch: snapshot.epoch, revision: snapshot.revision };
       setConnected(true);
-      const uncertain = reconcile.current;
-      if (uncertain) {
-        const restored = snapshot.commands.find((entry) => entry.id === uncertain.id);
-        if (restored) {
-          setPending(undefined);
-          setError(undefined);
-          return;
+      for (const submission of checking) {
+        const owner = shellKey(submission.target);
+        const finish = (error?: string) =>
+          setStates((states) =>
+            states[owner]?.pending === submission && !states[owner]?.submitting
+              ? { ...states, [owner]: { error } }
+              : states,
+          );
+        if (snapshot.commands.some((entry) => entry.id === submission.id)) {
+          finish();
+          continue;
         }
         let op: Operation;
         try {
-          op = await request<Operation>(`/api/operations/${uncertain.id}`, undefined, signal);
+          op = await request<Operation>(`/api/operations/${submission.id}`, undefined, signal);
         } catch {
-          return;
+          continue;
         }
+        if (signal?.aborted) return;
         if (op.status === 'acknowledged') {
           const run = (op.result as { shellCommand?: ShellCommand })?.shellCommand;
-          if (run && !snapshot.commands.some((entry) => entry.id === run.id)) {
-            // The durable receipt can outlive the in-memory output history. Never resend it.
+          if (run && shellKey(run) === owner) {
+            // A durable receipt can outlive the in-memory output. Never resend it.
             merge([
               {
                 ...run,
@@ -83,14 +122,9 @@ export function useShell(visible: boolean) {
               },
             ]);
           }
-          setPending(undefined);
-          setError(undefined);
+          finish();
         } else if (op.status === 'failed') {
-          setPending(undefined);
-          setError(
-            (op.error ? errorMessage(op.error) : undefined) ??
-              message('shell:command_could_not_start'),
-          );
+          finish(op.error ? errorMessage(op.error) : message('shell:command_could_not_start'));
         }
       }
     },
@@ -116,89 +150,82 @@ export function useShell(visible: boolean) {
       clearTimeout(timer);
     };
   }, [refresh, visible]);
-  const execute = async (projectId: string, command: string) => {
-    if (pending || submitting) return false;
-    const id = crypto.randomUUID();
-    setSubmitting(true);
-    setError(undefined);
+  const submit = async (submission: Submission, retry = false) => {
+    const owner = shellKey(submission.target);
+    const epoch = cursor.current.epoch;
+    const verify = (error?: string) => {
+      // Polling may have consumed the revision before the receipt was lost.
+      // Request a full snapshot once, then resume incremental polling.
+      cursor.current = { epoch: cursor.current.epoch, revision: 0 };
+      update(owner, { pending: submission, error });
+    };
+    update(owner, { submitting: true, error: undefined });
     try {
-      const op = await request<Operation>(`/api/projects/${encodeURIComponent(projectId)}/shell`, {
-        clientOperationId: id,
-        command,
+      const op = await request<Operation>(shellPath(submission.target), {
+        clientOperationId: submission.id,
+        command: submission.command,
       });
       if (op.status === 'acknowledged') {
-        merge([(op.result as { shellCommand: ShellCommand }).shellCommand]);
+        // Only a fresh receipt can establish a running state. After a retry or
+        // restart, reconcile against the gateway's live snapshot first.
+        if (retry || epoch !== cursor.current.epoch) verify();
+        else merge([(op.result as { shellCommand: ShellCommand }).shellCommand]);
         return true;
       }
       if (op.status === 'failed') {
-        setError(
-          (op.error ? errorMessage(op.error) : undefined) ??
-            message('shell:command_could_not_start'),
-        );
+        update(owner, {
+          pending: undefined,
+          error: op.error ? errorMessage(op.error) : message('shell:command_could_not_start'),
+        });
         return false;
       }
-      setPending({ id, projectId, command });
+      verify();
     } catch (failure) {
       if (failure instanceof HttpError && failure.status >= 400 && failure.status < 500) {
-        setError(failure.message);
+        update(owner, {
+          error:
+            submission.target.projectId === null && failure.problem.code === 'PROJECT_OWNERSHIP'
+              ? message('errors:WORKSPACE_UNAVAILABLE')
+              : errorMessage(failure.problem),
+        });
         return false;
       }
       // A lost response is not evidence that the command did not start.
-      setPending({ id, projectId, command });
-      setError(message('shell:submission_is_unconfirmed_and_being_checked_do_not'));
+      verify(message('shell:submission_is_unconfirmed_and_being_checked_do_not'));
     } finally {
-      setSubmitting(false);
+      update(owner, { submitting: false });
     }
     return false;
   };
+  const execute = async (command: string) => {
+    if (!target || pending || submitting) return false;
+    return submit({ id: crypto.randomUUID(), target, command });
+  };
   const retry = async () => {
-    if (!pending || submitting) return;
-    setSubmitting(true);
-    try {
-      const op = await request<Operation>(
-        `/api/projects/${encodeURIComponent(pending.projectId)}/shell`,
-        { clientOperationId: pending.id, command: pending.command },
-      );
-      if (op.status === 'acknowledged') {
-        setPending(undefined);
-        setError(undefined);
-        cursor.current = { revision: 0 };
-      } else if (op.status === 'failed') {
-        setPending(undefined);
-        setError(
-          (op.error ? errorMessage(op.error) : undefined) ??
-            message('shell:command_could_not_start'),
-        );
-      }
-    } catch (failure) {
-      setError(
-        failure instanceof Error
-          ? failure.message
-          : message('shell:submission_is_still_unconfirmed'),
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    if (pending && !submitting) await submit(pending, true);
   };
   const interrupt = async (id: string) => {
-    setInterrupting(id);
-    setError(undefined);
+    update(key, { interrupting: id, error: undefined });
     try {
       const op = await request<Operation>(`/api/shell/${encodeURIComponent(id)}/interrupt`, {
         clientOperationId: crypto.randomUUID(),
       });
       if (op.status !== 'acknowledged')
-        setError(
-          (op.error ? errorMessage(op.error) : undefined) ??
-            message('shell:interrupt_result_is_unconfirmed_refresh_and_check'),
-        );
+        update(key, {
+          error: op.error
+            ? errorMessage(op.error)
+            : message('shell:interrupt_result_is_unconfirmed_refresh_and_check'),
+        });
       await refresh();
     } catch (failure) {
-      setError(
-        failure instanceof Error ? failure.message : message('shell:interrupt_failed_please_retry'),
-      );
+      update(key, {
+        error:
+          failure instanceof Error
+            ? failure.message
+            : message('shell:interrupt_failed_please_retry'),
+      });
     } finally {
-      setInterrupting(undefined);
+      update(key, { interrupting: undefined });
     }
   };
   return {

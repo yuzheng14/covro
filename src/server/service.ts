@@ -356,7 +356,7 @@ export class GatewayService {
       this.codex,
       this.logger.child({ component: 'mcp_reload' }),
     );
-    this.shell = new ShellService(this.codex);
+    this.shell = new ShellService(this.codex, this.logger.child({ component: 'shell' }));
     this.events = new EventHub(options.limits?.eventBytes);
     this.projection = new Projection(options.limits?.itemBytes);
     this.capacityRetries = new CapacityRetries(
@@ -490,8 +490,39 @@ export class GatewayService {
     return this.perform('shell.start', projectId, input, async () => {
       this.ensureCompatibilityConfirmed();
       const project = this.projects.get(projectId);
+      this.workspaces.assertProjectDirectory(project.canonicalRoot);
       this.store.dispatch(input.clientOperationId);
-      return { result: { shellCommand: this.shell.start(project, input) } };
+      const location = { projectId, projectName: project.name, cwd: project.canonicalRoot };
+      return { result: { shellCommand: this.shell.start(location, input) } };
+    });
+  }
+  startThreadShell(threadId: string, input: StartShellInput) {
+    // Keep the receipt distinct even if a project and a thread have the same ID.
+    return this.perform('shell.thread.start', threadId, input, async () => {
+      this.ensureCompatibilityConfirmed();
+      const saved = this.sessionWorkspace(threadId);
+      if (saved.projectId !== null)
+        throw new AppError('PROJECT_OWNERSHIP', '已关联会话请使用项目 Shell', 403);
+
+      // Require the saved binding, the live session and the allocation to agree.
+      // Reading metadata does not resume the session or inherit its permissions.
+      const epoch = this.codex.epoch;
+      const actual = await this.codex.readThreadMetadata(threadId);
+      this.ensureCompatibilityConfirmed();
+      if (!this.accepting) throw new AppError('GATEWAY_STOPPING', 'Gateway is stopping', 503);
+      if (this.isInMaintenance()) throw this.maintenanceError();
+      const current = this.sessionWorkspace(threadId);
+      if (
+        this.codex.epoch !== epoch ||
+        actual.id !== threadId ||
+        current.projectId !== null ||
+        current.cwd !== saved.cwd
+      )
+        throw new AppError('WORKSPACE_UNAVAILABLE', '会话工作目录已改变，请刷新后重试', 409);
+      this.workspaces.assertOwnership(null, actual.cwd, threadId);
+      this.store.dispatch(input.clientOperationId);
+      const shellCommand = this.shell.start({ projectId: null, threadId, cwd: current.cwd }, input);
+      return { result: { shellCommand } };
     });
   }
   interruptShell(id: string, input: OperationInput) {

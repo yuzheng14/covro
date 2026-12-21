@@ -85,6 +85,7 @@
   margin: -3px 24px 8px;
 }
 .shell-background {
+  overflow-wrap: anywhere;
   color: light-dark(#2f7255, var(--dark-accent));
 }
 .shell-warning {
@@ -440,6 +441,6 @@
     font-size: 12px;
   }
   .shell-output {
-    height: 100px;
+    height: clamp(100px, 15dvh, 130px);
   }
 }

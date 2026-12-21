@@ -13,11 +13,17 @@ export const startShellSchema = z
 export type StartShellInput = z.infer<typeof startShellSchema>;
 export type ShellStatus =
   'running' | 'stopping' | 'completed' | 'failed' | 'interrupted' | 'unknown';
-export interface ShellCommand {
+export type ShellTarget = { projectId: string } | { projectId: null; threadId: string };
+
+export const shellKey = (target: ShellTarget) =>
+  target.projectId === null ? `thread:${target.threadId}` : `project:${target.projectId}`;
+
+export type ShellLocation = (
+  { projectId: string; projectName: string } | { projectId: null; threadId: string }
+) & { cwd: string };
+
+export type ShellCommand = ShellLocation & {
   id: string;
-  projectId: string;
-  projectName: string;
-  cwd: string;
   command: string;
   status: ShellStatus;
   startedAt: number;
@@ -27,7 +33,7 @@ export interface ShellCommand {
   truncated: boolean;
   error?: string;
   revision: number;
-}
+};
 export interface ShellSnapshot {
   epoch: string;
   revision: number;
@@ -35,5 +41,6 @@ export interface ShellSnapshot {
 }
 export const shellActive = (command: Pick<ShellCommand, 'status'>) =>
   command.status === 'running' || command.status === 'stopping';
+export const SHELL_HISTORY_LIMIT = 20;
 export const SHELL_TIMEOUT_MS = 10 * 60 * 1000;
 export const SHELL_OUTPUT_BYTES = 64 * 1024;

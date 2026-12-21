@@ -5,18 +5,26 @@ import { CodexError } from '../codex/transport.js';
 import { AppError } from '../shared/errors.js';
 import {
   shellActive,
+  shellKey,
+  type ShellLocation,
+  SHELL_HISTORY_LIMIT,
   SHELL_OUTPUT_BYTES,
   type ShellCommand,
   type StartShellInput,
 } from '../shared/shell.js';
-import type { Project } from '../shared/types.js';
+import { logContext } from '../logging/context.js';
+import { errorFields, type LogFields } from '../logging/fields.js';
+import type { Logger } from '../logging/logger.js';
 
 /** Bounded, server-owned runs. Browser navigation never owns a process lifetime. */
 export class ShellService {
   private readonly epoch = randomUUID();
   private revision = 0;
   private readonly commands = new Map<string, ShellCommand>();
-  constructor(private readonly codex: CodexClient) {}
+  constructor(
+    private readonly codex: CodexClient,
+    private readonly logger: Logger,
+  ) {}
 
   snapshot(epoch?: string, after = 0) {
     return {
@@ -36,18 +44,16 @@ export class ShellService {
     run.revision = ++this.revision;
   }
 
-  start(project: Project, input: StartShellInput): ShellCommand {
-    if (this.active(project.id))
-      throw new AppError('SHELL_BUSY', '此项目已有命令运行，请先中断或等待结束', 409);
-    if ([...this.commands.values()].filter(shellActive).length >= 4)
-      throw new AppError('SHELL_BUSY', '最多同时运行 4 个项目的命令', 409);
+  start(location: ShellLocation, input: StartShellInput): ShellCommand {
+    const active = [...this.commands.values()].filter(shellActive);
+    if (active.some((run) => shellKey(run) === shellKey(location)))
+      throw new AppError('SHELL_BUSY', '此工作区已有命令运行，请先中断或等待结束', 409);
+    if (active.length >= 4) throw new AppError('SHELL_BUSY', '最多同时运行 4 条命令', 409);
     if (!this.codex.executeCommand || !this.codex.terminateCommand)
       throw new AppError('PROTOCOL_INCOMPATIBLE', '当前 Codex 不支持 Shell 命令执行', 409);
     const run: ShellCommand = {
       id: input.clientOperationId,
-      projectId: project.id,
-      projectName: project.name,
-      cwd: project.canonicalRoot,
+      ...location,
       command: input.command,
       status: 'running',
       startedAt: Date.now(),
@@ -57,7 +63,7 @@ export class ShellService {
     };
     this.commands.set(run.id, run);
     this.changed(run);
-    while (this.commands.size > 20) {
+    while (this.commands.size > SHELL_HISTORY_LIMIT) {
       const oldest = [...this.commands.values()].find((entry) => !shellActive(entry));
       if (!oldest) break;
       this.commands.delete(oldest.id);
@@ -88,6 +94,14 @@ export class ShellService {
       }
       this.changed(run);
     };
+    const logger = this.logger.child({
+      ...logContext(),
+      operationId: run.id,
+      threadId: run.projectId === null ? run.threadId : undefined,
+      codexEpoch: this.codex.epoch,
+    });
+    logger.info('shell.started');
+    let failure: LogFields | undefined;
     void this.codex
       .executeCommand(run.id, run.cwd, run.command, (stream, bytes, capReached) => {
         append(stream, decoders[stream].write(bytes));
@@ -110,6 +124,7 @@ export class ShellService {
       .catch((error: unknown) => {
         append('stdout', decoders.stdout.end());
         append('stderr', decoders.stderr.end());
+        failure = errorFields(error);
         run.status = error instanceof CodexError && error.uncertain ? 'unknown' : 'failed';
         run.error = error instanceof Error ? error.message : '命令执行失败';
         if (run.status === 'unknown') run.error += '；执行结果未知，请检查服务端，勿直接重复执行。';
@@ -117,6 +132,16 @@ export class ShellService {
       .finally(() => {
         run.finishedAt = Date.now();
         this.changed(run);
+        logger[run.status === 'failed' || run.status === 'unknown' ? 'warn' : 'info'](
+          'shell.finished',
+          {
+            outcome: run.status,
+            durationMs: run.finishedAt - run.startedAt,
+            exitCode: run.exitCode,
+            truncated: run.truncated,
+            ...failure,
+          },
+        );
       });
     return structuredClone(run);
   }

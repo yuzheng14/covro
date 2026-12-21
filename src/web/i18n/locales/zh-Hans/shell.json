@@ -1,6 +1,6 @@
 {
   "collapsing_does_not_stop_commands": "收起不会停止命令{{v0}}",
-  "commands_use_the_codex_server_sandbox_independently_of": "命令执行面板 · 使用 Codex 服务端配置的沙箱，独立于会话权限。每次从项目根目录启动，不支持交互输入。收起、关闭或切换项目均不会停止命令。",
+  "commands_use_the_codex_server_sandbox_independently_of": "每条命令都从上方目录启动，使用 Codex 服务端的沙箱，独立于会话权限。不支持交互输入。收起、关闭或切换会话不会停止命令。",
   "still_running_in_other_projects_switch_to_view": "其他项目仍在执行：{{v0}}。切回对应项目可查看或中断。",
   "shell_disconnected_reconnecting_received_output_is_preserved_and": "Shell 连接已断开，正在重连。已收到的输出已保留，运行状态待确认；断开浏览器不会停止命令。",
   "checking_command_submission": "正在核对命令的提交结果：",
@@ -10,8 +10,6 @@
   "reuse_command": "复用命令",
   "exit_code": "退出码 {{v0}}",
   "output_truncated_64_kib_maximum": "输出已截断（最多 64 KiB）",
-  "run_commands_in_the_project_directory_and_view": "在项目目录中运行命令，实时查看输出。",
-  "for_example_git_status_pwd_or_project_tests": "例如 git status、pwd 或运行项目测试",
   "shell_command": "Shell 命令",
   "interrupting": "正在中断",
   "result_unknown": "结果未知",
@@ -20,7 +18,7 @@
   "expand_shell": "展开 Shell",
   "collapse_shell": "收起 Shell",
   "close_shell_panel": "关闭 Shell 面板",
-  "running_in_other_projects": " · 另有 {{v0}} 个项目正在执行",
+  "running_in_other_projects": " · 另有 {{v0}} 条命令正在执行",
   "recent_shell_commands": "近期 Shell 命令",
   "shell_output": "Shell 输出",
   "waiting_for_output": "等待输出…",
@@ -39,8 +37,12 @@
   "interrupt_failed_please_retry": "中断失败，请重试",
   "still_running_in_other_projects_switch_to_view_other": "其他项目仍在执行：{{v0}}。切回对应项目可查看或中断。",
   "still_running_in_other_projects_switch_to_view_one": "其他项目仍在执行：{{v0}}。切回对应项目可查看或中断。",
-  "running_in_other_projects_other": " · 另有 {{v0}} 个项目正在执行",
-  "running_in_other_projects_one": " · 另有 {{v0}} 个项目正在执行",
+  "running_in_other_projects_other": " · 另有 {{v0}} 条命令正在执行",
+  "running_in_other_projects_one": " · 另有 {{v0}} 条命令正在执行",
   "server_sandbox": "服务端沙箱",
-  "command_details": "命令执行说明"
+  "command_details": "命令执行说明",
+  "run_in_directory": "在上方目录运行命令，实时查看输出。",
+  "command_examples": "试试 pwd 或 git status",
+  "session_required": "此处还没有会话目录。打开已有会话，或先发送第一条消息。",
+  "running_elsewhere": "其他工作区仍在执行：{{v0}}。切回对应会话或项目可查看或中断。"
 }
