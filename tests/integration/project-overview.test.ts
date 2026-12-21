@@ -8,7 +8,12 @@ import { createApp } from '../../src/server/http.js';
 import { parseConfig } from '../../src/server/config.js';
 import { toThreadSummary } from '../../src/shared/thread-summary.js';
 import { asyncQuestionId } from '../../src/shared/async-questions.js';
-import type { PendingAction, ServerMessage, ThreadPage } from '../../src/shared/types.js';
+import type {
+  PendingAction,
+  ServerMessage,
+  ThreadMutationResult,
+  ThreadPage,
+} from '../../src/shared/types.js';
 import { captureLogger } from '../fixtures/logging.js';
 import { databaseHarness } from './domain-db-helpers.js';
 import { deferred, DomainCodex, operationId, threadView } from './domain-helpers.js';
@@ -174,6 +179,105 @@ describe('project conversation overview', () => {
       lastTurnId: 'turn-2',
       lastTurnRead: true,
     });
+  });
+
+  it('protects a new manual mark from old and tokenless receipts across restarts', async () => {
+    const logs = captureLogger();
+    const { service, codex, projects, store, app } = setup(logs.logger);
+    const id = await create(service, 'first');
+    const turnId = 'turn-1';
+    await service.startTurn(id, { clientOperationId: operationId(), text: 'Private content' });
+    codex.complete(id, turnId);
+    const post = (route: string, data: object) =>
+      app.request(`http://127.0.0.1:8787/api/threads/${id}/${route}`, {
+        method: 'POST',
+        headers: { Origin: 'http://127.0.0.1:8787', 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+    const change = async (data?: object) => {
+      const response = await post(data ? 'completion-read' : 'unread', data ?? {});
+      expect(response.status).toBe(200);
+      return (await response.json()) as ThreadMutationResult;
+    };
+    expect((await post('completion-read', { turnId: null })).status).toBe(400);
+    expect((await post('unread', { turnId })).status).toBe(400);
+    const read = await change({ turnId });
+    const overview: ServerMessage[] = [];
+    service.subscribeOverview((event) => overview.push(event));
+    const first = await change();
+    const second = await change();
+    const unreadMarkId = second.summary.unreadMarkId!;
+    expect(unreadMarkId).toBeTruthy();
+    expect(unreadMarkId).not.toBe(first.summary.unreadMarkId);
+    expect(second.summary).toEqual({ ...read.summary, lastTurnRead: false, unreadMarkId });
+    expect(second.cursor.seq).toBeGreaterThan(first.cursor.seq);
+    expect(await change({ turnId })).toEqual(second);
+    expect(await change({ turnId, unreadMarkId: first.summary.unreadMarkId })).toEqual(second);
+    expect(overview.map((event) => event.type === 'event' && event.kind)).toEqual([
+      'threadSummary',
+      'threadSummary',
+    ]);
+    expect(overview.at(-1)).toMatchObject({ payload: second.summary, cursor: second.cursor });
+    const restarted = new GatewayService({ store, projects, codex });
+    expect((await restarted.listThreadSummaries('first')).data[0]).toMatchObject({ unreadMarkId });
+    const [accepted, duplicate] = await Promise.all([
+      change({ turnId, unreadMarkId }),
+      change({ turnId, unreadMarkId }),
+    ]);
+    expect(duplicate).toEqual(accepted);
+    expect(accepted.summary).toEqual(read.summary);
+    expect(overview).toHaveLength(3);
+    expect(codex.starts).toBe(1);
+    expect(logs.records.filter((entry) => entry.event === 'thread.marked_unread')).toMatchObject([
+      { threadId: id, turnId },
+      { threadId: id, turnId },
+    ]);
+    expect(JSON.stringify(logs.records)).not.toContain('Private content');
+    expect(JSON.stringify(logs.records)).not.toContain(unreadMarkId);
+  });
+
+  it('does not acknowledge a newer completion when dismissing a mark from metadata alone', async () => {
+    const { service, codex } = setup();
+    const id = await create(service, 'first');
+    await service.startTurn(id, { clientOperationId: operationId(), text: 'First' });
+    codex.complete(id, 'turn-1');
+    const { summary: mark } = await service.changeThreadReadState(id, 'unread');
+    await service.startTurn(id, { clientOperationId: operationId(), text: 'Second' });
+    codex.complete(id, 'turn-2');
+    const { unreadMarkId } = mark;
+    const stale = await service.changeThreadReadState(id, { turnId: 'turn-1', unreadMarkId });
+    expect(stale.summary).toMatchObject({
+      unreadMarkId,
+      lastTurnId: 'turn-2',
+      lastTurnRead: false,
+    });
+    const cleared = await service.changeThreadReadState(id, { turnId: null, unreadMarkId });
+    expect(cleared.summary).not.toHaveProperty('unreadMarkId');
+    expect(cleared.summary).toMatchObject({ lastTurnId: 'turn-2', lastTurnRead: false });
+  });
+
+  it('rolls back a failed receipt without losing the reminder or publishing a change', async () => {
+    const logs = captureLogger();
+    const { service, codex, db } = setup(logs.logger);
+    const id = await create(service, 'first');
+    await service.startTurn(id, { clientOperationId: operationId(), text: 'First' });
+    codex.complete(id, 'turn-1');
+    const mark = await service.changeThreadReadState(id, 'unread');
+    db.database.$client.exec(`CREATE TRIGGER reject_receipt BEFORE INSERT ON turn_completion_reads
+      BEGIN SELECT RAISE(ABORT, 'private failure'); END;`);
+    await expect(
+      service.changeThreadReadState(id, {
+        turnId: 'turn-1',
+        unreadMarkId: mark.summary.unreadMarkId,
+      }),
+    ).rejects.toMatchObject({ code: 'READ_STATE_WRITE_FAILED' });
+    expect(service.events.cursor()).toEqual(mark.cursor);
+    expect((await service.listThreadSummaries('first')).data[0]).toEqual(mark.summary);
+    expect(logs.records).toContainEqual(
+      expect.objectContaining({ event: 'thread.read_state_failed', threadId: id }),
+    );
+    expect(logs.records.some((entry) => entry.event === 'completion.read')).toBe(false);
+    expect(JSON.stringify(logs.records)).not.toContain('private failure');
   });
 
   it('retains the creator through metadata refreshes, projection updates and summary broadcasts', async () => {
@@ -423,6 +527,24 @@ describe('project conversation overview', () => {
     expect(latest()).toMatchObject({
       payload: { status: 'waitingApproval', pendingQuestionCount: 1, pendingActionCount: 1 },
     });
+    const marked = await service.changeThreadReadState(id, 'unread');
+    expect(marked.summary).toMatchObject({
+      status: 'waitingApproval',
+      pendingQuestionCount: 1,
+      pendingActionCount: 1,
+      unreadMarkId: expect.any(String),
+    });
+    const cleared = await service.changeThreadReadState(id, {
+      turnId: null,
+      unreadMarkId: marked.summary.unreadMarkId,
+    });
+    expect(cleared.summary).toMatchObject({
+      status: 'waitingApproval',
+      pendingQuestionCount: 1,
+      pendingActionCount: 1,
+    });
+    expect(cleared.summary).not.toHaveProperty('unreadMarkId');
+    expect(codex.replies).toBe(0);
     codex.complete(id, 'turn-1');
     expect(latest()).toMatchObject({
       payload: { status: 'completed', pendingQuestionCount: 1, pendingActionCount: 0 },

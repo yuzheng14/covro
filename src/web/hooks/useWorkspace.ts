@@ -17,7 +17,7 @@ import type {
   ThreadMutationResult,
   ThreadView,
 } from '../../shared/types';
-import { toThreadSummary } from '../../shared/thread-summary';
+import { completedTurnId, toThreadSummary } from '../../shared/thread-summary';
 import { submittedUserMessage } from '../../shared/user-message';
 import { messageConfirmed, withPendingMessages } from '../lib/pending-user-messages';
 import type { PendingUserMessage } from '../../shared/types';
@@ -125,6 +125,7 @@ export function useWorkspace() {
   const [retrying, setRetrying] = useState(false);
   const retryFeedback = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [selectedId, setSelectedId] = useState<string>();
+  const [entryMarkId, setEntryMarkId] = useState<string>();
   const [notificationTarget, setNotificationTarget] = useState<{
     threadId: string;
     projectId: string;
@@ -456,11 +457,17 @@ export function useWorkspace() {
     },
     [forgetSelection],
   );
-  const readTurnCompletion = useCallback(
-    async (threadId: string, turnId: string) => {
+  const changeReadState = useCallback(
+    async (
+      threadId: string,
+      change: 'unread' | { turnId: string | null; unreadMarkId?: string },
+    ) => {
+      const accept = projectStore.current.guardSummaryResponse(threadId);
       try {
-        const { summary, cursor } = await api.readTurnCompletion(threadId, turnId);
-        updateSummary(summary, cursor);
+        const { summary, cursor } = await (change === 'unread'
+          ? api.markThreadUnread(threadId)
+          : api.readTurnCompletion(threadId, change.turnId, change.unreadMarkId));
+        if (accept(cursor)) updateSummary(summary, cursor);
       } catch (problem) {
         if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
         throw problem;
@@ -578,7 +585,12 @@ export function useWorkspace() {
     }
   }, []);
   const selectThread = useCallback(
-    async (id: string, owningProjectId?: string, restoring = false) => {
+    async (
+      id: string,
+      owningProjectId?: string,
+      intent: 'visit' | 'restore' | 'recover' = 'visit',
+    ) => {
+      const restoring = intent === 'restore';
       const revision = navigationRevision.current;
       const read = ++detailReadSequence.current;
       metadataCheck.current?.controller.abort();
@@ -594,6 +606,12 @@ export function useWorkspace() {
         (streamRef.current?.cache.get(id)
           ? scopeKey(streamRef.current.cache.get(id)!.data.projectId)
           : undefined);
+      // Only a deliberate visit can consume a reminder already present at entry.
+      // Never adopt a mark arriving later via a refresh, another tab or a reconnect.
+      const entryMark =
+        intent === 'visit' && project
+          ? projectStore.current.snapshot[project]?.data.find((row) => row.id === id)?.unreadMarkId
+          : undefined;
       let loaded: ThreadView | undefined;
       const discardRestoredSelection = () => {
         if (project) {
@@ -668,6 +686,7 @@ export function useWorkspace() {
       )
         return;
       activateProject(project);
+      if (restoring || selectedRef.current !== id) setEntryMarkId(entryMark);
       selectedRef.current = id;
       selectionsRef.current[project] = id;
       setSelectedId(id);
@@ -690,7 +709,7 @@ export function useWorkspace() {
   );
   const restoreThread = useCallback(
     (id: string, project: string) => {
-      const pending = selectThread(id, project, true);
+      const pending = selectThread(id, project, 'restore');
       const read = detailReadSequence.current;
       selectionRestoreRef.current = read;
       setRestoringSelection(true);
@@ -834,7 +853,7 @@ export function useWorkspace() {
         navigation.revision === navigationRevision.current
       ) {
         if (navigation.left && !selectedRef.current)
-          void selectThread(navigation.threadId, navigation.projectId);
+          void selectThread(navigation.threadId, navigation.projectId, 'recover');
         else if (selectedRef.current === navigation.threadId)
           changeArchiveView(navigation.archived);
       }
@@ -988,7 +1007,7 @@ export function useWorkspace() {
                 ? (known.navigationSource.threadId ?? undefined)
                 : known.target) === selectedRef.current)
           ) {
-            void selectThread(id, project);
+            void selectThread(id, project, 'recover');
           }
         }
       }
@@ -1908,7 +1927,18 @@ export function useWorkspace() {
         await refreshThread();
     },
     projectThreads,
-    readTurnCompletion,
+    entryMarkId,
+    changeReadState,
+    setThreadUnread: (thread: ThreadSummary, unread: boolean) =>
+      changeReadState(
+        thread.id,
+        unread
+          ? 'unread'
+          : {
+              turnId: completedTurnId(thread) ?? null,
+              unreadMarkId: thread.unreadMarkId,
+            },
+      ),
     setThreadNotifications: async (threadId: string, enabled: boolean) => {
       try {
         await api.setThreadNotifications(threadId, enabled);

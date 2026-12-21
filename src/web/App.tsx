@@ -141,10 +141,14 @@ export function App() {
   const [shellCollapsed, setShellCollapsed] = useState(false);
   const updates = useUpdates();
   const backgroundTasks = useBackgroundTasks(!workspace.authRequired);
-  const { isUnreadCompletion, markCompletedRead } = useThreadReadState(
+  const selectedMarkId = workspace.threads.find(
+    (row) => row.id === workspace.selectedId,
+  )?.unreadMarkId;
+  const { isUnread, markCompletedRead } = useThreadReadState(
     workspace.projectThreads,
     workspace.connection === 'connected' && !workspace.authRequired,
-    workspace.readTurnCompletion,
+    workspace.changeReadState,
+    selectedMarkId,
   );
   const {
     open: sidebarOpen,
@@ -922,7 +926,8 @@ export function App() {
       projectThreads={workspace.projectThreads}
       selectedId={workspace.selectedId}
       selectedQuestionCount={loadedThread && loadedQuestionCount}
-      isUnreadCompletion={isUnreadCompletion}
+      isUnread={isUnread}
+      onSetUnread={workspace.setThreadUnread}
       onThread={(id, projectId) => {
         void workspace.selectThread(id, projectId);
       }}
@@ -1554,7 +1559,11 @@ export function App() {
               !workspace.authRequired &&
               !compatibilityDialogOpen
             }
-            onReadCompleted={markCompletedRead}
+            onReadCompleted={
+              !selectedMarkId || (selectedMarkId === workspace.entryMarkId && !history.cached)
+                ? markCompletedRead
+                : undefined
+            }
             offline={offline}
             emptyState={
               <WorkspaceStart

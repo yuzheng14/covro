@@ -38,7 +38,8 @@ interface Props {
   projectThreads: Record<string, ProjectThreads>;
   selectedId?: string;
   selectedQuestionCount?: number;
-  isUnreadCompletion: (thread: ThreadSummary) => boolean;
+  isUnread: (thread: ThreadSummary) => boolean;
+  onSetUnread: (thread: ThreadSummary, unread: boolean) => Promise<void>;
   onThread: (id: string, projectId: string) => void;
   onMore: (projectId: string, cursor: string) => void;
   onRetry: (projectId: string) => void;
@@ -410,7 +411,8 @@ export function Sidebar(props: Props) {
                             : entry
                         }
                         selected={entry.id === props.selectedId}
-                        unreadCompletion={props.isUnreadCompletion(entry)}
+                        unread={props.isUnread(entry)}
+                        onSetUnread={(unread) => props.onSetUnread(entry, unread)}
                         offline={props.offline}
                         onArchive={() => props.onArchive(entry.id, !entry.archived)}
                         archiveDisabledReason={props.archiveDisabledReason(entry)}

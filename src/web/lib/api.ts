@@ -167,9 +167,12 @@ export const api = {
     request<{ enabled: boolean }>(`/api/threads/${encodeURIComponent(threadId)}/notifications`, {
       enabled,
     }),
-  readTurnCompletion: (threadId: string, turnId: string) =>
+  markThreadUnread: (threadId: string) =>
+    request<ThreadMutationResult>(`/api/threads/${encodeURIComponent(threadId)}/unread`, {}),
+  readTurnCompletion: (threadId: string, turnId: string | null, unreadMarkId?: string) =>
     request<ThreadMutationResult>(`/api/threads/${encodeURIComponent(threadId)}/completion-read`, {
       turnId,
+      unreadMarkId,
     }),
   thread: (threadId: string, signal?: AbortSignal) =>
     request<ThreadView>(`/api/threads/${encodeURIComponent(threadId)}`, undefined, signal),
