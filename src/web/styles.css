@@ -3503,7 +3503,7 @@ dd {
   pointer-events: none;
   z-index: -1;
 }
-.thread-row:is(:hover, :focus-within)::before {
+.thread-row:is(:hover, :focus-within, [data-menu-open])::before {
   background: var(--nav-hover);
 }
 .thread-row:has(.thread-selected)::before {
@@ -3523,7 +3523,7 @@ dd {
   .project-heading:not(:hover, :focus-within) .project-manage {
     opacity: 0;
   }
-  /* Keep the status under the pointer when the details button appears. */
+  /* Keep the status under the pointer when the menu button appears. */
   .thread-row:not(:hover, :focus-within) .thread-details-trigger[aria-expanded='false'] {
     opacity: 0;
   }
@@ -3592,78 +3592,60 @@ dd {
     animation: none;
   }
 }
-.thread-detail-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
-  margin-bottom: 10px;
-}
-.thread-detail-actions .button {
-  width: 100%;
-  padding: 4px;
-  min-height: var(--nav-control);
-  color: var(--nav-secondary);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.thread-detail-actions .thread-read-toggle {
+.thread-read-error {
   grid-column: 1 / -1;
 }
-.thread-detail-actions .control-hint {
-  min-width: 0;
-}
-.thread-detail-actions svg {
-  flex: none;
-}
-.thread-details-trigger[aria-expanded='true'] {
+.thread-row .thread-details-trigger[aria-expanded='true'] {
   color: var(--accent);
   background: var(--accent-soft);
 }
-.thread-archive > button[aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: not-allowed;
+.thread-menu-copied {
+  margin-inline-start: auto;
+  color: var(--accent);
+  font-size: 12px;
 }
-.thread-details {
-  grid-column: 1 / -1;
-  min-width: 0;
-  margin: 4px 0 8px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface, light-dark(#fff, #1c201f));
-  color: var(--nav-secondary);
+.thread-menu-note {
+  margin: 0 10px 6px 36px;
+  color: var(--muted);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.thread-details h3 {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  margin-bottom: 10px;
-  color: var(--nav-text);
-  font-size: 13px;
-  line-height: 1.6;
+.thread-details {
+  color: var(--text-secondary);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.thread-details h2 {
+  max-height: 6em;
+  overflow-y: auto;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.thread-details .project-dialog-heading {
+  align-items: start;
+}
+.thread-details .project-dialog-heading .button {
+  flex: none;
 }
 .thread-details dl {
   display: block;
+  font-size: 13px;
   margin: 0 0 10px;
 }
 .thread-details dl > div {
   display: grid;
-  grid-template-columns: 4em minmax(0, 1fr);
+  grid-template-columns: min(7em, 32%) minmax(0, 1fr);
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 10px;
   align-items: start;
 }
 .thread-details dt {
-  color: var(--nav-secondary);
+  color: var(--muted);
 }
 .thread-details dd {
+  color: var(--text);
   margin: 0;
-}
-.thread-details dl > .thread-id-row {
-  grid-template-columns: 5em minmax(0, 1fr);
 }
 .thread-id-value {
   display: flex;

@@ -76,7 +76,7 @@ async function open(page: Page) {
 
 async function screenshot(page: Page, testInfo: TestInfo, name: string) {
   const path = testInfo.outputPath(`${name}.png`);
-  await page.locator('.sidebar').screenshot({ path, animations: 'disabled' });
+  await page.screenshot({ path, animations: 'disabled' });
   await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
@@ -98,17 +98,20 @@ test('completion stays unread until its latest result is viewed and later turns 
   await waitCompleted(request, target, firstTurn);
   await expect(unread(page, target)).toHaveAccessibleName('已完成 · 未读');
   await row(page, target).locator('.thread-details-trigger').click();
-  await expect(row(page, target).locator('.thread-details')).toContainText('阅读状态');
-  await expect(row(page, target).locator('.thread-details')).toContainText('未读');
+  await page.getByRole('menuitem', { name: '会话详情' }).click();
+  await expect(page.locator('.thread-details')).toContainText('阅读状态');
+  await expect(page.locator('.thread-details')).toContainText('未读');
   await screenshot(page, testInfo, 'thread-unread-before');
 
+  await page.keyboard.press('Escape');
   await link(page, target).click();
   await expect(latestResult(page)).toBeInViewport();
   await expect(unread(page, target)).toHaveCount(0);
   await row(page, target).locator('.thread-details-trigger').click();
-  await expect(row(page, target).locator('.thread-details')).toContainText('已读');
+  await page.getByRole('menuitem', { name: '会话详情' }).click();
+  await expect(page.locator('.thread-details')).toContainText('已读');
   await screenshot(page, testInfo, 'thread-unread-after');
-  await row(page, target).locator('.thread-details-trigger').click();
+  await page.keyboard.press('Escape');
 
   await link(page, current).click();
   await page.reload();
@@ -161,7 +164,8 @@ test('an unfocused browser receives another browser’s read update without shar
   await expect(unread(page, target)).toHaveAccessibleName('已完成 · 未读');
   await expect(unread(other, target)).toHaveAccessibleName('已完成 · 未读');
   await row(other, target).locator('.thread-details-trigger').click();
-  await expect(row(other, target).locator('.thread-details')).toContainText('未读');
+  await other.getByRole('menuitem', { name: '会话详情' }).click();
+  await expect(other.locator('.thread-details')).toContainText('未读');
   await screenshot(other, testInfo, 'second-browser-before-reading');
 
   await link(page, target).click();
@@ -169,7 +173,7 @@ test('an unfocused browser receives another browser’s read update without shar
   await expect(unread(page, target)).toHaveCount(0);
   await expect.poll(() => other.evaluate(() => document.hasFocus())).toBe(false);
   await expect(unread(other, target)).toHaveCount(0);
-  await expect(row(other, target).locator('.thread-details')).toContainText('已读');
+  await expect(other.locator('.thread-details')).toContainText('已读');
   await screenshot(other, testInfo, 'second-browser-after-reading');
   await other.reload();
   await expect(link(other, target)).toBeVisible();
@@ -240,8 +244,10 @@ test.describe('touch reading', () => {
     await page.getByRole('button', { name: '打开项目与会话' }).tap();
     await expect(unread(page, id)).toHaveAccessibleName('已完成 · 未读');
     await row(page, id).locator('.thread-details-trigger').tap();
-    await expect(row(page, id).locator('.thread-details')).toContainText('未读');
+    await page.getByRole('menuitem', { name: '会话详情' }).click();
+    await expect(page.locator('.thread-details')).toContainText('未读');
     await screenshot(page, testInfo, 'thread-unread-mobile');
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: '关闭导航', exact: true }).tap();
     await page.getByRole('button', { name: '回到最新内容', exact: true }).tap();
     // A streamed update after motion starts must not restore a halfway scroll anchor.
@@ -255,14 +261,16 @@ test.describe('touch reading', () => {
     await expect(unread(page, id)).toHaveCount(0);
     await page.getByRole('button', { name: '打开项目与会话' }).tap();
     await expect(unread(page, id)).toHaveCount(0);
-    await expect(row(page, id).locator('.thread-details')).toContainText('已读');
+    await detailsButton(page, id).tap();
+    await page.getByRole('menuitem', { name: '会话详情' }).click();
+    await expect(page.locator('.thread-details')).toContainText('已读');
     await screenshot(page, testInfo, 'thread-unread-mobile-latest');
   });
 });
 
 const detailsButton = (page: Page, id: string) => row(page, id).locator('.thread-details-trigger');
 const readToggle = (page: Page, id: string, name: '标记为已读' | '标记为未读') =>
-  row(page, id).getByRole('button', { name, exact: true });
+  page.locator(`[data-thread-menu="${id}"]`).getByRole('menuitem', { name, exact: true });
 
 async function summary(request: APIRequestContext, id: string) {
   const response = await request.get('/api/projects/fixture/threads');
@@ -304,10 +312,9 @@ for (const mobile of [false, true]) {
       await activate(detailsButton(page, target));
       await capture(page, info, `${device}-menu`);
       await activate(readToggle(page, target, '标记为未读'));
-      await expect(readToggle(page, target, '标记为已读')).toBeEnabled();
+      await expect(page.getByRole('menu')).toHaveCount(0);
       await expect(unread(page, target)).toHaveAccessibleName('已完成 · 未读');
       await capture(page, info, `${device}-marked`);
-      await activate(detailsButton(page, target));
       if (mobile) await page.getByRole('button', { name: '关闭导航', exact: true }).tap();
       await expect(draft).toHaveValue(text);
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -336,7 +343,7 @@ for (const mobile of [false, true]) {
       await openNavigationDrawer(page);
       await activate(detailsButton(page, other));
       await activate(readToggle(page, other, '标记为未读'));
-      await expect(readToggle(page, other, '标记为已读')).toBeEnabled();
+      await expect(page.getByRole('menu')).toHaveCount(0);
       await expect(unread(page, other)).toHaveCount(1);
       await expect(link(page, target)).toHaveAttribute('aria-current', 'page');
       await page.locator('.project-list').evaluate((list) => {
@@ -349,13 +356,15 @@ for (const mobile of [false, true]) {
           (route) => route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE' } } }),
           { times: 1 },
         );
+        await activate(detailsButton(page, other));
         await activate(readToggle(page, other, '标记为已读'));
         await expect(row(page, other).getByRole('alert')).toBeVisible();
         await expect(unread(page, other)).toHaveCount(1);
         await capture(page, info, 'mobile-failure');
       }
+      await activate(detailsButton(page, other));
       await activate(readToggle(page, other, '标记为已读'));
-      await expect(readToggle(page, other, '标记为未读')).toBeEnabled();
+      await expect(page.getByRole('menu')).toHaveCount(0);
       await expect(unread(page, other)).toHaveCount(0);
       if (mobile) await page.getByRole('button', { name: '关闭导航', exact: true }).tap();
       await expect(draft).toHaveValue(text);
@@ -428,14 +437,19 @@ test('manual marks survive stale reads from another device, passive tabs, reload
       { times: 1 },
     );
     const oldResponse = page.waitForResponse(url);
+    await detailsButton(page, id).click();
     await readToggle(page, id, '标记为已读').click();
     await expect(unread(tab, id)).toHaveCount(0);
     await detailsButton(tab, id).click();
     await readToggle(tab, id, '标记为未读').click();
     await expect(unread(page, id)).toHaveCount(1);
+    // While the old response is pending both menu entries must guard the newer mark.
+    await link(page, id).click({ button: 'right' });
+    await expect(readToggle(page, id, '标记为已读')).toBeDisabled();
     respond();
     await oldResponse;
     await expect(readToggle(page, id, '标记为已读')).toBeEnabled();
+    await page.keyboard.press('Escape');
     await expect(unread(tab, id)).toHaveCount(1);
     const second = await summary(request, id);
     expect(second.unreadMarkId).not.toBe(first.unreadMarkId);
@@ -469,7 +483,7 @@ test('manual marks survive stale reads from another device, passive tabs, reload
     await readToggle(phone, id, '标记为已读').tap();
     await expect(unread(page, id)).toHaveCount(0);
     await expect(unread(tab, id)).toHaveCount(0);
-    expect((await summary(request, id)).lastTurnRead).toBe(true);
+    await expect.poll(async () => (await summary(request, id)).lastTurnRead).toBe(true);
   } finally {
     await phone.close();
   }
@@ -498,9 +512,8 @@ test('manual reminders keep a history anchor and clear only at the last result',
   const top = await position();
   await detailsButton(page, id).click();
   await readToggle(page, id, '标记为未读').click();
-  await expect(readToggle(page, id, '标记为已读')).toBeEnabled();
+  await expect(page.getByRole('menu')).toHaveCount(0);
   expect(await position()).toBe(top);
-  await detailsButton(page, id).click();
   await link(page, other).click();
   await expect(link(page, other)).toHaveAttribute('aria-current', 'page');
   await link(page, id).click();
@@ -540,18 +553,21 @@ test('manual toggle rolls back on failure, coexists with approval and preserves 
   await expect(row(page, id).getByRole('alert')).toHaveText('阅读状态保存失败，请重试。');
   await expect(row(page, id).locator('.thread-unread-dot')).toHaveCount(0);
   await capture(page, info, 'failure');
+  await detailsButton(page, id).click();
   await readToggle(page, id, '标记为未读').click();
-  await expect(readToggle(page, id, '标记为已读')).toBeEnabled();
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(row(page, id).getByRole('alert')).toHaveCount(0);
   await expect(row(page, id).locator('.thread-unread-dot')).toBeVisible();
   await expect(row(page, id).locator('[data-status="waitingApproval"]')).toBeVisible();
   expect(await order()).toEqual(before);
   await capture(page, info, 'approval');
+  await detailsButton(page, id).click();
   await readToggle(page, id, '标记为已读').click();
-  await expect(readToggle(page, id, '标记为未读')).toBeEnabled();
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await approve(request, id);
   await waitCompleted(request, id, turnId);
   await expect(unread(page, id)).toHaveAccessibleName('已完成 · 未读');
+  await detailsButton(page, id).click();
   await readToggle(page, id, '标记为已读').click();
   await expect(unread(page, id)).toHaveCount(0);
   await expect(link(page, other)).toHaveAttribute('aria-current', 'page');
@@ -565,8 +581,10 @@ test('a cold gateway restores a manual mark before the conversation is opened', 
   const id = await create(request, '重启后继续阅读');
   await detailsButton(page, id).click();
   await readToggle(page, id, '标记为已读').click();
+  await detailsButton(page, id).click();
   await readToggle(page, id, '标记为未读').click();
-  await expect(readToggle(page, id, '标记为已读')).toBeEnabled();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect.poll(async () => (await summary(request, id)).unreadMarkId).toBeTruthy();
   const mark = (await summary(request, id)).unreadMarkId;
   expect(mark).toBeTruthy();
   await controlRuntime(request, { restart: true });
@@ -575,6 +593,6 @@ test('a cold gateway restores a manual mark before the conversation is opened', 
   expect((await summary(request, id)).unreadMarkId).toBe(mark);
   await detailsButton(page, id).click();
   await readToggle(page, id, '标记为已读').click();
-  await expect(readToggle(page, id, '标记为未读')).toBeEnabled();
-  expect((await summary(request, id)).lastTurnRead).toBe(true);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect.poll(async () => (await summary(request, id)).lastTurnRead).toBe(true);
 });

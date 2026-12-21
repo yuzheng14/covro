@@ -1,0 +1,55 @@
+.menu-content {
+  z-index: 100;
+  width: min(244px, calc(100vw - 16px));
+  max-height: var(--radix-popper-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 4px 20px light-dark(#182f2321, #0006),
+    0 1px 4px #182f2314;
+  font-size: 13px;
+  line-height: 1.45;
+  outline: none;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 35px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  user-select: none;
+  cursor: default;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.menu-item svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+.menu-item[data-highlighted] {
+  background: var(--surface-hover);
+}
+.menu-item[data-disabled] {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.menu-item[data-disabled] svg {
+  color: inherit;
+}
+.menu-content [role='separator'] {
+  margin: 4px 5px;
+  height: 1px;
+  background: var(--border);
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .menu-item {
+    min-height: 44px;
+    font-size: 14px;
+  }
+}

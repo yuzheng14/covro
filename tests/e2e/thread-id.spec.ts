@@ -77,9 +77,10 @@ test('draft, first message and saved conversation show the real ID with selectab
   await openSessionDiagnostics(page);
   await expect(info(page).locator('code')).toHaveText(id);
   await row(page, id)
-    .getByRole('button', { name: /^会话详情：/ })
+    .getByRole('button', { name: /^会话操作：/ })
     .click();
-  const details = row(page, id).getByTestId('thread-details');
+  await page.getByRole('menuitem', { name: '会话详情' }).click();
+  const details = page.getByTestId('thread-details');
   await expect(details.getByText('Thread ID', { exact: true })).toBeVisible();
   await expect(details.locator('code')).toHaveText(id);
   await expect(details.locator('code')).toHaveCSS('user-select', 'text');
@@ -108,7 +109,7 @@ test('Fork shows the new server ID and returning restores the source ID', async 
   await copyButton(page).click();
   await expect(info(page).getByRole('status')).toHaveText('已复制');
   await row(page, source).locator('.thread-details-trigger').click();
-  await row(page, source).getByRole('button', { name: 'Fork 会话', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Fork 会话', exact: true }).click();
   await expect(page.getByRole('button', { name: '返回原会话', exact: true })).toBeVisible();
   const fork = (await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture')))!;
   expect(fork).not.toBe(source);
@@ -119,9 +120,11 @@ test('Fork shows the new server ID and returning restores the source ID', async 
   await copyButton(page).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(fork);
   await row(page, fork)
-    .getByRole('button', { name: /^会话详情：/ })
+    .getByRole('button', { name: /^会话操作：/ })
     .click();
-  await expect(row(page, fork).getByTestId('thread-details').locator('code')).toHaveText(fork);
+  await page.getByRole('menuitem', { name: '会话详情' }).click();
+  await expect(page.getByTestId('thread-details').locator('code')).toHaveText(fork);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '返回原会话', exact: true }).click();
   await expect(info(page).locator('code')).toHaveText(source);
   await expect(info(page).getByRole('status')).toBeEmpty();
@@ -243,9 +246,10 @@ test('full IDs wrap in both information areas at 320px and 390px', async ({ page
 
     await page.getByRole('button', { name: '打开项目与会话' }).click();
     await row(page, id)
-      .getByRole('button', { name: /^会话详情：/ })
+      .getByRole('button', { name: /^会话操作：/ })
       .click();
-    const details = row(page, id).getByTestId('thread-details');
+    await page.getByRole('menuitem', { name: '会话详情' }).click();
+    const details = page.getByTestId('thread-details');
     await expect(details.locator('code')).toHaveText(id);
     await details.getByRole('button', { name: '复制 Thread ID', exact: true }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
@@ -259,12 +263,35 @@ test('full IDs wrap in both information areas at 320px and 390px', async ({ page
       path: test.info().outputPath(`covro-thread-id-191-sidebar-${width}.png`),
       animations: 'disabled',
     });
-    await page.getByRole('button', { name: '关闭导航', exact: true }).click();
-    // Collapse before the next width, preserving the same selected conversation.
-    await page.getByRole('button', { name: '打开项目与会话' }).click();
-    await row(page, id)
-      .getByRole('button', { name: /^会话详情：/ })
-      .click();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: '关闭导航', exact: true }).click();
   }
+});
+
+test('both shortcuts copy the targeted ID and denied clipboard still permits manual selection', async ({
+  page,
+  request,
+}) => {
+  const selected = await send(page);
+  const id = await seed(request);
+  const target = row(page, id);
+  await target.locator('.thread-link').click({ button: 'right' });
+  const menu = page.getByRole('menu');
+  const copy = menu.getByRole('menuitem', { name: '复制 Thread ID' });
+  await copy.click();
+  await expect(menu.getByRole('status')).toHaveText('已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
+  await page.keyboard.press('Escape');
+  await expect(target.locator('.thread-link')).toBeFocused();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  });
+  await target.locator('.thread-details-trigger').press('Enter');
+  await copy.press('Enter');
+  await expect(menu.getByRole('status')).toContainText('复制失败');
+  await menu.getByRole('menuitem', { name: '会话详情' }).click();
+  const details = page.getByTestId('thread-details');
+  await expect(details.locator('code')).toHaveText(id);
+  await expect(details.locator('code')).toHaveCSS('user-select', 'text');
+  await expect(row(page, selected).locator('.thread-link')).toHaveAttribute('aria-current', 'page');
 });

@@ -30,7 +30,8 @@ test('replaces the first prompt with an AI title in both tabs and retains it aft
   await expect(title).toHaveText(firstPrompt);
   const row = page.locator(`[data-thread-id="${id}"]`).locator('..');
   await row.locator('.thread-details-trigger').click();
-  const heading = row.getByTestId('thread-details').getByRole('heading');
+  await page.getByRole('menuitem', { name: '会话详情' }).click();
+  const heading = page.getByTestId('thread-details').getByRole('heading');
   await expect(heading).toHaveText(firstPrompt);
   await other.locator(`[data-thread-id="${id}"]`).click();
   await page.screenshot({ path: testInfo.outputPath('thread-title-before.png'), fullPage: true });
@@ -41,6 +42,7 @@ test('replaces the first prompt with an AI title in both tabs and retains it aft
   await expect(other.locator('.topbar h1')).toHaveText(generatedTitle);
   await expect(other.locator(`[data-thread-id="${id}"] .thread-title`)).toHaveText(generatedTitle);
   await expect(page.locator('.turn')).toHaveCount(1);
+  await page.keyboard.press('Escape');
   await other.close();
   await page
     .getByRole('textbox', { name: '任务内容', exact: true })
