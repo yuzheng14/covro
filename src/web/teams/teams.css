@@ -158,8 +158,8 @@
 }
 .teams-editor form {
   max-height: min(760px, 90dvh);
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 .teams-editor :is(header, footer) {
   display: flex;
@@ -189,6 +189,8 @@
   color: var(--destructive);
 }
 .teams-fields {
+  /* Keep the Select's absolutely positioned form control inside the scroller. */
+  position: relative;
   border: 0;
   margin: 0;
   padding: 4px 22px 22px;
@@ -339,7 +341,6 @@
   }
   .teams-fields {
     padding-inline: 16px;
-    flex: 1;
   }
   .teams-fields input:not([type='radio']),
   .teams-directory .select-trigger {
