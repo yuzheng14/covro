@@ -1193,7 +1193,8 @@ export function Composer(props: Props) {
                       : t('composer:send_task')
               }
               aria-describedby={shortcutId}
-              onPointerDown={(event) => {
+              // Keep editor focus without cancelling the click WebKit synthesizes after a tap.
+              onMouseDown={(event) => {
                 if (slash || mobileInput) event.preventDefault();
               }}
               onClick={() => {

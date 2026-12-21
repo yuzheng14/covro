@@ -192,7 +192,7 @@ svg {
   height: var(--input-viewport-height, 100dvh);
   overflow: hidden;
 }
-.app-shell[data-mobile-input-viewport] {
+.app-shell[data-mobile-input-viewport='visual'] {
   /* VisualViewport offsets are relative to the layout viewport, even when the document scrolls. */
   position: fixed;
   top: var(--input-viewport-top, 0px);
@@ -200,6 +200,10 @@ svg {
 }
 .app-shell[data-mobile-input-viewport] .conversation-area {
   min-height: 0;
+}
+.app-shell[data-mobile-input-viewport] .conversation-viewport {
+  /* Absolute transcript controls must not cover the editor on short landscape screens. */
+  overflow: clip;
 }
 .app-shell[data-mobile-input-viewport] .bottom-region {
   /* Let the conversation shrink before clipping the send controls. */
@@ -2581,6 +2585,11 @@ html.composer-resizing * {
 }
 .tooltip-arrow {
   fill: #243d33;
+}
+/* In a panned viewport the model hint can open under the pointer between down and up. */
+body:has(.app-shell[data-mobile-input-viewport])
+  [data-radix-popper-content-wrapper]:has(> .settings-model-tooltip) {
+  pointer-events: none;
 }
 /* Radix's positioning wrapper must also let clicks reach neighboring rows. */
 [data-radix-popper-content-wrapper]:has(> .thread-title-tooltip),
