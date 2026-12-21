@@ -117,7 +117,7 @@ failed tool calls automatically.
 Enable **Settings → Experimental features → Teams** and choose existing sessions.
 Only the user controls the switch, membership, role descriptions, automatic
 review and result read state. Role descriptions confer no permissions. Teams starts off.
-Managed sessions can cache all eight tools even while disabled. Enabling Teams
+Managed sessions can cache all eleven Teams tools even while disabled. Enabling Teams
 starts no model run or tool refresh. In the same or a resumed session, call
 `list_team_tasks` with `{}`. If a tool is missing, check `get_instance_info`
 and [manual reload](#reload-mcp-and-plugin-configuration).
@@ -187,6 +187,73 @@ sample IDs and use a unique key for each new write.
   The board links to the reporting turn. For an otherwise resolved wait,
   update status and set `waiting: null`. Reading a result grants no approval
   and resolves no blocker.
+
+### Follow up in the leader inbox
+
+A member can submit several independent requests on the same assignment.
+Call `submit_team_request` once per request with `team_id`, `task_id`,
+`expected_task_version`, a new `request_key`, `kind` (`question` or
+`collaboration`), `text` and optional `options`. Explain the context, impact
+and recommendation. This leaves the task status and any existing blocker
+intact. Use the [blocked question flow](#review-a-question) when progress
+must stop. Keep progress in `next_step`. Reserve `send_session_message` for
+urgent direct contact with the leader.
+
+The leader can ask for a manual review at any time while Teams is enabled.
+
+1. Call `list_team_inbox` with `{}` or filter by `team_id` and `task_id`. The
+   default includes `pending`, `claimed` and `needs_info`. Use `state` for one
+   state or `item_id` for a specific item's history. Pages contain 10 items
+   by default. Set `limit` to 1–25 and pass `next_after_item_id` back as
+   `after_item_id` with the same filters. A new revision replaces the
+   previous head. Inspect the latest material with `list_team_tasks` and
+   `result_id` before sharing.
+2. Claim one pending item with `handle_team_inbox`. Copy the IDs and versions
+   from the team, task and item in the response. For example, the following
+   claims version 1 of a request on task version 4.
+
+   ```json
+   {
+     "team_id": "release-team",
+     "task_id": "guide",
+     "item_id": "edition",
+     "expected_team_version": 2,
+     "expected_task_version": 4,
+     "expected_version": 1,
+     "request_key": "claim-edition-1",
+     "resolution": { "action": "claim" }
+   }
+   ```
+
+3. Call the same tool with a fresh key, the returned item `version` as
+   `expected_version` and the current team and task versions. Choose one
+   `resolution` from the table.
+
+| Action         | Other fields inside `resolution`                                                                                                                           | Effect                                                                           |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `request_info` | `note`                                                                                                                                                     | The assignee sees the request in `list_team_tasks` under `information_requests`. |
+| `answer`       | `answer`, optional `reason`                                                                                                                                | Records the leader's signed decision. The assignee must confirm pickup.          |
+| `keep`         | Optional `note`                                                                                                                                            | Keeps material or a nonblocking request for internal reference.                  |
+| `forward`      | For a question or coordination request, supply `options` and a `brief` containing `context`, `impact` and `recommendation`. Omit both fields for material. | Places one decision or the selected result in the user's brief.                  |
+
+To supply details, call `submit_team_request` with the same `kind`, the
+`item_id`, current item and task versions, new `text` and a new key. Omit
+`options`. For material, revise the same result with `publish_team_result`.
+Both return the item to `pending`. The task's **Leader inbox** shows sources
+and activity. Opening it never claims work or marks a result read.
+
+One task can have one current user decision or pending answer handoff at a
+time. Finish that handoff before advancing another request into its place.
+Check the assignee and delivery when a result is uncertain. Only an explicit
+`dispatch_team_task` sends the assignment. Approvals and secrets stay in the
+original user-controlled channels.
+
+Optional automatic review batches fresh items while the leader is idle.
+User input takes priority. During an automatic turn, `automatic_batch` is
+true and the inbox is limited to that batch. After interruption, restart,
+a change of leader or a version conflict, list outstanding items again.
+Manual review works with automatic review off. Never resubmit an uncertain
+operation under a new key.
 
 ### Review a question
 
@@ -293,7 +360,7 @@ conversation history.
 
 在**设置 → 实验性功能 → Teams** 开启后，选择已有会话担任负责人和成员。开关默认关闭。只有用户能管理开关、成员、岗位和自动审阅设置，或标记成果已读。岗位只描述分工，不增加权限。
 
-受管会话可能在关闭期间就缓存了八个工具。开启功能不会启动模型或刷新工具。可在原会话或恢复后的会话用 `{}` 调用 `list_team_tasks`。工具缺失时先用 `get_instance_info` 核对运行版本，再参考[手动重载说明](#reload-mcp-and-plugin-configuration)。
+受管会话可能在关闭期间就缓存了十一个 Teams 工具。开启功能不会启动模型或刷新工具。可在原会话或恢复后的会话用 `{}` 调用 `list_team_tasks`。工具缺失时先用 `get_instance_info` 核对运行版本，再参考[手动重载说明](#reload-mcp-and-plugin-configuration)。
 
 ### 拆分、交办与接手
 
@@ -308,6 +375,27 @@ conversation history.
 - 只传有变化的字段。`dependencies` 和 `evidence` 分别整组替换，追加时保留仍有效的条目，清空传 `[]`。清除 `parent_task_id`、`deliverable` 或 `deferred_until` 时传 `null`。接手或完成前核对 `unmet_dependencies`。撤回证据后下游可能需要复核，系统不会自动启动或中断会话。
 - 用 `deferred_until` 记录暂缓日期，格式为 ISO 日期或含时区的时间戳。到期后仍需显式清除才能继续。
 - 上报阻塞时传 `status: "blocked"` 和 `waiting`。等用户选择可传 `{"kind":"user","reason":"首发哪个版本？","options":["中文版","双语版"]}`，选项可省略。等其他人时传 `kind: "other"`、`target` 和 `reason`。看板能回到上报轮次。其他等待解除后更新状态并传 `waiting: null`。阅读成果不会批准请求或解除阻塞。
+
+### 负责人收件箱
+
+同一任务的每个独立问题或协作请求，分别用 `submit_team_request` 提交。传入 `team_id`、`task_id`、`expected_task_version`、新的 `request_key`、`kind`（`question` 或 `collaboration`）、`text` 和可选的 `options`。正文写明背景、影响和建议。提交后保留任务状态及已有阻塞。确实无法继续时，沿用[阻塞提问](#负责人审阅问题)。普通进度只更新 `next_step`，紧急情况可用 `send_session_message` 直接联系负责人。
+
+1. **分批查收。** 负责人调用 `list_team_inbox`，可传 `{}` 或按 `team_id`、`task_id` 筛选。默认列出待查收（`pending`）、已认领（`claimed`）和等成员补充（`needs_info`）的事项。传 `state` 只查一种状态，传 `item_id` 回看单项处理记录。默认每页 10 项，`limit` 可设为 1–25。保留筛选条件，将 `next_after_item_id` 作为下一页的 `after_item_id`。同一材料只列最新版本，转交前用 `list_team_tasks` 加 `result_id` 读正文。
+2. **认领。** 用 `handle_team_inbox` 传团队、任务、事项的 ID 和对应版本，`resolution` 为 `{"action":"claim"}`。见[完整示例](#follow-up-in-the-leader-inbox)。每次只认领一项。
+3. **处理。** 再调用同一工具，使用新键、当前团队及任务版本，`expected_version` 填认领回执中的事项 `version`。按下表填写 `resolution`。
+
+| `action`       | `resolution` 内的其他字段                                                                            | 处理结果                                                                |
+| -------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `request_info` | `note`                                                                                               | 经办成员可在 `list_team_tasks` 的 `information_requests` 查看补充要求。 |
+| `answer`       | `answer` 和可选的 `reason`                                                                           | 保存负责人署名答复，等待经办成员接手。                                  |
+| `keep`         | 可选的 `note`                                                                                        | 把材料或未阻塞任务的请求留作内部参考。                                  |
+| `forward`      | 问题和协作请求须有 `options` 及含 `context`、`impact`、`recommendation` 的 `brief`。材料省略这两项。 | 只有转交的决定或筛选后的成果进入用户简报。                              |
+
+成员补充说明时，使用 `submit_team_request`，传原 `kind`、`item_id`、当前事项版本 `expected_version`、当前任务版本 `expected_task_version`、新 `text` 和新键，同时保留团队、任务 ID，省略 `options`。补充材料时用 `publish_team_result` 修订原成果。两者都把原事项恢复为待查收。展开任务详情中的「负责人收件箱」可追溯来源和处理记录，查看不会认领或标记用户已读。
+
+同一任务同时只保留一个等用户决定的问题或一份待接手的答复。处理完当前交接，再推进下一项。送达结果不明时先核对经办人和送达记录，只有明确调用 `dispatch_team_task` 才会交办。目录、账号等授权仍由用户在原入口处理。
+
+开启自动查收后，负责人空闲时合批查看新事项，用户输入优先。自动轮次的 `automatic_batch` 为 `true`，只列本批内容。中断、重启、更换负责人或发生版本冲突后，重新查收待处理项。关闭自动查收仍可手动跟进。结果不明时不要换新键重发。
 
 ### 负责人审阅问题
 
@@ -329,7 +417,7 @@ conversation history.
 经办成员用 `publish_team_result` 交付可独立使用或评审的内容。每版单独选择 `audience`。
 
 - `leader` 是新卡和修订的默认值。给负责人审阅的材料保留在任务内，不上用户首页，不计用户未读。
-- 成员只能交给团队内部。负责人通过 `list_team_tasks` 传入 `result_id` 读最新内容，再决定继续推进或转给用户。问题仍在原任务上通过 `waiting` 提出。
+- 成员只能交给团队内部。负责人通过 `list_team_tasks` 传入 `result_id` 读最新内容，再决定继续推进或转给用户。任务阻塞时仍可通过 `waiting` 提问。
 - 负责人交付自己经办的任务时可指定 `audience: "user"`，仅用于明确给用户阅读、使用或评估的成品和材料，例如[可直接使用的发布文案](#what-to-publish)。
 
 传当前任务版本 `expected_task_version`。新卡省略 `result_id` 和 `expected_version`，修订同一卡时同时传入卡片 ID 和当前**成果版本**，完整替换正文和要保留的链接。发布不会关闭任务，需要时另行更新为 `done` 或 `cancelled`。

@@ -76,7 +76,7 @@ with browser control, and persistence across gateway restarts.
 ## Managed Teams verification
 
 Pass `--teams` to the [local probe](#real-binary-local-model) to check the
-eight managed Teams tools with the installed CLI, isolated projects and the
+eight original managed Teams tools with the installed CLI, isolated projects and the
 local Responses stub. The probe enables Teams only in its temporary database.
 
 - Registration and a declined dispatch leave the member's conversation alone.
@@ -93,3 +93,5 @@ local Responses stub. The probe enables Teams only in its temporary database.
 Run `node_modules/.bin/vitest run tests/integration/managed-mcp` to check the
 managed catalog, native argument matching, actor permissions, leader dispatch
 replay, decision corrections, milestone evidence and result routing.
+The managed transport tests also cover `submit_team_request`, `list_team_inbox`
+and `handle_team_inbox`, including pagination, supplements and replay checks.
