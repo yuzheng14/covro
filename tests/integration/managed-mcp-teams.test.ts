@@ -11,6 +11,7 @@ it('preloads the Teams catalog only on the managed transport and rejects forged 
   const tools = (await managed.listTools()).tools.filter((tool) => tool.name.includes('_team_'));
   expect(tools.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name)).toEqual([
     'list_team_tasks',
+    'list_team_inbox',
   ]);
   const answer = tools.find((tool) => tool.name === 'answer_team_internal_question')!;
   expect(answer.description).toMatch(/leaders only.*internal.*never answer/i);
@@ -387,6 +388,100 @@ it('keeps Teams progress from five live members out of the leader conversation',
   expect(service.teams.status()).toMatchObject({ waitingCount: 0, unreadCount: 0 });
   expect((await call('list_team_tasks', { task_id: tasks[0]! })).structuredContent).toMatchObject({
     teams: [{ tasks: [{ status: 'blocked', waiting }] }],
+  });
+  // The same team can process two requests and select a result without a chat turn.
+  const task_id = tasks[0]!;
+  const task = { team_id, task_id };
+  const internal = { team_id, task_id: tasks[1]! };
+  const submit = await call(
+    'submit_team_request',
+    {
+      ...internal,
+      request_key: operationId(),
+      kind: 'question',
+      text: 'Private format?',
+      expected_task_version: 5,
+    },
+    members[1]!,
+  );
+  const { item_id } = submit.structuredContent as { item_id: string };
+  expect(item_id).toBeTruthy();
+  const material = blocked.inbox!.find((i) => i.kind === 'result')!;
+  const question = blocked.inbox!.find((i) => i.kind === 'question')!;
+  const firstPage = await call('list_team_inbox', { limit: 1 });
+  expect(firstPage.structuredContent).toMatchObject({
+    next_after_item_id: material.id,
+    automatic_batch: false,
+    teams: [
+      {
+        team_id,
+        team_version: 1,
+        tasks: [{ task_id, task_version: 6, items: [{ item_id: material.id, version: 1 }] }],
+      },
+    ],
+  });
+  const handle = async (
+    target: typeof task,
+    id: string,
+    taskVersion: number,
+    resolution: ToolArguments,
+  ) => {
+    const args = {
+      ...target,
+      item_id: id,
+      expected_version: 1,
+      expected_team_version: 1,
+      expected_task_version: taskVersion,
+    };
+    const take = await call('handle_team_inbox', {
+      ...args,
+      request_key: operationId(),
+      resolution: { action: 'claim' },
+    });
+    expect(take.structuredContent).toMatchObject({ version: 2 });
+    const command = { ...args, expected_version: 2, request_key: operationId(), resolution };
+    expect((await call('handle_team_inbox', command)).structuredContent).toMatchObject({
+      version: 3,
+      replayed: false,
+    });
+    expect((await call('handle_team_inbox', command)).structuredContent).toMatchObject({
+      version: 3,
+      replayed: true,
+    });
+  };
+  await handle(task, material.id, 6, { action: 'forward' });
+  expect(
+    (await call('list_team_inbox', { after_item_id: material.id, limit: 1 })).structuredContent,
+  ).toMatchObject({ next_after_item_id: question.id });
+  await handle(internal, item_id, 5, { action: 'answer', answer: 'Private choice' });
+  const brief = { context: 'Print edition', impact: 'Cover color', recommendation: 'Blue' };
+  await handle(task, question.id, 6, { action: 'forward', brief, options: ['Blue', 'Red'] });
+  const personal = await service.teams.read(user, session.threadId);
+  expect(personal).toMatchObject({
+    waitingCount: 1,
+    unreadCount: 1,
+    teams: [{ tasks: [{ waiting: { brief } }], results: [{ summary: 'Ready to share' }] }],
+  });
+  expect(JSON.stringify(personal)).not.toMatch(/Private|inbox/);
+  expect((await call('list_team_inbox')).structuredContent).toMatchObject({ teams: [] });
+  expect((await call('list_team_inbox', { item_id })).structuredContent).toMatchObject({
+    teams: [
+      {
+        tasks: [
+          {
+            decision_pending: true,
+            items: [
+              {
+                history: [
+                  { state: 'claimed' },
+                  { state: 'answered', thread_id: session.threadId, answer: 'Private choice' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
   });
   expect(codex).toMatchObject({ starts, steers });
   expect(await codex.readThread(session.threadId)).toEqual(before);
@@ -1230,4 +1325,82 @@ it('routes member questions through leader review and never answers on behalf of
   });
   expect(codex).toMatchObject({ starts, steers });
   expect(JSON.stringify(records)).not.toContain('private-');
+});
+
+it('restricts inbox writes to the managed leader and returns only targeted requests for more information', async () => {
+  const { call, assign, other, members, team_id, records, service, session } = await teamFixture();
+  const task_id = await assign(other);
+  const task = { task_id, team_id };
+  const ask = {
+    ...task,
+    request_key: operationId(),
+    kind: 'collaboration',
+    text: 'private-topic',
+    expected_task_version: 1,
+  };
+  const { item_id } = (await call('submit_team_request', ask, other)).structuredContent as {
+    item_id: string;
+  };
+  expect(item_id).toBeTruthy();
+  expect((await call('list_team_inbox', {}, other)).structuredContent).toMatchObject({
+    error: { code: 'TEAM_FORBIDDEN' },
+  });
+  expect((await call('list_team_inbox', { limit: 26 })).isError).toBe(true);
+  const take = {
+    ...task,
+    item_id,
+    expected_version: 1,
+    expected_team_version: 1,
+    expected_task_version: 1,
+    request_key: operationId(),
+    resolution: { action: 'claim' },
+  };
+  expect((await call('handle_team_inbox', take, other)).isError).toBe(true);
+  expect((await call('handle_team_inbox', { ...take, actor: session.threadId })).isError).toBe(
+    true,
+  );
+  expect((await call('handle_team_inbox', take)).structuredContent).toMatchObject({ version: 2 });
+  const info = {
+    ...take,
+    expected_version: 2,
+    request_key: operationId(),
+    resolution: { action: 'request_info', note: 'private-info' },
+  };
+  expect((await call('handle_team_inbox', info)).structuredContent).toMatchObject({ version: 3 });
+  expect((await call('handle_team_inbox', take)).structuredContent).toMatchObject({
+    error: { code: 'TEAM_VERSION_CONFLICT' },
+  });
+  expect((await call('list_team_tasks', task, other)).structuredContent).toMatchObject({
+    teams: [{ tasks: [{ information_requests: [{ item_id, note: 'private-info', version: 3 }] }] }],
+  });
+  expect(JSON.stringify(await call('list_team_tasks', {}, members[1]!))).not.toContain(
+    'private-info',
+  );
+  expect(
+    (
+      await call(
+        'submit_team_request',
+        {
+          ...ask,
+          item_id,
+          expected_version: 3,
+          request_key: operationId(),
+          text: 'private-supply',
+        },
+        other,
+      )
+    ).structuredContent,
+  ).toMatchObject({ item_id, version: 4 });
+  expect((await call('list_team_inbox', { state: 'pending' })).structuredContent).toMatchObject({
+    teams: [
+      {
+        tasks: [{ items: [{ item_id, state: 'pending', history: [{ note: 'private-supply' }] }] }],
+      },
+    ],
+  });
+  await toggleTeams(service, false);
+  expect((await call('list_team_inbox')).structuredContent).toMatchObject({
+    error: { code: 'TEAMS_DISABLED' },
+  });
+  expect(JSON.stringify(records)).not.toMatch(/private-topic|private-info|private-supply/);
 });
