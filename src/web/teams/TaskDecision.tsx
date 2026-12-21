@@ -56,7 +56,10 @@ export function Source({
   return (
     <button type="button" disabled={!available} onClick={() => source && onOpenSource(source)}>
       {preview && (
-        <strong>{preview.waiting?.brief?.recommendation ?? preview.waiting?.reason}</strong>
+        <>
+          <strong>{preview.waiting?.reason}</strong>
+          {preview.waiting?.brief && <small>{preview.waiting.brief.recommendation}</small>}
+        </>
       )}
       <span>
         {preview && preview.title + ' · '}

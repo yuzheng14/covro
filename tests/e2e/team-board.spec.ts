@@ -386,6 +386,8 @@ test('wraps long content and keeps the conclusion when copy and attachment previ
     ...team,
     results: [{ ...first, title: line, summary: line, filePath: 'release.bin', readVersion: 1 }],
   });
+  await expect(page.locator('.tb-results>button')).toBeHidden();
+  await page.locator('.tv-seen summary').click();
   await page.locator('.tb-results>button').click();
   const dialog = page.locator('.team-board-dialog');
   await dialog.getByText('Copy summary').click();
@@ -409,11 +411,11 @@ test('only two personal deliveries surface among seven cards and handoffs never 
   const { commands } = await mount(page, { ...team, results: articles });
   const inbox = page.locator('.tb-results');
   await expect(inbox.getByRole('button')).toHaveCount(2);
-  await expect(inbox).toContainText('Role guide');
-  await expect(inbox).toContainText('Launch copy');
+  await expect(inbox.getByText('Role guide')).toBeVisible();
+  await expect(inbox.getByText('Launch copy')).toBeVisible();
   await expect(page.getByText('Internal check 1', { exact: false })).not.toBeVisible();
   await page.locator('.tb-row').click();
-  await page.locator('.tb-handoffs summary').click();
+  await page.locator('.tb-handoffs[data-section=handoffs] summary').click();
   await page.locator('.tb-handoffs button').filter({ hasText: 'Internal check 1' }).click();
   const dialog = page.locator('.team-board-dialog');
   await expect(dialog.locator('.tb-summary')).toBeVisible();
@@ -441,4 +443,46 @@ test('only two personal deliveries surface among seven cards and handoffs never 
   await page.locator('.tb-back').click();
   await expect(inbox.getByRole('button')).toHaveCount(3);
   expect(commands).toHaveLength(1);
+});
+
+test('reading a public delivery never exposes internal revisions outside its task', async ({
+  page,
+}) => {
+  const old = { ...first, audience: 'leader' as const, summary: 'Internal draft' };
+  const visible = { ...first, version: 2, history: [old] };
+  const { commands } = await mount(page, { ...team, results: [visible] });
+  await page.locator('.tb-results>button').click();
+  const dialog = page.locator('.team-board-dialog');
+  await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  await expect(dialog).not.toContainText(old.summary);
+  await expect.poll(() => commands).toHaveLength(1);
+  await render(page, { ...team, results: [{ ...visible, readVersion: 2 }] });
+  await expect(dialog.locator('.tb-summary')).toHaveText(first.summary);
+  await page.keyboard.press('Escape');
+  await page.locator('.tb-row').click();
+  const personal = page.locator('[data-section=forYou]');
+  await personal.locator('summary').click();
+  await personal.getByRole('button').click();
+  await chooseSelectOption(page, dialog.getByRole('combobox'), 'Version 1');
+  await expect(dialog.locator('.tb-summary')).toHaveText(old.summary);
+  expect(commands).toEqual([expect.objectContaining({ type: 'markRead', version: 2 })]);
+});
+
+test('the same ids in another team do not inherit the tree, filter or reader', async ({ page }) => {
+  const { commands } = await mount(page, published);
+  await page.getByRole('button', { name: 'Task tree' }).click();
+  await page.getByRole('button', { name: 'Issues only' }).click();
+  await expect(page.locator('.tv-task')).toContainText('Notes');
+  await render(page, { ...team, id: 'other' });
+  await expect(page.getByRole('button', { name: 'Overview' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('.tv-tree, .tb-results, .tf-question')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Task tree' }).click();
+  await expect(page.getByRole('button', { name: 'Issues only' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  expect(commands).toEqual([]);
 });

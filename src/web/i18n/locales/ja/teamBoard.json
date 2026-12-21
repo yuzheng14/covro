@@ -115,5 +115,20 @@
   "handoffs": "チーム内の引き継ぎ（{{count}}）",
   "moveToTeam": "チーム内の引き継ぎに移動",
   "moveToInbox": "自分宛ての成果に移動",
-  "routeFailed": "変更を確認できません。更新してもう一度お試しください。"
+  "routeFailed": "変更を確認できません。更新してもう一度お試しください。",
+  "overview": "概要",
+  "tree": "タスクツリー",
+  "locateTree": "「{{title}}」をツリーで表示",
+  "onlyIssues": "問題のみ",
+  "noIssues": "問題のあるタスクはありません",
+  "issueCount": "問題 {{count}} 件",
+  "leafProgress": "完了したサブタスク {{done}} / {{total}}",
+  "readResults": "既読の成果（{{count}}）",
+  "reviewDue": "要確認",
+  "expandAll": "すべて展開",
+  "collapseAll": "すべて折りたたむ",
+  "expand": "「{{title}}」を展開",
+  "collapse": "「{{title}}」を折りたたむ",
+  "moreIssues": "ほかの問題（{{count}} 件）",
+  "tracking": "{{name}} が対応"
 }

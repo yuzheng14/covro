@@ -115,5 +115,20 @@
   "handoffs": "Team notes ({{count}})",
   "moveToTeam": "Move to team notes",
   "moveToInbox": "Show in For you",
-  "routeFailed": "Could not confirm the change. Refresh and try again."
+  "routeFailed": "Could not confirm the change. Refresh and try again.",
+  "overview": "Overview",
+  "tree": "Task tree",
+  "locateTree": "Show “{{title}}” in tree",
+  "onlyIssues": "Issues only",
+  "noIssues": "No tasks need attention",
+  "issueCount": "Issues · {{count}}",
+  "leafProgress": "Subtasks done · {{done}} / {{total}}",
+  "readResults": "Read results ({{count}})",
+  "reviewDue": "Review due",
+  "expandAll": "Expand all",
+  "collapseAll": "Collapse all",
+  "expand": "Expand “{{title}}”",
+  "collapse": "Collapse “{{title}}”",
+  "moreIssues": "More issues ({{count}})",
+  "tracking": "Follow-up by {{name}}"
 }

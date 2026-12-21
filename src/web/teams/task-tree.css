@@ -3,12 +3,6 @@
   display: flex;
   flex-direction: column;
 }
-.tb-browser > .tb-highlights:last-child {
-  margin: 12px 0 0;
-}
-.tb-browser > .tb-highlights .tf:not(:has([role='status'], [aria-expanded='true'], .tf-warning)) {
-  margin: 0;
-}
 .tb-browser > .tb-bar .button {
   color: var(--accent);
 }
@@ -68,9 +62,6 @@
 .tb-current .tb-heading strong,
 .tb-forest[data-home] .tb-row strong {
   font-size: 18px;
-}
-.tb-forest[data-home] .tb-task:not([data-finished]) .tb-row {
-  padding-block: 19px;
 }
 .tb-forest[data-home] .tb-task[data-finished] strong {
   font-size: 16px;

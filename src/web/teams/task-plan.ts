@@ -13,7 +13,9 @@ export function taskRows(tasks: TeamTask[]) {
   const rows: { task: TeamTask; depth: number; children: TeamTask[] }[] = [];
   const seen = new Set<string>();
   // A partial snapshot may omit the parent. Keep every visible task reachable exactly once.
-  for (const root of [...(children.get(undefined) ?? []), ...tasks]) {
+  const ids = new Set(tasks.map((task) => task.id));
+  const roots = tasks.filter((task) => !task.parentTaskId || !ids.has(task.parentTaskId));
+  for (const root of [...roots, ...tasks]) {
     const stack = [{ task: root, depth: 0 }];
     while (stack.length) {
       const { task, depth } = stack.pop()!;

@@ -1,0 +1,303 @@
+.tv-switch,
+.tv-tools,
+.tv-kind,
+.tv-status,
+.tv-tools button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tv-switch {
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--surface-muted);
+  gap: 0;
+}
+.tv-switch button,
+.tv-tools button,
+.tv-line button:not(.button),
+.tv-node button {
+  min-width: 0;
+  min-height: 36px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  text-align: start;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.tv-switch button,
+.tv-tools button {
+  padding: 5px 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-weight: 550;
+}
+.tv-switch button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 4px #0002;
+}
+.tv-tools {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.tv-tools button {
+  color: var(--accent);
+  padding-inline: 9px;
+}
+.tv-tools [aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+.tv-node button:hover,
+.tv-line:not(.tb-questions) button:hover,
+.tv-tools button:hover {
+  background: var(--surface-muted);
+}
+.tv-line button:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tv-switch button:focus-visible,
+.tv-line button:focus-visible,
+.tv-node button:focus-visible,
+.tv-tools button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tb-browser > .tf {
+  margin: 10px 0 0;
+}
+.tv-overview .tb-task {
+  padding-bottom: 5px;
+}
+.tb-forest.tv-overview .tb-task:not([data-finished]) .tb-row {
+  padding-block: 14px;
+}
+.tv-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border-radius: 10px;
+}
+.tv-line svg {
+  flex: none;
+}
+.tv-line .tb-results {
+  background: transparent;
+  min-width: 0;
+  flex: 1;
+}
+.tv-line button.tv-locate {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+  width: 40px;
+}
+.tv-line.tb-questions,
+.tv-line .tb-results > button,
+.tv-blocker > button:first-child {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+}
+.tv-line.tb-questions {
+  grid-template-columns: 108px minmax(0, 1fr) auto auto;
+  padding-right: 0;
+  margin-bottom: 4px;
+}
+.tv-kind {
+  font-weight: 550;
+  font-size: 13px;
+}
+.tv-copy,
+.tv-copy button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 2px;
+  width: 100%;
+}
+.tv-copy strong,
+.tv-copy small,
+.tv-copy button span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tv-copy strong {
+  font-weight: 550;
+}
+.tv-copy small,
+.tv-copy button span,
+.tv-path,
+.tv-status small {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.tv-copy button span {
+  font-size: 12px;
+}
+.tv-copy button svg {
+  display: inline;
+  vertical-align: middle;
+}
+.tv-blocker .tv-kind,
+.tv-status small {
+  color: var(--warning);
+}
+.tv-blocker > button > svg {
+  color: var(--text-secondary);
+}
+.tv-status .tv-new {
+  color: var(--accent);
+}
+.tv-seen summary {
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--accent);
+  width: fit-content;
+}
+.tv-node {
+  --step: 20px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  margin-inline-start: calc(min(5, var(--depth)) * var(--step));
+}
+.tv-node:not([data-root]) {
+  border-inline-start: 1px solid var(--border);
+}
+.tv-node[data-root]:not(:first-child) {
+  border-top: 1px solid var(--border);
+  margin-top: 5px;
+  padding-top: 5px;
+}
+.tv-node .tv-task {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px 6px 4px;
+}
+.tv-node .tv-toggle {
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+}
+.tv-node[data-branch] .tv-task > span:first-child,
+.tv-node[data-root] .tv-task > span:first-child {
+  font-weight: 600;
+}
+.tv-node[data-root] .tv-task {
+  font-size: 16px;
+  min-height: 46px;
+}
+.tv-node .tv-task:focus {
+  background: var(--accent-soft);
+}
+.tv-status {
+  justify-content: flex-end;
+  flex-shrink: 0;
+  max-width: 46%;
+  font-weight: 400;
+}
+.tv-path {
+  display: block;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-task > span {
+  min-width: 0;
+}
+.tv-path:not([data-deep]) {
+  display: none;
+}
+.tv-status .tb-state[data-state='done'] {
+  background: transparent;
+}
+@media (max-width: 600px) {
+  .tv-switch button {
+    padding-inline: 10px;
+  }
+  .tb-browser > .tb-bar {
+    flex-wrap: wrap;
+  }
+  .tv-line.tb-questions,
+  .tv-line .tb-results > button,
+  .tv-blocker > button:first-child {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 6px;
+    padding: 8px;
+  }
+  .tv-line .tv-kind {
+    grid-column: 1;
+  }
+  .tv-line .tv-copy {
+    grid-column: 1;
+  }
+  .tv-line button > svg {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .tv-line.tb-questions {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding: 2px 0 10px 10px;
+    gap: 0 4px;
+  }
+  .tv-line.tb-questions .tv-copy {
+    grid-column: 1/-1;
+    grid-row: 2;
+    padding-right: 10px;
+  }
+  .tv-line.tb-questions .button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .tv-line.tb-questions .tv-locate {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .tv-line {
+    gap: 0;
+  }
+  .tv-node {
+    --step: 10px;
+    margin-inline-start: calc(min(2, var(--depth)) * var(--step));
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+  .tv-path:not([data-deep]) {
+    display: block;
+  }
+  .tv-node .tv-task {
+    padding-inline: 2px 4px;
+  }
+  .tv-status .tb-state,
+  .tv-status small {
+    font-size: 12px;
+  }
+  .tv-switch button,
+  .tv-tools button,
+  .tv-node button,
+  .tv-line .button,
+  .tv-line button:not(.button),
+  .tv-seen summary {
+    min-height: 44px;
+  }
+  .tv-line button.tv-locate {
+    width: 44px;
+  }
+}

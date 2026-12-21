@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { ListChecks, MessageCircleQuestion } from 'lucide-react';
 import type { TeamTask } from '../../shared/teams';
 import { DecisionBrief } from './DecisionBrief';
@@ -17,7 +17,12 @@ const groups = ['questions', 'checks', 'ready', 'deferred', 'history'] as const;
 const decisionGroups = ['questions', 'pendingChanges'] as const;
 type Group = (typeof groups)[number] | 'pendingChanges';
 
-export function TeamFollowups(props: TeamBoardProps) {
+type BoardContent = (
+  data: ReturnType<typeof followups>,
+  answer: (task: TeamTask) => void,
+) => ReactNode;
+
+export function TeamFollowups(props: TeamBoardProps & { children: BoardContent }) {
   return <Followups key={props.team.id} {...props} />;
 }
 
@@ -37,7 +42,8 @@ function Followups({
   onOpenSource,
   onLocateTask,
   embedded,
-}: TeamBoardProps & { embedded?: boolean }) {
+  children,
+}: TeamBoardProps & { embedded?: boolean; children?: BoardContent }) {
   const id = useId();
   const [group, setGroup] = useState<Group>();
   const [all, setAll] = useState(false);
@@ -63,12 +69,13 @@ function Followups({
   }, [answering, routed]);
 
   // A date can pass while the board is open without any snapshot change.
+  const hasDeferred = data.rows.some((row) => row.deferred);
   useEffect(() => {
-    if (!data.deferred.length) return;
+    if (!hasDeferred) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(timer);
-  }, [data.deferred.length]);
+  }, [hasDeferred]);
 
   function renderEntry({ row, path }: { row: Followup; path: string }) {
     const question =
@@ -159,14 +166,12 @@ function Followups({
     );
   }
 
-  if (
-    !team.tasks.length ||
-    (embedded && !first && !data.pendingChanges.length && !notice && !answering)
-  )
-    return null;
+  if (!team.tasks.length) return children?.(data, setAnswering) ?? null;
+  if (embedded && !first && !data.pendingChanges.length && !notice && !answering) return null;
   return (
     <>
-      {first && (
+      {children?.(data, setAnswering)}
+      {embedded && first && (
         <section className="tb-questions tf-question">
           <h3>
             <MessageCircleQuestion size={16} aria-hidden />
