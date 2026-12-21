@@ -21,7 +21,7 @@ const limits = {
   },
 };
 const indicator = (page: Page) => page.locator('.sidebar-quota');
-const tooltip = (page: Page) => page.locator('[data-slot="tooltip-content"]');
+const tooltip = (page: Page) => page.locator('.sidebar-quota-tooltip');
 const navigationToggle = (page: Page) => page.locator('.navigation-toggle');
 
 test.beforeEach(async ({ request }) => {
@@ -92,6 +92,8 @@ test('matches account progress in both desktop states as quota windows change', 
     await expect(indicator(page)).toBeFocused();
     await expect(indicator(page)).toHaveCSS('outline-style', 'solid');
     await expect(tooltip(page)).toContainText(/7.*剩余 0%/);
+    await expect(indicator(page)).toHaveAccessibleDescription(/7.*剩余 0%/);
+    await expect(indicator(page)).not.toHaveAccessibleDescription(/剩余 0%.*剩余 0%/);
     await page.keyboard.press('Escape');
     await expect(tooltip(page)).not.toBeVisible();
     if (!expanded) await navigationToggle(page).click();
@@ -151,6 +153,8 @@ test('keeps unknown ranges, an unlimited spend cap, and lookup failure distinct'
   await expect(indicator(page)).toContainText('!');
   await expect(tooltip(page)).toContainText('刷新失败');
   await expect(tooltip(page)).not.toContainText(/USD|%/);
+  await indicator(page).click();
+  await expect(page.locator('.account-dialog [role=status]')).toContainText('刷新失败');
 });
 
 test('drops the previous quota on account, provider, and runtime changes', async ({
@@ -210,12 +214,9 @@ test('keeps settings available in the wide and mobile navigation and localizes t
   await page.setViewportSize({ width: 390, height: 844 });
   await openNavigationDrawer(page);
   await expect(indicator(page)).toHaveText('96%');
-  await indicator(page).click();
-  await expect(tooltip(page)).toContainText('剩余 96%');
-  await expect(tooltip(page)).toContainText('未报告重置时间');
-  await expect(tooltip(page)).toContainText('codex');
+  await expect(indicator(page)).toHaveAccessibleDescription(/codex.*剩余 96%.*未报告重置时间/);
   await expect(page.locator('.sidebar-settings-trigger')).toBeVisible();
-  await openSidebarSettings(page, 'account');
+  await indicator(page).locator('.quota-remaining').click();
   await expect(page.locator('.account-dialog')).toContainText('剩余 96%');
 });
 
@@ -234,20 +235,21 @@ test('a hover that opens between press and release does not consume the first cl
   await expect(tooltip(page)).toContainText('剩余 96%');
   await button.dispatchEvent('pointerup', { pointerType: 'mouse' });
   await button.dispatchEvent('click', { detail: 1 });
-  await expect(tooltip(page)).toContainText('剩余 96%');
-  await button.click();
+  await expect(page.locator('.account-dialog')).toBeVisible();
   await expect(tooltip(page)).toHaveCount(0);
 });
 
 test.describe('touch quota details', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-  test('two taps open and close the quota without hiding settings', async ({ page }) => {
+  test('one tap opens Account with no pinned hint and returns to the drawer', async ({ page }) => {
     await page.goto('/');
     await confirmCompatibility(page);
     await openNavigationDrawer(page);
     await indicator(page).tap();
-    await expect(tooltip(page)).toContainText('剩余 96%');
-    await indicator(page).tap();
+    await expect(page.locator('.account-dialog')).toContainText('剩余 96%');
+    await expect(tooltip(page)).toHaveCount(0);
+    await page.locator('.settings-heading button').tap();
+    await expect(indicator(page)).toBeFocused();
     await expect(tooltip(page)).toHaveCount(0);
     await expect(page.locator('.sidebar-settings-trigger')).toBeVisible();
   });
@@ -282,4 +284,73 @@ test('waits for a fresh account snapshot after the overview connection reconnect
     release();
   }
   await expect(rings).toHaveCount(2);
+});
+
+test('the empty ring and percentage open Account regardless of the last category and preserve the conversation', async ({
+  page,
+  request,
+}) => {
+  await controlRuntime(request, {
+    accountUsage: {
+      account,
+      limits: { rateLimits: { primary: { ...weekWindow, usedPercent: 100 } } },
+    },
+  });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const composer = page.locator('.composer-box textarea');
+  await composer.fill('[sticky-prompt] Read this conversation');
+  await page.locator('.composer-submit button').click();
+  await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  await composer.fill('Unsent follow-up');
+  const scroll = page.locator('.conversation-scroll');
+  await scroll.evaluate((el) => {
+    el.scrollTop = 100;
+  });
+  await expect(scroll).toHaveJSProperty('scrollTop', 100);
+  const thread = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+  expect(thread).toBeTruthy();
+  await openSidebarSettings(page, 'ai');
+  await page.keyboard.press('Escape');
+
+  const button = indicator(page);
+  await expect(button).toHaveAccessibleName('账户额度');
+  await expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(button).toHaveAccessibleDescription(/7.*剩余 0%/);
+  const reads: string[] = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/account/usage') reads.push(r.url());
+  });
+  for (const target of ['.quota-remaining', 'svg', 'Enter', 'Space']) {
+    if (target === 'svg') await navigationToggle(page).click();
+    if (target === 'Enter' || target === 'Space') {
+      await page.mouse.move(600, 120);
+      await page.locator('.navigation-theme').focus();
+      await page.keyboard.press('Tab');
+      await expect(button).toBeFocused();
+      await expect(tooltip(page)).toContainText('剩余 0%');
+      await page.keyboard.press(target);
+    } else {
+      await button.hover();
+      await expect(tooltip(page)).toBeVisible();
+      await button.locator(target).click();
+    }
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+    await expect(page.locator('[data-settings-category=account]')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page.locator('.account-dialog')).toContainText('额度已耗尽');
+    await expect(tooltip(page)).toHaveCount(0);
+    await expect(page.locator('.settings-content')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+    await expect(tooltip(page)).toHaveCount(0);
+    await expect(composer).toHaveValue('Unsent follow-up');
+    await expect(scroll).toHaveJSProperty('scrollTop', 100);
+    expect(await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'))).toBe(
+      thread,
+    );
+  }
+  expect(reads).toHaveLength(4);
 });

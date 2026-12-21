@@ -1,3 +1,6 @@
+.sidebar-quota-hint {
+  min-width: 0;
+}
 [data-radix-popper-content-wrapper]:has(> .sidebar-quota-tooltip),
 .sidebar-quota-tooltip {
   pointer-events: none;
