@@ -22,6 +22,9 @@ export const managedSessionToolNames = [
   'set_team_result_audience',
   'set_team_waiting_audience',
   'answer_team_internal_question',
+  'list_team_inbox',
+  'submit_team_request',
+  'handle_team_inbox',
 ] as const;
 export type ManagedSessionTool = (typeof managedSessionToolNames)[number];
 

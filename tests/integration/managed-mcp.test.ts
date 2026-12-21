@@ -471,6 +471,9 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
     'set_team_result_audience',
     'set_team_waiting_audience',
     'answer_team_internal_question',
+    'list_team_inbox',
+    'submit_team_request',
+    'handle_team_inbox',
   ]);
   const args = { prompt: 'Confidential loop prompt', interval_minutes: 60 };
   const callId = operationId();
