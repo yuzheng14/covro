@@ -70,6 +70,7 @@ test('the experiment starts off, follows the instance and preserves a pending ap
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.locator('.teams-dialog')).toHaveCount(0);
   await expect(entry).toHaveCount(0);
+  await expect(page.locator('.topbar')).toBeFocused();
   await expect(input).toHaveValue('留在这里的草稿');
   await expect(page.locator('.action-card')).toBeVisible();
   expect(commands.map((c) => c.type)).toEqual(['setEnabled']);
@@ -158,11 +159,12 @@ test('a result notice leaves the current conversation intact and only an explici
   expect(commands).toEqual([]);
 });
 
-test('returning from Teams preserves the reading position of a long session on a phone', async ({
+test('returning from Teams preserves reading and follows the visible phone entry', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 700 });
-  await mockTeams(page, { enabled: true, version: 1, unreadCount: 0, waitingCount: 0, teams: [] });
+  const snapshot = { enabled: true, version: 1, unreadCount: 0, waitingCount: 0, teams: [] };
+  await mockTeams(page, snapshot);
   await page.goto('/');
   await confirmCompatibility(page);
   const input = page.locator('.composer-box textarea');
@@ -170,6 +172,7 @@ test('returning from Teams preserves the reading position of a long session on a
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
   await input.fill('尚未发送');
+  await input.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1, 3, 'backward'));
   const scroller = page.locator('.conversation-scroll');
   const top = await scroller.evaluate((el) => {
     el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
@@ -179,8 +182,22 @@ test('returning from Teams preserves the reading position of a long session on a
   const entry = page.locator('.teams-entry:visible');
   await entry.click();
   await page.locator('.teams-back').click();
-  await expect(input).toHaveValue('尚未发送');
   await expect(entry).toBeFocused();
+  // Counts can change during the visit, replacing or hiding the original trigger.
+  for (const unreadCount of [1, 0]) {
+    await entry.press('Enter');
+    await expect(page.locator('.teams-back')).toBeFocused();
+    snapshot.version++;
+    snapshot.unreadCount = unreadCount;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('.teams-strip')).toHaveCount(unreadCount);
+    await page.keyboard.press('Escape');
+    await expect(entry).toBeFocused();
+  }
+  await expect(input).toHaveValue('尚未发送');
+  await expect(input).toHaveJSProperty('selectionStart', 1);
+  await expect(input).toHaveJSProperty('selectionEnd', 3);
+  await expect(input).toHaveJSProperty('selectionDirection', 'backward');
   expect(Math.abs((await scroller.evaluate((el) => el.scrollTop)) - top)).toBeLessThan(2);
 });
 
