@@ -159,9 +159,12 @@ test('opening an approval focuses its card and returning preserves the workspace
   await page.locator('.composer-submit button').click();
   await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
   const scroll = page.locator('.conversation-scroll');
-  await scroll.evaluate((el) => (el.scrollTop = 320));
+  // A direct scrollTop write can race the final scroll to the end of the turn.
+  await scroll.hover();
+  await page.mouse.wheel(0, await scroll.evaluate((el) => 320 - el.scrollTop));
   const latest = page.getByRole('button', { name: '回到最新内容' });
   await expect(latest).toBeVisible();
+  await expect(scroll).toHaveJSProperty('scrollTop', 320);
   await draft(page).fill('继续核对检查项');
   await draft(page).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(2, 5, 'backward'));
   const { threadId } = await start(
