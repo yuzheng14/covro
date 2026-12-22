@@ -1,3 +1,7 @@
+import { fixturePages } from './team-pages-fixture';
+import { TeamReader } from '../../src/web/teams/page-reader';
+import { PageContext } from '../../src/web/teams/pages';
+import type { TeamPageRequest, TeamPageData } from '../../src/shared/team-pages';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TeamBoard, type TeamBoardProps } from '../../src/web/teams/TeamBoard';
@@ -18,13 +22,32 @@ void i18n.changeLanguage('en');
 const host = document.querySelector('dialog')!;
 host.showModal();
 const root = createRoot(host);
-window.renderBoard = (team) =>
+let last: TeamReader | undefined;
+window.renderBoard = async (team) => {
+  const { overview, read } = fixturePages({
+    teams: [team],
+    enabled: true,
+    unreadCount: 0,
+    waitingCount: 0,
+    version: 1,
+  });
+  const reader = new TeamReader(
+    async (kind, query) => read({ kind, ...query } as TeamPageRequest) as TeamPageData[typeof kind],
+    overview.roots,
+  );
+
+  await reader.resume(last);
+  last = reader;
   root.render(
     <StrictMode>
-      <TeamBoard
-        team={team}
-        onCommand={window.boardCommand}
-        onOpenSource={window.openBoardSource}
-      />
+      <PageContext.Provider value={reader}>
+        <TeamBoard
+          overview={overview}
+          team={team}
+          onCommand={window.boardCommand}
+          onOpenSource={window.openBoardSource}
+        />
+      </PageContext.Provider>
     </StrictMode>,
   );
+};

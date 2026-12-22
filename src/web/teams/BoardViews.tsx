@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, Fragment } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -12,16 +12,16 @@ import type { TeamTask, TeamResult } from '../../shared/teams';
 import { t } from '../i18n';
 import { Button } from '../components/ui/button';
 import { label, memberName, type TeamBoardProps } from './board';
-import { type BoardView, treeRows, type Issue } from './board-view';
-import type { TaskGroup } from './task-tree';
+import type { TeamCounts, TeamNode, TeamPreview, TeamResultPreview } from '../../shared/team-pages';
+import { resultCard, usePage, PageEnd } from './pages';
 import { TaskRow, TaskState, type useTaskTree } from './TaskTree';
 import { Source } from './TaskDecision';
-import { Results } from './ResultDetails';
+import { Results, ResultList } from './ResultDetails';
 import './board-views.css';
 
 type Navigation = ReturnType<typeof useTaskTree>;
 
-function Locate({ task, nav }: { task: TeamTask; nav: Navigation }) {
+function Locate({ task, nav }: { task: Pick<TeamTask, 'id' | 'title'>; nav: Navigation }) {
   const name = label('locateTree', { title: task.title });
   return (
     <button
@@ -36,300 +36,437 @@ function Locate({ task, nav }: { task: TeamTask; nav: Navigation }) {
   );
 }
 
-function issueText(task: TeamTask, reason: Issue, view: BoardView) {
-  const edge = view.missing.get(task.id);
-  if ((reason === 'dependencies' || reason === 'needsReview') && edge) {
-    const title = view.tasks.get(edge.taskId)?.title;
-    return [title, t('teamFollowups:' + edge.milestone)].filter(Boolean).join(' · ');
-  }
-  if (reason === 'blocked' && task.waiting?.kind === 'other')
+function issueText({ task, issue, missingTitle }: TeamPreview) {
+  const edge = task.unmetDependencies?.[0];
+  if ((issue === 'dependencies' || issue === 'needsReview') && edge)
+    return [missingTitle, t('teamFollowups:' + edge.milestone)].filter(Boolean).join(' · ');
+  if (issue === 'blocked' && task.waiting?.kind === 'other')
     return [task.waiting.target, task.waiting.reason].join(' · ');
-  return label(reason);
+  return label(issue!);
 }
 
-function useOverviewSection(key: 'moreIssues' | 'readResults', rows: ReactNode[]) {
-  const id = useId();
-  const [expanded, setExpanded] = useState(false);
-  // A later batch starts closed, without resetting the other section or its focus.
-  if (expanded && !rows.length) setExpanded(false);
-  return { key, rows, id, expanded, toggle: () => setExpanded(!expanded) };
-}
-
-function OverviewExtras({ issues, read }: { issues: ReactNode[]; read: ReactNode[] }) {
-  const sections = [
-    useOverviewSection('moreIssues', issues),
-    useOverviewSection('readResults', read),
-  ].filter(({ rows }) => rows.length);
-  if (!sections.length) return null;
+type OverviewProps = TeamBoardProps & {
+  nav: Navigation;
+  answer: (task: TeamTask) => void;
+  showClosed: boolean;
+  recent?: { row: TeamResult; rootId: string };
+  onRead: (row: TeamResult, rootId: string) => void;
+};
+export function Overview(props: OverviewProps) {
+  const roots = usePage('branch', { filter: 'overview' });
+  const closed = usePage('branch', { filter: 'closed' }, props.showClosed);
+  const detached = usePage(
+    'results',
+    { filter: 'unread' },
+    !!props.nav.counts.unread && !props.nav.counts.openRoots,
+  );
+  const missing =
+    !!props.recent && !roots.data?.items.some((n) => n.task.id === props.recent?.rootId);
+  const pin = usePage('path', { taskId: props.recent?.rootId ?? '' }, missing);
+  const items = [...(roots.data?.items ?? [])];
+  if (
+    missing &&
+    pin.data?.nodes[0] &&
+    !items.some((n) => n.task.id === pin.data?.nodes[0]?.task.id)
+  )
+    items.push(pin.data.nodes[0]);
   return (
-    <div className="tv-seen">
-      {sections.map(({ key, id, expanded, rows, toggle }) => (
-        <button
-          key={key}
-          type="button"
-          data-issues={key === 'moreIssues' || undefined}
-          aria-expanded={expanded}
-          aria-controls={id}
-          onClick={toggle}
-        >
-          {label(key)}
-          <span>{rows.length}</span>
-          <ChevronDown size={14} aria-hidden />
-        </button>
+    <div className="tb-forest tv-overview" data-home>
+      {items.map((node) => (
+        <Root key={node.task.id} node={node} {...props} />
       ))}
-      {sections.map(({ key, id, expanded, rows }) => (
-        <div key={key} id={id} hidden={!expanded}>
-          {rows}
-        </div>
-      ))}
+      <PageEnd page={roots} />
+      <PageEnd page={pin} />
+
+      {props.showClosed &&
+        closed.data?.items
+          .filter((n) => !items.some((item) => item.task.id === n.task.id))
+          .map((node) => <Root key={node.task.id} node={node} {...props} />)}
+      <PageEnd page={closed} />
+      {detached.enabled && detached.data && (
+        <Results
+          {...props}
+          team={{ ...props.team, results: detached.data.items.map(resultCard) }}
+        />
+      )}
+      <PageEnd page={detached} />
     </div>
   );
 }
-
-export function Overview({
-  recent,
-  onRead,
-  nav,
-  view,
-  answer,
-  ...props
-}: TeamBoardProps & {
-  nav: Navigation;
-  view: BoardView;
-  recent?: string;
-  onRead: (id: string) => void;
-  answer: (task: TeamTask) => void;
-}) {
+function Root({ node, nav, answer, recent, onRead, ...props }: OverviewProps & { node: TeamNode }) {
   const { team, onOpenSource } = props;
-  const detached = team.results.filter((r) => r.audience === 'user' && !view.tasks.has(r.taskId));
-  if (!view.groups.length && !detached.length)
-    return team.tasks.length ? (
-      <p role="status" className="tb-empty">
-        {label('allClosed')}
-      </p>
-    ) : null;
+  const { task, counts } = node;
+  const rootTaskId = task.id;
+  const id = useId();
+  const [expanded, expand] = useState(new Set<string>());
+  const available = new Map([
+    ['moreQuestions', counts.questions - 1],
+    ['moreIssues', counts.blockers - 1],
+    ['moreFresh', counts.unread - 1],
+    ['readResults', counts.seen],
+  ]);
+  const kept = [...expanded].filter((key) => available.get(key)! > 0);
+  if (kept.length !== expanded.size) expand(new Set(kept));
+  const questionsPage = usePage(
+    'flat',
+    { filter: 'questions', rootTaskId },
+    expanded.has('moreQuestions'),
+  );
+  const issues = usePage('flat', { filter: 'blockers', rootTaskId }, expanded.has('moreIssues'));
+  const fresh = usePage('results', { filter: 'unread', rootTaskId }, expanded.has('moreFresh'));
+  const read = usePage('results', { filter: 'seen', rootTaskId }, expanded.has('readResults'));
+  const pinned =
+    recent?.rootId === task.id && node.fresh?.id !== recent.row.id ? recent.row : undefined;
+  const check = usePage('result', { resultId: pinned?.id ?? '' }, !!pinned);
+  const seen =
+    pinned && check.data?.result.audience === 'user' && check.data.result.version === pinned.version
+      ? check.data.result
+      : undefined;
+  const progress =
+    node.childCount && counts.done && !['done', 'cancelled'].includes(task.status)
+      ? label('leafProgress', { done: counts.done, total: counts.total })
+      : undefined;
   return (
-    <Results {...props}>
-      {(open) => {
-        function delivery(row: TeamResult, task?: TeamTask) {
-          const unread = row.version > row.readVersion;
-          return (
-            <div className="tv-line tv-delivery" key={row.id}>
-              <div className="tb-results">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (unread) onRead(row.id);
-                    open(row);
-                  }}
-                >
+    <TaskRow
+      row={{ ...node, depth: 0 }}
+      locate={nav.locate}
+      register={nav.register}
+      progress={progress}
+      deferred={!!task.deferredUntil && !node.issue}
+    >
+      <ResultList {...props}>
+        {(open) => {
+          function delivery(preview: TeamResultPreview) {
+            const row = resultCard(preview);
+            const task = { id: row.taskId, title: preview.path?.at(-1)?.title ?? row.title };
+            const unread = row.version > row.readVersion;
+            return (
+              <div className="tv-line tv-delivery" key={row.id}>
+                <div className="tb-results">
+                  <button
+                    type="button"
+                    data-result-id={row.id}
+                    onClick={() => {
+                      if (unread) onRead(row, rootTaskId);
+                      open(row);
+                    }}
+                  >
+                    <span className="tv-kind">
+                      <Files size={16} aria-hidden />
+                      {label(unread ? 'newResults' : 'forYou')}
+                    </span>
+                    <span className="tv-copy">
+                      <strong>{row.title}</strong>
+                    </span>
+                    <ChevronRight size={16} aria-hidden />
+                  </button>
+                </div>
+                <Locate task={task} nav={nav} />
+              </div>
+            );
+          }
+          function blocker(preview: TeamPreview) {
+            const { task, issue: reason } = preview;
+            const internal = reason === 'awaitLeader';
+            const id = internal ? team.leaderThreadId : task.assigneeThreadId;
+            const owner = memberName(team, id);
+            const tracking = team.members.some((m) => m.threadId === id && m.available)
+              ? label('tracking', { name: owner })
+              : owner;
+            return (
+              <div className="tv-line tv-blocker" key={task.id}>
+                <button type="button" onClick={() => nav.locate(task.id)}>
                   <span className="tv-kind">
-                    <Files size={16} aria-hidden />
-                    {label(unread ? 'newResults' : 'forYou')}
+                    <CirclePause size={16} aria-hidden />
+                    {label(reason === 'blocked' ? 'blocked' : 'waitingTasks')}
                   </span>
                   <span className="tv-copy">
-                    <strong>{row.title}</strong>
-                    <small>{row.summary.trim().split('\n', 1)[0]}</small>
+                    <strong>{issueText(preview)}</strong>
+                    <small>
+                      {task.title}
+                      {reason !== 'unassigned' && reason !== 'unavailable' && ' · ' + tracking}
+                    </small>
                   </span>
                   <ChevronRight size={16} aria-hidden />
                 </button>
+                <Locate task={task} nav={nav} />
               </div>
-              {task && <Locate task={task} nav={nav} />}
-            </div>
-          );
-        }
-        function blocker({ task, reason }: { task: TeamTask; reason: Issue }) {
-          const internal = reason === 'awaitLeader';
-          const id = internal ? team.leaderThreadId : task.assigneeThreadId;
-          const owner = memberName(team, id);
-          const tracking = team.members.some((m) => m.threadId === id && m.available)
-            ? label('tracking', { name: owner })
-            : owner;
-          return (
-            <div className="tv-line tv-blocker" key={task.id}>
-              <button type="button" onClick={() => nav.locate(task.id)}>
+            );
+          }
+
+          function question({ task }: TeamPreview) {
+            return (
+              <section className="tv-line tb-questions tf-question" key={task.id}>
                 <span className="tv-kind">
-                  <CirclePause size={16} aria-hidden />
-                  {label(reason === 'blocked' ? 'blocked' : 'waitingTasks')}
+                  <MessageCircleQuestion size={16} aria-hidden />
+                  {label('questions')}
                 </span>
-                <span className="tv-copy">
-                  <strong>{issueText(task, reason, view)}</strong>
-                  <small>
-                    {task.title}
-                    {reason !== 'unassigned' && reason !== 'unavailable' && ' · ' + tracking}
-                  </small>
-                </span>
-                <ChevronRight size={16} aria-hidden />
-              </button>
-              <Locate task={task} nav={nav} />
-            </div>
+                <div className="tv-copy">
+                  <Source
+                    team={team}
+                    source={task.waiting?.source ?? task.source}
+                    kind={task.waiting?.source ? 'question' : undefined}
+                    onOpenSource={onOpenSource}
+                    preview={task}
+                  />
+                </div>
+                <Button variant="secondary" size="sm" onClick={() => answer(task)}>
+                  {t('teamFollowups:answer')}
+                </Button>
+                <Locate task={task} nav={nav} />
+              </section>
+            );
+          }
+          const sections = [
+            {
+              key: 'moreQuestions',
+              count: counts.questions - 1,
+              page: questionsPage,
+              rows: () =>
+                questionsPage.data?.items
+                  .filter((n) => n.task.id !== node.question?.task.id)
+                  .map(question),
+            },
+            {
+              key: 'moreIssues',
+              count: counts.blockers - 1,
+              page: issues,
+              rows: () =>
+                issues.data?.items.filter((n) => n.task.id !== node.blocker?.task.id).map(blocker),
+            },
+            {
+              key: 'moreFresh',
+              count: counts.unread - 1,
+              page: fresh,
+              rows: () => fresh.data?.items.filter((r) => r.id !== node.fresh?.id).map(delivery),
+            },
+            {
+              key: 'readResults',
+              count: counts.seen - Number(!!seen),
+              page: read,
+              rows: () => read.data?.items.filter((row) => row.id !== seen?.id).map(delivery),
+            },
+          ] as const;
+          return (
+            <>
+              {node.question && question(node.question)}
+              {node.blocker && blocker(node.blocker)}
+              {node.fresh && delivery(node.fresh)}
+              {seen && delivery(seen)}
+              <div className="tv-seen">
+                {sections.map(
+                  ({ key, count }) =>
+                    count > 0 && (
+                      <button
+                        key={key}
+                        type="button"
+                        data-issues={key === 'moreIssues' || undefined}
+                        aria-expanded={expanded.has(key)}
+                        aria-controls={id + key}
+                        onClick={() => {
+                          const next = new Set(expanded);
+                          if (!next.delete(key)) next.add(key);
+                          expand(next);
+                        }}
+                      >
+                        {label(key)}
+                        <span>{count}</span>
+                        <ChevronDown size={14} aria-hidden />
+                      </button>
+                    ),
+                )}
+                {sections.map(
+                  ({ key, count, page, rows }) =>
+                    count > 0 && (
+                      <div key={key} hidden={!expanded.has(key)} id={id + key}>
+                        {expanded.has(key) && rows()}
+                        <PageEnd page={page} />
+                      </div>
+                    ),
+                )}
+              </div>
+            </>
           );
-        }
-        return (
-          <div className="tb-forest tv-overview" data-home>
-            {view.groups
-              .toSorted((a, b) => a.priority - b.priority)
-              .map(({ group, questions, blockers, fresh, seen: read }) => {
-                const visible = [...fresh, ...read.filter((row) => row.id === recent)];
-                const seen = read.filter((row) => row.id !== recent);
-                const done = group.groups.done.length;
-                const progress =
-                  group.rows.length > 1 &&
-                  done &&
-                  group.root.status !== 'done' &&
-                  group.root.status !== 'cancelled'
-                    ? label('leafProgress', { done, total: group.total })
-                    : undefined;
-                return (
-                  <TaskRow
-                    key={group.root.id}
-                    row={group.rows[0]!}
-                    locate={nav.locate}
-                    register={nav.register}
-                    progress={progress}
-                    deferred={!!group.root.deferredUntil && !view.issues.has(group.root.id)}
-                  >
-                    {questions.map((task) => (
-                      <section className="tv-line tb-questions tf-question" key={task.id}>
-                        <span className="tv-kind">
-                          <MessageCircleQuestion size={16} aria-hidden />
-                          {label('questions')}
-                        </span>
-                        <div className="tv-copy">
-                          <Source
-                            team={team}
-                            source={task.waiting?.source ?? task.source}
-                            kind={task.waiting?.source ? 'question' : undefined}
-                            onOpenSource={onOpenSource}
-                            preview={task}
-                          />
-                        </div>
-                        <Button variant="secondary" size="sm" onClick={() => answer(task)}>
-                          {t('teamFollowups:answer')}
-                        </Button>
-                        <Locate task={task} nav={nav} />
-                      </section>
-                    ))}
-                    {blockers.slice(0, 1).map(blocker)}
-                    {visible.map((row) => delivery(row, view.tasks.get(row.taskId)))}
-                    <OverviewExtras
-                      issues={blockers.slice(1).map(blocker)}
-                      read={seen.map((row) => delivery(row, view.tasks.get(row.taskId)))}
-                    />
-                  </TaskRow>
-                );
-              })}
-            {detached.map((row) => delivery(row))}
-          </div>
-        );
-      }}
-    </Results>
+        }}
+      </ResultList>
+    </TaskRow>
   );
 }
 
-export function FullTree({
-  nav,
-  view,
-  forest,
-}: {
-  nav: Navigation;
-  view: BoardView;
-  forest: TaskGroup[];
-}) {
-  const { onlyIssues, collapsed, collapse } = nav;
-  const filter = onlyIssues ? view.counts : undefined;
-  const rows = treeRows(forest, collapsed, filter);
-  const branches = rows.filter((row) => row.branch);
-  const expand = branches.some((row) => collapsed.has(row.task.id));
-  function toggle(id: string) {
-    const next = new Set(collapsed);
-    if (!next.delete(id)) next.add(id);
-    collapse(next);
-  }
+export function FullTree({ nav }: { nav: Navigation }) {
   return (
     <>
       <div className="tv-tools">
-        <button type="button" onClick={nav.filter} aria-pressed={onlyIssues}>
+        <button type="button" onClick={nav.filter} aria-pressed={nav.onlyIssues}>
           <SlidersHorizontal size={15} aria-hidden />
           {label('onlyIssues')}
         </button>
-        {!!branches.length && (
-          <button
-            type="button"
-            onClick={() =>
-              collapse(expand ? new Set() : new Set(branches.map((row) => row.task.id)))
-            }
-          >
-            {label(expand ? 'expandAll' : 'collapseAll')}
-          </button>
-        )}
+        <button type="button" onClick={() => nav.setAll(nav.expandAll)}>
+          {label(nav.expandAll ? 'expandAll' : 'collapseAll')}
+        </button>
       </div>
-      {!rows.length ? (
+      <PageEnd page={nav.path} />
+      {nav.onlyIssues && !nav.counts.issues ? (
         <p role="status" className="tb-empty">
           {label('noIssues')}
         </p>
       ) : (
         <div className="tb-forest tv-tree">
-          {rows.map(({ task, depth, branch, parent }) => {
-            const closed = collapsed.has(task.id);
-            const Arrow = closed ? ChevronRight : ChevronDown;
-            const reason = view.issues.get(task.id);
-            const descendants = (view.counts.get(task.id) ?? 0) - Number(!!reason);
-            const special =
-              reason && !['blocked', 'questions', 'awaitLeader', 'unassigned'].includes(reason);
-            return (
-              <div
-                className="tv-node"
-                key={task.id}
-                data-branch={branch || undefined}
-                data-root={!depth || undefined}
-                style={{ '--depth': depth } as React.CSSProperties}
-              >
-                {branch && (
-                  <button
-                    type="button"
-                    className="tv-toggle"
-                    aria-expanded={!closed}
-                    aria-label={label(closed ? 'expand' : 'collapse', { title: task.title })}
-                    onClick={() => toggle(task.id)}
-                  >
-                    <Arrow size={16} aria-hidden />
-                  </button>
-                )}
-                <button
-                  className="tv-task"
-                  type="button"
-                  ref={(el) => nav.register(task.id, el)}
-                  onClick={() => nav.locate(task.id)}
-                >
-                  <span>
-                    {depth >= 3 && (
-                      <small className="tv-path" data-deep={depth >= 6 || undefined}>
-                        … / {parent?.title}
-                      </small>
-                    )}
-                    {task.title}
-                  </span>
-                  <span className="tv-status">
-                    {closed && branch && descendants > 0 && (
-                      <small>{label('issueCount', { count: descendants })}</small>
-                    )}
-                    {view.unread.has(task.id) && (
-                      <small className="tv-new">{label('newResults')}</small>
-                    )}
-                    {special && <small>{issueText(task, reason, view)}</small>}
-                    {task.deferredUntil && !reason ? (
-                      <small>{label('deferDate', { date: task.deferredUntil })}</small>
-                    ) : (
-                      <TaskState task={task} />
-                    )}
-                  </span>
-                </button>
-              </div>
-            );
-          })}
+          <Branch nav={nav} depth={0} />
         </div>
       )}
     </>
+  );
+}
+
+function Branch({ nav, parent, depth }: { nav: Navigation; parent?: TeamTask; depth: number }) {
+  const page = usePage('branch', {
+    parentTaskId: parent?.id,
+    filter: nav.onlyIssues ? 'issues' : 'all',
+  });
+  const items = page.data?.items ?? [];
+  // A cross-page jump pins just its ancestor chain until normal paging reaches it.
+  const pin = nav.nodes[depth];
+  const rows =
+    pin &&
+    pin.task.parentTaskId === parent?.id &&
+    (!nav.onlyIssues || pin.counts.issues) &&
+    !items.some((n) => n.task.id === pin.task.id)
+      ? [...items, pin]
+      : items;
+  return (
+    <>
+      {!depth && page.data && !rows.length && (
+        <p role="status" className="tb-empty">
+          {label('noIssues')}
+        </p>
+      )}
+      {rows.map((node) => {
+        const { task, issue: reason } = node;
+        const branch = (nav.onlyIssues ? node.issueChildCount : node.childCount) > 0;
+        const closed = !nav.expanded(node);
+        const Arrow = closed ? ChevronRight : ChevronDown;
+        const descendants = node.counts.issues - Number(!!reason);
+        const special =
+          reason && !['blocked', 'questions', 'awaitLeader', 'unassigned'].includes(reason);
+        return (
+          <Fragment key={task.id}>
+            <div
+              className="tv-node"
+              key={task.id}
+              data-branch={branch || undefined}
+              data-root={!depth || undefined}
+              style={{ '--depth': depth } as React.CSSProperties}
+            >
+              {branch && (
+                <button
+                  type="button"
+                  className="tv-toggle"
+                  aria-expanded={!closed}
+                  aria-label={label(closed ? 'expand' : 'collapse', { title: task.title })}
+                  onClick={() => nav.toggle(task.id)}
+                >
+                  <Arrow size={16} aria-hidden />
+                </button>
+              )}
+              <button
+                className="tv-task"
+                type="button"
+                ref={(el) => nav.register(task.id, el)}
+                onClick={() => nav.locate(task.id)}
+              >
+                <span>
+                  {depth >= 3 && (
+                    <small className="tv-path" data-deep={depth >= 6 || undefined}>
+                      … / {parent?.title}
+                    </small>
+                  )}
+                  {task.title}
+                </span>
+                <span className="tv-status">
+                  {closed && branch && descendants > 0 && (
+                    <small>{label('issueCount', { count: descendants })}</small>
+                  )}
+                  {node.unread && <small className="tv-new">{label('newResults')}</small>}
+                  {special && <small>{issueText(node)}</small>}
+                  {task.deferredUntil && !reason ? (
+                    <small>{label('deferDate', { date: task.deferredUntil })}</small>
+                  ) : (
+                    <TaskState task={task} />
+                  )}
+                </span>
+              </button>
+            </div>
+
+            {branch && !closed && <Branch parent={task} depth={depth + 1} nav={nav} />}
+          </Fragment>
+        );
+      })}
+      <PageEnd page={page} title={parent?.title} />
+    </>
+  );
+}
+
+// Keep cross-page attention reachable even when every root on page one
+// belongs to a different category. These queries never open a result.
+export function Attention({ counts, nav }: { counts: TeamCounts; nav: Navigation }) {
+  const [filter, select] = useState<'questions' | 'blockers' | 'unread'>();
+  const tasks = usePage(
+    'flat',
+    { filter: filter === 'questions' ? 'questions' : 'blockers' },
+    !!filter && filter !== 'unread',
+  );
+  const results = usePage('results', { filter: 'unread' }, filter === 'unread');
+  const rows =
+    filter === 'unread'
+      ? results.data?.items.map((row) => ({
+          id: row.id,
+          taskId: row.taskId,
+          title: row.title,
+          path: row.path,
+        }))
+      : tasks.data?.items.map(({ task, path, issue }) => ({
+          id: task.id,
+          taskId: task.id,
+          title: issue === 'awaitLeader' ? label(issue) : (task.waiting?.reason ?? task.title),
+          path,
+        }));
+  return (
+    <div className="tb-metrics tv-attention">
+      {counts.total > 0 && (
+        <span>{label('progress', { done: counts.done, total: counts.total })}</span>
+      )}
+      {(['questions', 'blockers', 'unread'] as const).map(
+        (key) =>
+          counts[key] > 0 && (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={key === filter}
+              onClick={() => select(key === filter ? undefined : key)}
+            >
+              {key === 'blockers' ? (
+                label('issueCount', { count: counts.blockers })
+              ) : (
+                <>
+                  {label(key === 'questions' ? 'questions' : 'newResults')} <b>{counts[key]}</b>
+                </>
+              )}
+            </button>
+          ),
+      )}
+      {filter && (
+        <div className="tb-matches">
+          {rows?.map((row) => (
+            <button key={row.id} type="button" onClick={() => nav.showTree(row.taskId)}>
+              <span>{row.path?.map((t) => t.title).join(' / ')}</span>
+              <b>{row.title}</b>
+              <ListTree size={15} aria-hidden />
+            </button>
+          ))}
+          <PageEnd page={filter === 'unread' ? results : tasks} />
+        </div>
+      )}
+    </div>
   );
 }

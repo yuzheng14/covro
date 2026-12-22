@@ -1,11 +1,12 @@
+import { PageContext, PageEnd } from './pages';
 import { useState, type ReactNode } from 'react';
 import { ChevronRight, Inbox } from 'lucide-react';
 import type { TeamSource } from '../../shared/teams';
 import { isUserWaiting } from '../../shared/teams';
 import { Button } from '../components/ui/button';
-import { t } from '../i18n';
+import { t, formatNumber } from '../i18n';
 import { BoardDialog } from './BoardDialog';
-import { Results } from './ResultDetails';
+import { Results, ResultHost } from './ResultDetails';
 import { TeamDecisions } from './TeamFollowups';
 import type { Teams } from './useTeams';
 
@@ -53,6 +54,15 @@ export function LeaderInbox({
       (team.results.some((r) => r.audience === 'user') ||
         team.tasks.some((task) => isUserWaiting(task.waiting) || task.decisionPending)),
   );
+  // Dispatch labels can be outside the page. Only actionable rows count.
+  const loaded =
+    list?.reduce(
+      (sum, team) =>
+        sum +
+        team.results.length +
+        team.tasks.filter((task) => isUserWaiting(task.waiting) || task.decisionPending).length,
+      0,
+    ) ?? 0;
   async function open(teamId: string, source: TeamSource) {
     setUnavailable(false);
     const fresh = await client.refresh();
@@ -99,13 +109,33 @@ export function LeaderInbox({
           return (
             <section key={team.id}>
               <h3>{team.name}</h3>
-              <TeamDecisions {...props} />
+              <PageContext.Provider value={client.reader(team.id)}>
+                <TeamDecisions {...props} />
+              </PageContext.Provider>
               <div className="tb-highlights">
-                <Results {...props} />
+                <PageContext.Provider value={client.reader(team.id)}>
+                  <ResultHost {...props}>
+                    <Results {...props} />
+                  </ResultHost>
+                </PageContext.Provider>
               </div>
             </section>
           );
         })}
+        <PageEnd
+          title={
+            snapshot?.total
+              ? formatNumber(loaded) + ' / ' + formatNumber(snapshot.total)
+              : undefined
+          }
+          page={{
+            enabled: !!teams.nextCursor,
+            load: client.moreBrief,
+            data: { nextCursor: teams.nextCursor },
+            loading: teams.loadingMore,
+            failed: teams.moreFailed,
+          }}
+        />
       </div>
     </BoardDialog>
   );

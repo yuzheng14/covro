@@ -475,6 +475,7 @@ test('only two personal deliveries surface among seven cards and handoffs never 
   const articles = [...notes, first, { ...first, id: 'roles', title: 'Role guide' }];
   const { commands } = await mount(page, { ...team, results: articles });
   const inbox = page.locator('.tb-results');
+  await page.getByRole('button', { name: 'More new results 1' }).click();
   await expect(inbox.getByRole('button')).toHaveCount(2);
   await expect(inbox.getByText('Role guide')).toBeVisible();
   await expect(inbox.getByText('Launch copy')).toBeVisible();
@@ -506,6 +507,7 @@ test('only two personal deliveries surface among seven cards and handoffs never 
   });
   await expect(dialog).toHaveCount(0);
   await page.locator('.tb-back').click();
+  await page.getByRole('button', { name: 'More new results 2' }).click();
   await expect(inbox.getByRole('button')).toHaveCount(3);
   expect(commands).toHaveLength(1);
 });
@@ -528,6 +530,7 @@ test('reading a public delivery never exposes internal revisions outside its tas
   const personal = page.locator('[data-section=forYou]');
   await personal.locator('summary').click();
   await personal.getByRole('button').click();
+  await dialog.getByRole('button', { name: 'Earlier versions' }).click();
   await chooseSelectOption(page, dialog.getByRole('combobox'), 'Version 1');
   await expect(dialog.locator('.tb-summary')).toHaveText(old.summary);
   expect(commands).toEqual([expect.objectContaining({ type: 'markRead', version: 2 })]);
