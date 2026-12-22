@@ -158,7 +158,9 @@ function MessageBody({ item, pending }: { item: ItemView; pending: boolean }) {
             <AttachmentImage
               key={index}
               dataUrl={image}
-              label={t('conversation:sent_image', { v0: index + 1 })}
+              label={t(pending ? 'common:image_number' : 'conversation:sent_image', {
+                v0: index + 1,
+              })}
             />
           ))}
         </div>

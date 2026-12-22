@@ -328,11 +328,13 @@ test('closing an edited attachment keeps the failed message in edit mode', async
   );
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   const failed = page.locator('.failed-message');
+  await expect(failed.getByRole('button', { name: '预览图片：图片 1', exact: true })).toBeVisible();
   await failed.getByRole('button', { name: '编辑消息' }).click();
   const editor = failed.locator('textarea');
   await editor.fill('继续编辑');
   const thumbnail = failed.locator('.attachment-image-open');
   await thumbnail.press('Enter');
+  await expect(viewer(page).getByRole('heading')).toHaveText('图片 1');
   await expect(viewport(page)).toHaveCSS('touch-action', 'none');
   await doubleTap(page, 195, 400);
   await expect(zoom(page)).toHaveText('200%');

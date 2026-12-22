@@ -49,6 +49,7 @@
   "service_settings": "服务配置",
   "authentication_mode": "认证模式",
   "image": "图片",
+  "image_number": "图片 {{v0}}",
   "preview_image": "预览图片：{{v0}}",
   "permission_details": "权限详情",
   "not_reported": "未报告",

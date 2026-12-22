@@ -167,7 +167,7 @@ export function FailedMessageActions({
           {!!edit.images?.length && (
             <div className="failed-images">
               {edit.images.map((src, index) => {
-                const name = t('conversation:sent_image', { v0: index + 1 });
+                const name = t('common:image_number', { v0: index + 1 });
                 return (
                   <div key={index}>
                     <AttachmentImage dataUrl={src} label={name} />
