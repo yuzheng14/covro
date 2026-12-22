@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -20,7 +21,9 @@ import { maxZoom, minZoom, useImageViewport } from '../hooks/useImageViewport';
 import './image-viewer.css';
 import { useFilePreview } from './FilePreviewProvider';
 
-type ImageSource = { path: string; url?: never } | { url: string; path?: never };
+type LinkedImage = { path: string; url?: never } | { url: string; path?: never };
+type ImageSource =
+  (LinkedImage & { dataUrl?: never }) | { dataUrl: string; path?: never; url?: never };
 type ImageTarget = ImageSource & {
   label: string;
 };
@@ -43,7 +46,7 @@ function ScopedImagePreviewProvider({
   threadId?: string;
   children: ReactNode;
 }) {
-  const [target, setTarget] = useState<ImageTarget>();
+  const [target, setTarget] = useState<ImageTarget & { trigger: HTMLElement }>();
   const { closeMedia } = useFilePreview();
   const epoch = useContext(ImagePreviewEpoch);
   const cache = useMemo(
@@ -57,11 +60,10 @@ function ScopedImagePreviewProvider({
       threadId,
       cache,
       open: (image: ImageTarget, trigger: HTMLElement) => {
-        // Safari does not always focus tapped buttons. Give the dialog a return target.
-        trigger.focus({ preventScroll: true });
         // The image dialog is independent of the file panel. Stop media but keep a parent document open.
         closeMedia();
-        setTarget(image);
+        // WebKit can leave focus on the page body when a thumbnail is tapped.
+        setTarget({ ...image, trigger });
       },
     }),
     [threadId, cache, closeMedia],
@@ -69,10 +71,11 @@ function ScopedImagePreviewProvider({
   return (
     <ImageContext value={context}>
       {children}
-      {target && (target.url || threadId) && (
+      {target && (target.url || target.dataUrl || threadId) && (
         <ImagePreviewDialog
-          key={target.url || target.path}
+          key={target.url ?? target.path ?? target.label}
           target={target}
+          trigger={target.trigger}
           onClose={() => setTarget(undefined)}
         />
       )}
@@ -84,7 +87,8 @@ export function useImagePreview() {
   return useContext(ImageContext);
 }
 
-function useImage({ path, url: remoteUrl }: ImageSource) {
+function useImage({ path, url, dataUrl }: ImageSource) {
+  const direct = dataUrl ?? url;
   const { cache } = useImagePreview();
   const subscribe = useCallback(
     (listener: () => void) => (cache && path ? cache.subscribe(path, listener) : () => {}),
@@ -95,16 +99,16 @@ function useImage({ path, url: remoteUrl }: ImageSource) {
     [cache, path],
   );
   const local = useSyncExternalStore(subscribe, snapshot, () => emptyImageState);
-  const [state, setState] = useState<ImageState>(() => ({ src: remoteUrl }));
+  const [state, setState] = useState<ImageState>(() => ({ src: direct }));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (remoteUrl) {
-      setState({ src: remoteUrl });
+    if (direct) {
+      setState({ src: direct });
       return;
     }
     if (cache && path) void cache.load(path);
-  }, [cache, path, remoteUrl, attempt]);
-  const image = remoteUrl ? state : local;
+  }, [cache, path, direct, attempt]);
+  const image = direct ? state : local;
   return {
     ...image,
     retry: () => {
@@ -116,7 +120,7 @@ function useImage({ path, url: remoteUrl }: ImageSource) {
       setAttempt((value) => value + 1);
     },
     fail: () => {
-      const error = remoteUrl
+      const error = url
         ? t('preview:image_failed_to_load_it_may_have_expired')
         : t('preview:cannot_decode_image_the_file_may_be_damaged');
       if (cache && path) cache.fail(path, image.src, error);
@@ -161,7 +165,7 @@ function ReplyImage({
   title,
   interactive = true,
 }: {
-  source: ImageSource;
+  source: LinkedImage;
   alt?: string;
   title?: string;
   interactive?: boolean;
@@ -238,22 +242,43 @@ export function RemoteImage({ src, ...props }: ImageProps & { src: string }) {
   return <ReplyImage source={{ url: src }} {...props} />;
 }
 
-function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose: () => void }) {
+/** Sent and unsent images already have bytes. Never expose them as a link or path. */
+export function AttachmentImage({ dataUrl, label }: { dataUrl: string; label: string }) {
+  const { open } = useImagePreview();
+  return (
+    <button
+      type="button"
+      className="attachment-image-open"
+      aria-label={t('common:preview_image', { v0: label })}
+      onClick={(event) => open({ dataUrl, label }, event.currentTarget)}
+    >
+      <img src={dataUrl} alt={label} loading="lazy" />
+    </button>
+  );
+}
+
+function ImagePreviewDialog({
+  target,
+  trigger,
+  onClose,
+}: {
+  target: ImageTarget;
+  trigger: HTMLElement;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const image = useImage(target);
   const { viewport, natural, setNatural, loaded, zoom, changeZoom, imageStyle, handlers } =
     useImageViewport(image.src);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
-    const trigger = document.activeElement;
     element?.showModal();
     return () => {
       element?.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected)
-        trigger.focus({ preventScroll: true });
+      if (trigger.isConnected) trigger.focus({ preventScroll: true });
     };
-  }, []);
+  }, [trigger]);
   return (
     <dialog
       ref={dialog}
@@ -305,7 +330,7 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
         {image.error ? (
           <ImageError
             error={displayMessage(image.error)}
-            path={target.url ?? target.path}
+            path={target.url ?? target.path ?? target.label}
             retry={image.retry}
             url={target.url}
           />
@@ -356,7 +381,7 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
         </Button>
         <span className="image-preview-shortcuts">{t('preview:to_zoom_esc_to_close')}</span>
       </div>
-      {!image.error && (
+      {!image.error && !target.dataUrl && (
         <p className="image-preview-path">
           <span>
             {target.url ? t('preview:original_image_link') : t('preview:original_path_2')}

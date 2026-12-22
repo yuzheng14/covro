@@ -2478,7 +2478,11 @@ html.composer-resizing * {
   white-space: nowrap;
   font-size: 10px;
 }
-.composer-images button {
+.composer-images .attachment-image-open {
+  width: 100%;
+  outline-offset: -3px;
+}
+.composer-images .button {
   position: absolute;
   top: 3px;
   right: 3px;

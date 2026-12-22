@@ -5,6 +5,7 @@ import { hasSkillToken } from '../../shared/skills';
 import { t } from '../i18n';
 import { editBindings } from '../lib/input-references';
 import { Button } from './ui/button';
+import { AttachmentImage } from './ImagePreview';
 import { ControlHint } from './ControlHint';
 import './failed-message.css';
 
@@ -169,7 +170,7 @@ export function FailedMessageActions({
                 const name = t('conversation:sent_image', { v0: index + 1 });
                 return (
                   <div key={index}>
-                    <img src={src} alt={name} />
+                    <AttachmentImage dataUrl={src} label={name} />
                     {remove(name, () =>
                       setEdit({ ...edit, images: edit.images?.filter((_, i) => i !== index) }),
                     )}

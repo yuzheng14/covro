@@ -45,6 +45,7 @@ import {
   type DraftMedia,
 } from '../lib/media-attachments';
 import { useDraftMedia } from '../hooks/useDraftMedia';
+import { AttachmentImage, ImagePreviewProvider } from './ImagePreview';
 import { DraftMediaChip } from './MediaAttachments';
 import { IMAGE_TYPES } from '../../shared/images';
 
@@ -869,46 +870,51 @@ export function Composer(props: Props) {
           </div>
         ) : null}
         {images.length > 0 && (
-          <ul className="composer-images" aria-label={t('composer:images_to_send')}>
-            {images.map((image, index) => (
-              <li key={image.id}>
-                {image.dataUrl ? (
-                  <img src={image.dataUrl} alt={t('composer:image_to_send', { v0: index + 1 })} />
-                ) : image.failed ? (
-                  <button
-                    type="button"
-                    className="composer-image-retry"
+          <ImagePreviewProvider key={key}>
+            <ul className="composer-images" aria-label={t('composer:images_to_send')}>
+              {images.map((image, index) => (
+                <li key={image.id}>
+                  {image.dataUrl ? (
+                    <AttachmentImage
+                      dataUrl={image.dataUrl}
+                      label={t('composer:image_to_send', { v0: index + 1 })}
+                    />
+                  ) : image.failed ? (
+                    <button
+                      type="button"
+                      className="composer-image-retry"
+                      onClick={() => {
+                        const file = imageFiles.current.get(image.id);
+                        if (file) loadImage(key, image.id, file);
+                      }}
+                    >
+                      {t('composer:retry_image')}
+                    </button>
+                  ) : (
+                    <span role="status">{t('common:loading_2')}</span>
+                  )}
+                  <ControlHint asChild content={image.name}>
+                    <span className="composer-image-name">{image.name}</span>
+                  </ControlHint>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label={t('composer:remove_image', { v0: index + 1 })}
                     onClick={() => {
-                      const file = imageFiles.current.get(image.id);
-                      if (file) loadImage(key, image.id, file);
+                      imageFiles.current.delete(image.id);
+                      updateDraft(key, (previous) => ({
+                        ...previous,
+                        error: undefined,
+                        images: previous.images.filter((entry) => entry.id !== image.id),
+                      }));
                     }}
                   >
-                    {t('composer:retry_image')}
-                  </button>
-                ) : (
-                  <span role="status">{t('common:loading_2')}</span>
-                )}
-                <ControlHint asChild content={image.name}>
-                  <span className="composer-image-name">{image.name}</span>
-                </ControlHint>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  aria-label={t('composer:remove_image', { v0: index + 1 })}
-                  onClick={() => {
-                    imageFiles.current.delete(image.id);
-                    updateDraft(key, (previous) => ({
-                      ...previous,
-                      error: undefined,
-                      images: previous.images.filter((entry) => entry.id !== image.id),
-                    }));
-                  }}
-                >
-                  <Icon name="close" size={13} />
-                </Button>
-              </li>
-            ))}
-          </ul>
+                    <Icon name="close" size={13} />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </ImagePreviewProvider>
         )}
         {draft.error && (
           <p className="composer-image-error" role="alert">

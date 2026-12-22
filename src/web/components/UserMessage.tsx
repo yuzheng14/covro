@@ -3,7 +3,9 @@ import { flushSync } from 'react-dom';
 import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import type { ItemView, PendingUserMessage } from '../../shared/types';
-import { MarkdownContent } from './MarkdownContent';
+import { isImagePath } from '../lib/local-images';
+import { AttachmentImage } from './ImagePreview';
+import { LocalFileLink, MarkdownContent } from './MarkdownContent';
 import { FailedMessageActions } from './FailedMessageActions';
 import { MessageMedia } from './MediaAttachments';
 import { LocalAttachment } from './FilePath';
@@ -122,6 +124,10 @@ export function UserMessage({
 }
 
 function MessageBody({ item, pending }: { item: ItemView; pending: boolean }) {
+  const unavailableImages =
+    (item.imageCount ?? 0) -
+    (item.images?.length ?? 0) -
+    (item.localAttachmentPaths?.filter(isImagePath).length ?? 0);
   return (
     <>
       {item.questionReplies?.length ? (
@@ -143,26 +149,25 @@ function MessageBody({ item, pending }: { item: ItemView; pending: boolean }) {
       ))}
       {item.localAttachmentPaths?.map((path, index) => (
         <div key={index}>
-          <LocalAttachment path={path} />
+          {isImagePath(path) ? <LocalFileLink path={path} /> : <LocalAttachment path={path} />}
         </div>
       ))}
       {item.images && (
         <div className="message-images">
           {item.images.map((image, index) => (
-            <img
+            <AttachmentImage
               key={index}
-              src={image}
-              alt={t('conversation:sent_image', { v0: index + 1 })}
-              loading="lazy"
+              dataUrl={image}
+              label={t('conversation:sent_image', { v0: index + 1 })}
             />
           ))}
         </div>
       )}
-      {(item.imageCount ?? 0) > (item.images?.length ?? 0) && (
+      {unavailableImages > 0 && (
         <p className="subtle">
           {t('conversation:images_have_no_preview', {
-            count: (item.imageCount ?? 0) - (item.images?.length ?? 0),
-            v0: (item.imageCount ?? 0) - (item.images?.length ?? 0),
+            count: unavailableImages,
+            v0: unavailableImages,
           })}
         </p>
       )}
