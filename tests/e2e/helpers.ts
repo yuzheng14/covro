@@ -105,6 +105,7 @@ export async function controlRuntime(
       | 'paginated'
       | 'historyPageSize'
       | 'rateLimitHang'
+      | 'retryCommandApproval'
     >;
     preview?: { threadId: string; projectId: string };
     stopPreview?: string;

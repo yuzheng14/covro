@@ -1,0 +1,44 @@
+.leader-approvals {
+  margin-bottom: 14px;
+}
+.leader-approvals h3,
+.leader-approval {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.leader-approvals h3 svg {
+  color: var(--warning);
+}
+.leader-approval {
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: start;
+  background: var(--surface-muted);
+  color: var(--text);
+}
+.leader-approval + .leader-approval {
+  margin-top: 6px;
+}
+.leader-approval:hover {
+  background: var(--accent-soft);
+}
+.leader-approval > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.leader-approval strong {
+  color: var(--text);
+  font-size: 14px;
+}
+.leader-approval code {
+  font-size: 12px;
+}

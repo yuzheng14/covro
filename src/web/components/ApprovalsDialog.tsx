@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Shield, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Shield, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { ActionResolution, ApprovalEntry, Project } from '../../shared/types';
 import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
 import type { useApprovals } from '../hooks/useApprovals';
@@ -75,6 +75,7 @@ export function ApprovalsDialog({
   onOpenThread: (entry: ApprovalEntry) => void;
 }) {
   const { view, setView, snapshot, failed } = approvals;
+  const target = typeof view === 'string' ? undefined : view.reference;
   // Bind the confirmation to the native request, never to its position in the list.
   const [cancelId, setCancelId] = useState<string>();
   const [feedback, setFeedback] = useState<string>();
@@ -138,22 +139,37 @@ export function ApprovalsDialog({
       onClose={() => setView('counts')}
     >
       <div className="approval-filters">
-        {(['current', 'all'] as const).map((filter) => (
+        {target ? (
           <Button
             variant="ghost"
             size="sm"
-            key={filter}
-            aria-pressed={view === filter}
-            onClick={() => {
-              setView(filter);
-              setFeedback(undefined);
-              list.current?.scrollTo(0, 0);
+            className="approval-return"
+            onClick={(event) => {
+              event.currentTarget.closest('dialog')?.close();
+              setView('counts');
             }}
           >
-            {filter === 'current' ? current : t('approvals:all_projects')}
-            <span>{(filter === 'current' ? snapshot?.current : snapshot?.total) ?? '–'}</span>
+            <ArrowLeft size={16} aria-hidden />
+            {t('teams:inbox')}
           </Button>
-        ))}
+        ) : (
+          (['current', 'all'] as const).map((filter) => (
+            <Button
+              variant="ghost"
+              size="sm"
+              key={filter}
+              aria-pressed={view === filter}
+              onClick={() => {
+                setView(filter);
+                setFeedback(undefined);
+                list.current?.scrollTo(0, 0);
+              }}
+            >
+              {filter === 'current' ? current : t('approvals:all_projects')}
+              <span>{(filter === 'current' ? snapshot?.current : snapshot?.total) ?? '–'}</span>
+            </Button>
+          ))
+        )}
         <Button
           size="icon"
           variant="ghost"
@@ -181,7 +197,9 @@ export function ApprovalsDialog({
         }}
       >
         {connected && !failed && !snapshot && <p role="status">{t('common:loading_2')}</p>}
-        {snapshot?.entries.length === 0 && <p role="status">{t('approvals:empty')}</p>}
+        {snapshot?.entries.length === 0 && (
+          <p role="status">{t(target ? 'approvals:retired' : 'approvals:empty')}</p>
+        )}
         {snapshot?.entries.map((entry) => {
           const { threadId, projectId, title, action } = entry;
           const project = projects.find((item) => item.id === projectId);
@@ -213,7 +231,7 @@ export function ApprovalsDialog({
               >
                 <span>{projectName}</span>
                 <strong dir="auto">{name}</strong>
-                <code>{threadId.slice(-8)}</code>
+                <code>{target ? '#' + id.slice(-8) : threadId.slice(-8)}</code>
                 <ArrowUpRight size={15} aria-hidden="true" />
               </button>
               <ActionCard

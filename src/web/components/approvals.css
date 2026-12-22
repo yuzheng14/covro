@@ -230,6 +230,10 @@
     height: auto;
     padding: 6px;
   }
+  .approval-filters .approval-return {
+    flex: 0 1 auto;
+    max-width: calc(100% - 48px);
+  }
   .approvals-dialog .button,
   .approval-cancel .button,
   .pending-questions-dialog .button {

@@ -22,6 +22,7 @@ import { GuardianDenialsDialog } from './components/GuardianDenialsDialog';
 import { WorkspaceDiffDialog } from './components/WorkspaceDiffDialog';
 import type { TeamSource } from '../shared/teams';
 import { TeamSourceJump } from './teams/TeamSourceJump';
+import { useLeaderApprovals } from './teams/LeaderApprovals';
 import { LeaderInbox, LeaderEntry } from './teams/LeaderInbox';
 import { TeamsEntry } from './teams/TeamsEntry';
 import { TeamsDialog } from './teams/TeamsDialog';
@@ -429,6 +430,12 @@ export function App() {
     workspace.connection === 'connected' &&
     !workspace.authRequired,
   );
+  const leaderApprovals = useLeaderApprovals(teams, approvals, {
+    scope: workspace.projectId,
+    selected: canControl && !historyForbidden ? workspace.selectedId : null,
+    epoch: system?.codexEpoch,
+    projects: workspace.projects,
+  });
   const canOperate =
     canControl &&
     (workspace.projectId === UNASSIGNED_SCOPE || Boolean(project?.available)) &&
@@ -1967,6 +1974,7 @@ export function App() {
         !workspace.authRequired && (
           <LeaderInbox
             teams={teams}
+            approvals={leaderApprovals}
             onSource={(source) => {
               teams.client.visit(false);
               workspace.clearNotificationTarget();

@@ -1,9 +1,13 @@
 import type { TeamCommand, TeamReceipt, TeamsSnapshot, TeamsStatus } from '../../shared/teams';
+import type { ApprovalReference } from '../../shared/types';
 import { HttpError, request, workspaceReadTimeout } from '../lib/api';
+
+// This field only exists on authenticated leader briefing responses.
+export type BriefingSnapshot = TeamsSnapshot & { approvals?: ApprovalReference[] };
 
 interface TeamsState {
   status?: TeamsStatus;
-  snapshot?: TeamsSnapshot;
+  snapshot?: BriefingSnapshot;
   open?: boolean;
   inbox?: string;
   saving?: boolean;
@@ -104,8 +108,12 @@ export class TeamsClient {
         return;
       }
       let { snapshot } = this.state;
-      if (this.state.open && (force || snapshot?.version !== status.version)) {
-        snapshot = await request<TeamsSnapshot>(path + (inbox ? query : ''), undefined, signal);
+      // A retry can replace an RPC without changing the team version or approval count.
+      if (
+        this.state.open &&
+        (force || snapshot?.version !== status.version || (inbox && snapshot?.approvals?.length))
+      ) {
+        snapshot = await request<BriefingSnapshot>(path + (inbox ? query : ''), undefined, signal);
         if (controller.signal.aborted) return;
         if (!snapshot.enabled) {
           this.invalidate();
