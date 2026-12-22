@@ -1,5 +1,11 @@
 import { and, desc, eq, sql, inArray, lt, count } from 'drizzle-orm';
-import type { Team, TeamTask, TeamResultRevision } from '../../shared/teams.js';
+import type {
+  Team,
+  TeamTask,
+  TeamResult,
+  TeamResultRevision,
+  TeamsSnapshot,
+} from '../../shared/teams.js';
 import type { TeamPageRequest, TeamPageData } from '../../shared/team-pages.js';
 import type { ApprovalReference } from '../../shared/types.js';
 import type { AppTransaction } from '../db/index.js';
@@ -30,6 +36,101 @@ function matching(tx: AppTransaction, teamIds: string[], refs: ApprovalReference
     .map((row) => row.id);
 }
 
+// The embedded decision list displays an owner's role. It never displays
+// responsibilities. Keep roles stable when the browser appends another page.
+function briefTasks(
+  tx: AppTransaction,
+  byId: Map<string, Team>,
+  questions: Set<string>,
+  answers: Set<string>,
+  labels: Set<string>,
+) {
+  for (const { id, threadId, role } of tx.all<{ id: string; threadId: string; role: string }>(sql`
+ SELECT DISTINCT m.team_id id,m.thread_id threadId,m.role
+ FROM team_members m JOIN team_tasks t ON t.team_id=m.team_id AND t.assignee_thread_id=m.thread_id
+ WHERE m.team_id IN ${keys(byId.keys())} AND m.role IS NOT NULL AND ((${publicWait}) OR (${pending}))`)) {
+    (byId.get(id)!.memberRoles ??= []).push({ threadId, role });
+  }
+  const tasks = new Map<string, TeamTask>();
+  for (const { teamId, waiting, dispatch, deferredUntil, ...row } of tx
+    .select({
+      teamId: t.teamId,
+      id: t.id,
+      title: t.title,
+      source: t.source,
+      version: t.version,
+      status: t.status,
+      deferredUntil: t.deferredUntil,
+      assigneeThreadId: t.assigneeThreadId,
+      waiting: sql`CASE WHEN ${t.id} IN ${keys(questions)} THEN ${t.waiting} END`.mapWith(
+        t.waiting,
+      ),
+      dispatch:
+        sql`CASE WHEN ${t.id} IN ${keys(labels)} AND json_extract(${t.dispatch},'$.status')='delivered' THEN ${t.dispatch} END`.mapWith(
+          t.dispatch,
+        ),
+    })
+    .from(t)
+    .where(inArray(t.id, keys(new Set([...questions, ...answers, ...labels]))))
+    .orderBy(sql`rowid`)
+    .all()) {
+    const task: TeamTask = {
+      ...row,
+      waiting,
+      nextStep: '',
+      ...(waiting && deferredUntil && { deferredUntil }),
+      ...(answers.has(row.id) && { decisionPending: true }),
+      ...(dispatch && { dispatch: { ...dispatch, operationId: '' } }),
+    };
+    if (answers.has(row.id)) tasks.set(row.id, task);
+    byId.get(teamId)!.tasks.push(task);
+  }
+  decisions(tx, tasks, 'latestUser');
+}
+
+// Cached clients of GET /api/teams?leaderThreadId still expect user-visible
+// result bodies. Select public heads and public versions before decoding JSON.
+export function legacyBrief(tx: AppTransaction, byId: Map<string, Team>, view: TeamsSnapshot) {
+  const scope = keys(byId.keys());
+  const cards = new Map<string, TeamResult>();
+  const labels = new Set<string>();
+  for (const { teamId, card, revision } of tx
+    .select({ teamId: t.teamId, card: r, revision: v })
+    .from(r)
+    .innerJoin(t, eq(r.taskId, t.id))
+    .innerJoin(v, eq(v.resultId, r.id))
+    .where(
+      and(
+        inArray(t.teamId, scope),
+        eq(v.audience, 'user'),
+        sql`${r.id} IN (SELECT id FROM (${publicCard}))`,
+      ),
+    )
+    .orderBy(desc(sql`${r}.rowid`), desc(v.version))
+    .all()) {
+    const body = { ...revision.body, audience: 'user' as const, version: revision.version };
+    const latest = cards.get(card.id);
+    if (latest) {
+      latest.history.push(body);
+      continue;
+    }
+    const result: TeamResult = { ...body, ...card, history: [] };
+    cards.set(card.id, result);
+    byId.get(teamId)!.results.push(result);
+    if (card.readVersion < card.version) view.unreadCount++;
+    labels.add(card.taskId);
+  }
+  const questions = new Set<string>();
+  const answers = new Set<string>();
+  for (const { id, status } of tx.all<{ id: string; status: string }>(sql`
+ SELECT t.id,t.status FROM team_tasks t WHERE t.team_id IN ${scope} AND ((${publicWait}) OR (${pending}))`)) {
+    (status === 'blocked' ? questions : answers).add(id);
+    labels.add(id);
+  }
+  view.waitingCount = questions.size;
+  briefTasks(tx, byId, questions, answers, labels);
+}
+
 export function briefPage(
   tx: AppTransaction,
   teams: Team[],
@@ -53,39 +154,8 @@ export function briefPage(
   );
   const questions = new Set(page.filter((e) => e.priority === 0).map((e) => e.id));
   const answers = new Set(page.filter((e) => e.priority === 1).map((e) => e.id));
-  const labels = new Set(matching(tx, ids, approvals));
-  const tasks = new Map<string, TeamTask>();
-  for (const { teamId, waiting, dispatch, ...row } of tx
-    .select({
-      teamId: t.teamId,
-      id: t.id,
-      title: t.title,
-      source: t.source,
-      version: t.version,
-      status: t.status,
-      assigneeThreadId: t.assigneeThreadId,
-      waiting: sql`CASE WHEN ${t.id} IN ${keys(questions)} THEN ${t.waiting} END`.mapWith(
-        t.waiting,
-      ),
-      dispatch: sql`CASE WHEN ${t.id} IN ${keys(labels)} THEN ${t.dispatch} END`.mapWith(
-        t.dispatch,
-      ),
-    })
-    .from(t)
-    .where(inArray(t.id, keys(new Set([...questions, ...answers, ...labels]))))
-    .orderBy(sql`rowid`)
-    .all()) {
-    const task: TeamTask = {
-      ...row,
-      waiting,
-      nextStep: '',
-      ...(answers.has(row.id) && { decisionPending: true }),
-      ...(dispatch && { dispatch: { ...dispatch, operationId: '' } }),
-    };
-    if (answers.has(row.id)) tasks.set(row.id, task);
-    byId.get(teamId)!.tasks.push(task);
-  }
-  decisions(tx, tasks, 'latestUser');
+  const labels = new Set(offset === 0 ? matching(tx, ids, approvals) : []);
+  briefTasks(tx, byId, questions, answers, labels);
   const cards = previews(
     tx,
     page.filter((e) => e.priority >= 2).map((e) => e.id),
