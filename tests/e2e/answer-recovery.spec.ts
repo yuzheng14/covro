@@ -66,6 +66,22 @@ async function conflict(page: Page) {
   await expect(failed(page).getByRole('button', { name: '编辑消息' })).toHaveCount(0);
 }
 
+async function positionAtLatest(page: Page) {
+  // Resizing can restore the previous reading anchor after the first scroll.
+  // Wait for the new layout to stay at the end before recording the bubble.
+  await expect
+    .poll(() =>
+      page.locator('.conversation-scroll').evaluate(async (box) => {
+        box.scrollTop = box.scrollHeight;
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        return box.scrollHeight - box.clientHeight - box.scrollTop;
+      }),
+    )
+    .toBeLessThanOrEqual(1);
+  await expect(page.locator('.back-to-bottom')).toBeHidden();
+}
+
 async function capture(page: Page, info: import('@playwright/test').TestInfo, name: string) {
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1280 ? 940 : 844 });
@@ -82,8 +98,7 @@ async function capture(page: Page, info: import('@playwright/test').TestInfo, na
         )
         .toBeGreaterThan(40);
     } else {
-      await page.locator('.conversation-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
-      await expect(page.locator('.back-to-bottom')).toBeHidden();
+      await positionAtLatest(page);
       await again(page).click({ trial: true });
     }
     await expect
@@ -322,8 +337,7 @@ for (const path of [steer, turns])
       const notice = page.locator('.pending-notice');
       await expect(notice).toContainText('服务端找不到这次提交记录');
       await page.setViewportSize({ width: path === steer ? 1280 : 390, height: 940 });
-      await page.locator('.conversation-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
-      await expect(page.locator('.back-to-bottom')).toBeHidden();
+      await positionAtLatest(page);
       await page.screenshot({
         path: info.outputPath(path === steer ? 'unknown.png' : 'unknown-start.png'),
         animations: 'disabled',
