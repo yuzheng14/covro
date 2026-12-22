@@ -7,7 +7,7 @@ Use the paperclip in the composer to choose pictures, audio or video. On desktop
 - Open a chip to preview a file. Duration and playback depend on browser codecs. Cancel an upload or remove a file with ×. A check marks host storage only.
 - A failed upload blocks the entire message. **Retry** checks for a host receipt before retransmitting. If the model or tool cannot accept the message, change the selection or remove the file. Model changes during execution apply to the next turn. A failed analysis after submission is separate from transfer and delivery.
 - If a task was interrupted before delivery could be confirmed, dismiss the notice or edit and resend the message. Check the conversation first. Resending may repeat work, so Covro asks for confirmation and checks the original message ID again.
-- When a message shows **Send failed**, choose **Retry** to reuse the uploaded files, or edit the text and remove attachments before sending again. If the upload expired, remove it or send the file again from the composer. Deleting the failed message removes the saved copy from the conversation on all devices. It leaves your current draft alone.
+- When a message shows **Send failed**, choose **Retry** to reuse the uploaded files, or edit the text and remove attachments before sending again. If the upload expired, remove it or send the file again from the composer. Removing a [browser copy](submission-recovery.md#if-a-message-fails-to-send) affects only this browser. Deleting a gateway failure removes its saved copy on all devices. It leaves your current draft alone.
 - Drafts stay with their project or session in the open page. A normal reload loses unsent drafts. For an uncertain send, check the existing submission before trying again. After confirmation, open the attachment in the original conversation to replay it, including after reload. Slash commands do not accept attachments.
 
 ## Upload and send
@@ -40,7 +40,7 @@ In a managed Covro session at `76ae4d96`, `gpt-6.3-astra` identified the tone co
 - 点击文件名预览。时长和播放能力取决于浏览器解码支持。点击 × 取消上传或移除文件。对勾仅表示主机已保存文件。
 - 上传失败时整条消息暂停发送。点击**重试**会先核对主机回执，再决定是否重传。模型或工具能力不足时，可调整选择或移除文件。执行中调整模型在下一轮生效。提交后的分析失败与上传和送达分开处理。
 - 如果任务已中断且消息送达情况不明，可以移除单条提示，也可以编辑或原样重发。请先查看会话记录，避免重复执行。再次发送需要你确认，Covro 会重新核对原消息 ID。
-- 消息显示**发送失败**时，可以点**重试**复用上传的文件，也可以编辑文字、移除附件后再发送。如果文件已过期，请移除附件或在输入框重新上传。确认删除后，其他设备上也会移除这条已保存的失败消息，当前输入框里的草稿会保留。
+- 消息显示**发送失败**时，可以点**重试**复用上传的文件，也可以编辑文字、移除附件后再发送。如果文件已过期，请移除附件或在输入框重新上传。移除[本地记录](submission-recovery.md#消息发送失败)只影响当前浏览器。删除网关已保存的失败消息会同步到其他设备。两种操作都保留输入框草稿。
 - 草稿在当前页面按项目或会话隔离。普通刷新会丢失未发送的草稿。发送结果未知时先核对原提交。确认发送后可在原会话点击附件回放，刷新后也可查看。斜杠命令不接受附件。
 
 ### 上传与发送

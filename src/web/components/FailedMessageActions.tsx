@@ -11,9 +11,12 @@ import './failed-message.css';
 
 export interface FailureControls {
   messages: PendingUserMessage[];
+  local?: (id: string) => import('../lib/message-outbox').Outgoing | undefined;
+  open?: (threadId: string) => void;
   disabled: boolean;
   activeTurnId?: string;
-  onRetry: (failure: PendingUserMessage, content: ItemView) => Promise<boolean>;
+  activeThreadId?: string;
+  onRetry: (failure: PendingUserMessage, content: ItemView, edited: boolean) => Promise<boolean>;
   onDelete: (failure: PendingUserMessage) => Promise<void>;
 }
 export const FailedMessages = createContext<FailureControls | undefined>(undefined);
@@ -40,17 +43,21 @@ export function FailedMessageActions({
   const [busy, setBusy] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const trash = useRef<HTMLButtonElement>(null);
+  const local = failure?.recovery === 'local' ? controls?.local?.(failure.id) : undefined;
+  const uncertain = local?.phase === 'missing';
   const status = (
     <span
       className={unknown ? 'submission-status' : 'submission-status inline-error'}
       role="status"
     >
       {t(
-        failure?.interrupted
-          ? 'conversation:submission_interrupted'
-          : unknown
-            ? 'conversation:submission_unknown'
-            : 'conversation:submission_failed',
+        local?.phase === 'ready'
+          ? 'conversation:first_ready'
+          : failure?.interrupted
+            ? 'conversation:submission_interrupted'
+            : unknown
+              ? 'conversation:submission_unknown'
+              : 'conversation:submission_failed',
       )}
     </span>
   );
@@ -62,7 +69,24 @@ export function FailedMessageActions({
       </>
     );
   const disabled = controls.disabled || busy;
-  const append = controls.activeTurnId && controls.activeTurnId !== failure.turnId;
+  if (local?.threadId && local.creationId && !controls.activeThreadId)
+    return (
+      <>
+        {children}
+        <div className="failed-actions">
+          {status}
+          <Button size="sm" onClick={() => controls.open?.(local.threadId!)}>
+            {t('conversation:open_first')}
+          </Button>
+        </div>
+      </>
+    );
+  const switched = controls.activeTurnId !== failure.turnId;
+  const append = controls.activeTurnId && switched;
+  const fresh = !!edit || !uncertain;
+  const expired = (local?.attachments ?? []).filter(
+    (a) => a.expiresAt !== undefined && a.expiresAt <= Date.now(),
+  );
   const original = item.submittedFileInput ? { ...item, text: item.submittedFileInput.text } : item;
   const payload = edit ?? original;
   const canSend = Boolean(
@@ -90,12 +114,16 @@ export function FailedMessageActions({
     try {
       if (confirm === 'remove') await controls.onDelete(failure);
       else
-        await controls.onRetry(failure, {
-          ...payload,
-          submittedSkills: payload.submittedSkills?.filter((skill) =>
-            hasSkillToken(payload.text ?? '', skill.name),
-          ),
-        });
+        await controls.onRetry(
+          failure,
+          {
+            ...payload,
+            submittedSkills: payload.submittedSkills?.filter((skill) =>
+              hasSkillToken(payload.text ?? '', skill.name),
+            ),
+          },
+          !!edit,
+        );
     } finally {
       sending.current = false;
       setConfirm(undefined);
@@ -183,6 +211,35 @@ export function FailedMessageActions({
       ) : (
         children
       )}
+      {local && !confirm && (
+        <div className="local-message-notice">
+          {uncertain && (
+            <div>
+              {t(
+                !local.threadId
+                  ? 'conversation:create_missing'
+                  : edit
+                    ? 'conversation:edit_warning'
+                    : 'conversation:receipt_missing',
+              )}
+            </div>
+          )}
+          {local.threadId && switched && (
+            <div>
+              {t(
+                !fresh
+                  ? 'conversation:original_target'
+                  : append
+                    ? 'conversation:add_to_current_task'
+                    : 'conversation:new_turn',
+              )}
+            </div>
+          )}
+          {expired.some((a) => payload.attachments?.some((item) => item.id === a.id)) && (
+            <div>{t('conversation:expired_upload')}</div>
+          )}
+        </div>
+      )}
       <div className="failed-actions" aria-busy={busy}>
         {edit || confirm ? (
           <>
@@ -191,9 +248,11 @@ export function FailedMessageActions({
                 {t(
                   confirm === 'send'
                     ? 'conversation:duplicate_warning'
-                    : failure.interrupted
-                      ? 'conversation:confirm_dismiss'
-                      : 'conversation:confirm_delete_message',
+                    : local
+                      ? 'conversation:confirm_remove_local'
+                      : failure.interrupted
+                        ? 'conversation:confirm_dismiss'
+                        : 'conversation:confirm_delete_message',
                 )}
               </span>
             )}
@@ -220,9 +279,11 @@ export function FailedMessageActions({
                     ? 'conversation:add_to_current_task'
                     : 'conversation:confirm_send'
                   : confirm === 'remove'
-                    ? failure.interrupted
-                      ? 'conversation:dismiss'
-                      : 'conversation:delete_failed'
+                    ? local
+                      ? 'conversation:remove_local'
+                      : failure.interrupted
+                        ? 'conversation:dismiss'
+                        : 'conversation:delete_failed'
                     : append
                       ? 'conversation:add_to_current_task'
                       : 'conversation:resend_message',
@@ -242,7 +303,7 @@ export function FailedMessageActions({
             >
               <RotateCcw size={14} />
               {t(
-                append
+                append && fresh
                   ? 'conversation:add_to_current_task'
                   : failure.interrupted
                     ? 'conversation:send_again'
@@ -263,7 +324,11 @@ export function FailedMessageActions({
             </ControlHint>
             <ControlHint
               content={t(
-                failure.interrupted ? 'conversation:dismiss_notice' : 'conversation:delete_message',
+                local
+                  ? 'conversation:remove_local'
+                  : failure.interrupted
+                    ? 'conversation:dismiss_notice'
+                    : 'conversation:delete_message',
               )}
             >
               <Button
@@ -272,9 +337,11 @@ export function FailedMessageActions({
                 size="icon"
                 disabled={busy}
                 aria-label={t(
-                  failure.interrupted
-                    ? 'conversation:dismiss_notice'
-                    : 'conversation:delete_message',
+                  local
+                    ? 'conversation:remove_local'
+                    : failure.interrupted
+                      ? 'conversation:dismiss_notice'
+                      : 'conversation:delete_message',
                 )}
                 onClick={() => setConfirm('remove')}
               >

@@ -100,3 +100,11 @@
   color: var(--warning);
   line-height: 1.55;
 }
+
+.local-message-notice:not(:empty) {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}

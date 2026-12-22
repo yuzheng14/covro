@@ -18,6 +18,9 @@ import type {
   ThreadView,
 } from '../../shared/types';
 import { completedTurnId, toThreadSummary } from '../../shared/thread-summary';
+import { messageSender, useMessageOutbox } from './useMessageOutbox';
+import { bubble, intent, matchesReceipt, type Outgoing } from '../lib/message-outbox';
+import { parseQuestionReplies } from '../../shared/async-questions';
 import { submittedUserMessage } from '../../shared/user-message';
 import { messageConfirmed, withPendingMessages } from '../lib/pending-user-messages';
 import type { PendingUserMessage } from '../../shared/types';
@@ -27,6 +30,7 @@ import { notifyDefaultsChanged } from './useRuntimeDefaults';
 import { readSessionSettings, saveSessionSettings } from '../lib/session-settings';
 import {
   blocksTarget,
+  blocksMessage,
   canDiscardMissingOperation,
   isSettled,
   isUnconfirmedSteer,
@@ -49,11 +53,7 @@ import { useApprovals } from './useApprovals';
 import { useDeviceCacheScope } from './useDeviceCacheScope';
 import type { NotificationTarget } from '../lib/notification-navigation';
 import { useBrowserNotifications } from './useBrowserNotifications';
-import {
-  ConversationDrafts,
-  type DraftSubmission,
-  type SentDraft,
-} from '../lib/conversation-drafts';
+import { ConversationDrafts, type DraftSubmission } from '../lib/conversation-drafts';
 import { useUpgradeReloadState } from '../lib/upgrade-reload';
 import { useQuestionSkips, type QuestionSkip } from './useQuestionSkips';
 
@@ -217,7 +217,7 @@ export function useWorkspace() {
   const settingsRef = useRef<Record<string, Settings>>(settingsByScope);
   const liveSettingsQueue = useRef(new Map<string, Promise<unknown>>());
   const conversationDrafts = useRef(new ConversationDrafts());
-  const [sentDrafts, setSentDrafts] = useState<Record<string, SentDraft>>({});
+
   const firstMessagesRef = useRef(new Set<string>());
   const [firstMessages, setFirstMessages] = useState<string[]>([]);
   useEffect(() => saveSessionSettings(settingsByScope), [settingsByScope]);
@@ -309,11 +309,27 @@ export function useWorkspace() {
   }, [report]);
   const track = useCallback((update: (previous: SavedOperation[]) => SavedOperation[]) => {
     const next = update(operationsRef.current);
+    if (next === operationsRef.current) return;
     operationsRef.current = next;
     setOperations(next);
     if (!saveOperations(next))
       setError(message('workspace:the_browser_cannot_save_operation_records_keep_this'));
   }, []);
+  const {
+    box,
+    revision: outboxRevision,
+    posting,
+    storageWarning,
+  } = useMessageOutbox(
+    preferenceScope ?? cacheScope,
+    authRequired || connection === 'authenticationRequired',
+    track,
+  );
+
+  useLayoutEffect(() => {
+    if (thread) box.current.observe(thread);
+  }, [outboxRevision, thread]);
+
   const loadProjectThreads = useCallback(
     async (id: string, cursor?: string) => {
       if (
@@ -482,6 +498,17 @@ export function useWorkspace() {
         !projectsRef.current.some((project) => project.id === next.projectId)
       )
         return;
+      box.current.observe(next);
+      // A matching pending row or native item can arrive before the HTTP request
+      // finishes. A later transport error must not re-lock this thread.
+      const handedOff = (entry: SavedOperation) =>
+        entry.browserMessage &&
+        entry.target === next.id &&
+        !entry.operation &&
+        !box.current.operation(entry.clientOperationId) &&
+        (next.execution?.operationId !== entry.clientOperationId || next.execution.ended);
+      if (operationsRef.current.some(handedOff))
+        track((previous) => previous.filter((entry) => !handedOff(entry)));
       setLocalSubmissions((previous) => {
         const owned = new Set(next.pendingMessages?.map((message) => message.id));
         const entries = Object.entries(previous).filter(
@@ -553,6 +580,22 @@ export function useWorkspace() {
       if (
         next.execution &&
         !next.execution.ended &&
+        operationsRef.current.some(
+          (entry) =>
+            entry.clientOperationId === next.execution?.operationId && !entry.executionKnown,
+        )
+      ) {
+        track((previous) =>
+          previous.map((entry) =>
+            entry.clientOperationId === next.execution?.operationId
+              ? { ...entry, executionKnown: true }
+              : entry,
+          ),
+        );
+      }
+      if (
+        next.execution &&
+        !next.execution.ended &&
         !operationsRef.current.some(
           (entry) => entry.clientOperationId === next.execution?.operationId,
         )
@@ -563,6 +606,7 @@ export function useWorkspace() {
           ...previous,
           {
             clientOperationId: execution.operationId,
+            executionKnown: true,
             kind: 'send',
             target: next.id,
             context: { threadId: next.id, projectId: next.projectId, title: next.title },
@@ -648,6 +692,25 @@ export function useWorkspace() {
           if (navigationRevision.current !== revision || detailReadSequence.current !== read)
             return;
           if (controller.signal.aborted) return;
+          // Metadata can win the race with the authenticated storage scope. A
+          // created but unsent first message is still reachable on this device.
+          if (restoring && loaded.historyVisible === false && !box.current.scope) {
+            const outbox = box.current;
+            const context = await api.historyCacheContext(
+              AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]),
+            );
+            if (
+              controller.signal.aborted ||
+              navigationRevision.current !== revision ||
+              detailReadSequence.current !== read ||
+              outbox !== box.current
+            )
+              return;
+            if (!outbox.scope) {
+              outbox.bind(context.preferenceScope ?? context.scope);
+              outbox.load();
+            }
+          }
           metadataCheck.current = undefined;
           if (project && scopeKey(loaded.projectId) !== project) {
             if (restoring) discardRestoredSelection();
@@ -657,6 +720,9 @@ export function useWorkspace() {
           if (
             restoring &&
             loaded.historyVisible === false &&
+            !box.current
+              .all()
+              .some((entry) => entry.threadId === id && entry.project === project) &&
             !operationsRef.current.some((entry) => blocksTarget(entry, id))
           ) {
             discardRestoredSelection();
@@ -883,14 +949,38 @@ export function useWorkspace() {
         (entry) => entry.clientOperationId === operation.clientOperationId,
       );
       if (!known) return;
+      const local = box.current.operation(operation.clientOperationId);
+      if (local && !matchesReceipt(local, operation)) return;
       // HTTP reads and live receipts can finish out of order. Terminal evidence is monotonic.
       if (
         known.operation &&
         (known.operation.updatedAt > operation.updatedAt ||
+          (known.operation.status === 'acknowledged' && operation.status !== 'acknowledged') ||
+          (known.operation.status === 'dispatching' && operation.status === 'accepted') ||
           (known.operation.execution?.ended && !operation.execution?.ended) ||
           (known.operation.reconciliation && !operation.reconciliation))
       )
         return;
+      if (local) {
+        // Bridge a receipt that arrives before the native or pending snapshot.
+        // Drop the durable body now, and never offer replay for this copy.
+        if (local.threadId && operation.status === 'acknowledged') {
+          const submitted = bubble(local);
+          setLocalSubmissions((previous) => ({
+            ...previous,
+            [local.id]: { ...submitted, status: 'submitted' },
+          }));
+        }
+        box.current.receive(operation);
+        if (
+          local.threadId &&
+          (operation.status === 'failed' ||
+            operation.status === 'acknowledged' ||
+            operation.status === 'unknown')
+        ) {
+          void refreshThread(local.threadId);
+        }
+      }
       if (
         known.questionSkipIds &&
         (operation.status === 'acknowledged' ||
@@ -939,10 +1029,6 @@ export function useWorkspace() {
         }
         settingsRef.current = next;
         setSettingsByScope(settingsRef.current);
-      }
-      if (draft?.sent) {
-        const sent = draft.sent;
-        setSentDrafts((previous) => ({ ...previous, [sent.key]: sent }));
       }
       if (known.lookupError)
         setError((previous) => (previous === known.lookupError?.message ? undefined : previous));
@@ -1414,6 +1500,7 @@ export function useWorkspace() {
         forkProjectId?: string;
         questionSkip?: QuestionSkip;
         actionContext?: SavedOperation['context'];
+        message?: { entry: Outgoing; previous?: Outgoing; handoff?: () => void };
       },
     ) => {
       if (operationNeedsCompatibilityConfirmation(kind, system)) {
@@ -1424,6 +1511,9 @@ export function useWorkspace() {
         return undefined;
       }
       const key = `${kind}:${target}`;
+      const submission = options?.message;
+      const outbox = box.current;
+      const pending = submission?.entry;
       if (
         (kind === 'create' || kind === 'saveModelDefaults') &&
         [...busyRef.current].some((entry) => entry.startsWith('saveModelDefaults:'))
@@ -1443,12 +1533,25 @@ export function useWorkspace() {
       )
         return;
       if (
-        (kind === 'fork' || kind === 'create' || kind === 'send') &&
+        (kind === 'fork' || kind === 'create' || kind === 'send' || pending) &&
         operationsRef.current.some(
-          (entry) => (kind !== 'fork' || entry.kind === 'fork') && blocksTarget(entry, target),
+          (entry) =>
+            (kind !== 'fork' || entry.kind === 'fork') &&
+            (pending
+              ? blocksMessage(
+                  entry,
+                  target,
+                  kind === 'steer' ? selectedThreadRef.current?.execution : undefined,
+                )
+              : blocksTarget(entry, target)),
         )
       )
         return;
+      if (submission) {
+        if (!outbox.put(submission.entry, submission.previous)) return;
+        posting.add(submission.entry.id);
+        submission.handoff?.();
+      }
       busyRef.current.add(key);
       setBusy([...busyRef.current]);
       const skip = options?.questionSkip;
@@ -1458,19 +1561,18 @@ export function useWorkspace() {
         setErrorDetails(undefined);
       }
       const clientOperationId =
+        (pending ? intent(pending).id : undefined) ??
         skip?.clientOperationId ??
         (draft?.kind === 'create' && draft.creationId ? draft.creationId : crypto.randomUUID());
       if (skip) activeSkipPosts.current.add(clientOperationId);
       if (draft) conversationDrafts.current.track(clientOperationId, draft);
-      // Replace a local failure immediately. Persisted failures stay visible
-      // until the server has atomically accepted their replacement.
-      if (draft?.kind === 'send' && draft.recovery?.source !== 'server') {
+      // Question replies remain memory-only while the gateway verifies them.
+      if (draft?.kind === 'send') {
         const message = body as import('../../shared/types').TaskMessage & {
           expectedTurnId?: string;
         };
         setLocalSubmissions((previous) => {
           const next = { ...previous };
-          if (draft.recovery) delete next[draft.recovery.id];
           next[clientOperationId] = {
             id: clientOperationId,
             threadId: target,
@@ -1540,9 +1642,13 @@ export function useWorkspace() {
         }
       }
       track((previous) => [
-        ...previous,
+        ...previous.filter((e) => e.clientOperationId !== clientOperationId),
         {
           clientOperationId,
+          ...(pending ? { browserMessage: true } : {}),
+          ...(draft?.kind === 'send' && parseQuestionReplies(draft.text)
+            ? { questionReply: true }
+            : {}),
           kind,
           target,
           createdAt: Date.now(),
@@ -1573,14 +1679,26 @@ export function useWorkspace() {
       ]);
       try {
         const operation = await api.submit(path, { ...body, clientOperationId });
+        if (pending && !matchesReceipt(pending, operation))
+          throw new Error('Invalid message receipt');
         applyOperation(operation);
         return operation;
       } catch (problem) {
+        const known = operationsRef.current.find(
+          (entry) => entry.clientOperationId === clientOperationId,
+        );
+        if (pending && (!known || known.operation || outbox !== box.current))
+          return known?.operation;
         const definiteFailure =
+          (!pending || !!outbox.operation(clientOperationId)) &&
           problem instanceof HttpError &&
           problem.status >= 400 &&
           problem.status < 500 &&
           problem.status !== 408 &&
+          (!pending ||
+            !['AUTH_REQUIRED', 'OPERATION_CONFLICT', 'HTTP_ERROR'].includes(
+              problem.problem.code,
+            )) &&
           problem.problem.code !== 'RESULT_UNKNOWN';
         if (kind === 'saveModelDefaults') {
           // The picker reports write failures and missing receipts with the affected selection.
@@ -1603,6 +1721,19 @@ export function useWorkspace() {
             ),
           );
         if (definiteFailure) {
+          if (pending)
+            outbox.put(
+              {
+                ...pending,
+                phase: 'rejected',
+                // Pre-acceptance creation errors leave uploads bound to the reserved ID.
+                retryId:
+                  !pending.threadId && pending.attachments?.length
+                    ? pending.creationId!
+                    : pending.retryId,
+              },
+              pending,
+            );
           conversationDrafts.current.discard(clientOperationId);
           settleSubmission(clientOperationId, 'failed');
           if (mutation) settleMutation(clientOperationId);
@@ -1611,6 +1742,29 @@ export function useWorkspace() {
           );
           if (options?.throwOnError) throw problem;
           return undefined;
+        }
+        if (pending) {
+          // Release the composer before a potentially stalled lookup. A later creation
+          // receipt stages the message only and cannot take ownership of a new draft.
+          conversationDrafts.current.discard(clientOperationId);
+          track((previous) =>
+            previous.map((entry) =>
+              entry.clientOperationId === clientOperationId
+                ? { ...entry, status: 'unknown', navigateToResult: false }
+                : entry,
+            ),
+          );
+          if (kind === 'steer') void checkSteer(clientOperationId);
+          else
+            void api
+              .operation(clientOperationId, AbortSignal.timeout(5000))
+              .then((receipt) => {
+                if (matchesReceipt(pending, receipt)) applyOperation(receipt);
+              })
+              .catch((error) => {
+                if (known) recordLookupError(known, error);
+              });
+          return;
         }
         // A live receipt may have beaten the failed HTTP response.
         if (kind === 'steer') {
@@ -1658,6 +1812,7 @@ export function useWorkspace() {
           });
         return undefined;
       } finally {
+        if (pending) posting.delete(pending.id);
         if (skip) activeSkipPosts.current.delete(clientOperationId);
         busyRef.current.delete(key);
         setBusy([...busyRef.current]);
@@ -1706,18 +1861,42 @@ export function useWorkspace() {
     if (selectedRef.current && (!selectedThreadRef.current || threadReadFailure))
       void refreshThread();
   };
-  const visibleThread = useMemo(
+  const localMessages = useMemo(
     () =>
-      thread
-        ? withPendingMessages(projectStore.current.project(thread), Object.values(localSubmissions))
-        : undefined,
-    [thread, projectThreads, operations, localSubmissions],
+      box.current
+        .all()
+        .filter((e) => e.project === projectId)
+        .map((e) => bubble(e, posting.has(e.id))),
+    [outboxRevision, projectId, busy],
   );
+  const visibleThread = useMemo(() => {
+    if (!thread) return;
+    const replacements = new Set<string>();
+    for (const local of localMessages) {
+      if (local.threadId !== thread.id) continue;
+      const body = box.current.get(local.id)?.body;
+      const original = body?.replaceFailedId ?? body?.replaceInterrupted?.id;
+      if (original) replacements.add(original);
+    }
+    return withPendingMessages(
+      projectStore.current.project(thread),
+      [...Object.values(localSubmissions), ...localMessages],
+      replacements,
+    );
+  }, [thread, projectThreads, operations, localSubmissions, localMessages]);
   const visibleError = !errorThreadId || errorThreadId === selectedId ? error : undefined;
   return {
     approvals,
+    storageWarning,
+    outbox: box.current,
+    firstPending: !selectedId ? localMessages.filter((m) => box.current.get(m.id)?.creationId) : [],
     forgetLocalFailure: (id: string) => {
-      if (errorOperation.current === id) {
+      const local = box.current.get(id);
+      if (local && local.phase !== 'gateway' && !posting.has(id)) box.current.remove(id);
+      if (
+        errorOperation.current === id ||
+        (local?.creationId && errorOperation.current === local.creationId)
+      ) {
         setError(undefined);
         setErrorDetails(undefined);
       }
@@ -1729,6 +1908,11 @@ export function useWorkspace() {
       });
     },
     deleteFailedMessage: async (failure: PendingUserMessage) => {
+      if (
+        failure.recovery === 'local' &&
+        box.current.get(failure.id)?.project === projectRef.current
+      )
+        return true;
       if (
         (failure.status !== 'failed' && !failure.interrupted) ||
         failure.threadId !== selectedRef.current
@@ -1842,60 +2026,19 @@ export function useWorkspace() {
     draftCreationId: conversationDrafts.current.creationId(
       conversationDrafts.current.key(projectId, selectedId),
     ),
-    sentDrafts,
     restoringSelection,
     firstMessages,
-    sendFirstMessage: async (
-      text: string,
-      images?: string[],
-      taskKind?: 'init',
-      skills?: import('../../shared/skills').SkillReference[],
-      files?: import('../../shared/file-references').FileReference[],
-      attachments?: import('../../shared/attachments').MediaAttachment[],
-    ) => {
-      const project = projectRef.current;
-      if (selectedRef.current || firstMessagesRef.current.has(project)) return false;
-      const key = conversationDrafts.current.key(project);
-      const settings = getProjectSettings(project);
-      firstMessagesRef.current.add(project);
-      setFirstMessages([...firstMessagesRef.current]);
-      try {
-        const created = await run(
-          'create',
-          project,
-          `${scopeApi(project)}/threads`,
-          { settings },
-          {
-            kind: 'create',
-            key,
-            projectId: project,
-            settings,
-            creationId: conversationDrafts.current.creationId(key),
-          },
-        );
-        const id = (created?.result as { threadId?: string } | undefined)?.threadId;
-        if (created?.status !== 'acknowledged' || !id) return false;
-        const sent = await run(
-          'send',
-          id,
-          `/api/threads/${encodeURIComponent(id)}/turns`,
-          {
-            text,
-            images,
-            skills,
-            files,
-            attachmentIds: attachments?.map((item) => item.id),
-            settings,
-            ...(taskKind ? { taskKind } : {}),
-          },
-          { kind: 'send', key, text, images, skills, files, attachments },
-        );
-        return sent?.status === 'acknowledged';
-      } finally {
-        firstMessagesRef.current.delete(project);
-        setFirstMessages([...firstMessagesRef.current]);
-      }
-    },
+    postMessage: messageSender({
+      run,
+      box,
+      projectRef,
+      selectedRef,
+      selectedThreadRef,
+      conversationDrafts,
+      firstMessagesRef,
+      setFirstMessages,
+      report,
+    }),
     openDraft: () => {
       cancelResultNavigation();
       selectProject(projectRef.current);
@@ -2049,6 +2192,8 @@ export function useWorkspace() {
           : busyRef.current.has(`${entry.kind}:${entry.target}`))
       )
         return;
+      const local = box.current.operation(id);
+      if (local) box.current.remove(local.id);
       conversationDrafts.current.discard(id);
       if (entry.kind === 'steer') {
         setLocalSubmissions((previous) => {
