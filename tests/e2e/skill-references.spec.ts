@@ -306,8 +306,8 @@ test('skill identity survives image attachments and IME confirmation', async ({ 
   await input(page).pressSequentially('check');
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   await expect(input(page)).toHaveValue('');
-  expect(sent).toHaveLength(1);
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
     text: '$review-code check',
     skills: [{ name: 'review-code' }],

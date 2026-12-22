@@ -57,6 +57,7 @@ test('unassigned first-message selection keeps its reserved cwd through creation
   const sent = await outgoing;
   const id = new URL(sent.url()).pathname.split('/')[3]!;
   await expect(editor(page)).toHaveValue('');
+  await sent.response();
   const thread = await (await request.get(`/api/threads/${id}`)).json();
   expect(thread.cwd).toBe(cwd);
   expect(thread.projectId).toBeNull();
@@ -135,6 +136,7 @@ test('native deletion and undo preserve file identity, and file-only active stee
   const sent = await outgoing;
   const id = new URL(sent.url()).pathname.split('/')[3]!;
   await expect(input).toHaveValue('');
+  await sent.response();
   const thread = await (await request.get(`/api/threads/${id}`)).json();
   expect(thread.turns).toHaveLength(1);
   expect(
