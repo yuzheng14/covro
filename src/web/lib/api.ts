@@ -204,12 +204,14 @@ export const api = {
     threadId: string,
     question: import('../../shared/pending-questions').PendingQuestion,
     signal: AbortSignal,
+    verify = false,
   ) =>
     request<import('../../shared/pending-questions').QuestionLocation>(
       `/api/threads/${encodeURIComponent(threadId)}/questions/location?${new URLSearchParams({
         kind: question.target.kind,
         target: question.target.id,
         question: question.id,
+        ...(verify ? { verify: 'true' } : {}),
         ...(question.turnId ? { turn: question.turnId } : {}),
       })}`,
       undefined,

@@ -6,6 +6,7 @@ import type { ItemView, PendingUserMessage } from '../../shared/types';
 import { isImagePath } from '../lib/local-images';
 import { AttachmentImage } from './ImagePreview';
 import { LocalFileLink, MarkdownContent } from './MarkdownContent';
+import { AnswerActions } from './AnswerActions';
 import { FailedMessageActions } from './FailedMessageActions';
 import { MessageMedia } from './MediaAttachments';
 import { LocalAttachment } from './FilePath';
@@ -104,7 +105,12 @@ export function UserMessage({
       tabIndex={-1}
     >
       <div className="message-content">
-        {status === 'failed' || status === 'unknown' ? (
+        {item.questionReplies?.length && status && status !== 'submitting' ? (
+          <>
+            <MessageBody item={item} pending />
+            <AnswerActions item={item} status={status} />
+          </>
+        ) : status === 'failed' || status === 'unknown' ? (
           <FailedMessageActions item={item} unknown={status === 'unknown'}>
             <MessageBody item={item} pending />
           </FailedMessageActions>

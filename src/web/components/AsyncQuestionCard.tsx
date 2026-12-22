@@ -1,6 +1,10 @@
 import { t } from '../i18n';
 import type { QuestionSkips } from '../hooks/useQuestionSkips';
-import { useId, useRef, useState } from 'react';
+import { focusConversationItem } from '../lib/conversation-focus';
+import type { AnswerReview } from '../hooks/useAnswerRecovery';
+import type { AnswerForm } from '../hooks/useLocalSubmissions';
+import { FailedMessages } from './FailedMessageActions';
+import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { AsyncQuestion, AsyncQuestionReply, ThreadView } from '../../shared/types';
 import { questionAnswer } from '../../shared/pending-questions';
 import { asyncQuestionId } from '../../shared/async-questions';
@@ -23,11 +27,18 @@ export interface AsyncQuestionControls {
   tracking?: ThreadView['questionTracking'];
   skips?: QuestionSkips;
   onDismiss?: (questionIds: string[]) => void;
-  onReply: (replies: AsyncQuestionReply[]) => Promise<boolean>;
+  review?: AnswerReview;
+  activeTurnId?: string;
+  latestTurnId?: string;
+  onReply: (replies: AsyncQuestionReply[], form: AnswerForm) => Promise<boolean>;
 }
 
 export function AsyncQuestionCard({
   itemId,
+  turnId,
+  review,
+  activeTurnId,
+  latestTurnId,
   questions,
   replies = [],
   disabled,
@@ -37,13 +48,14 @@ export function AsyncQuestionCard({
   onDismiss,
 }: AsyncQuestionControls & {
   itemId: string;
+  turnId: string;
   questions: AsyncQuestion[];
   replies?: AsyncQuestionReply[];
 }) {
   const id = useId();
   const shortcutId = `${id}-shortcut`;
   const { bindings } = useShortcuts();
-  const binding = usesMobileInput(navigator) ? null : bindings.sendAnswer;
+  const binding = usesMobileInput(navigator) || review?.changed ? null : bindings.sendAnswer;
   const shortcut = binding && shortcutLabel(binding, mac);
   const composingRef = useRef(false);
   const compositionEndedAtRef = useRef(-Infinity);
@@ -53,6 +65,49 @@ export function AsyncQuestionCard({
   const [texts, setTexts] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
+  const card = useRef<HTMLElement>(null);
+  const dirty = useRef(false);
+  const [keptDraft, setKeptDraft] = useState(false);
+  const controls = useContext(FailedMessages);
+  const failure = controls?.messages.findLast(
+    (m) =>
+      m.status === 'failed' &&
+      !m.item.sessionMessage &&
+      m.item.questionReplies?.some((reply) =>
+        questions.some((_, i) => reply.questionItemId === asyncQuestionId(itemId, i)),
+      ) &&
+      !controls.answerProblem?.(m),
+  );
+  // Do not let a still-mounted form silently change its destination after rejection.
+  const changed = review
+    ? review.target !== activeTurnId || review.latest !== latestTurnId
+    : failure && failure.turnId !== activeTurnId;
+  useLayoutEffect(() => {
+    if (!review) return;
+    // A newly edited answer takes priority over the rejected copy.
+    setKeptDraft(dirty.current);
+    if (!dirty.current) {
+      const restored = questions.map((question, index) => {
+        const answer = questionAnswer(
+          review.replies,
+          asyncQuestionId(itemId, index),
+          itemId,
+          question.title,
+        );
+        const choice = review.choices?.[index] ?? question.options?.indexOf(answer ?? '') ?? -1;
+        return {
+          choice: question.options?.[choice] === answer && answer !== undefined ? choice : -1,
+          answer,
+        };
+      });
+      setChoices(restored.map((field) => field.choice));
+      setTexts(restored.map((field) => (field.choice === -1 ? (field.answer ?? '') : '')));
+    }
+    const target = card.current?.querySelector<HTMLElement>(
+      'fieldset:not(:disabled) .async-question-title',
+    );
+    if (target) focusConversationItem(target, 'start');
+  }, [review]);
   const recorded = questions.map((q, index) =>
     questionAnswer(replies, asyncQuestionId(itemId, index), itemId, q.title),
   );
@@ -88,11 +143,12 @@ export function AsyncQuestionCard({
       '',
   );
   const locked = disabled || sending || pendingSubmission || resolved;
-  const answerLocked = locked || skipPending.some(Boolean);
+  const answerLocked = locked || Boolean(changed) || skipPending.some(Boolean);
   const incomplete = answers.some((answer, index) => !settled[index] && !answer);
   const showShortcut = shortcut && available.some((index) => choices[index] === -1);
   return (
     <section
+      ref={card}
       className="async-question-card"
       aria-label={t('workspace:questions_from_codex')}
       data-attention-kind="question"
@@ -121,10 +177,15 @@ export function AsyncQuestionCard({
         </small>
       </div>
       <form
+        onChangeCapture={() => {
+          dirty.current = true;
+        }}
         onSubmit={async (event) => {
           event.preventDefault();
           if (answerLocked || sendingRef.current || incomplete) return;
           sendingRef.current = true;
+          dirty.current = false;
+          setKeptDraft(false);
           setSending(true);
           try {
             // Native history confirms the answer; an accepted submission alone may still be pending.
@@ -140,6 +201,7 @@ export function AsyncQuestionCard({
                       },
                     ],
               ),
+              { sourceTurnId: turnId, itemId, questions, choices },
             );
           } finally {
             sendingRef.current = false;
@@ -207,6 +269,7 @@ export function AsyncQuestionCard({
                           event.target.closest('a, button, input, textarea, select, summary'))
                       )
                         return;
+                      dirty.current = true;
                       setChoices((previous) =>
                         previous.map((value, i) => (i === index ? choice : value)),
                       );
@@ -301,7 +364,19 @@ export function AsyncQuestionCard({
         ))}
         {available.length > 0 && (
           <div className="async-question-footer">
-            <span>{t('workspace:your_answer_will_be_sent_to_this_session')}</span>
+            <span role="status">
+              {changed
+                ? t('workspace:answer_target_changed')
+                : review?.changed
+                  ? t(
+                      activeTurnId
+                        ? 'workspace:answer_different_task'
+                        : 'workspace:answer_new_turn',
+                    )
+                  : keptDraft
+                    ? t('workspace:answer_kept_draft')
+                    : t('workspace:your_answer_will_be_sent_to_this_session')}
+            </span>
             <div className="async-question-actions">
               {onDismiss && available.length > 1 && (
                 <Button
@@ -322,7 +397,15 @@ export function AsyncQuestionCard({
                 asChild
               >
                 <Button type="submit" disabled={answerLocked || incomplete}>
-                  {sending ? t('workspace:sending') : t('workspace:send_answer')}
+                  {sending
+                    ? t('workspace:sending')
+                    : review?.changed && !changed
+                      ? t(
+                          activeTurnId
+                            ? 'conversation:add_to_current_task'
+                            : 'workspace:answer_start_turn',
+                        )
+                      : t('workspace:send_answer')}
                   {showShortcut && (
                     <kbd className="answer-submit-shortcut" aria-hidden="true">
                       {shortcut}
