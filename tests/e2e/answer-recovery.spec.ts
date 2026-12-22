@@ -149,6 +149,50 @@ test('reopens a rejected steer after reload, with one explicit keyboard submissi
   expect(posts).toHaveLength(1);
 });
 
+test('masks rejected answers during a restart and until the original scope returns', async ({
+  page,
+  request,
+}) => {
+  const id = await open(page);
+  await conflict(page);
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  const posts: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/(turns|steer)$/.test(r.url())) posts.push(r.url());
+  });
+
+  // Keep the thread visible while the restarted gateway confirms storage ownership.
+  const context = '**/api/history-cache-context';
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(context, async (route) => {
+    await gate;
+    await route.fulfill({ json: { scope: 'another-user' } });
+  });
+  try {
+    await controlRuntime(request, { restart: true });
+    await confirmCompatibility(page);
+    await expect(page.locator('.thread-selected')).toHaveAttribute('data-thread-id', id);
+    await expect(failed(page)).toHaveCount(0);
+  } finally {
+    release();
+  }
+
+  await Promise.all([page.waitForResponse(context), page.reload()]);
+  await expect(card(page)).toBeVisible();
+  await expect(page.locator('.thread-selected')).toHaveAttribute('data-thread-id', id);
+  await expect(failed(page)).toHaveCount(0);
+  await expect(card(page).getByRole('textbox')).toHaveValue('');
+  await page.unroute(context);
+  await page.reload();
+  await expect(failed(page)).toContainText('星河计划');
+  expect(errors).toEqual([]);
+  expect(posts).toEqual([]);
+});
+
 test('a server-persisted start rejection only reopens the question form', async ({
   page,
   request,

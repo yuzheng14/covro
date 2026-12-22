@@ -12,6 +12,11 @@ const form = z.object({
 });
 export type AnswerForm = z.infer<typeof form>;
 export type LocalSubmission = PendingUserMessage & { form?: AnswerForm };
+
+// A reconnect can leave the scope unconfirmed for several renders. Keep the
+// masked view stable so it cannot retrigger thread layout effects on each render.
+const hiddenSubmissions = Object.freeze<Record<string, LocalSubmission>>({});
+
 const record = z.object({
   id: z.uuid(),
   threadId: z.string().min(1),
@@ -139,7 +144,7 @@ export function useLocalSubmissions(
     }
   }, [key, loaded, forbidden, messages]);
   return {
-    localSubmissions: forbidden || (loaded && loaded !== key) ? {} : messages,
+    localSubmissions: forbidden || (loaded && loaded !== key) ? hiddenSubmissions : messages,
     setLocalSubmissions: setMessages,
     answerStorageWarning: warning,
   };
