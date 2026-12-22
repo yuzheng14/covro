@@ -340,8 +340,10 @@ test('a lost steer after a turn switch retries only its original request, then c
   await failed(page).locator('.failed-retry').click();
   expect((await retry).postDataJSON()).toEqual(original);
   await expect(failed(page)).not.toContainText('未收到回执');
-  const fresh = page.waitForRequest(steer);
   await failed(page).locator('.failed-retry').click();
+  await expect(failed(page).getByRole('alert')).toContainText('任务已切换');
+  const fresh = page.waitForRequest(steer);
+  await failed(page).getByRole('button', { name: '确认发送' }).click();
   const changed = (await fresh).postDataJSON();
   expect(changed.clientOperationId).not.toBe(original.clientOperationId);
   expect(changed.expectedTurnId).not.toBe(original.expectedTurnId);

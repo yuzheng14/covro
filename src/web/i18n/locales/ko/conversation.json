@@ -164,6 +164,7 @@
   "remove_failed_attachment": "{{name}} 제거",
   "receipt_missing": "수신 확인이 없습니다. 이미 도착했을 수 있습니다.",
   "edit_warning": "수정해 보내도 원래 메시지는 취소되지 않습니다.",
+  "confirm_new_target": "작업이 변경되었습니다. 지금 실행 중인 작업에 이 메시지를 추가할까요?",
   "original_target": "원래 대상으로 다시 시도합니다.",
   "new_turn": "새 턴을 시작합니다.",
   "remove_local": "제거",

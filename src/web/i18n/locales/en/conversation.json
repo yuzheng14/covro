@@ -164,6 +164,7 @@
   "remove_failed_attachment": "Remove {{name}}",
   "receipt_missing": "No receipt. This message may have arrived.",
   "edit_warning": "Sending an edit won’t recall the original. Both may arrive.",
+  "confirm_new_target": "The task changed. Add this message to the task running now?",
   "original_target": "Retry keeps the original target.",
   "new_turn": "This will start a new turn.",
   "remove_local": "Remove",
