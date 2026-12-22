@@ -94,8 +94,16 @@ for (const width of [320, 390]) {
         .evaluate((node) => node.scrollWidth <= node.clientWidth),
     ).toBe(true);
     await code.focus();
+    // Arm the listener before pressing the key. A positive scrollLeft can still be mid-animation.
+    const firstScroll = await code.evaluateHandle((el) => ({
+      finished: new Promise<void>((resolve) => {
+        el.addEventListener('scrollend', () => resolve(), { once: true });
+      }),
+    }));
     await code.press('ArrowRight');
     await expect.poll(() => code.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+    await firstScroll.evaluate(({ finished }) => finished);
+    await firstScroll.dispose();
     const button = block.getByRole('button', { name: '复制代码块' });
     await expect(button).toBeInViewport();
     const buttonBounds = await button.boundingBox();
@@ -110,6 +118,8 @@ for (const width of [320, 390]) {
     expect(buttonBounds!.x + buttonBounds!.width).toBeLessThanOrEqual(codeBounds!.x);
     await expect(code).toHaveAttribute('data-right', 'true');
     await code.evaluate((el) => (el.scrollLeft = el.scrollWidth - el.clientWidth - 12));
+    await expect(code).toBeFocused();
+    expect(await code.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft)).toBe(12);
     await code.press('ArrowRight');
     await expect(code).not.toHaveAttribute('data-right', 'true');
     await expect(code).toHaveAttribute('data-left', 'true');
