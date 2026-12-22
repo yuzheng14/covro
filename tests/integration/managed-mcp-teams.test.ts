@@ -56,7 +56,7 @@ it('preloads the Teams catalog only on the managed transport and rejects forged 
     }
   }
   expect((await client.listTools()).tools.some((tool) => tool.name.includes('_team_'))).toBe(false);
-  const read = vi.spyOn(service.teams, 'read');
+  const read = vi.spyOn(service.teams, 'managedPage');
   const execute = vi.spyOn(service.teams, 'execute');
   const callId = operationId();
   const args = {
@@ -113,7 +113,7 @@ it('rechecks a live Teams caller after an asynchronous read and redacts errors a
   const { call, service, registry, session, records } = await setupManaged();
   const entered = deferred<void>();
   const finish = deferred<void>();
-  vi.spyOn(service.teams, 'read').mockImplementationOnce(async (actor) => {
+  vi.spyOn(service.teams, 'managedPage').mockImplementationOnce(async (actor) => {
     expect(actor).toMatchObject({ kind: 'agent', ...session, assertCurrent: expect.any(Function) });
     entered.resolve();
     await finish.promise;
@@ -1403,4 +1403,104 @@ it('restricts inbox writes to the managed leader and returns only targeted reque
     error: { code: 'TEAMS_DISABLED' },
   });
   expect(JSON.stringify(records)).not.toMatch(/private-topic|private-info|private-supply/);
+});
+
+it('binds assignment cursors to caller, query and current state and never hydrates snapshots', async () => {
+  const { assign, team_id, session, other, members, call, service, records } = await teamFixture();
+  const first = await assign(other);
+  const hidden = await assign(members[1]!);
+  const last = await assign(other);
+  const full = vi.spyOn(service.teams, 'read');
+  const args = { team_id, limit: 1 };
+  const read = async (input: ToolArguments, actor = other) =>
+    (await call('list_team_tasks', input, actor)).structuredContent as { next_cursor?: string };
+  const a = await read(args);
+  expect(a).toMatchObject({
+    teams: [{ role: 'member', tasks: [{ task_id: first }] }],
+    next_cursor: expect.any(String),
+  });
+  const cursor = String(a.next_cursor);
+  const b = await read({ ...args, cursor });
+  expect(b).toMatchObject({ teams: [{ tasks: [{ task_id: last }] }] });
+  expect(b).not.toHaveProperty('next_cursor');
+  expect(JSON.stringify([a, b])).not.toContain(hidden);
+  const conflict = { error: { code: 'TEAM_VERSION_CONFLICT' } };
+  expect(await read({ ...args, cursor }, session)).toMatchObject(conflict);
+  expect(await read({ cursor })).toMatchObject(conflict);
+  expect(await read({ ...args, cursor: cursor + 'x' })).toMatchObject(conflict);
+  const leader = await read(args, session);
+  expect(await read({ ...args, cursor: String(leader.next_cursor) }, session)).toMatchObject({
+    teams: [{ tasks: [{ task_id: hidden }] }],
+  });
+  expect((await call('list_team_tasks', { limit: 51 })).isError).toBe(true);
+  expect((await call('list_team_tasks', { limit: 0 })).isError).toBe(true);
+  expect(full).not.toHaveBeenCalled();
+  await service.teams.execute(user, {
+    type: 'updateTask',
+    teamId: team_id,
+    taskId: last,
+    assigneeThreadId: members[1]!.threadId,
+    expectedVersion: 1,
+    requestKey: operationId(),
+  });
+  expect(await read({ ...args, cursor })).toMatchObject(conflict);
+  expect(JSON.stringify(await read({ team_id }))).not.toContain(last);
+  await service.teams.execute(user, {
+    type: 'updateTeam',
+    teamId: team_id,
+    name: 'Release',
+    leaderThreadId: session.threadId,
+    memberThreadIds: [members[1]!.threadId],
+    requestKey: operationId(),
+    expectedVersion: 1,
+  });
+  expect(await read({ team_id })).toEqual({ teams: [] });
+  expect(JSON.stringify(await read({ ...args, cursor }))).not.toContain(first);
+  expect(JSON.stringify(records)).not.toContain(cursor);
+  await toggleTeams(service, false);
+  expect(await read({ ...args, cursor })).toMatchObject({ error: { code: 'TEAMS_DISABLED' } });
+});
+
+it('continues the scoped inbox after closing the anchor without reading unrelated task bodies', async () => {
+  const { assign, other, team_id, call, service, db } = await teamFixture();
+  const a = await assign(other);
+  const b = await assign(other);
+  const query = db.database.$client.prepare(
+    'INSERT INTO team_inbox(id,task_id,version,body) VALUES(?,?,1,?)',
+  );
+  const body = (text: string) =>
+    JSON.stringify({
+      kind: 'collaboration',
+      state: 'pending',
+      source: { threadId: other.threadId, projectId: 'project' },
+      text,
+      history: [
+        { state: 'claimed', actor: user, note: 'private-history' },
+        { state: 'pending', actor: user, note: 'visible' },
+      ],
+    });
+  query.run('b', b, body('private-second'));
+  query.run('a', a, body('first'));
+  query.run('c', a, body('third'));
+  const full = vi.spyOn(service.teams, 'read');
+  const list = async (args: ToolArguments) =>
+    (await call('list_team_inbox', { team_id, limit: 1, ...args })).structuredContent;
+  const start = await list({});
+  expect(start).toMatchObject({
+    next_after_item_id: 'a',
+    teams: [{ tasks: [{ task_id: a, items: [{ item_id: 'a', history: [{ note: 'visible' }] }] }] }],
+  });
+  expect(JSON.stringify(start)).not.toMatch(/private-second|private-history/);
+  db.database.$client.exec(
+    "UPDATE team_inbox SET body=json_set(body,'$.state','kept') WHERE id='a';UPDATE teams_state SET version=version+1",
+  );
+  expect(await list({ after_item_id: 'a' })).toMatchObject({ next_after_item_id: 'c' });
+  expect(await list({ after_item_id: 'c' })).toMatchObject({
+    teams: [{ tasks: [{ task_id: b, items: [{ item_id: 'b' }] }] }],
+  });
+  expect(await list({ after_item_id: 'a', task_id: b })).toMatchObject({
+    error: { code: 'TEAM_VERSION_CONFLICT' },
+  });
+  expect(JSON.stringify(await list({ item_id: 'a' }))).toContain('private-history');
+  expect(full).not.toHaveBeenCalled();
 });
