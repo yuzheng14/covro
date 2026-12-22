@@ -123,12 +123,12 @@
   "noIssues": "問題のあるタスクはありません",
   "issueCount": "問題 {{count}} 件",
   "leafProgress": "完了したサブタスク {{done}} / {{total}}",
-  "readResults": "既読の成果（{{count}}）",
+  "readResults": "既読の成果",
   "reviewDue": "要確認",
   "expandAll": "すべて展開",
   "collapseAll": "すべて折りたたむ",
   "expand": "「{{title}}」を展開",
   "collapse": "「{{title}}」を折りたたむ",
-  "moreIssues": "ほかの問題（{{count}} 件）",
+  "moreIssues": "ほかの問題",
   "tracking": "{{name}} が対応"
 }
