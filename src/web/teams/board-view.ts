@@ -1,4 +1,4 @@
-import type { TeamTask } from '../../shared/teams';
+import { isUserWaiting, type TeamTask } from '../../shared/teams';
 import type { Followup, followups } from './followups';
 import type { TaskGroup } from './task-tree';
 
@@ -34,9 +34,17 @@ export function boardView(forest: TaskGroup[], data: ReturnType<typeof followups
   const unread = new Set<string>();
   const groups = forest.map((group) => {
     const questions: TeamTask[] = [];
+    let closed = true;
     const blockers: { task: TeamTask; reason: Issue }[] = [];
     for (const { task, depth } of group.rows.toReversed()) {
       const reason = issues.get(task.id);
+      if (
+        reason ||
+        (task.status !== 'done' && task.status !== 'cancelled') ||
+        task.openChildCount ||
+        isUserWaiting(task.waiting)
+      )
+        closed = false;
       if (reason === 'questions') questions.push(task);
       else if (reason) blockers.push({ task, reason });
       const count = (counts.get(task.id) ?? 0) + Number(!!reason);
@@ -52,6 +60,7 @@ export function boardView(forest: TaskGroup[], data: ReturnType<typeof followups
     const priority = questions.length ? 0 : fresh.length ? 1 : 2;
     return {
       group,
+      closed: closed && !fresh.length,
       questions: questions.reverse(),
       blockers: blockers
         .reverse()
@@ -65,6 +74,17 @@ export function boardView(forest: TaskGroup[], data: ReturnType<typeof followups
 }
 
 export type BoardView = ReturnType<typeof boardView>;
+
+export function overviewGroups(view: BoardView, showClosed: boolean, recent?: string) {
+  const groups = showClosed
+    ? view.groups
+    : view.groups.filter(({ closed, seen }) => !closed || seen.some((r) => r.id === recent));
+  const hidden = view.groups.length - groups.length;
+  // A newly read result may be the only closed group still on screen.
+  // Count what the next click will reveal or hide, including it only on hide.
+  const count = hidden || view.groups.filter((g) => g.closed).length;
+  return { groups, count, expanded: !hidden };
+}
 
 export function treeRows(
   forest: TaskGroup[],

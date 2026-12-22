@@ -430,6 +430,39 @@ test('an emptied overview section resets without moving focus or closing its nei
   expect(commands).toEqual([]);
 });
 
+test('the last unread result keeps its focus target until closed groups are hidden', async ({
+  page,
+}) => {
+  const closed = { ...team.tasks[0]!, status: 'done' as const };
+  const internal = { ...first, id: 'note', title: 'Internal draft', audience: 'leader' as const };
+  const data = { ...team, tasks: [closed], results: [first, internal] };
+  const { commands } = await mount(page, data);
+  const card = page.locator('.tb-results > button');
+  const show = page.getByRole('button', { name: 'Show closed 1' });
+  await expect(show).toHaveCount(0);
+  await card.press('Enter');
+  await expect.poll(() => commands.map((c) => c.type)).toEqual(['markRead']);
+  const read = { ...data, results: [{ ...first, readVersion: 1 }, internal] };
+  await render(page, read);
+  await expect(page.locator('.team-board-dialog [role="status"]')).toHaveText('Read');
+  await expect(card).toBeAttached();
+  await page.keyboard.press('Escape');
+  await expect(card).toBeFocused();
+  await page.getByRole('button', { name: 'Hide closed 1' }).press('Space');
+  await expect(show).toBeFocused();
+  await expect(page.getByText('All tasks are closed')).toBeVisible();
+  await show.click();
+  await expect(page.locator('.tb-row')).toBeVisible();
+  await expect(page.locator('.tv-overview')).not.toContainText(internal.title);
+  await render(page, { ...read, id: 'other' });
+  await expect(show).toBeVisible();
+  await expect(page.locator('.tb-row')).toHaveCount(0);
+  await render(page, { ...read, id: 'other', results: [{ ...first, taskId: 'missing' }] });
+  await expect(card).toContainText(first.title);
+  await expect(page.getByText('All tasks are closed')).toHaveCount(0);
+  expect(commands).toHaveLength(1);
+});
+
 test('only two personal deliveries surface among seven cards and handoffs never send a read receipt', async ({
   page,
 }) => {
