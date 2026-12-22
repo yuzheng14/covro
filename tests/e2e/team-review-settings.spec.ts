@@ -50,7 +50,7 @@ test('keeps ready notices opt-in, saves a pause and reads only the requested act
   page.on('request', (req) => {
     if (req.url().includes('/reviews?history=1')) history++;
   });
-  await page.locator('.teams-entry:visible').click();
+  await page.getByRole('button', { name: 'Teams', exact: true }).click();
   const manage = page.locator('.teams-manage');
   await manage.click();
   const editor = page.locator('.teams-editor');
@@ -72,7 +72,7 @@ test('keeps ready notices opt-in, saves a pause and reads only the requested act
     evidence: [{ milestone: 'merged', url: 'https://example.org/build' }],
   });
   await page.reload();
-  await page.locator('.teams-entry:visible').click();
+  await page.getByRole('button', { name: 'Teams', exact: true }).click();
   await manage.click();
   await expect(pause).toBeChecked();
   await expect(ready).toBeChecked();
