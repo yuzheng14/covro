@@ -1,3 +1,5 @@
+import { registerTeamTools } from '../../src/server/mcp/team-tools.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CodexError } from '../../src/codex/transport.js';
 import type { ToolOutputTurn } from '../../src/codex/types.js';
@@ -504,7 +506,7 @@ it.each([
   await advance(4500);
   expect(native).not.toHaveBeenCalled();
   expect(codex.steers + codex.resumes + codex.replies).toBe(0);
-  expect(jobs()[0]?.snapshot).toBeNull();
+  expect(jobs()[0]?.snapshot).toMatchObject({ reason: expect.any(String) });
 });
 
 it.each([true, false])(
@@ -622,7 +624,7 @@ it('does not revive a pending batch or apply a late receipt from a disconnected 
   gate.resolve({ threadId: leader, id: 'stale-turn', status: 'running', items: [] });
   await advance(5000);
   expect(reviews()[0]?.state).toBe('unknown');
-  expect(jobs()[1]?.snapshot).toBeNull();
+  expect(jobs()[1]?.snapshot).toMatchObject({ reason: 'reset' });
   expect(service.projection.get(leader)?.turns.some((t) => t.id === 'stale-turn')).toBe(false);
   expect(native).toHaveBeenCalledTimes(1);
 });
@@ -637,7 +639,7 @@ it('sends only the latest member revision and never retries a failed capacity tu
     summary: 'PRIVATE_CHANGED',
   });
   await advance();
-  expect(jobs()[0]?.snapshot).toBeNull();
+  expect(jobs()[0]?.snapshot).toMatchObject({ reason: expect.any(String) });
   expect(jobs()[1]?.snapshot).toMatchObject({ operationId: expect.any(String) });
   const turn = codex.threads.get(leader)!.turns.at(-1)!;
   codex.emit({
@@ -732,4 +734,314 @@ it('limits automatic intake to the fresh batch, excluding manual claims, old wor
     teams.execute(caller(leader), { ...claim, requestKey: operationId(), itemId: inbox[0]!.id }),
   ).rejects.toMatchObject({ code: 'TEAM_INBOX_CONFLICT' });
   expect(JSON.stringify(native.mock.calls)).not.toContain('PRIVATE_');
+});
+
+async function scheduling(ready = true) {
+  const ctx = await setup(true);
+  const { teams, teamId, taskId, owner, other, leader, assign } = ctx;
+  const configure = (expectedVersion: number, paused: boolean, limit: number | null = 1) =>
+    teams.execute(user, {
+      type: 'updateTeam',
+      name: 'PRIVATE_TEAM',
+      teamId,
+      leaderThreadId: leader,
+      memberThreadIds: [owner, other],
+      requestKey: operationId(),
+      expectedVersion,
+      reviewPolicy: { ready: true, paused, limit },
+    });
+  if (ready) await configure(1, false);
+  const second = await assign(owner);
+  const dependent = async (extra: Partial<{ deferredUntil: string }> = {}) =>
+    (
+      await teams.execute(user, {
+        type: 'createTask',
+        teamId,
+        title: 'Acceptance',
+        requestKey: operationId(),
+        assigneeThreadId: other,
+        dependencies: [
+          { taskId, milestone: 'merged' },
+          { taskId: second, milestone: 'published' },
+        ],
+        ...extra,
+      })
+    ).taskId!;
+  const acceptance = await dependent();
+  const evidence = (id: string, expectedVersion = 1, present = true) =>
+    ({
+      type: 'updateTask',
+      teamId,
+      taskId: id,
+      requestKey: operationId(),
+      expectedVersion,
+      evidence: present
+        ? [
+            {
+              milestone: id === taskId ? 'merged' : 'published',
+              url: 'https://example.org/PRIVATE_LINK',
+            },
+          ]
+        : [],
+    }) satisfies TeamCommand;
+  const report = () => teams.reviews(user, teamId, true);
+  return { ...ctx, configure, second, acceptance, evidence, dependent, report };
+}
+
+it('coalesces only real prerequisite transitions with the inbox after typing, approval and maintenance', async () => {
+  const {
+    teams,
+    member,
+    teamId,
+    taskId,
+    second,
+    acceptance,
+    evidence,
+    dependent,
+    report,
+    leader,
+    caller,
+    native,
+    codex,
+    service,
+    result,
+    records,
+    complete,
+    toggle,
+  } = await scheduling();
+  const sibling = await dependent();
+  await dependent({ deferredUntil: '2031-02-01' });
+  await teams.execute(member, evidence(taskId));
+  await advance();
+  expect(report().recent).toEqual([]);
+  const input = vi.spyOn(performance, 'now').mockReturnValue(100);
+  teams.noteInput(user, leader);
+  const last = evidence(second);
+  await Promise.all([
+    teams.execute(member, last),
+    teams.execute(member, last),
+    teams.execute(member, result(taskId, 2)),
+  ]);
+  await advance(1000);
+  expect(report().recent).toHaveLength(3);
+  expect(native).not.toHaveBeenCalled();
+  input.mockReturnValue(5200);
+  codex.emit({ type: 'threadStatus', threadId: leader, status: 'waitingApproval' });
+  await advance(1500);
+  expect(native).not.toHaveBeenCalled();
+  expect(codex.replies).toBe(0);
+  codex.emit({ type: 'threadStatus', threadId: leader, status: 'idle' });
+  service.setMaintenance(true, 'backup');
+  await advance(1800);
+  expect(native).not.toHaveBeenCalled();
+  service.setMaintenance(false, 'backup');
+  await advance(1500);
+  expect(native).toHaveBeenCalledTimes(1);
+  expect(native.mock.calls[0]![1].toolOutput.output).toContain('prerequisite_ready');
+  expect(report()).toMatchObject({ used: 1, remaining: 0 });
+  expect(report().recent?.every((row) => row.status === 'acknowledged')).toBe(true);
+  const snapshot = await teams.read(caller(leader));
+  expect(snapshot.reviewReadyTaskIds).toEqual([acceptance, sibling]);
+  await expect(
+    teams.managedPage(member, { tool: 'list_team_inbox', input: {} }),
+  ).rejects.toMatchObject({ code: 'TEAM_FORBIDDEN' });
+  const readyPage = await teams.managedPage(caller(leader), {
+    tool: 'list_team_tasks',
+    input: { task_id: acceptance },
+  });
+  expect(readyPage.reviewReadyTaskIds).toEqual([acceptance]);
+  expect(readyPage.teams[0]).not.toHaveProperty('reviewPolicy');
+  expect(snapshot.teams[0]).not.toHaveProperty('reviewPolicy');
+  expect((await teams.read(member)).teams[0]).not.toHaveProperty('reviewPolicy');
+  expect(
+    (await teams.managedPage(member, { tool: 'list_team_tasks', input: {} })).teams[0],
+  ).not.toHaveProperty('reviewPolicy');
+  expect(
+    (await teams.managedPage(caller(leader), { tool: 'list_team_inbox', input: {} })).teams[0],
+  ).not.toHaveProperty('reviewPolicy');
+  expect(snapshot.reviewItemIds).toHaveLength(1);
+  expect(snapshot.teams[0]?.tasks.find((t) => t.id === acceptance)?.dispatch).toBeUndefined();
+  expect((await teams.read(user)).reviewReadyTaskIds).toBeUndefined();
+  expect(() => teams.reviews(member, teamId, true)).toThrow();
+  expect(JSON.stringify([records, native.mock.calls, report()])).not.toMatch(
+    /PRIVATE_LINK|PRIVATE_SUMMARY|PRIVATE_TITLE/,
+  );
+  await toggle(false);
+  await toggle(true);
+  expect((await teams.read(caller(leader))).reviewReadyTaskIds).toBeUndefined();
+  complete();
+  expect((await teams.execute(member, last)).replayed).toBe(true);
+  await teams.execute(member, evidence(second, 2, false));
+  await teams.execute(member, evidence(second, 3));
+  await advance(1600);
+  expect(native).toHaveBeenCalledTimes(1);
+  expect(report().recent?.[0]).toMatchObject({ reason: 'limit', status: 'skipped' });
+  expect((await teams.read(caller(member.threadId))).reviewReadyTaskIds).toBeUndefined();
+});
+
+it('keeps legacy teams opt-in only and does not replay a satisfied edge on enable or resume', async () => {
+  const {
+    teams,
+    member,
+    taskId,
+    second,
+    configure,
+    evidence,
+    report,
+    native,
+    leader,
+    start,
+    complete,
+  } = await scheduling(false);
+  await teams.execute(member, evidence(taskId));
+  await teams.execute(member, evidence(second));
+  await configure(1, false);
+  await teams.execute(member, { ...evidence(second, 2), nextStep: 'PRIVATE_PROGRESS' });
+  expect(report().recent).toEqual([]);
+  const manual = await start(leader);
+  await teams.execute(member, evidence(second, 3, false));
+  await teams.execute(member, evidence(second, 4));
+  await advance();
+  await configure(2, true);
+  expect(report().recent?.[0]?.reason).toBe('paused');
+  await teams.execute(member, evidence(second, 5, false));
+  await teams.execute(member, evidence(second, 6));
+  expect(report().recent?.[0]?.reason).toBe('paused');
+  expect((await teams.read(manual)).reviewItemIds).toBeUndefined();
+  await configure(3, false);
+  complete();
+  await advance(2000);
+  expect(native).not.toHaveBeenCalled();
+  await teams.execute(member, evidence(second, 7, false));
+  await teams.execute(member, evidence(second, 8));
+  await advance();
+  expect(native).toHaveBeenCalledTimes(1);
+});
+
+it.each(['evidence', 'assignee', 'disable', 'leader', 'auth'] as const)(
+  'invalidates a waiting ready notice on %s',
+  async (change) => {
+    const {
+      teams,
+      member,
+      leader,
+      other,
+      owner,
+      taskId,
+      second,
+      evidence,
+      native,
+      report,
+      start,
+      complete,
+      codex,
+      toggle,
+      updateTeam,
+    } = await scheduling();
+    await start(leader);
+    await teams.execute(member, evidence(taskId));
+    await teams.execute(member, evidence(second));
+    await advance();
+    expect(report().recent?.[0]?.status).toBe('waiting');
+    switch (change) {
+      case 'evidence':
+        await teams.execute(member, evidence(taskId, 2, false));
+        break;
+      case 'assignee':
+        await codex.archiveThread(other);
+        await codex.unarchiveThread(other);
+        break;
+      case 'disable':
+        await toggle(false);
+        await toggle(true);
+        break;
+      case 'leader':
+        await updateTeam(2, true, other, [leader, owner]);
+        break;
+      case 'auth':
+        vi.spyOn(codex, 'diagnostics').mockReturnValue({
+          ...codex.diagnostics(),
+          authenticated: false,
+        });
+        break;
+    }
+    complete();
+    await advance(1600);
+    expect(native).not.toHaveBeenCalled();
+    expect(report()).toMatchObject({ used: 0, remaining: 1, recent: [{ status: 'skipped' }] });
+  },
+);
+
+it('charges an uncertain start once and never redelivers after reopen', async () => {
+  const { teams, member, taskId, second, teamId, evidence, native, report, service, filename } =
+    await scheduling();
+  native.mockRejectedValueOnce(new CodexError('CODEX_TIMEOUT', 'PRIVATE_TIMEOUT', true));
+  await teams.execute(member, evidence(taskId));
+  const last = evidence(second);
+  await teams.execute(member, last);
+  await advance(3000);
+  expect(report()).toMatchObject({ used: 1, remaining: 0, recent: [{ status: 'unknown' }] });
+  const before = report();
+  await service.shutdown();
+  const other = openDatabase(filename);
+  cleanup.push(other.close);
+  const store = new TeamsStore(other.database);
+  expect(store.reviews(teamId, true)).toEqual(before);
+  expect(native).toHaveBeenCalledTimes(1);
+});
+
+it('retains the user-only policy across an update that omits it', async () => {
+  const { teams, leader, configure, updateTeam } = await scheduling();
+  await configure(2, true, 9);
+  await updateTeam(3, true);
+  const overview = await teams.browserPage(user, { kind: 'overview' }, () => []);
+  if (!('teams' in overview)) throw new Error('Missing overview');
+  expect(overview.teams[0]?.reviewPolicy).toEqual({ ready: true, paused: true, limit: 9 });
+  expect((await teams.read(user)).teams[0]?.reviewPolicy).toEqual(overview.teams[0]?.reviewPolicy);
+  expect((await teams.read(user, leader)).teams[0]).not.toHaveProperty('reviewPolicy');
+  const brief = await teams.browserPage(user, { kind: 'brief', leaderThreadId: leader }, () => []);
+  if (!('teams' in brief)) throw new Error('Missing brief');
+  expect(brief.teams[0]).not.toHaveProperty('reviewPolicy');
+});
+
+it('returns the exact ready flag to the leader in a managed MCP tool result only and keeps diagnostics user-only', async () => {
+  const { teams, member, leader, taskId, second, acceptance, service, logger, evidence, native } =
+    await scheduling();
+  const handlers = new Map<
+    string,
+    (
+      args: object,
+      extra: { signal: AbortSignal; _meta: { threadId: string; callId: string } },
+    ) => Promise<unknown>
+  >();
+  const capture = {
+    registerTool(name: string, _config: unknown, handler: Parameters<typeof handlers.set>[1]) {
+      handlers.set(name, handler);
+    },
+  };
+  registerTeamTools(capture as unknown as McpServer, service, logger);
+  const invoke = async (name: string, threadId: string, input: object = {}) =>
+    handlers.get(name)!(input, {
+      signal: new AbortController().signal,
+      _meta: { threadId, callId: operationId() },
+    });
+  await teams.execute(member, evidence(taskId));
+  await teams.execute(member, evidence(second));
+  await advance();
+  expect(native).toHaveBeenCalledTimes(1);
+  const result = await invoke('list_team_tasks', leader, { task_id: acceptance });
+  expect(result).toMatchObject({
+    structuredContent: {
+      teams: [{ role: 'leader', tasks: [{ task_id: acceptance, prerequisite_ready: true }] }],
+    },
+  });
+  const tasks = await invoke('list_team_tasks', member.threadId);
+  expect(tasks).toMatchObject({ structuredContent: { teams: [{ role: 'member' }] } });
+  expect(JSON.stringify(tasks)).not.toContain('prerequisite_ready');
+  const inbox = await invoke('list_team_inbox', leader);
+  const denied = await invoke('list_team_inbox', member.threadId);
+  expect(denied).toMatchObject({ isError: true });
+  expect(JSON.stringify([result, tasks, inbox, denied])).not.toMatch(
+    /reviewPolicy|review_policy|resetsAt|operationId|remaining/,
+  );
 });

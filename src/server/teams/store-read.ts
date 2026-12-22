@@ -10,7 +10,8 @@ import type {
   TeamsSnapshot,
   TeamsStatus,
 } from '../../shared/teams.js';
-import { activeReview } from './review-store.js';
+import { loadReviewPolicies } from './review-policy.js';
+import { activeReview, markReadyTasks } from './review-store.js';
 import { taskGraph } from './store-graph.js';
 import type { AppTransaction } from '../db/index.js';
 import {
@@ -163,6 +164,7 @@ export function snapshot(
         );
   const byId = rosterRows(tx, visible, agent, !!leaderThreadId);
   view.teams = [...byId.values()];
+  if (!agent && !leaderThreadId) loadReviewPolicies(tx, view.teams);
   if (!byId.size) return view;
   if (leaderThreadId && agent === undefined) {
     legacyBrief(tx, byId, view);
@@ -230,7 +232,10 @@ export function snapshot(
 
   if (!leaderThreadId) {
     const batch = agent && activeReview(tx, agent);
-    if (batch) view.reviewItemIds = [];
+    if (batch) {
+      view.reviewItemIds = [];
+      markReadyTasks(view, agent, batch);
+    }
     // Never fetch internal processing records for the personal brief. Assignees
     // only need their own outstanding requests for additional information.
     const own =

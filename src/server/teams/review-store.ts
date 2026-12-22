@@ -1,11 +1,10 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
-import type { TeamActor, TeamCommand, TeamReceipt } from '../../shared/teams.js';
+import { and, eq, sql } from 'drizzle-orm';
+import type { ReviewSkip } from '../../shared/team-reviews.js';
+import type { TeamActor, TeamCommand, TeamReceipt, TeamsSnapshot } from '../../shared/teams.js';
 import type { AppTransaction } from '../db/index.js';
 import { requestDigest } from '../db/operations.js';
 import {
   backgroundTasks,
-  executionMarkers,
-  operations,
   teamMembers,
   teamInbox,
   teamResultRevisions,
@@ -15,15 +14,18 @@ import {
   teamTasks,
 } from '../db/schema.js';
 
-export const reviewOperation = 'teams.review';
-const queued = 'teams.review.pending';
+import { queued, reviewOperation } from './review-policy.js';
+import { currentReady, readyKey } from './review-ready.js';
+import { expireMatching, registerJob, reviewing } from './review-tickets.js';
+export { settleReview } from './review-tickets.js';
+export { reviewOperation } from './review-policy.js';
 
 export interface ReviewEvent {
   teamId: string;
   sourceThreadId: string;
   taskId: string;
   resultId?: string;
-  kind: 'question' | 'result' | 'request';
+  kind: 'question' | 'result' | 'request' | 'ready';
   itemId?: string;
   version: number;
 }
@@ -31,6 +33,8 @@ export interface ReviewEvent {
 export interface ReviewJob extends ReviewEvent {
   itemId: string;
   itemVersion: number;
+  skipReason?: ReviewSkip;
+  owner?: { threadId: string; projectId: string | null };
   id: string;
   leaderThreadId: string;
   teamVersion: number;
@@ -142,21 +146,7 @@ export function registerTeamReview(tx: AppTransaction, event: ReviewEvent): Revi
   const target = eligible(tx, event, true);
   if (!target) return;
   // A leader can be a member elsewhere. Do not let an automated turn ping another leader.
-  if (
-    tx
-      .select({ id: executionMarkers.operationId })
-      .from(executionMarkers)
-      .innerJoin(operations, eq(operations.clientOperationId, executionMarkers.operationId))
-      .where(
-        and(
-          eq(executionMarkers.threadId, event.sourceThreadId),
-          isNull(executionMarkers.endedAt),
-          eq(operations.kind, reviewOperation),
-        ),
-      )
-      .get()
-  )
-    return;
+  if (reviewing(tx, sourceThreadId)) return;
   const fingerprint = requestDigest([
     teamId,
     kind,
@@ -164,12 +154,7 @@ export function registerTeamReview(tx: AppTransaction, event: ReviewEvent): Revi
   ]);
   const id = 'review:' + requestDigest([fingerprint, event.version]);
   const job = { teamId, taskId, sourceThreadId, kind, resultId, version, ...target, id };
-  const saved = tx
-    .insert(backgroundTasks)
-    .values({ id, kind: queued, fingerprint, snapshot: job })
-    .onConflictDoNothing()
-    .run();
-  if (saved.changes) return job;
+  return registerJob(tx, fingerprint, job);
 }
 
 export function reviewMutation(
@@ -181,16 +166,32 @@ export function reviewMutation(
   existingQuestion = false,
 ) {
   if (command.type === 'setEnabled' && !command.enabled) {
-    expireReviews(tx);
+    expireMatching(tx, undefined, 'disabled');
+    // A running tool-only turn can outlive opt-out. Invalidate its batch proof,
+    // preserving historical usage and receipt attribution.
+    tx.update(backgroundTasks)
+      .set({ snapshot: sql`json_remove(${backgroundTasks.snapshot}, '$.itemId')` })
+      .where(
+        and(
+          eq(backgroundTasks.kind, reviewOperation),
+          sql`json_extract(${backgroundTasks.snapshot}, '$.itemId') is not null`,
+        ),
+      )
+      .run();
+    return;
+  }
+  if (command.type === 'updateTeam') {
+    expireMatching(
+      tx,
+      sql`json_extract(${backgroundTasks.snapshot}, '$.teamId') = ${command.teamId}`,
+      command.autoReview === false ? 'disabled' : command.reviewPolicy?.paused ? 'paused' : 'stale',
+    );
     return;
   }
   if (questionChanged || command.type === 'decideTask' || command.type === 'setWaitingAudience') {
     // A later return to the same audience must never revive an old question.
     const fingerprint = requestDigest([receipt.teamId, 'question', receipt.taskId]);
-    tx.update(backgroundTasks)
-      .set({ kind: reviewOperation, snapshot: null })
-      .where(and(eq(backgroundTasks.kind, queued), eq(backgroundTasks.fingerprint, fingerprint)))
-      .run();
+    expireMatching(tx, eq(backgroundTasks.fingerprint, fingerprint), 'stale');
   }
   if (actor.kind !== 'agent' || !receipt.teamId || !receipt.taskId) return;
   const source = {
@@ -213,11 +214,7 @@ export function reviewMutation(
 }
 
 export function expireReviews(tx: AppTransaction) {
-  return tx
-    .update(backgroundTasks)
-    .set({ kind: reviewOperation, snapshot: null })
-    .where(eq(backgroundTasks.kind, queued))
-    .run().changes;
+  return expireMatching(tx, undefined, 'reset');
 }
 
 export function currentReview(tx: AppTransaction, job: ReviewJob) {
@@ -229,6 +226,8 @@ export function currentReview(tx: AppTransaction, job: ReviewJob) {
       .get()
   )
     return false;
+  if (job.kind === 'ready')
+    return !!tx.select().from(teamsState).get()?.enabled && currentReady(tx, job);
   const now = eligible(tx, job);
   return (
     now?.teamVersion === job.teamVersion &&
@@ -239,42 +238,10 @@ export function currentReview(tx: AppTransaction, job: ReviewJob) {
   );
 }
 
-/** Compare-and-set each identity in the same transaction as the execution marker.
- * Tombstones survive opt-out, restart, failed sends and missing acknowledgments. */
-export function settleReview(tx: AppTransaction, job: ReviewJob, operationId?: string) {
-  const snapshot = operationId
-    ? {
-        id: job.id,
-        operationId,
-        itemId: job.itemId,
-        itemVersion: job.itemVersion,
-        teamVersion: job.teamVersion,
-      }
-    : null;
-  return (
-    tx
-      .update(backgroundTasks)
-      .set({ kind: reviewOperation, snapshot })
-      .where(and(eq(backgroundTasks.id, job.id), eq(backgroundTasks.kind, queued)))
-      .run().changes === 1
-  );
-}
-
 /** During an automatic turn, restrict the inbox to the exact revisions reserved
  * for this turn. Startup and manual review never infer work from old tickets. */
 export function activeReview(tx: AppTransaction, threadId: string) {
-  const operation = tx
-    .select({ id: executionMarkers.operationId })
-    .from(executionMarkers)
-    .innerJoin(operations, eq(operations.clientOperationId, executionMarkers.operationId))
-    .where(
-      and(
-        eq(executionMarkers.threadId, threadId),
-        isNull(executionMarkers.endedAt),
-        eq(operations.kind, reviewOperation),
-      ),
-    )
-    .get();
+  const operation = reviewing(tx, threadId);
   if (!operation) return;
   const batch = tx
     .select({
@@ -286,9 +253,31 @@ export function activeReview(tx: AppTransaction, threadId: string) {
     .where(
       and(
         eq(backgroundTasks.kind, reviewOperation),
+        sql`json_extract(${backgroundTasks.snapshot}, '$.itemId') is not null`,
         sql`json_extract(${backgroundTasks.snapshot}, '$.operationId') = ${operation.id}`,
       ),
     )
     .all();
   return new Map(batch.map((row) => [row.id, row]));
+}
+
+// Applied only to the tasks already visible on this leader's current page.
+export function markReadyTasks(
+  view: TeamsSnapshot,
+  agent: string,
+  batch: NonNullable<ReturnType<typeof activeReview>>,
+) {
+  for (const team of view.teams) {
+    if (team.leaderThreadId !== agent || !team.autoReview) continue;
+    for (const task of team.tasks) {
+      const ticket = batch.get(readyKey(task.id));
+      if (
+        ticket &&
+        ticket.teamVersion === team.version &&
+        ticket.version === task.version &&
+        !task.unmetDependencies?.length
+      )
+        (view.reviewReadyTaskIds ??= []).push(task.id);
+    }
+  }
 }

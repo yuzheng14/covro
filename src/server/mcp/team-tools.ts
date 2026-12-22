@@ -500,6 +500,8 @@ function list(snapshot: ManagedPage, input: z.infer<typeof listInput>, threadId:
         : {}),
       tasks: tasks.map((task) => ({
         task_id: task.id,
+        ...(leader &&
+          snapshot.reviewReadyTaskIds?.includes(task.id) && { prerequisite_ready: true }),
         version: task.version,
         title: task.title,
         status: task.status,
