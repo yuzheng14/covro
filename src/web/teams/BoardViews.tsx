@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -45,6 +45,45 @@ function issueText(task: TeamTask, reason: Issue, view: BoardView) {
   if (reason === 'blocked' && task.waiting?.kind === 'other')
     return [task.waiting.target, task.waiting.reason].join(' · ');
   return label(reason);
+}
+
+function useOverviewSection(key: 'moreIssues' | 'readResults', rows: ReactNode[]) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  // A later batch starts closed, without resetting the other section or its focus.
+  if (expanded && !rows.length) setExpanded(false);
+  return { key, rows, id, expanded, toggle: () => setExpanded(!expanded) };
+}
+
+function OverviewExtras({ issues, read }: { issues: ReactNode[]; read: ReactNode[] }) {
+  const sections = [
+    useOverviewSection('moreIssues', issues),
+    useOverviewSection('readResults', read),
+  ].filter(({ rows }) => rows.length);
+  if (!sections.length) return null;
+  return (
+    <div className="tv-seen">
+      {sections.map(({ key, id, expanded, rows, toggle }) => (
+        <button
+          key={key}
+          type="button"
+          data-issues={key === 'moreIssues' || undefined}
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={toggle}
+        >
+          {label(key)}
+          <span>{rows.length}</span>
+          <ChevronDown size={14} aria-hidden />
+        </button>
+      ))}
+      {sections.map(({ key, id, expanded, rows }) => (
+        <div key={key} id={id} hidden={!expanded}>
+          {rows}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function Overview({
@@ -166,18 +205,10 @@ export function Overview({
                     ))}
                     {blockers.slice(0, 1).map(blocker)}
                     {visible.map((row) => delivery(row, view.tasks.get(row.taskId)))}
-                    {blockers.length > 1 && (
-                      <details className="tv-seen">
-                        <summary>{label('moreIssues', { count: blockers.length - 1 })}</summary>
-                        {blockers.slice(1).map(blocker)}
-                      </details>
-                    )}
-                    {!!seen.length && (
-                      <details className="tv-seen">
-                        <summary>{label('readResults', { count: seen.length })}</summary>
-                        {seen.map((row) => delivery(row, view.tasks.get(row.taskId)))}
-                      </details>
-                    )}
+                    <OverviewExtras
+                      issues={blockers.slice(1).map(blocker)}
+                      read={seen.map((row) => delivery(row, view.tasks.get(row.taskId)))}
+                    />
                   </TaskRow>
                 );
               })}

@@ -123,12 +123,12 @@
   "noIssues": "문제가 있는 작업이 없습니다",
   "issueCount": "문제 {{count}}개",
   "leafProgress": "하위 작업 완료 {{done}} / {{total}}",
-  "readResults": "읽은 결과 ({{count}})",
+  "readResults": "읽은 결과",
   "reviewDue": "검토 기한 도래",
   "expandAll": "모두 펼치기",
   "collapseAll": "모두 접기",
   "expand": "‘{{title}}’ 펼치기",
   "collapse": "‘{{title}}’ 접기",
-  "moreIssues": "다른 문제 ({{count}}개)",
+  "moreIssues": "다른 문제",
   "tracking": "{{name}} 담당"
 }

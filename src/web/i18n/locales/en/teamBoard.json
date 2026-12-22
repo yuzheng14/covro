@@ -123,12 +123,12 @@
   "noIssues": "No tasks need attention",
   "issueCount": "Issues · {{count}}",
   "leafProgress": "Subtasks done · {{done}} / {{total}}",
-  "readResults": "Read results ({{count}})",
+  "readResults": "Read results",
   "reviewDue": "Review due",
   "expandAll": "Expand all",
   "collapseAll": "Collapse all",
   "expand": "Expand “{{title}}”",
   "collapse": "Collapse “{{title}}”",
-  "moreIssues": "More issues ({{count}})",
+  "moreIssues": "More issues",
   "tracking": "Follow-up by {{name}}"
 }

@@ -387,7 +387,7 @@ test('wraps long content and keeps the conclusion when copy and attachment previ
     results: [{ ...first, title: line, summary: line, filePath: 'release.bin', readVersion: 1 }],
   });
   await expect(page.locator('.tb-results>button')).toBeHidden();
-  await page.locator('.tv-seen summary').click();
+  await page.getByRole('button', { name: 'Read results 1', exact: true }).click();
   await page.locator('.tb-results>button').click();
   const dialog = page.locator('.team-board-dialog');
   await dialog.getByText('Copy summary').click();
@@ -395,6 +395,38 @@ test('wraps long content and keeps the conclusion when copy and attachment previ
   await expect(dialog.getByText(/Preview unavailable/)).toBeVisible();
   await expect(dialog.locator('.tb-summary')).toHaveText(line);
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(commands).toEqual([]);
+});
+
+test('an emptied overview section resets without moving focus or closing its neighbor', async ({
+  page,
+}) => {
+  const blocked = {
+    ...team.tasks[0]!,
+    status: 'blocked',
+    waiting: { kind: 'other', target: 'Press', reason: 'Queue' },
+  } satisfies Team['tasks'][number];
+  const extra = { ...blocked, id: 'extra', parentTaskId: blocked.id };
+  const data = { ...team, tasks: [blocked, extra], results: [{ ...first, readVersion: 1 }] };
+  const { commands } = await mount(page, data);
+  const issues = page.getByRole('button', { name: 'More issues 1', exact: true });
+  const read = page.getByRole('button', { name: 'Read results 1', exact: true });
+  await issues.click();
+  await read.press('Enter');
+  await render(page, { ...data, tasks: [blocked] });
+  await expect(issues).toHaveCount(0);
+  await render(page, { ...data, tasks: [blocked, { ...extra, id: 'next' }] });
+  await expect(issues).toHaveAttribute('aria-expanded', 'false');
+  await expect(read).toBeFocused();
+  await expect(read).toHaveAttribute('aria-expanded', 'true');
+
+  await issues.press('Space');
+  await render(page, { ...data, results: [] });
+  await expect(read).toHaveCount(0);
+  await render(page, data);
+  await expect(read).toHaveAttribute('aria-expanded', 'false');
+  await expect(issues).toBeFocused();
+  await expect(issues).toHaveAttribute('aria-expanded', 'true');
   expect(commands).toEqual([]);
 });
 

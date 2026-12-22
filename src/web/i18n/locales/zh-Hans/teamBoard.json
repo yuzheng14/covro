@@ -123,12 +123,12 @@
   "noIssues": "当前没有异常任务",
   "issueCount": "{{count}} 项异常",
   "leafProgress": "子任务已完成 {{done}} / {{total}}",
-  "readResults": "已读成果（{{count}}）",
+  "readResults": "已读成果",
   "reviewDue": "已到复核时间",
   "expandAll": "全部展开",
   "collapseAll": "全部收起",
   "expand": "展开「{{title}}」",
   "collapse": "收起「{{title}}」",
-  "moreIssues": "另有 {{count}} 项异常",
+  "moreIssues": "更多异常",
   "tracking": "{{name}} 跟进"
 }
