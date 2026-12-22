@@ -138,15 +138,6 @@
   line-height: 1.6;
   white-space: pre-wrap;
 }
-.tb-info summary {
-  width: fit-content;
-  cursor: pointer;
-  color: var(--text-secondary);
-  padding-block: 10px;
-}
-.tb-info[open] {
-  padding-bottom: 4px;
-}
 .tb-metrics button,
 .tb-target {
   color: inherit;
@@ -246,7 +237,6 @@
   }
   .tb-current .button,
   .tb-metrics button,
-  .tb-info summary,
   .tb-current .tb-links button {
     min-height: 44px;
   }

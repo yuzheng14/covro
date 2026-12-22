@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { ArrowUpRight, ChevronRight, Pencil, Plus } from 'lucide-react';
+import { ArrowUpRight, Pencil, Plus } from 'lucide-react';
 import type { Team, TeamTask } from '../../shared/teams';
 import { Button } from '../components/ui/button';
 import { canOpen, label, memberName, type TeamBoardProps } from './board';
@@ -8,7 +8,9 @@ import { TaskDispatch } from './TaskDispatch';
 import { TaskDecision } from './TaskDecision';
 import { TaskPlan } from './TaskPlan';
 import { TaskInbox } from './TaskInbox';
-import { ResultList } from './ResultDetails';
+import { TaskSection } from './TaskSection';
+import { TaskProgress } from './TaskProgress';
+import './task-detail.css';
 
 function taskLink(team: Team, task: TeamTask, original = false) {
   const report = original ? undefined : task.waiting?.source;
@@ -19,34 +21,6 @@ function taskLink(team: Team, task: TeamTask, original = false) {
   else if (report?.itemId) text = label('question');
   else if (report?.turnId) text = label('reportedTurn');
   return { source, available, text };
-}
-
-function TaskResults({ task, ...props }: TeamBoardProps & { task: TeamTask }) {
-  const results = props.team.results.filter((row) => row.taskId === task.id);
-  return (['forYou', 'handoffs'] as const).map((section) => {
-    const rows = results.filter((row) => (row.audience === 'user') === (section === 'forYou'));
-    if (!rows.length) return null;
-    return (
-      <ResultList {...props} key={section} rows={rows} section={section}>
-        {(open) => (
-          <details className="tb-handoffs" data-section={section}>
-            <summary>{label(section, { count: rows.length })}</summary>
-            {rows.map((row) => (
-              <button type="button" key={row.id} onClick={() => open(row)}>
-                <strong>
-                  {row.title}{' '}
-                  {section !== 'handoffs' && row.version > row.readVersion && (
-                    <span>{label('new')}</span>
-                  )}{' '}
-                  <ChevronRight size={15} />
-                </strong>
-              </button>
-            ))}
-          </details>
-        )}
-      </ResultList>
-    );
-  });
 }
 
 type TaskDetailProps = TeamBoardProps &
@@ -106,7 +80,7 @@ export function TaskDetail({
           </Button>
         </div>
       </div>
-      {(!branch || active) && task.nextStep && <p className="tb-next">{task.nextStep}</p>}
+      {task.nextStep && <TaskProgress text={task.nextStep} />}
       {task.waiting?.kind === 'other' && (
         <div className="tb-block">
           {task.waiting.target} · {task.waiting.reason}
@@ -118,12 +92,15 @@ export function TaskDetail({
       <div className="tb-links">
         <TaskDispatch team={team} task={task} attempt={attempt} send={send} onRefresh={onRefresh} />
       </div>
-      <TaskInbox team={team} task={task} onOpenSource={onOpenSource} />
       <TaskDecision team={team} task={task} onCommand={onCommand} onOpenSource={onOpenSource} />
-      <TaskResults team={team} task={task} onCommand={onCommand} onOpenSource={onOpenSource} />
-      <details className="tb-info" open={!branch}>
-        <summary>{label('taskDetails')}</summary>
-        {branch && !active && task.nextStep && <p className="tb-next">{task.nextStep}</p>}
+      <TaskInbox team={team} task={task} onCommand={onCommand} onOpenSource={onOpenSource} />
+      <TaskSection
+        className="tb-info"
+        title={label('taskDetails')}
+        defaultOpen={
+          !branch && !task.inbox?.length && !team.results.some((row) => row.taskId === task.id)
+        }
+      >
         <div className="tb-detail">
           <span>{label('assignee')}</span>
           <div>{memberName(team, task.assigneeThreadId)}</div>
@@ -147,7 +124,7 @@ export function TaskDetail({
           </button>
           {!branch && addChild}
         </div>
-      </details>
+      </TaskSection>
     </>
   );
 }

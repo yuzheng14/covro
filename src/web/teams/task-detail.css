@@ -1,0 +1,88 @@
+.tb-current {
+  overflow-wrap: anywhere;
+}
+
+.tb-current .tb-next {
+  line-height: 1.7;
+  margin-block: 6px 12px;
+}
+
+.td-link,
+.td-link a,
+.td-link button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+.td-link {
+  max-width: 100%;
+  flex-wrap: wrap;
+  vertical-align: middle;
+  margin-block: 2px;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  font-size: 13px;
+  gap: 0;
+}
+.td-link a,
+.td-link button {
+  min-height: 30px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  white-space: normal;
+  text-decoration: none;
+}
+.td-link button {
+  background: none;
+  border: none;
+}
+.td-link a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.td-link button:hover {
+  background: var(--surface-muted);
+}
+.td-link [role='alert'] {
+  user-select: text;
+  padding: 4px 8px;
+  color: var(--destructive);
+}
+.tb-current > .tv-seen {
+  border-top: 1px solid var(--border);
+}
+.tb-current > .tv-seen > button {
+  color: var(--text);
+  font-weight: 550;
+  font-size: 14px;
+}
+.tb-current > .tv-seen > button[data-issues] {
+  color: var(--warning);
+}
+.tb-current > .tv-seen > div {
+  padding: 0 10px 8px;
+}
+.tb-current .tv-seen > button {
+  padding-inline: 10px;
+}
+.tb-current .tv-seen svg {
+  flex: none;
+}
+.tb-current .tv-seen .tb-links .button {
+  max-width: 100%;
+  white-space: normal;
+}
+.tb-current .tf-task-decision p {
+  white-space: pre-wrap;
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .td-link a,
+  .td-link button {
+    min-height: 44px;
+  }
+  .td-link button {
+    justify-content: center;
+    min-width: 44px;
+  }
+}

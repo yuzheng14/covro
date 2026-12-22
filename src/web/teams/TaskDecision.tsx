@@ -7,6 +7,7 @@ import {
   type TeamSource,
   type TeamTask,
 } from '../../shared/teams';
+import { TaskSection } from './TaskSection';
 import { DecisionBrief } from './DecisionBrief';
 import { Button } from '../components/ui/button';
 import { t, formatList } from '../i18n';
@@ -73,8 +74,13 @@ export function History({
   team,
   task,
   decisions,
+  inTask,
   onOpenSource,
-}: Pick<TeamBoardProps, 'team' | 'onOpenSource'> & { task: TeamTask; decisions: TeamDecision[] }) {
+}: Pick<TeamBoardProps, 'team' | 'onOpenSource'> & {
+  task: TeamTask;
+  decisions: TeamDecision[];
+  inTask?: boolean;
+}) {
   const [latest, ...previous] = decisions.toReversed();
   function record(decision: TeamDecision) {
     return (
@@ -83,7 +89,9 @@ export function History({
           v{decision.version}
           {!decision.brief && ' · ' + decision.question}
         </span>
-        {decision.brief && <DecisionBrief brief={decision.brief} question={decision.question} />}
+        {decision.brief && (
+          <DecisionBrief inTask={inTask} brief={decision.brief} question={decision.question} />
+        )}
         {decision.options?.length ? (
           <p>{t('teamFollowups:choices', { options: formatList(decision.options) })}</p>
         ) : null}
@@ -115,12 +123,17 @@ export function History({
   return (
     <>
       {record(latest!)}
-      {previous.length > 0 && (
-        <details>
-          <summary>{t('teamFollowups:past', { n: previous.length })}</summary>
-          {previous.map(record)}
-        </details>
-      )}
+      {previous.length > 0 &&
+        (inTask ? (
+          <TaskSection className="td-past" title={t('teamFollowups:past', { n: previous.length })}>
+            {previous.map(record)}
+          </TaskSection>
+        ) : (
+          <details>
+            <summary>{t('teamFollowups:past', { n: previous.length })}</summary>
+            {previous.map(record)}
+          </details>
+        ))}
     </>
   );
 }
@@ -132,7 +145,6 @@ export function TaskDecision({
   onCommand,
   onOpenSource,
 }: TeamBoardProps & { task: TeamTask }) {
-  const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState<TeamTask>();
   const [outcome, setOutcome] = useState<DecisionOutcome>();
   const [busy, setBusy] = useState(false);
@@ -165,72 +177,64 @@ export function TaskDecision({
     }
   }
   return (
-    <details
+    <TaskSection
       className="tf-task-decision"
-      open={expanded}
-      onToggle={(event) => setExpanded(event.currentTarget.open)}
+      attention={!!waiting || task.decisionPending}
+      defaultOpen={!!waiting || task.decisionPending}
+      title={
+        !waiting
+          ? t(task.decisionPending ? 'teamFollowups:pickup' : 'teamFollowups:history')
+          : t(visible ? 'teamFollowups:questions' : 'teamFollowups:internal')
+      }
     >
-      <summary>
-        {!waiting
-          ? t('teamFollowups:history')
-          : t(visible ? 'teamFollowups:questions' : 'teamFollowups:internal')}
-      </summary>
-      {expanded && (
-        <>
-          {waiting?.brief ? (
-            <DecisionBrief brief={waiting.brief} question={waiting.reason} />
-          ) : (
-            waiting && <p>{waiting.reason}</p>
-          )}
-          <div className="tb-links">
-            {waiting && (
-              <Source
-                team={team}
-                source={waiting.source ?? task.source}
-                kind={waiting.source ? 'question' : undefined}
-                onOpenSource={onOpenSource}
-              />
-            )}
-            {waiting && (
-              <Button disabled={busy} variant="secondary" size="sm" onClick={() => void route()}>
-                {t(visible ? 'teamFollowups:recall' : 'teamFollowups:route')}
-              </Button>
-            )}
-            {question && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                size="sm"
-                onClick={() => setEditing(task)}
-              >
-                {t(question.answer ? 'teamFollowups:change' : 'teamFollowups:answer')}
-              </Button>
-            )}
-          </div>
-          {failed === task.version && <p role="alert">{label('failed')}</p>}
-          {outcome && <DecisionNotice title={task.title} outcome={outcome} />}
-          {!!task.decisions?.length && (
-            <History
-              team={team}
-              task={task}
-              decisions={task.decisions}
-              onOpenSource={onOpenSource}
-            />
-          )}
-          {editing && (
-            <DecisionDialog
-              team={team}
-              task={editing}
-              onCommand={onCommand}
-              onClose={() => setEditing(undefined)}
-              onRecorded={(value) => {
-                setEditing(undefined);
-                setOutcome(value);
-              }}
-            />
-          )}
-        </>
+      {waiting?.brief ? (
+        <DecisionBrief inTask brief={waiting.brief} question={waiting.reason} />
+      ) : (
+        waiting && <p>{waiting.reason}</p>
       )}
-    </details>
+      <div className="tb-links">
+        {waiting && (
+          <Source
+            team={team}
+            source={waiting.source ?? task.source}
+            kind={waiting.source ? 'question' : undefined}
+            onOpenSource={onOpenSource}
+          />
+        )}
+        {waiting && (
+          <Button disabled={busy} variant="secondary" size="sm" onClick={() => void route()}>
+            {t(visible ? 'teamFollowups:recall' : 'teamFollowups:route')}
+          </Button>
+        )}
+        {question && (
+          <Button variant="secondary" disabled={busy} size="sm" onClick={() => setEditing(task)}>
+            {t(question.answer ? 'teamFollowups:change' : 'teamFollowups:answer')}
+          </Button>
+        )}
+      </div>
+      {failed === task.version && <p role="alert">{label('failed')}</p>}
+      {outcome && <DecisionNotice title={task.title} outcome={outcome} />}
+      {!!task.decisions?.length && (
+        <History
+          team={team}
+          task={task}
+          inTask
+          decisions={task.decisions}
+          onOpenSource={onOpenSource}
+        />
+      )}
+      {editing && (
+        <DecisionDialog
+          team={team}
+          task={editing}
+          onCommand={onCommand}
+          onClose={() => setEditing(undefined)}
+          onRecorded={(value) => {
+            setEditing(undefined);
+            setOutcome(value);
+          }}
+        />
+      )}
+    </TaskSection>
   );
 }

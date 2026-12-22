@@ -1,8 +1,11 @@
-import { ArrowUpRight } from 'lucide-react';
-import type { InboxEvent, Team, TeamInboxItem, TeamTask } from '../../shared/teams';
+import { ArrowUpRight, ChevronRight } from 'lucide-react';
+import type { InboxEvent, Team, TeamInboxItem, TeamTask, TeamSource } from '../../shared/teams';
 import { formatList, t } from '../i18n';
-import { canOpen, memberName, type TeamBoardProps } from './board';
+import { canOpen, label, memberName, type TeamBoardProps } from './board';
 import { DecisionBrief } from './DecisionBrief';
+import { TaskSection } from './TaskSection';
+import { ResultList } from './ResultDetails';
+import { pendingReceipt, taskMaterials, type Material } from './task-materials';
 import './task-inbox.css';
 
 function author(team: Team, event: InboxEvent) {
@@ -28,8 +31,11 @@ function ProcessingHistory({
 }) {
   if (!item.history.length) return null;
   return (
-    <details className="ti-history">
-      <summary>{t('teamFollowups:inboxHistory')}</summary>
+    <TaskSection
+      className="ti-history"
+      title={t('teamFollowups:inboxHistory')}
+      count={item.history.length}
+    >
       <ol>
         {item.history.map((event, index) => {
           const decision =
@@ -42,63 +48,149 @@ function ProcessingHistory({
                 {event.resultVersion && ' · v' + event.resultVersion}
               </span>
               {event.note && <p>{event.note}</p>}
-              {event.brief && <DecisionBrief brief={event.brief} question={item.text} />}
+              {event.brief && <DecisionBrief inTask brief={event.brief} question={item.text} />}
               {decision && <p>{decision.answer}</p>}
             </li>
           );
         })}
       </ol>
-    </details>
+    </TaskSection>
   );
 }
 
-// Read-only by construction. Neither disclosure nor navigation can claim, route or read a result.
-export function TaskInbox({
+type Context = Pick<TeamBoardProps, 'team' | 'onOpenSource'> & { task: TeamTask };
+
+function Origin({
   team,
-  task,
+  source,
   onOpenSource,
-}: Pick<TeamBoardProps, 'team' | 'onOpenSource'> & { task: TeamTask }) {
-  if (!task.inbox?.length) return null;
+}: Pick<Context, 'team' | 'onOpenSource'> & { source: TeamSource }) {
+  const available = canOpen(team, source);
   return (
-    <details className="ti-inbox">
-      <summary>{t('teamFollowups:inboxTitle', { n: task.inbox.length })}</summary>
-      {task.inbox.map((item) => {
-        const last = item.history.at(-1);
-        const { source } = item;
-        const available = canOpen(team, source);
-        const waiting =
-          task.decisionPending &&
-          last?.decisionVersion &&
-          task.decisions?.at(-1)?.version === last.decisionVersion;
-        return (
-          <section key={item.id} data-state={item.state}>
-            <div className="ti-line">
-              <span>
-                {t('teamFollowups:inbox_' + item.kind)}
-                {item.resultVersion && ' · v' + item.resultVersion}
-              </span>
-              <span className="ti-state">{state(item)}</span>
-              {waiting && <span>{t('teamFollowups:pendingChanges')}</span>}
-            </div>
-            <p>{item.text}</p>
-            {!!item.options?.length && (
-              <span>{t('teamFollowups:choices', { options: formatList(item.options) })}</span>
-            )}
-            {last?.note && (
-              <p className="ti-note">
-                {author(team, last)} · {last.note}
-              </p>
-            )}
-            <div className="ti-line">
-              <button type="button" disabled={!available} onClick={() => onOpenSource(source)}>
-                {memberName(team, source.threadId)}{' '}
-                {available && <ArrowUpRight size={14} aria-hidden />}
-              </button>
-              <ProcessingHistory team={team} task={task} item={item} />
-            </div>
-          </section>
-        );
-      })}
-    </details>
+    <button
+      className="ti-origin"
+      type="button"
+      disabled={!available}
+      onClick={() => onOpenSource(source)}
+    >
+      {memberName(team, source.threadId)}
+      {available && <ArrowUpRight size={14} aria-hidden />}
+    </button>
   );
+}
+
+function Receipt({
+  item,
+  attached,
+  ...context
+}: Context & { item: TeamInboxItem; attached?: boolean }) {
+  const last = item.history.at(-1);
+  const { task, team } = context;
+  const waiting =
+    task.decisionPending &&
+    last?.decisionVersion &&
+    task.decisions?.at(-1)?.version === last.decisionVersion;
+  return (
+    <>
+      <div className="ti-line">
+        {!attached && (
+          <span>
+            {t('teamFollowups:inbox_' + item.kind)}
+            {item.resultVersion && ' · v' + item.resultVersion}
+          </span>
+        )}
+        <span className="ti-state" data-state={item.state}>
+          {state(item)}
+        </span>
+        {waiting && <span>{t('teamFollowups:pendingChanges')}</span>}
+        <Origin {...context} source={item.source} />
+        <ProcessingHistory {...context} item={item} />
+      </div>
+      {!!item.options?.length && (
+        <span>{t('teamFollowups:choices', { options: formatList(item.options) })}</span>
+      )}
+      {pendingReceipt(item) && last?.note && (
+        <p className="ti-note">
+          {author(team, last)} · {last.note}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Delivery({ row, open, ...context }: Context & { row: Material; open: () => void }) {
+  const { result, receipts } = row;
+  const unread =
+    result.version === row.version &&
+    result.audience === 'user' &&
+    result.readVersion < row.version;
+  return (
+    <section className="ti-entry">
+      <button type="button" className="ti-title" onClick={open}>
+        <strong>{row.title}</strong>
+        <span>v{row.version}</span>
+        {unread && <span className="ti-new">{label('new')}</span>}
+        <ChevronRight size={16} aria-hidden />
+      </button>
+      {!receipts.length && <Origin {...context} source={result.source} />}
+      {receipts.map((item) => (
+        <Receipt key={item.id} item={item} attached {...context} />
+      ))}
+    </section>
+  );
+}
+
+function needsAttention(entry: Material | TeamInboxItem) {
+  return 'receipts' in entry ? entry.receipts.some(pendingReceipt) : pendingReceipt(entry);
+}
+
+// Expanding a section or inspecting a receipt never mounts a result revision.
+export function TaskInbox(props: TeamBoardProps & { task: TeamTask }) {
+  const { task, team } = props;
+  const materials = taskMaterials(task, team.results);
+  return (['forYou', 'handoffs'] as const).map((section) => {
+    const personal = section === 'forYou';
+    const deliveries = materials[section];
+    const others = personal ? [] : materials.separate;
+    const entries = [...deliveries, ...others];
+    if (!entries.length) return null;
+    const pending = entries.filter(needsAttention);
+    const ordered = pending.length
+      ? [...pending, ...entries.filter((entry) => !needsAttention(entry))]
+      : entries;
+    return (
+      <ResultList
+        key={section}
+        {...props}
+        rows={deliveries.map((row) => row.result)}
+        section={section}
+      >
+        {(open) => (
+          <TaskSection
+            className={'ti-inbox ' + section}
+            title={label(section)}
+            count={entries.length}
+            attention={pending.length > 0}
+            defaultOpen={personal || pending.length > 0}
+          >
+            {ordered.map((entry) =>
+              'receipts' in entry ? (
+                <Delivery
+                  key={'result:' + entry.result.id + ':' + entry.version}
+                  {...props}
+                  row={entry}
+                  open={() => open(entry.result, entry.version)}
+                />
+              ) : (
+                <section key={'request:' + entry.id} className="ti-entry">
+                  <p>{entry.text}</p>
+                  <Receipt item={entry} {...props} />
+                </section>
+              ),
+            )}
+          </TaskSection>
+        )}
+      </ResultList>
+    );
+  });
 }

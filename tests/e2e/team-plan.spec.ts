@@ -321,7 +321,7 @@ test('a quiet phone overview keeps proof in details and restores the last level'
   await rows.first().click();
   await expect(page.locator('.tb-metrics button')).toHaveCount(1);
   await expect(page.locator('.tb-info a')).toBeHidden();
-  await page.locator('.tb-info summary').click();
+  await page.locator('.tb-info > button').click();
   await expect(page.locator('.tb-info a')).toBeVisible();
   await expect(
     page.locator('.teams-dialog').evaluate((el) => el.scrollWidth - el.clientWidth),
