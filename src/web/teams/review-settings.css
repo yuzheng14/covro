@@ -1,0 +1,97 @@
+.review-settings {
+  margin: 12px 0 0 26px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.teams-editor .review-settings label.teams-auto-review {
+  margin: 0;
+  min-height: 34px;
+  font-weight: 500;
+}
+.teams-fields .review-settings label.review-limit {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 8px 0 6px;
+  font-weight: 500;
+}
+.teams-fields .review-limit input[type='number'] {
+  width: 7.5em;
+  max-width: 52%;
+  height: 36px;
+}
+.review-settings small,
+.review-settings time,
+.review-settings li span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.review-settings .review-usage {
+  color: var(--accent);
+  margin-top: 6px;
+  font-weight: 600;
+}
+.review-settings .review-usage[data-exhausted='true'] {
+  color: var(--warning);
+}
+.review-settings details:not(:first-child) {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 6px;
+}
+.review-settings summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.review-settings summary::-webkit-details-marker {
+  display: none;
+}
+.review-settings details[open] svg {
+  transform: rotate(90deg);
+}
+.review-settings ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.review-settings li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.review-settings li strong {
+  flex: 1 1 100px;
+}
+.review-settings li span {
+  width: 100%;
+}
+.review-settings :is(summary, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .review-settings {
+    margin-left: 0;
+    padding: 10px 12px;
+  }
+  .review-settings summary,
+  .teams-editor .review-settings label.teams-auto-review {
+    min-height: 40px;
+  }
+  .teams-fields .review-limit input[type='number'] {
+    height: 40px;
+  }
+}
