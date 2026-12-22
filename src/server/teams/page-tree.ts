@@ -104,20 +104,16 @@ export interface Node {
 function node(row: Fact): Node {
   return {
     row,
-    children: [] as Node[],
+    children: [],
     closed: true,
     openChildCount: 0,
     counts: emptyCounts(),
     matches: new Set<TeamFilter>(),
-    issue: undefined as TeamIssue | undefined,
     review: false,
     due: false,
     missingResult: false,
     delivered: false,
     unread: false,
-    question: undefined as string | undefined,
-    blocker: undefined as string | undefined,
-    fresh: undefined as CardKey | undefined,
     start: 0,
     end: 0,
   };
@@ -204,9 +200,14 @@ function classify(n: Node, available: Set<string>, today: string, now: number) {
   for (const key of match) n.counts[key] = 1;
 }
 
-export function teamTree(tx: AppTransaction, team: TeamHeader, today: string, now = Date.now()) {
-  const available = new Set(team.members.filter((m) => m.available).map((m) => m.threadId));
-  const byId = new Map(facts(tx, team.id).map((t) => [t.id, node(t)]));
+function teamTree(
+  tx: AppTransaction,
+  teamId: string,
+  available: Set<string>,
+  today: string,
+  now: number,
+) {
+  const byId = new Map(facts(tx, teamId).map((t) => [t.id, node(t)]));
   const roots: Node[] = [];
   const get = (id: string) => byId.get(id) ?? missing();
   for (const n of byId.values()) {
@@ -221,7 +222,7 @@ export function teamTree(tx: AppTransaction, team: TeamHeader, today: string, no
   const cards =
     tx.all<CardKey>(sql`SELECT r.id,r.task_id taskId,v.audience,r.version>r.read_version fresh,r.rowid rank
  FROM team_tasks t JOIN team_results r ON r.task_id=t.id JOIN team_result_revisions v ON v.result_id=r.id AND v.version=r.version
- WHERE t.team_id=${team.id} ORDER BY r.rowid DESC`);
+ WHERE t.team_id=${teamId} ORDER BY r.rowid DESC`);
   for (const card of cards) {
     const n = get(card.taskId);
     n.delivered = true;
@@ -237,10 +238,14 @@ export function teamTree(tx: AppTransaction, team: TeamHeader, today: string, no
   const order: Node[] = [];
   const stack = roots.toReversed();
   const dueIds: string[] = [];
+  let expires = Infinity;
   while (stack.length) {
     const n = stack.pop()!;
     classify(n, available, today, now);
     if (n.due) dueIds.push(n.row.id);
+    else if (n.row.deferred && n.row.deferred.length > 10 && !terminal(n.row.status)) {
+      expires = Math.min(expires, Date.parse(n.row.deferred));
+    }
     n.start = order.length;
     order.push(n);
     for (let i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]!);
@@ -266,5 +271,23 @@ export function teamTree(tx: AppTransaction, team: TeamHeader, today: string, no
       counts[n.closed ? 'closedRoots' : 'openRoots']++;
     }
   }
-  return { get, roots, order, cards, counts, availability: [...available], dueIds };
+  return { get, roots, order, cards, counts, availability: [...available], dueIds, expires };
+}
+
+// Keep at most one scalar index per store. A read still has to verify the
+// user, resolve the live directory and recheck the version inside SQLite.
+// No roster, display text, session proofs or hydrated pages are cached.
+export class BoardIndex {
+  private entry?: { key: string; builtAt: number; tree: ReturnType<typeof teamTree> };
+
+  read(tx: AppTransaction, team: TeamHeader, version: number, today: string) {
+    const now = Date.now();
+    const available = team.members.filter((m) => m.available).map((m) => m.threadId);
+    const key = JSON.stringify([team.id, version, today, available]);
+    const hit = this.entry;
+    if (hit?.key === key && now >= hit.builtAt && now < hit.tree.expires) return hit.tree;
+    const tree = teamTree(tx, team.id, new Set(available), today, now);
+    this.entry = { key, builtAt: now, tree };
+    return tree;
+  }
 }
