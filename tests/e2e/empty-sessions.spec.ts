@@ -198,30 +198,39 @@ test('refreshing a dispatched first message preserves it before turn creation or
   await expect(rows(page, id)).toHaveCount(1);
 });
 
-test('the welcome picker switches draft scopes without starting a session', async ({ page }) => {
-  const picker = page.getByRole('combobox', { name: '请选择项目' });
-  const submissions: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && /\/(threads|turns)$/.test(request.url()))
-      submissions.push(request.url());
+test.describe('narrow welcome screen', () => {
+  // Opening the menu during a pending viewport resize can immediately close it.
+  test.use({ viewport: { width: 320, height: 650 } });
+
+  test('the welcome picker switches draft scopes without starting a session', async ({ page }) => {
+    const picker = page.getByRole('combobox', { name: '请选择项目' });
+    const submissions: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && /\/(threads|turns)$/.test(request.url()))
+        submissions.push(request.url());
+    });
+    await expect(page.getByTestId('workspace-start')).toHaveAttribute('data-thread-ready', 'false');
+    expect(await selected(page)).toBeNull();
+    await expect(picker).toBeEnabled();
+    await input(page).fill('留在测试项目');
+    await picker.focus();
+    await expect(picker).toBeFocused();
+    await page.keyboard.press('Enter');
+    const unavailable = page.getByRole('option', { name: '不可用项目', exact: true });
+    await expect(unavailable).toBeDisabled();
+    await expect(unavailable).toContainText('项目目录不可用');
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeFocused();
+    await expect(input(page)).toHaveValue('留在测试项目');
+    await picker.click();
+    await page.getByRole('option', { name: '未关联项目' }).click();
+    await expect(page.locator('.breadcrumb')).toContainText('未关联项目');
+    await expect(input(page)).toHaveValue('');
+    await input(page).fill('独立工作区');
+    await picker.click();
+    await page.getByRole('option', { name: '测试项目', exact: true }).click();
+    await expect(input(page)).toHaveValue('留在测试项目');
+    await expect(page.locator('.breadcrumb')).toContainText('测试项目');
+    expect(submissions).toHaveLength(0);
   });
-  await page.setViewportSize({ width: 320, height: 650 });
-  await input(page).fill('留在测试项目');
-  await picker.press('Enter');
-  const unavailable = page.getByRole('option', { name: '不可用项目', exact: true });
-  await expect(unavailable).toBeDisabled();
-  await expect(unavailable).toContainText('项目目录不可用');
-  await page.keyboard.press('Escape');
-  await expect(picker).toBeFocused();
-  await expect(input(page)).toHaveValue('留在测试项目');
-  await picker.click();
-  await page.getByRole('option', { name: '未关联项目' }).click();
-  await expect(page.locator('.breadcrumb')).toContainText('未关联项目');
-  await expect(input(page)).toHaveValue('');
-  await input(page).fill('独立工作区');
-  await picker.click();
-  await page.getByRole('option', { name: '测试项目', exact: true }).click();
-  await expect(input(page)).toHaveValue('留在测试项目');
-  await expect(page.locator('.breadcrumb')).toContainText('测试项目');
-  expect(submissions).toHaveLength(0);
 });
