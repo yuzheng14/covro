@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Team, TeamTask } from '../../src/shared/teams';
-import { boardView, treeRows } from '../../src/web/teams/board-view';
+import { boardView, overviewGroups, treeRows } from '../../src/web/teams/board-view';
 import { followups } from '../../src/web/teams/followups';
 import { taskForest } from '../../src/web/teams/task-tree';
 
@@ -122,6 +122,40 @@ it('separates read, new and internal work without changing the parent stage', ()
   expect(root!.group.total).toBe(1);
   expect(root!.group.groups.done).toHaveLength(1);
   expect(root!.group.root.status).toBe('in_progress');
+});
+
+it('counts closed roots once while keeping active branches, questions and reviews visible', () => {
+  const done = { status: 'done' } as const;
+  const view = snapshot([
+    task('past', undefined, done),
+    task('leaf', 'past', done),
+    task('cancelled', undefined, { status: 'cancelled' }),
+    task('active', undefined, done),
+    task('branch', 'active'),
+    task('end', 'branch', done),
+    task('partial', undefined, { ...done, openChildCount: 1 }),
+    task('decision', undefined, done),
+    task('question', 'decision', {
+      status: 'blocked',
+      waiting: { kind: 'user', audience: 'user', reason: 'Publish?' },
+    }),
+    task('review', undefined, done),
+    task('proof', 'review', {
+      ...done,
+      unmetDependencies: [{ taskId: 'other', milestone: 'published' }],
+    }),
+  ]);
+  const overview = overviewGroups(view, false);
+  expect(overview.count).toBe(2);
+  expect(overview.groups.map((g) => g.group.root.id)).toEqual([
+    'active',
+    'partial',
+    'decision',
+    'review',
+  ]);
+  expect(view.issues.get('proof')).toBe('needsReview');
+  expect(overviewGroups(view, true).groups).toBe(view.groups);
+  expect(view.filtered()).toEqual(['decision', 'question', 'review', 'proof']);
 });
 
 it('handles deep branches without expanding unrelated roots or losing unavailable work', () => {

@@ -9,7 +9,7 @@ import { TaskDispatch, useTaskDispatch } from './TaskDispatch';
 import { TeamFollowups, TaskDecision } from './TeamFollowups';
 import { TaskPlan } from './TaskPlan';
 import { TaskEditor } from './TaskEditor';
-import { boardView } from './board-view';
+import { boardView, overviewGroups } from './board-view';
 import { Overview, FullTree } from './BoardViews';
 import { TaskInbox } from './TaskInbox';
 import { TaskResults } from './ResultDetails';
@@ -57,6 +57,11 @@ function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
     </Button>
   );
   const home = !task;
+  const [showClosed, setShowClosed] = useState(false);
+  // Keep the last opened delivery mounted for native dialog focus restoration,
+  // but only for this visit to the overview.
+  const [recent, setRecent] = useState<string>();
+  if (recent && (!home || nav.tree)) setRecent(undefined);
   return (
     <div
       className="team-board tb-browser"
@@ -75,57 +80,74 @@ function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
       }}
     >
       {home && (
-        <>
-          <div className="tb-bar">
-            <div className="tv-switch" role="group" aria-label={label('tasks')}>
-              <button
-                type="button"
-                ref={!nav.tree ? nav.switchButton : undefined}
-                aria-pressed={!nav.tree}
-                onClick={nav.showOverview}
-              >
-                {label('overview')}
-              </button>
-              <button
-                type="button"
-                ref={nav.tree ? nav.switchButton : undefined}
-                aria-pressed={nav.tree}
-                onClick={() => nav.showTree()}
-              >
-                {label('tree')}
-              </button>
-            </div>
-            <Button variant="ghost" onClick={() => setEditor({})}>
-              <Plus size={16} />
-              {label('create')}
-            </Button>
-          </div>
-          {!team.tasks.length && <p className="tb-empty">{label('empty')}</p>}
-          <TeamFollowups
-            team={team}
-            onCommand={onCommand}
-            onOpenSource={onOpenSource}
-            onLocateTask={locate}
-          >
-            {(data, answer) => {
-              const view = boardView(forest, data);
-              if (nav.tree && forest.length)
-                return <FullTree forest={forest} view={view} nav={nav} />;
-              if (!team.tasks.length && !team.results.some((row) => row.audience === 'user'))
-                return null;
-              return (
-                <Overview
-                  team={team}
-                  onCommand={onCommand}
-                  onOpenSource={onOpenSource}
-                  view={view}
-                  answer={answer}
-                  nav={nav}
-                />
-              );
-            }}
-          </TeamFollowups>
-        </>
+        <TeamFollowups
+          team={team}
+          onCommand={onCommand}
+          onOpenSource={onOpenSource}
+          onLocateTask={locate}
+        >
+          {(data, answer) => {
+            const view = boardView(forest, data);
+            const { groups, count, expanded } = overviewGroups(view, showClosed, recent);
+            return (
+              <>
+                <div className="tb-bar">
+                  <div className="tv-switch" role="group" aria-label={label('tasks')}>
+                    <button
+                      type="button"
+                      ref={!nav.tree ? nav.switchButton : undefined}
+                      aria-pressed={!nav.tree}
+                      onClick={nav.showOverview}
+                    >
+                      {label('overview')}
+                    </button>
+                    <button
+                      type="button"
+                      ref={nav.tree ? nav.switchButton : undefined}
+                      aria-pressed={nav.tree}
+                      onClick={() => nav.showTree()}
+                    >
+                      {label('tree')}
+                    </button>
+                  </div>
+                  <Button variant="ghost" onClick={() => setEditor({})}>
+                    <Plus size={16} />
+                    {label('create')}
+                  </Button>
+                  {!nav.tree && count > 0 && (
+                    <Button
+                      variant="ghost"
+                      className="tv-closed"
+                      aria-expanded={expanded}
+                      onClick={() => {
+                        if (expanded) setRecent(undefined);
+                        setShowClosed(!expanded);
+                      }}
+                    >
+                      {label(expanded ? 'hideClosed' : 'showClosed')}
+                      <span>{count}</span>
+                    </Button>
+                  )}
+                </div>
+                {!team.tasks.length && <p className="tb-empty">{label('empty')}</p>}
+                {nav.tree && forest.length ? (
+                  <FullTree forest={forest} view={view} nav={nav} />
+                ) : (
+                  <Overview
+                    team={team}
+                    onCommand={onCommand}
+                    onOpenSource={onOpenSource}
+                    view={{ ...view, groups }}
+                    recent={recent}
+                    onRead={setRecent}
+                    answer={answer}
+                    nav={nav}
+                  />
+                )}
+              </>
+            );
+          }}
+        </TeamFollowups>
       )}
       {task && link && (
         <article

@@ -87,6 +87,8 @@ function OverviewExtras({ issues, read }: { issues: ReactNode[]; read: ReactNode
 }
 
 export function Overview({
+  recent,
+  onRead,
   nav,
   view,
   answer,
@@ -94,13 +96,18 @@ export function Overview({
 }: TeamBoardProps & {
   nav: Navigation;
   view: BoardView;
+  recent?: string;
+  onRead: (id: string) => void;
   answer: (task: TeamTask) => void;
 }) {
   const { team, onOpenSource } = props;
-  // Keep the last opened card in place when its read receipt arrives.
-  // The native dialog can then return focus to the original button.
-  const [recent, setRecent] = useState<string>();
   const detached = team.results.filter((r) => r.audience === 'user' && !view.tasks.has(r.taskId));
+  if (!view.groups.length && !detached.length)
+    return team.tasks.length ? (
+      <p role="status" className="tb-empty">
+        {label('allClosed')}
+      </p>
+    ) : null;
   return (
     <Results {...props}>
       {(open) => {
@@ -112,7 +119,7 @@ export function Overview({
                 <button
                   type="button"
                   onClick={() => {
-                    if (unread) setRecent(row.id);
+                    if (unread) onRead(row.id);
                     open(row);
                   }}
                 >
