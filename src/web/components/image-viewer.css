@@ -167,6 +167,13 @@ button.local-image-open {
   background: var(--surface-muted);
   outline-offset: -3px;
 }
+.image-preview-viewport[data-loaded] {
+  touch-action: none;
+  overflow-anchor: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 .image-preview-canvas {
   display: flex;
   align-items: center;
