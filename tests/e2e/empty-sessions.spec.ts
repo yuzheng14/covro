@@ -114,16 +114,71 @@ test('a definite first-message rejection stays retryable and leaves no history a
   page,
 }) => {
   await newThread(page);
-  await input(page).fill('[reject-start] 没有被接受的消息');
+  const text = '[reject-start] 没有被接受的消息';
+  const failed = page.locator('.failed-message');
+  const attempts: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/turns'))
+      attempts.push(request.postDataJSON().clientOperationId);
+  });
+  await input(page).fill(text);
   await send(page).click();
   await expect(page.locator('.error-banner.dismissible')).toContainText('模拟首条消息被拒绝');
   const id = (await selected(page))!;
+  expect(id).toBeTruthy();
   await expect(rows(page, id)).toHaveCount(0);
-  await expect(input(page)).toHaveValue('[reject-start] 没有被接受的消息');
+  await expect(input(page)).toHaveValue('');
+  await expect(failed).toContainText(text);
+  await page.reload();
+  await expect(failed).toContainText(text);
+  await expect(failed.getByRole('button', { name: '删除消息' })).toBeEnabled();
+  expect(await selected(page)).toBe(id);
+  await expect(rows(page, id)).toHaveCount(0);
+  await expect(page.locator('.turn')).toHaveCount(0);
+  expect(attempts).toHaveLength(1);
+
+  await input(page).fill('先发第二条');
   await expect(send(page)).toBeEnabled();
+  await send(page).click();
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  await expect(rows(page, id)).toHaveCount(1);
+  await expect(failed).toContainText(text);
+  await input(page).fill('下一条草稿');
+  await failed.getByRole('button', { name: '编辑消息' }).click();
+  await expect(failed.locator('textarea')).toHaveValue(text);
+  await failed.locator('textarea').fill('修改后的第一条');
+  const edited = page.waitForRequest('**/api/threads/' + id + '/turns');
+  await failed.getByRole('button', { name: '发送', exact: true }).click();
+  expect((await edited).postDataJSON()).toMatchObject({
+    text: '修改后的第一条',
+    replaceFailedId: attempts[0],
+  });
+  await expect(failed).toHaveCount(0);
+  await expect(page.locator('.turn .user-text')).toHaveText(['先发第二条', '修改后的第一条']);
+  await expect(page.locator('.turn-heading .status')).toHaveText(['已完成', '已完成']);
+  await expect(input(page)).toHaveValue('下一条草稿');
+  expect(attempts).toHaveLength(3);
+  expect(new Set(attempts).size).toBe(3);
+});
+
+test('deleting the only rejected first message leaves an empty session out of history', async ({
+  page,
+}) => {
+  await newThread(page);
+  await input(page).fill('[reject-start] 删除这一条');
+  await send(page).click();
+  const failed = page.locator('.failed-message');
+  await expect(failed.getByRole('button', { name: '删除消息' })).toBeEnabled();
+  const id = (await selected(page))!;
+  await input(page).fill('保留草稿');
+  await failed.getByRole('button', { name: '删除消息' }).click();
+  await failed.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(failed).toHaveCount(0);
+  await expect(input(page)).toHaveValue('保留草稿');
   await page.reload();
   await expect.poll(() => selected(page)).toBeNull();
   await expect(rows(page, id)).toHaveCount(0);
+  await expect(failed).toHaveCount(0);
 });
 
 test('refreshing a dispatched first message preserves it before turn creation or acknowledgement', async ({

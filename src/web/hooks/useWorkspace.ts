@@ -692,9 +692,21 @@ export function useWorkspace() {
           if (navigationRevision.current !== revision || detailReadSequence.current !== read)
             return;
           if (controller.signal.aborted) return;
+          // A rejected first turn stays out of history. After dispatch the gateway
+          // owns its retry bubble and the browser outbox has already retired it.
+          const checkLocalDraft =
+            restoring &&
+            loaded.historyVisible === false &&
+            !loaded.pendingMessages?.some(
+              (m) =>
+                m.threadId === id &&
+                m.kind === 'start' &&
+                m.status === 'failed' &&
+                m.recovery === 'server',
+            );
           // Metadata can win the race with the authenticated storage scope. A
           // created but unsent first message is still reachable on this device.
-          if (restoring && loaded.historyVisible === false && !box.current.scope) {
+          if (checkLocalDraft && !box.current.scope) {
             const outbox = box.current;
             const context = await api.historyCacheContext(
               AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]),
@@ -718,8 +730,7 @@ export function useWorkspace() {
           }
           project ??= scopeKey(loaded.projectId);
           if (
-            restoring &&
-            loaded.historyVisible === false &&
+            checkLocalDraft &&
             !box.current
               .all()
               .some((entry) => entry.threadId === id && entry.project === project) &&
