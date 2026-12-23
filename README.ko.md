@@ -41,7 +41,7 @@ Covro를 실행할 컴퓨터에 **Node.js 24.x(24.19.0 이상)** 및 **Codex CLI
 
 <!-- codex-compatibility:start -->
 
-Codex CLI는 **0.179.0** 버전을 권장합니다. 검증된 버전은 `0.179.0`입니다.
+Codex CLI는 **0.180.0** 버전을 권장합니다. 검증된 버전은 `0.180.0`입니다.
 
 <!-- codex-compatibility:end -->
 

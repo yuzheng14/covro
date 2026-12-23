@@ -23,4 +23,4 @@
 
 执行沿用 **Codex app-server 自身配置的沙箱策略**，不覆盖为完全访问；会话内临时授权、会话权限选择和审批流程不适用于这些独立命令。沙箱阻止的操作会直接失败，不提供面板内提权。面板显示的是启动目录，文件系统与网络访问范围仍由 Codex 沙箱决定；如 Codex 配置本身为完全访问，命令也具有相应权限。
 
-版本依据：仓库生成的 Codex 0.179.0 `CommandExecParams`、`CommandExecOutputDeltaNotification` 和 `CommandExecTerminateParams`；参见 [Codex App Server 官方文档](https://learn.chatgpt.com/docs/app-server)。
+版本依据：仓库生成的 Codex 0.180.0 `CommandExecParams`、`CommandExecOutputDeltaNotification` 和 `CommandExecTerminateParams`；参见 [Codex App Server 官方文档](https://learn.chatgpt.com/docs/app-server)。
