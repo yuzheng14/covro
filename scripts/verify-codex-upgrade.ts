@@ -39,6 +39,7 @@ const preservesColdResume = [
   '0.177.4',
   '0.178.0',
   '0.179.0',
+  '0.180.0',
 ].includes(expectedVersion!);
 const root = await mkdtemp(join(tmpdir(), 'codex-upgrade-'));
 const checks: string[] = [];
@@ -174,7 +175,9 @@ try {
     await rpc.notify('initialized');
     if (
       historyMode === 'legacy' &&
-      ['0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0', '0.179.0'].includes(expectedVersion!)
+      ['0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0', '0.179.0', '0.180.0'].includes(
+        expectedVersion!,
+      )
     ) {
       const workspace = {
         cwd: project,
@@ -185,7 +188,14 @@ try {
         approvalPolicy: 'on-request',
         config: { features: { guardian_approval: true } },
       };
-      const manual = await rpc.request<ThreadStartResponse>('thread/start', workspace);
+      const defaultReviewer = expectedVersion === '0.180.0' ? 'auto_review' : 'user';
+      const inherited = await rpc.request<ThreadStartResponse>('thread/start', workspace);
+      assert.equal(inherited.sandbox.type, 'workspaceWrite');
+      assert.equal(inherited.approvalsReviewer, defaultReviewer);
+      const manual = await rpc.request<ThreadStartResponse>('thread/start', {
+        ...workspace,
+        approvalsReviewer: 'user',
+      });
       assert.equal(manual.sandbox.type, 'workspaceWrite');
       assert.equal(manual.approvalsReviewer, 'user');
       const automatic = await rpc.request<ThreadStartResponse>('thread/start', {
@@ -194,7 +204,7 @@ try {
       });
       assert.equal(automatic.approvalsReviewer, 'auto_review');
       checks.push(
-        'native workspace threads default to manual review and honor explicit auto_review',
+        `native workspace threads default to ${defaultReviewer} and honor explicit user/auto_review`,
       );
     }
     const saved = await rpc.request<ThreadStartResponse>('thread/start', {
@@ -304,9 +314,16 @@ try {
     }
     if (
       historyMode === 'legacy' &&
-      ['0.175.0', '0.177.0', '0.177.1', '0.177.3', '0.177.4', '0.178.0', '0.179.0'].includes(
-        expectedVersion!,
-      )
+      [
+        '0.175.0',
+        '0.177.0',
+        '0.177.1',
+        '0.177.3',
+        '0.177.4',
+        '0.178.0',
+        '0.179.0',
+        '0.180.0',
+      ].includes(expectedVersion!)
     ) {
       const subdirectory = join(project, 'selected-workspace');
       await mkdir(subdirectory);
@@ -411,7 +428,10 @@ try {
     checks.push(
       `${historyMode}: cold resume restores post-turn model, effort, tier, permissions and network access over changed defaults`,
     );
-    if (historyMode === 'paginated' && ['0.178.0', '0.179.0'].includes(expectedVersion!)) {
+    if (
+      historyMode === 'paginated' &&
+      ['0.178.0', '0.179.0', '0.180.0'].includes(expectedVersion!)
+    ) {
       const page = await adapter.readThreadPage(saved.thread.id, undefined, { deferOutput: true });
       const loadedTurn = page.turns.find((entry) => entry.id === turn.id);
       const message = loadedTurn?.items.find((entry) => entry.type === 'agentMessage');
