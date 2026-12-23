@@ -15,7 +15,7 @@
 <h1 align="center">电脑上跑 Codex，手机上接着用。</h1>
 
 <p align="center">
-  <strong>Covro 是一款开源、自部署的 Codex CLI 网页客户端。</strong><br />
+  <strong>Covro 是一款可自行部署的 Codex CLI 网页客户端。</strong><br />
   出门前让 Codex 跑测试，路上用手机看结果、处理审批，再让它修复失败的用例。
 </p>
 
@@ -111,4 +111,6 @@ pnpm start -- --config ./config.local.json
 
 ## 许可证
 
-[MIT](LICENSE)。Covro 是独立项目，与 OpenAI 无隶属关系。
+Covro 的源代码按 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE) 提供。许可证允许商用，授权范围排除 Anthropic 及第 2 条定义的其他主体。再分发时须保留该排除条款。既有 MIT 授权和第三方许可见 [NOTICE](NOTICE)。
+
+Covro 是独立项目，与 OpenAI 无隶属关系。

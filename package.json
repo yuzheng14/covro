@@ -2,12 +2,15 @@
   "name": "@covro/covro",
   "version": "0.32.0",
   "description": "A self-hosted browser workspace for your local Codex",
+  "license": "SEE LICENSE IN LICENSE",
   "bin": {
     "covro": "bin/covro.mjs"
   },
   "files": [
     "bin",
     "dist",
+    "LICENSE",
+    "NOTICE",
     "README.md"
   ],
   "repository": {
