@@ -16,6 +16,8 @@ const artifact = packed[0];
 if (artifact?.name !== npmPackageName) throw new Error('Unexpected package');
 const files = artifact.files.map((entry) => entry.path);
 for (const required of [
+  'LICENSE',
+  'NOTICE',
   'bin/covro.mjs',
   'bin/process-darwin.js',
   'bin/process-windows.ps1',

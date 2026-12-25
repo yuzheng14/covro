@@ -8,7 +8,7 @@ The mark combines an open **C** with a terminal prompt. Its rounded frame repres
 | [Wordmark](assets/covro-logo.svg)            | Light backgrounds                               |
 | [Light wordmark](assets/covro-logo-dark.svg) | Dark backgrounds                                |
 
-All three assets are editable vector SVGs, with transparent space around the artwork and no embedded raster images, scripts, external resources, or font dependencies. They use the project's MIT license.
+All three assets are editable vector SVGs, with transparent space around the artwork and no embedded raster images, scripts, external resources, or font dependencies. The project's [MITNC-1.0 license](../LICENSE) applies to these assets. [Earlier MIT grants](../NOTICE) remain in effect.
 
 Use the square mark at 16px or larger. Keep the original aspect ratio and at least one tenth of the mark's width as clear space. The primary green is `#243D34`; the light ink is `#F2F7F0`, with `#AFD5B7` on the prompt.
 

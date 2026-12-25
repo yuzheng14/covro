@@ -15,7 +15,7 @@
 <h1 align="center">Codex の作業を、スマホでも。</h1>
 
 <p align="center">
-  <strong>Covro は、自分でホストできる Codex CLI 用のオープンソース Web UI です。</strong><br />
+  <strong>Covro は、自分でホストできる Codex CLI 用の Web UI です。</strong><br />
   パソコンでテストを始めたら、外出先ではスマホで結果を確認。コマンドの実行許可や修正の依頼もできます。
 </p>
 
@@ -111,4 +111,6 @@ pnpm start -- --config ./config.local.json
 
 ## ライセンス
 
-[MIT](LICENSE)。Covro は独立したプロジェクトであり、OpenAI との提携関係はありません。
+Covro は [MIT + NO CLAUDE（MITNC-1.0）](LICENSE) のもとでソースコードを公開しています。商用利用は可能ですが、Anthropic および第 2 条で定めるその他の主体は許諾の対象外です。再配布時にはこの除外条項を維持してください。従来の MIT ライセンスと第三者のライセンスについては [NOTICE](NOTICE) をご覧ください。
+
+Covro は独立したプロジェクトであり、OpenAI との提携関係はありません。
