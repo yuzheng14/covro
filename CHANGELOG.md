@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.33.0](https://github.com/yuzheng14/covro/compare/v0.32.0...v0.33.0) (2026-12-25)
+
+
+### Features
+
+* **conversation:** open file citations in assistant replies within the session's preview permissions ([#679](https://github.com/yuzheng14/covro/pull/679)) ([7c1fe71](https://github.com/yuzheng14/covro/commit/7c1fe714cea40fcab12d23f368e60193282c88f6)), refs [#673](https://github.com/yuzheng14/covro/issues/673), [#628](https://github.com/yuzheng14/covro/issues/628)
+* **conversation:** show read-only cards with copyable IDs for supported `genui` automation references ([#681](https://github.com/yuzheng14/covro/pull/681)) ([a87222a](https://github.com/yuzheng14/covro/commit/a87222aad98ccaf2dafac7b356dcd06c89f7e81c)), refs [#673](https://github.com/yuzheng14/covro/issues/673), [#628](https://github.com/yuzheng14/covro/issues/628)
+* **mcp:** let managed team members submit requests and leaders process them ([#685](https://github.com/yuzheng14/covro/pull/685)) ([c9bba3c](https://github.com/yuzheng14/covro/commit/c9bba3c2e1d97b9b8c8c4d41d5d20ded6dbf73d0)), refs [#628](https://github.com/yuzheng14/covro/issues/628), [#677](https://github.com/yuzheng14/covro/issues/677)
+* **sidebar:** offer the same session actions in the right-click and dropdown menus ([#683](https://github.com/yuzheng14/covro/pull/683)) ([1e66793](https://github.com/yuzheng14/covro/commit/1e66793c8614c7ab95f425446a976bd83701c7a1)), refs [#671](https://github.com/yuzheng14/covro/issues/671), [#627](https://github.com/yuzheng14/covro/issues/627), [#520](https://github.com/yuzheng14/covro/issues/520)
+* **teams:** add a status overview and a filterable task tree ([#676](https://github.com/yuzheng14/covro/pull/676)) ([d276dd7](https://github.com/yuzheng14/covro/commit/d276dd75eb7f9367dcda59c158bcfc46ddd515b7)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** hide closed task groups by default in the overview ([#699](https://github.com/yuzheng14/covro/pull/699)) ([3c3d5b3](https://github.com/yuzheng14/covro/commit/3c3d5b3747459128c26ba7ec58ad274bc00ae788)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** let users open a member's original approval request from the leader briefing ([#689](https://github.com/yuzheng14/covro/pull/689)) ([675bf3c](https://github.com/yuzheng14/covro/commit/675bf3cd3fb584f849bf64c8cd1ecb26e9298fa8)), refs [#678](https://github.com/yuzheng14/covro/issues/678), [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** save leader inbox items, revisions and processing history ([#684](https://github.com/yuzheng14/covro/pull/684)) ([6f75db1](https://github.com/yuzheng14/covro/commit/6f75db1027f2650d69693ab470771fb53e3ae6f6)), refs [#628](https://github.com/yuzheng14/covro/issues/628), [#677](https://github.com/yuzheng14/covro/issues/677)
+* **teams:** limit approval links to the browser briefing ([#688](https://github.com/yuzheng14/covro/pull/688)) ([06ba8b3](https://github.com/yuzheng14/covro/commit/06ba8b394ea564af4dd7dc122a5a04518f96dffc)), refs [#628](https://github.com/yuzheng14/covro/issues/628), [#678](https://github.com/yuzheng14/covro/issues/678)
+* **teams:** show read-only leader activity in task details ([#686](https://github.com/yuzheng14/covro/pull/686)) ([f085686](https://github.com/yuzheng14/covro/commit/f085686cddded405fe3dce9866d07e6c8c4348b4)), refs [#628](https://github.com/yuzheng14/covro/issues/628), [#677](https://github.com/yuzheng14/covro/issues/677)
+
+
+### Bug Fixes
+
+* **mobile:** keep the composer within reach when rotating to landscape with the keyboard open ([#692](https://github.com/yuzheng14/covro/pull/692)) ([612133d](https://github.com/yuzheng14/covro/commit/612133d2f1c44228773556feac9ee4918656bdd3)), refs [#648](https://github.com/yuzheng14/covro/issues/648)
+* **mobile:** reduce the gap below the composer when the on-screen keyboard resizes the page ([#731](https://github.com/yuzheng14/covro/pull/731)) ([b15cfdc](https://github.com/yuzheng14/covro/commit/b15cfdc3cb8a80271bd1f1f081897f9f8da92cb6)), refs [#648](https://github.com/yuzheng14/covro/issues/648)
+* **shell:** run commands in authorized directories for sessions without a project ([#682](https://github.com/yuzheng14/covro/pull/682)) ([295589c](https://github.com/yuzheng14/covro/commit/295589c8896bad8c27b7c4937bcad72ccf1c334f)), refs [#674](https://github.com/yuzheng14/covro/issues/674)
+* **teams:** align the controls for additional issues and read results on wide and narrow screens ([#697](https://github.com/yuzheng14/covro/pull/697)) ([c9be747](https://github.com/yuzheng14/covro/commit/c9be74774ec4439f05c7d50e8b37def9df0781d3)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **workspace:** preserve keyboard focus when an approval disappears ([#690](https://github.com/yuzheng14/covro/pull/690)) ([c7c2f3c](https://github.com/yuzheng14/covro/commit/c7c2f3c3cfa302f5d0a3c2cc7d128bd884c25f45)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+
 ## [0.32.0](https://github.com/yuzheng14/covro/compare/v0.31.0...v0.32.0) (2026-12-21)
 
 
