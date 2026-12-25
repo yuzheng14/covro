@@ -2254,6 +2254,10 @@ svg {
 .app-shell[data-mobile-input-viewport] .composer-region {
   --input-bottom: 12px;
 }
+/* The resized layout already ends above the keyboard. Leave room for the focus ring. */
+.app-shell[data-mobile-input-viewport='layout'] .composer-region {
+  --input-bottom: 4px;
+}
 .composer-resume-status {
   display: flex;
   align-items: center;

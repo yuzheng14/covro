@@ -331,6 +331,43 @@ test.describe('mobile layout viewport', () => {
     hasTouch: true,
   });
 
+  test('the composer tracks the resized page through bottom toolbar changes', async ({ page }) => {
+    const resize = async (height: number) => {
+      await page.setViewportSize({ width: 400, height });
+      await flush(page);
+    };
+    await resize(691);
+    await page.goto('/');
+    await confirmCompatibility(page);
+    const shell = page.locator('.app-shell');
+    const box = page.locator('.composer-box');
+    const editor = input(page);
+    const draft = '保留选区';
+    await editor.fill(draft);
+    await editor.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1, 3, 'backward'));
+    const resting = await page
+      .locator('.composer-region')
+      .evaluate((el) => getComputedStyle(el).paddingBottom);
+    // Exercise the two layout heights independently of any browser-reported keyboard rectangle.
+    for (const height of [408, 356, 408]) {
+      await resize(height);
+      await expect(shell).toHaveAttribute('data-mobile-input-viewport', 'layout');
+      expect(await box.evaluate((el) => el.getBoundingClientRect().bottom)).toBeCloseTo(
+        height - 4,
+        0,
+      );
+      await send(page).tap({ trial: true });
+      await expect(editor).toBeFocused();
+    }
+    await resize(691);
+    await expect(shell).not.toHaveAttribute('data-mobile-input-viewport');
+    await expect(page.locator('.composer-region')).toHaveCSS('padding-bottom', resting);
+    await expect(editor).toHaveValue(draft);
+    await expect(editor).toHaveJSProperty('selectionStart', 1);
+    await expect(editor).toHaveJSProperty('selectionEnd', 3);
+    await expect(editor).toHaveJSProperty('selectionDirection', 'backward');
+  });
+
   test('a resized page consumes the safe area once and keeps the action row reachable', async ({
     page,
     context,
@@ -345,10 +382,14 @@ test.describe('mobile layout viewport', () => {
       await page.setViewportSize({ width, height });
       await flush(page);
     };
-    const gap = async (bottom: number) => {
+    const gap = async (bottom: number, expected = 4) => {
       const box = (await page.locator('.composer-box').boundingBox())!;
-      expect(bottom - box.y - box.height).toBeCloseTo(12, 0);
+      expect(bottom - box.y - box.height).toBeCloseTo(expected, 0);
     };
+    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+      'content',
+      /interactive-widget=resizes-content/,
+    );
     await input(page).fill('[sticky-prompt] 阅读历史');
     await send(page).tap();
     await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
@@ -366,7 +407,7 @@ test.describe('mobile layout viewport', () => {
     await gap(525);
     // A residual pan/shrink needs only visual geometry, never another layout-height subtraction.
     await setVisualViewport(page, { height: 495, offsetTop: 20 });
-    await gap(515);
+    await gap(515, 12);
     await setVisualViewport(page, { height: 218, scale: 2 });
     await expect(shell).not.toHaveAttribute('data-mobile-input-viewport');
     await expect(region).toHaveCSS('padding-bottom', '34px');
@@ -497,12 +538,12 @@ test.describe('mobile layout viewport', () => {
     const draft = '第一行\n保留中文草稿';
     await editor.fill(draft);
     await editor.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(4, 8, 'backward'));
-    const check = async () => {
+    const check = async (expectedGap = 12) => {
       const gap = await page.locator('.composer-box').evaluate((box) => {
         const viewport = window.visualViewport!;
         return viewport.offsetTop + viewport.height - box.getBoundingClientRect().bottom;
       });
-      expect(gap).toBeCloseTo(12, 0);
+      expect(gap).toBeCloseTo(expectedGap, 0);
       for (const control of [
         send(page),
         page.locator('.composer-attach'),
@@ -522,7 +563,7 @@ test.describe('mobile layout viewport', () => {
     await flush(page);
     await check();
     await setVisualViewport(page, {});
-    await check();
+    await check(4);
     await editor.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
     await editor.dispatchEvent('compositionend');
 
