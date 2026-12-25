@@ -74,6 +74,7 @@ function conversation(
             id: randomUUID(),
             type: 'agentMessage',
             moderation: null,
+            fileEnvironment: null,
             phase: 'final_answer',
             memoryCitation: null,
             delivery: null,

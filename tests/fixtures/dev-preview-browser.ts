@@ -6,7 +6,6 @@ import {
   controlRuntime,
   expectThreadReady,
   testOrigin,
-  compatibilityDialog,
   openNavigationDrawer,
 } from '../e2e/helpers';
 
@@ -21,11 +20,20 @@ export async function exerciseDevPreview(page: Page, captureDirectory?: string) 
     else await page.screenshot({ path });
     screenshots.push(path);
   };
-  await controlRuntime(page.request, { reset: true, version: '0.167.0' });
+  const runtime = await controlRuntime(page.request, { reset: true, version: '0.167.0' });
+  // Compatibility UI has its own suite. Confirm the isolated fixture before exercising preview.
+  const confirmation = await page.request.post('/api/system/compatibility/confirm', {
+    headers: { Origin: testOrigin },
+    data: {
+      clientOperationId: randomUUID(),
+      codexEpoch: runtime.codexEpoch,
+      codexVersion: runtime.codexVersion,
+      verifiedVersion: runtime.verifiedVersion,
+      confirm: true,
+    },
+  });
+  expect(confirmation.ok(), await confirmation.text()).toBe(true);
   await page.goto('/');
-  await expect(compatibilityDialog(page)).toBeVisible();
-  await compatibilityDialog(page).getByRole('button', { name: '确认继续', exact: true }).click();
-  await expect(compatibilityDialog(page)).not.toBeVisible();
   const select = async (projectId: string, threadId: string) => {
     await page.evaluate(() => {
       location.hash = '';

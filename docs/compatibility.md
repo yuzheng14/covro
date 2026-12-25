@@ -2,13 +2,13 @@
 
 <!-- codex-compatibility:start -->
 
-推荐 Codex CLI：**0.179.0**。已验证版本：`0.179.0`。
+推荐 Codex CLI：**0.180.0**。已验证版本：`0.180.0`。
 
 <!-- codex-compatibility:end -->
 
-当前适配基线为 `codex-cli 0.179.0`，核验日期为 2026-12-18（Asia/Shanghai）。稳定协议由官方 macOS arm64 发布包生成。推荐和单一 verified 版本均为 0.179.0，其他版本走 unverified 确认。协议差异、原生探针和网页验证见 [0.179.0 升级验证](codex-0.179.0-verification.md)。[0.178.0](codex-0.178.0-verification.md)、[0.177.4](codex-0.177.4-verification.md)、[0.177.3](codex-0.177.3-verification.md)、[0.177.1](codex-0.177.1-verification.md)、[0.175.0](codex-0.175.0-verification.md)、[0.174.0](codex-0.174.0-verification.md)、[0.173.0](codex-0.173.0-verification.md)、[0.172.0](codex-0.172.0-verification.md)、[0.171.0](codex-0.171.0-verification.md)、[0.170.0](codex-0.170.0-verification.md) 与 [0.167.0](codex-0.167.0-verification.md) 保留为历史证据。
+当前适配基线为 `codex-cli 0.180.0`，核验日期为 2026-12-23（Asia/Shanghai）。稳定协议由官方 macOS arm64 发布包生成。推荐和单一 verified 版本均为 0.180.0，其他版本走 unverified 确认。协议差异、原生探针和网页验证见 [0.180.0 升级验证](codex-0.180.0-verification.md)。[0.179.0](codex-0.179.0-verification.md)、[0.178.0](codex-0.178.0-verification.md)、[0.177.4](codex-0.177.4-verification.md)、[0.177.3](codex-0.177.3-verification.md)、[0.177.1](codex-0.177.1-verification.md)、[0.175.0](codex-0.175.0-verification.md)、[0.174.0](codex-0.174.0-verification.md)、[0.173.0](codex-0.173.0-verification.md)、[0.172.0](codex-0.172.0-verification.md)、[0.171.0](codex-0.171.0-verification.md)、[0.170.0](codex-0.170.0-verification.md) 与 [0.167.0](codex-0.167.0-verification.md) 保留为历史证据。
 
-以下映射适用于 0.179.0。标有旧日期和版本的实测记录仅对应当时的环境。
+以下映射适用于 0.180.0。标有旧日期和版本的实测记录仅对应当时的环境。
 
 `src/codex/generated/` 是本机该版本执行 `codex app-server generate-ts --out ./src/codex/generated` 的原始产物，未手工修改。`src/codex/protocol-version.json` 记录来源。更新协议需显式执行 `pnpm codex:generate -- --config ./config.local.json`，使用配置中的 `codex.binary`；安装与启动不会更新 CLI 或重新生成协议。生成文件仅用于服务端适配和模拟器的静态类型约束，浏览器使用 `src/shared/types.ts`。
 
@@ -16,7 +16,7 @@
 
 会话创建方 `Thread.originator` 原样进入详情与列表摘要，缺失时返回 `null`。来源展示优先精确识别 `codex_web_ui`、`codex-tui`、`codex_vscode` 和 `Codex Desktop`，其他非空创建方原样显示。仅有 `source: vscode` 时不能判断具体客户端：0.162.1 的独立 app-server 启动路径固定使用 VSCode 来源，网页和连接共享后台服务的终端会话也可能属于此类，因此显示“交互客户端”。协议 `source: appServer` 映射内部 MCP 来源，显示 MCP；原始 `source` 保留以兼容已有接口、关联记录和未知来源兜底。依据为上游 [CLI 启动代码](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/cli/src/main.rs)、[来源映射](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs)、[客户端身份示例](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/app-server-protocol/src/protocol/common.rs)及[初始化处理](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/app-server/src/request_processors/initialize_processor.rs)。这些字段描述创建入口，与当前执行进程、任务状态和连接状态分别展示。
 
-| 项目         | 0.179.0 的映射                                                                                                                                                                                                                                                              |
+| 项目         | 0.180.0 的映射                                                                                                                                                                                                                                                              |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 握手         | `initialize` 成功后发送 `initialized`，随后读认证和模型；`experimentalApi: true` 允许结构化用户请求，`requiredHumanApproval: true` 接收受管人工检查点                                                                                                                       |
 | 历史来源     | `modelProviders: []` 保留跨 provider 的历史和归档识别；`thread/list.sourceKinds` 显式为 `cli`、`appServer`、`vscode`；`cwd` 使用项目的 `canonicalRoot` 精确过滤，每页最多 30 条，按更新时间倒序，不扫描全局历史；其他路径别名和子目录历史不自动收集，服务层继续校验项目归属 |
@@ -39,7 +39,7 @@
 
 0.173.0 的 `thread/resume` 回执可先于异步重放的待处理请求。网关按类型敏感的原 RPC ID 关联待处理动作，重复重放沿用首次的动作 ID 和决策范围。MCP 共享连接、旧 stdio 握手回退和同步 hook 失败策略由 CLI 执行，人工与自动审核继续使用既有事件。
 
-只读会话在重复冷恢复时保留写入和网络限制。0.179.0 默认由人工审核审批请求，显式 reviewer 随权限预设或会话设置发送，生效状态来自 app-server 回读。分页历史继续按需读取正文和延迟工具输出，实验 turn 元数据仅在上游协议内使用。生成图像活动保留既有文件引用和内联结果。逐图后端元数据和 prompt wellbeing 评分仅在上游协议内使用。
+只读会话在重复冷恢复时保留写入和网络限制。0.180.0 默认对符合条件的工作区写入会话启用自动审核。显式 reviewer 随权限预设或会话设置发送，生效状态来自 app-server 回读。分页历史继续按需读取正文和延迟工具输出，实验 turn 元数据仅在上游协议内使用。生成图像活动保留既有文件引用和内联结果。逐图后端元数据和 prompt wellbeing 评分仅在上游协议内使用。
 
 MCP 表单支持字符串、数字、整数、布尔值、单选和多选，以及必填、长度、数值范围、选项和数组长度约束。服务端在领取请求前校验回答，保留 `false`、`0` 和字符串空白；适配层发送前再次校验。不支持的结构或约束会显示说明并禁止接受，但仍允许明确拒绝或取消；不会默默忽略约束后授权。权限目标和表单控制信息不会随长会话输出一起被截断。
 
@@ -92,10 +92,10 @@ WebUI 将结构化问题显示在所属助手消息中，每组支持一次回�
 每次适配新版本时，用已安装的目标二进制执行以下回归，第二个参数填写待验证的确切版本。脚本使用临时 HOME、本地模拟模型和测试 MCP 服务，无需登录。
 
 ```sh
-node --import tsx scripts/verify-mcp-reload.ts /absolute/path/to/codex 0.179.0
+node --import tsx scripts/verify-mcp-reload.ts /absolute/path/to/codex 0.180.0
 ```
 
-须分别看到 `plugin`、`ordinary`、`recovery` 和 `absent` 通过。缺少用户配置时不能生成新文件。检查已有会话、新会话与长任务的实际工具返回值、未变更服务的进程、执行中的旧调用和配置文件的内容与修改时间。`config/batchWrite` 的空编辑会使插件缓存失效，这是 0.179.0 的实现细节。若行为改变，重新评估适配层并优先采用上游专用接口。单独核验受管工具的回执、浏览器桌面连接与授权，不能从重载响应推断连接已恢复。
+须分别看到 `plugin`、`ordinary`、`recovery` 和 `absent` 通过。缺少用户配置时不能生成新文件。检查已有会话、新会话与长任务的实际工具返回值、未变更服务的进程、执行中的旧调用和配置文件的内容与修改时间。`config/batchWrite` 的空编辑会使插件缓存失效，这是 0.180.0 的实现细节。若行为改变，重新评估适配层并优先采用上游专用接口。单独核验受管工具的回执、浏览器桌面连接与授权，不能从重载响应推断连接已恢复。
 
 npm 包保留这份声明，GitHub Release 从其确切标签读取相同信息。升级检查会返回当前运行 Codex 与候选 Covro 的组合状态；自动安装只接受 verified。unverified 可以由用户对当前 Codex 和确切目标版本明确确认后尝试，确认不持久化为允许其他版本升级，也不把运行时状态改成 verified。声明缺失/无效、Codex 版本未知或明确 unsupported 时禁止受管升级。原有运行时未验证版本确认继续独立生效。
 
