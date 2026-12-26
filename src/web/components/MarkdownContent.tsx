@@ -54,7 +54,7 @@ function browserCompletionTitle(source: string) {
   }
 }
 
-function LocalFileLink({
+export function LocalFileLink({
   path,
   label,
   title,

@@ -49,6 +49,7 @@
   "service_settings": "서비스 설정",
   "authentication_mode": "인증 모드",
   "image": "이미지",
+  "image_number": "이미지 {{v0}}",
   "preview_image": "이미지 미리 보기: {{v0}}",
   "permission_details": "권한 세부 정보",
   "not_reported": "보고되지 않음",
