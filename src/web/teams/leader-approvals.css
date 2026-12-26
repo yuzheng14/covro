@@ -16,7 +16,7 @@
   border-radius: 10px;
   padding: 10px 12px;
   text-align: start;
-  background: var(--surface-muted);
+  background: var(--warning-soft);
   color: var(--text);
 }
 .leader-approval + .leader-approval {
@@ -25,7 +25,7 @@
 .leader-approval:hover {
   background: var(--accent-soft);
 }
-.leader-approval > span {
+.leader-approval > span:first-child {
   display: grid;
   flex: 1;
   min-width: 0;
@@ -41,4 +41,12 @@
 }
 .leader-approval code {
   font-size: 12px;
+}
+.leader-approval-open {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--warning);
+  font-size: 13px;
+  font-weight: 550;
 }

@@ -30,5 +30,9 @@
   "stale": "团队已在别处更改。请重新打开，核对最新成员。",
   "save": "保存",
   "inbox": "团队简报",
+  "decisionBrief": "决策简报",
+  "briefDetails": "详情",
+  "viewApproval": "查看审批",
+  "viewResults": "查看成果",
   "inboxEmpty": "暂时没有需要你决定的事或可用成果"
 }

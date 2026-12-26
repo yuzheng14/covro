@@ -20,7 +20,11 @@ export function LeaderEntry({ teams }: { teams: Teams }) {
       size="sm"
       variant="ghost"
       aria-haspopup="dialog"
-      onClick={() => teams.client.visit(true, threadId)}
+      onClick={(event) => {
+        // WebKit may leave a tapped button unfocused. Give the dialog a return target.
+        event.currentTarget.focus({ preventScroll: true });
+        teams.client.visit(true, threadId);
+      }}
     >
       <Inbox size={16} aria-hidden />
       {t('teams:inbox')}

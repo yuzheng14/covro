@@ -116,6 +116,7 @@ test('pins a single RPC across projects without guessing a task or exposing a te
   const rows = page.locator('.leader-approval');
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('另一个项目 / Reviews');
+  await expect(rows.first()).toHaveAccessibleName(/查看审批/);
   await expect(page.locator('.leader-inbox')).not.toHaveText(
     /example.com|printf|Prepare notes|Compare builds|文件变更|暂时没有/,
   );
@@ -340,4 +341,65 @@ test.describe('touch return', () => {
     await expect(scroll).toHaveJSProperty('scrollTop', 320);
     expect(posts).toEqual([]);
   });
+});
+
+test('briefing expands only routed questions and returns to the exact reporting item', async ({
+  page,
+  request,
+}) => {
+  const { teamId, leaderThreadId, threadId } = await setup(page, request);
+  const reply = page.locator('[data-reply-id]').last();
+  const source = {
+    threadId: leaderThreadId,
+    projectId: 'fixture',
+    turnId: await page.locator('.turn').getAttribute('data-turn-id'),
+    itemId: await reply.getAttribute('data-reply-id'),
+  };
+  for (const waiting of [
+    { kind: 'other', target: 'QA', reason: '请审批并回答进度？' },
+    { kind: 'user', audience: 'leader', reason: '内部提问' },
+    { kind: 'user', audience: 'user', reason: '选择发布日', source },
+    { kind: 'user', audience: 'user', reason: '选择渠道', source },
+  ]) {
+    const { taskId } = await team(request, {
+      type: 'createTask',
+      teamId,
+      title: '发布准备',
+      assigneeThreadId: threadId,
+    });
+    await team(request, {
+      type: 'updateTask',
+      teamId,
+      taskId,
+      status: 'blocked',
+      expectedVersion: 1,
+      waiting,
+    });
+  }
+  await page.setViewportSize({ width: 320, height: 680 });
+  const writes: string[] = [];
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && /\/api\/(teams$|actions\/)/.test(req.url()))
+      writes.push(req.url());
+  });
+  await page.locator('.leader-entry').click();
+  const panel = page.locator('.leader-inbox');
+  await panel.getByRole('button', { name: /等你决定.*2/ }).click();
+  const rows = panel.locator('.tf-root');
+  await expect(rows).toHaveCount(2);
+  await expect(panel).not.toContainText(/请审批并回答进度|内部提问/);
+  await expect(panel.getByRole('button', { name: '回答', exact: true })).toHaveCount(0);
+  const channel = rows.filter({ hasText: '选择渠道' });
+  await expect(channel.locator('summary')).toContainText('Release · 发布准备');
+  await channel.locator('summary').press('Enter');
+  await expect(channel.locator('.tf-line')).toContainText('Reviews');
+  const answer = channel.getByRole('button', { name: '回答', exact: true });
+  await answer.press('Enter');
+  await expect(page.getByRole('dialog', { name: '回答' })).toContainText('选择渠道');
+  await page.keyboard.press('Escape');
+  await expect(answer).toBeFocused();
+  await channel.getByRole('button', { name: '查看原问题' }).press('Enter');
+  await expect(panel).toHaveCount(0);
+  await expect(reply).toBeFocused();
+  expect(writes).toEqual([]);
 });

@@ -30,5 +30,9 @@
   "stale": "別の場所でチームが変更されました。開き直して最新のメンバーを確認してください。",
   "save": "保存",
   "inbox": "チーム報告",
+  "decisionBrief": "判断のための報告",
+  "briefDetails": "詳細",
+  "viewApproval": "承認依頼を確認",
+  "viewResults": "成果を表示",
   "inboxEmpty": "判断が必要な事項や成果はまだありません"
 }
