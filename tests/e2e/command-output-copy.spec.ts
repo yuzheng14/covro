@@ -166,6 +166,12 @@ test('truncated output warns in the output area and copies only the loaded porti
   await page.setViewportSize({ width: 390, height: 844 });
   await start(page, '[command-output-truncated]');
   await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  // A snapshot omits the large output. Copy must only become available after its read.
+  const load = page.getByRole('button', { name: '加载本轮完整内容' });
+  await expect(load).toBeVisible();
+  await expect(copy(commands(page).first())).toHaveCount(0);
+  await load.click();
+  await expect(load).toHaveCount(0);
   const card = commands(page).first();
   await header(card).click();
   await expect(feedback(card)).toHaveText('输出已截断，仅可复制已加载部分。');

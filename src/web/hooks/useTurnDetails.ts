@@ -61,7 +61,14 @@ export function useTurnDetails(thread: ThreadView | undefined) {
               items: turn.items.map((item) => {
                 const full = byId.get(item.id);
                 if (!full || full.type !== item.type) return item;
-                return item.truncated && !full.truncated ? full : { ...full, ...item };
+                // The retained source may itself be capped. Restore its text and
+                // truncation flag without replacing newer status or reply fields.
+                const restored = { ...full, ...item };
+                if (item.truncated && full.text !== undefined) {
+                  restored.text = full.text;
+                  restored.truncated = full.truncated;
+                }
+                return restored;
               }),
             };
           }),

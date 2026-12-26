@@ -186,6 +186,26 @@ for (const width of [390, 1440]) {
   });
 }
 
+test('expands a preview even when the retained answer was already truncated upstream', async ({
+  page,
+}) => {
+  const live = await mockHistory(page);
+  const preview = historyPage(35, 36, null);
+  const turn = preview.turns[0]!;
+  turn.detailsCursor = 'detail-35';
+  Object.assign(turn.items[1]!, { text: '…尾部', truncated: true });
+  const retained = historyPage(35, 36, null);
+  Object.assign(retained.turns[0]!.items[1]!, {
+    text: '已保留的正文及尾部 [输出已截断]',
+    truncated: true,
+  });
+  await page.route('**/api/threads/*/history?*', (route) => route.fulfill({ json: retained }));
+  live.update(preview);
+  await page.getByRole('button', { name: '加载本轮完整内容' }).click();
+  await expect(page.locator('.turn')).toContainText('已保留的正文及尾部 [输出已截断]');
+  await expect(page.locator('.turn-details')).toHaveCount(0);
+});
+
 test('prefetches one page at a time, preserves the visible turn and stops at the end', async ({
   page,
 }, testInfo) => {
