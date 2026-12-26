@@ -238,17 +238,17 @@ test('a failed receipt lookup is visible and retry does not resubmit the task', 
   });
   await input(page).fill('回执丢失时保留的草稿');
   await send(page).click();
-  await checkButton(page).click();
+  await openDiagnostics(page);
   await expect(
     panel(page).getByText('暂时无法查询这次提交的结果，请恢复连接后重试。'),
   ).toBeVisible();
-  await expect(page.locator('.pending-notice')).toContainText('暂时无法查询这次提交的结果');
+  await expect(page.locator('.failed-message')).toContainText('未收到回执');
   await expect(panel(page).getByRole('button', { name: '解除本页限制…' })).toHaveCount(0);
   await expect(panel(page).getByRole('button', { name: '刷新状态' })).toBeEnabled();
   await panel(page).getByRole('button', { name: '刷新状态' }).click();
   await expect(panel(page).getByRole('button', { name: '刷新状态' })).toBeEnabled();
   await expect(send(page)).toBeDisabled();
-  await expect(input(page)).toHaveValue('回执丢失时保留的草稿');
+  await expect(input(page)).toHaveValue('');
   expect(submissions).toBe(1);
 });
 
@@ -276,7 +276,7 @@ for (const mobile of [false, true]) {
     expect(await (await missing).json()).toEqual({
       error: { code: 'OPERATION_NOT_FOUND', message: '未找到该操作' },
     });
-    await expect(page.locator('.pending-notice')).toContainText('服务端找不到这次提交记录');
+    await expect(page.locator('.failed-message')).toContainText('未收到回执');
     await expect(send(page)).toBeDisabled();
     // A reload must preserve the uncertain identity and query it again, never assume failure.
     await page.screenshot({
@@ -284,9 +284,9 @@ for (const mobile of [false, true]) {
       fullPage: true,
     });
     await page.reload();
-    await expect(checkButton(page)).toBeVisible();
+    await expect(page.locator('.failed-retry')).toBeVisible();
     await input(page).fill('核对后仍保留的草稿');
-    await checkButton(page).click();
+    await openDiagnostics(page);
     await expect(panel(page)).toBeVisible();
     await expect(
       panel(page).getByText('服务端找不到这次提交记录，暂时无法确认结果。'),
@@ -295,7 +295,7 @@ for (const mobile of [false, true]) {
     await expect(panel(page).getByRole('button', { name: '核对并解除旧占用' })).toHaveCount(0);
     const discard = panel(page).getByRole('button', { name: '解除本页限制…' });
     await expect(discard).toBeEnabled();
-    await expect(send(page)).toBeDisabled();
+    await expect(send(page)).toBeEnabled();
     await page.screenshot({
       path: testInfo.outputPath(`missing-receipt-${mobile ? 'mobile' : 'desktop'}.png`),
       fullPage: true,
@@ -365,7 +365,7 @@ test('a late 404 cannot replace a receipt delivered through the live stream', as
   });
   await input(page).fill('稍后才到达网关的任务');
   await send(page).click();
-  await expect(page.locator('.pending-notice')).toContainText('服务端找不到这次提交记录');
+  await expect(page.locator('.failed-message')).toContainText('未收到回执');
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -380,7 +380,8 @@ test('a late 404 cannot replace a receipt delivered through the live stream', as
     await gate;
     await route.fulfill({ response });
   });
-  await checkButton(page).click();
+  await openDiagnostics(page);
+  await panel(page).getByRole('button', { name: '刷新状态' }).click();
   await reading;
   // Simulate delayed delivery of the original identity while its older read is in flight.
   const delivered = await request.post(`/api/threads/${first.target}/turns`, {

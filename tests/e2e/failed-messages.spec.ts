@@ -130,7 +130,7 @@ test('retrying another rejection replaces the bubble and confirmed deletion sync
   await button(other, '删除').click();
   await expect(failed(other)).toHaveCount(0);
   await expect(failed(page)).toHaveCount(0);
-  await expect(composer(page)).toHaveValue(text);
+  await expect(composer(page)).toHaveValue('');
   await page.reload();
   await expect(page.locator('.turn')).toHaveCount(1);
   await expect(failed(page)).toHaveCount(0);

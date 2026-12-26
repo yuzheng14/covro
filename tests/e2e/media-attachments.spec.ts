@@ -342,8 +342,9 @@ test('missing connector rejects the entire message, preserving the ready file on
       .locator('.error-banner.dismissible')
       .filter({ hasText: '未能确认本会话可用 Video Understanding' }),
   ).toBeVisible();
-  await expect(input(page)).toHaveValue('检查录屏');
-  await expect(ready(page)).toHaveCount(1);
+  await expect(input(page)).toHaveValue('');
+  await expect(page.locator('.failed-message')).toContainText('检查录屏');
+  await expect(page.locator('.message-media')).toHaveCount(1);
   await expect(page.locator('.turn')).toHaveCount(0);
 });
 test('mixed image and audio steer targets the live turn without creating another', async ({
@@ -375,9 +376,7 @@ test('mixed image and audio steer targets the live turn without creating another
   await expect(page.locator('.message-media')).toHaveCount(1);
   await expect(page.locator('.turn')).toHaveCount(1);
 });
-test('locally clearing a missing steer keeps uploaded audio on the active turn', async ({
-  page,
-}) => {
+test('retrying a missing steer preserves its upload and the next draft', async ({ page }) => {
   await open(page);
   await input(page).fill('整理录音 [context-compact-hold]');
   await send(page).click();
@@ -390,25 +389,11 @@ test('locally clearing a missing steer keeps uploaded audio on the active turn',
   await send(page).click();
   const lost = (await original).postDataJSON();
   await input(page).fill('改为只整理开头');
-  await page.locator('.pending-notice').getByRole('button', { name: '核对提交' }).click();
-  await page.getByRole('button', { name: '解除本页限制…' }).click();
-  await page
-    .getByRole('dialog', { name: '解除本页限制' })
-    .getByRole('button', { name: '解除本页限制', exact: true })
-    .click();
-  await page
-    .locator('.diagnostics-panel')
-    .getByRole('button', { name: '关闭', exact: true })
-    .click();
-  await expect(ready(page)).toContainText('录音.wav');
-  await expect(input(page)).toHaveValue('改为只整理开头');
+  await expect(ready(page)).toHaveCount(0);
   const next = page.waitForRequest(path);
-  await send(page).click();
-  expect((await next).postDataJSON()).toMatchObject({
-    expectedTurnId: lost.expectedTurnId,
-    attachmentIds: lost.attachmentIds,
-    text: '改为只整理开头',
-  });
+  await page.locator('.failed-retry').click();
+  expect((await next).postDataJSON()).toEqual(lost);
+  await expect(input(page)).toHaveValue('改为只整理开头');
   await expect(page.locator('.message-media')).toHaveCount(1);
   await expect(ready(page)).toHaveCount(0);
 });
@@ -442,13 +427,11 @@ test('unknown send reconciles the original operation without losing subsequent e
     });
   });
   await send(page).click();
-  await expect(page.locator('.pending-notice')).toBeVisible();
-  await expect(send(page)).toBeDisabled();
-  await expect(ready(page)).toHaveCount(1);
+  await expect(page.locator('.message-media')).toHaveCount(1);
   await input(page).fill('下一条');
-  await input(page).press('Enter');
   await page.unroute('**/api/operations/*');
-  await page.getByRole('button', { name: '核对提交', exact: true }).click();
+  await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  await expect(send(page)).toBeEnabled();
   await expect(ready(page)).toHaveCount(0);
   await expect(input(page)).toHaveValue('下一条');
   expect(posts).toBe(1);
@@ -467,12 +450,48 @@ test('creation rejected before recording an operation can be retried with the or
       : route.continue(),
   );
   await send(page).click();
-  await expect(page.locator('.media-retry')).toBeVisible();
+  await expect(page.locator('.failed-message')).toContainText('先保留草稿');
   await page.unroute('**/api/projects/fixture/threads');
-  await page.locator('.media-retry').click();
-  await expect(ready(page)).toHaveCount(1);
-  await expect(input(page)).toHaveValue('先保留草稿');
-  await send(page).click();
+  await page.locator('.failed-retry').click();
   await expect(page.locator('.message-media')).toHaveText('录音.wav');
   await expect(ready(page)).toHaveCount(0);
+});
+
+test('expired local upload survives reload and can be removed while editing without changing a new draft', async ({
+  page,
+}) => {
+  await open(page);
+  await page.route('**/api/attachments/*', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), expiresAt: Date.now() - 1 },
+    });
+  });
+  await input(page).fill('保留文字');
+  await file(page).setInputFiles(audio());
+  await expect(ready(page)).toHaveCount(1);
+  const path = '**/api/threads/*/turns';
+  await page.route(path, (route) => route.abort(), { times: 1 });
+  await send(page).click();
+  const failure = page.locator('.failed-message');
+  await expect(failure).toContainText('附件已过期');
+  // Make metadata win the startup race against storage scope confirmation.
+  await page.route('**/api/history-cache-context', async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.fulfill({ response });
+  });
+  await page.reload();
+  await expect(failure).toContainText('附件已过期');
+  await input(page).fill('草稿 B');
+  await failure.getByRole('button', { name: '编辑消息' }).click();
+  await failure.getByRole('button', { name: '移除 录音.wav' }).click();
+  await expect(failure).not.toContainText('附件已过期');
+  const post = page.waitForRequest(path);
+  await failure.getByRole('button', { name: '发送', exact: true }).click();
+  expect((await post).postDataJSON()).toMatchObject({ text: '保留文字', attachmentIds: [] });
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  await expect(input(page)).toHaveValue('草稿 B');
 });

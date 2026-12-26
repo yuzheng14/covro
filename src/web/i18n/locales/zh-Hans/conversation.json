@@ -161,5 +161,16 @@
   "delete_failed": "删除",
   "resend_message": "发送",
   "add_to_current_task": "追加到当前任务",
-  "remove_failed_attachment": "移除 {{name}}"
+  "remove_failed_attachment": "移除 {{name}}",
+  "receipt_missing": "未收到回执，消息可能已送达。",
+  "edit_warning": "编辑后会另发一条，不会撤回原消息。",
+  "original_target": "重试仍发往原目标。",
+  "new_turn": "将开始新一轮。",
+  "remove_local": "移除",
+  "confirm_remove_local": "仅移除此浏览器中的记录？",
+  "first_ready": "会话已创建，首条消息尚未发送。",
+  "open_first": "打开会话",
+  "create_missing": "未收到创建回执，重试会沿用原创建请求。",
+  "expired_upload": "附件已过期，请编辑移除或在输入框重新选择。",
+  "storage_warning": "浏览器无法保存消息。请保持本页打开，刷新前复制未送达的内容。"
 }

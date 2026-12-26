@@ -125,7 +125,11 @@ export function uploadMedia(
   });
 }
 
-export async function renewMedia(item: DraftMedia, owner: AttachmentOwner, signal: AbortSignal) {
+export async function renewMedia(
+  item: Pick<DraftMedia, 'id' | 'owner'>,
+  owner: AttachmentOwner,
+  signal: AbortSignal,
+) {
   const path = uploadPath(item.id) + '/renew';
   const previous = item.owner;
   if (

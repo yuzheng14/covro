@@ -134,6 +134,29 @@ describe('recoverable browser messages', () => {
     expect(warn).toHaveBeenCalled();
     expect(box.get(a.id)).toBe(a);
   });
+  it('allows only a steer on the matching active execution after a missing start receipt', () => {
+    const known = {
+      clientOperationId: 'start',
+      kind: 'send',
+      target: 'thread',
+      createdAt: 1,
+      status: 'unknown' as const,
+      executionKnown: true,
+    };
+    const execution = {
+      operationId: 'start',
+      threadId: 'thread',
+      turnId: 'turn',
+      workspaceKey: 'workspace',
+      codexEpoch: 'epoch',
+      ended: false,
+    };
+    expect(blocksMessage(known, 'thread', execution)).toBe(false);
+    expect(blocksMessage(known, 'thread')).toBe(true);
+    expect(blocksMessage(known, 'thread', { ...execution, ended: true })).toBe(true);
+    expect(blocksMessage(known, 'thread', { ...execution, operationId: 'other' })).toBe(true);
+    expect(blocksMessage({ ...known, questionReply: true }, 'thread', execution)).toBe(true);
+  });
   it('never relaxes execution, answer or non-message locks, even with the v1 index', () => {
     const { storage } = fixture();
     const a = message();
@@ -165,4 +188,17 @@ describe('recoverable browser messages', () => {
     ])
       expect(blocksMessage(item, 'thread')).toBe(true);
   });
+});
+
+it('keeps an in-memory submission across late instance confirmation and binds only once known', () => {
+  const { storage, warn } = fixture();
+  const box = new MessageOutbox(undefined, () => {}, warn);
+  const first = message();
+  box.put(first);
+  expect(warn).toHaveBeenCalled();
+  box.bind('instance', storage);
+  box.load();
+  expect(box.get(first.id)).toEqual(first);
+  box.receive(receipt(first.id, 'acknowledged'));
+  expect(box.all()).toEqual([]);
 });

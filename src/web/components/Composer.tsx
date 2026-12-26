@@ -30,7 +30,6 @@ import {
   type SlashCommandResult,
 } from '../lib/slash-commands';
 import { ControlHint } from './ControlHint';
-import type { SentDraft } from '../lib/conversation-drafts';
 import { useUpgradeReloadState } from '../lib/upgrade-reload';
 import { ComposerResizeHandle } from './ComposerResizeHandle';
 import { usesMobileInput } from '../lib/mobile-input';
@@ -59,7 +58,6 @@ interface Props {
   draftKey: string;
   draftCreationId: string;
   skillsUnavailable?: string;
-  sentDrafts: Record<string, SentDraft>;
   projectId?: string;
   runtimeKey?: string;
   settings: Settings;
@@ -76,6 +74,7 @@ interface Props {
     skills?: SkillReference[],
     files?: FileReference[],
     attachments?: MediaAttachment[],
+    handoff?: () => void,
   ) => Promise<boolean>;
   onInterrupt: () => void;
   onResume: () => void;
@@ -117,8 +116,7 @@ export function Composer(props: Props) {
   );
   const compositionEndedAtRef = useRef(-Infinity);
   const sendingRef = useRef(new Set<string>());
-  type SubmissionSnapshot = Omit<MessageDraft, 'media'> & { media?: Pick<DraftMedia, 'id'>[] };
-  const submittedDrafts = useRef(new Map<string, SubmissionSnapshot>());
+  const submittedDrafts = useRef(new Map<string, MessageDraft>());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const picker = useRef<((files: File[]) => void) | undefined>(undefined);
@@ -292,31 +290,6 @@ export function Composer(props: Props) {
     setCaret({ key, start: position, end: position });
     setFileMenu({ identity: fileIdentity, selected: 0, dismissed: true });
   }
-  const consumedReceipts = useRef(new WeakSet<SentDraft>());
-  useEffect(() => {
-    for (const sent of Object.values(props.sentDrafts)) {
-      if (consumedReceipts.current.has(sent)) continue;
-      consumedReceipts.current.add(sent);
-      const submitted = submittedDrafts.current.get(sent.key);
-      if (
-        (!sent.recovery ||
-          (submitted?.images.length === (sent.images?.length ?? 0) &&
-            submitted.images.every((image, index) => image.dataUrl === sent.images?.[index]))) &&
-        JSON.stringify(submitted?.media?.map((item) => item.id) ?? []) ===
-          JSON.stringify(sent.attachments?.map((item) => item.id) ?? []) &&
-        submittedDrafts.current.get(sent.key)?.text.replace(/^(\s*)\/\//, '$1/') === sent.text &&
-        JSON.stringify(selectedReferences(submittedDrafts.current.get(sent.key)?.skills)) ===
-          JSON.stringify(sent.skills ?? []) &&
-        JSON.stringify(
-          literalMessage(
-            submittedDrafts.current.get(sent.key)?.text ?? '',
-            submittedDrafts.current.get(sent.key)?.files,
-          ).files ?? [],
-        ) === JSON.stringify(sent.files ?? [])
-      )
-        clearSubmittedDraft(sent.key);
-    }
-  }, [props.sentDrafts]);
   useEffect(() => {
     composingRef.current = false;
     setComposing(false);
@@ -459,37 +432,13 @@ export function Composer(props: Props) {
     draftsRef.current = next;
     setDrafts(next);
   }
-  function clearSubmittedDraft(draftKey: string) {
-    const sent = submittedDrafts.current.get(draftKey);
-    if (!sent) return;
+  // Only the exact object handed to the outbox can release the composer.
+  // A later receipt may arrive after another draft with identical text.
+  function clearSubmittedDraft(draftKey: string, sent: MessageDraft) {
+    if (submittedDrafts.current.get(draftKey) !== sent) return;
     submittedDrafts.current.delete(draftKey);
     sent.images.forEach((image) => imageFiles.current.delete(image.id));
-    updateDraft(draftKey, (previous) => ({
-      text:
-        previous.text === sent.text &&
-        previous.skills === sent.skills &&
-        previous.files === sent.files
-          ? ''
-          : previous.text,
-      skills:
-        previous.text === sent.text &&
-        previous.skills === sent.skills &&
-        previous.files === sent.files
-          ? []
-          : previous.skills,
-      files:
-        previous.text === sent.text &&
-        previous.skills === sent.skills &&
-        previous.files === sent.files
-          ? []
-          : previous.files,
-      media: previous.media?.filter((item) => !sent.media?.some((entry) => entry.id === item.id)),
-      rejected: previous.rejected,
-      images: previous.images.filter(
-        (image) => !sent.images.some((entry) => entry.id === image.id),
-      ),
-      error: previous.error === sent.error ? undefined : previous.error,
-    }));
+    if (draftsRef.current[draftKey] === sent) updateDraft(draftKey, () => emptyDraft);
   }
   function paste(event: ClipboardEvent<HTMLTextAreaElement>) {
     if (event.defaultPrevented) return;
@@ -661,10 +610,7 @@ export function Composer(props: Props) {
     const current = draftsRef.current[key] ?? emptyDraft;
     if (!canSubmit(current)) return;
     sendingRef.current.add(key);
-    submittedDrafts.current.set(key, {
-      ...current,
-      media: current.media?.map(({ id }) => ({ id })),
-    });
+    submittedDrafts.current.set(key, current);
     const sent = current.text;
     const sentImages = current.images;
     const outgoing = literalMessage(sent, current.files);
@@ -677,10 +623,12 @@ export function Composer(props: Props) {
           current.skills?.length ? selectedReferences(current.skills) : undefined,
           outgoing.files?.length ? outgoing.files : undefined,
           current.media?.length ? current.media.map((item) => item.receipt!) : undefined,
+          () => clearSubmittedDraft(key, current),
         )
       )
-        clearSubmittedDraft(key);
+        clearSubmittedDraft(key, current);
     } finally {
+      submittedDrafts.current.delete(key);
       sendingRef.current.delete(key);
     }
   }

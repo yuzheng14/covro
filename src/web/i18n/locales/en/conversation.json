@@ -161,5 +161,16 @@
   "delete_failed": "Delete",
   "resend_message": "Send",
   "add_to_current_task": "Add to current task",
-  "remove_failed_attachment": "Remove {{name}}"
+  "remove_failed_attachment": "Remove {{name}}",
+  "receipt_missing": "No receipt. This message may have arrived.",
+  "edit_warning": "Sending an edit won’t recall the original. Both may arrive.",
+  "original_target": "Retry keeps the original target.",
+  "new_turn": "This will start a new turn.",
+  "remove_local": "Remove",
+  "confirm_remove_local": "Remove only this copy from this browser?",
+  "first_ready": "Session created. First message not sent.",
+  "open_first": "Open session",
+  "create_missing": "No creation receipt. Retry checks the same session request.",
+  "expired_upload": "Upload expired. Edit to remove it or select it again in the composer.",
+  "storage_warning": "This browser couldn’t save the message. Keep this tab open and copy unsent text before reloading."
 }

@@ -417,6 +417,7 @@ export function Conversation(props: ConversationProps) {
 function ConversationContent({
   knownPeers,
   thread,
+  failedMessages,
   locatedQuestion,
   offline,
   retryControls,
@@ -439,7 +440,37 @@ function ConversationContent({
   const lastScrollTop = useRef(0);
   const scrollingUp = useRef(false);
   const userScrolled = useRef(false);
-  const { turns, unbound } = thread ? submittedConversation(thread) : { turns: [], unbound: [] };
+  const { turns, unbound } = thread
+    ? submittedConversation(thread)
+    : {
+        turns: [],
+        unbound:
+          failedMessages?.messages.map((message) => ({
+            ...message.item,
+            submissionStatus: message.status,
+          })) ?? [],
+      };
+  // Keep local starts between native turns without manufacturing history or
+  // changing the numbering, controls or identity of a real turn.
+  const anchored = new Map<string | null, typeof unbound>();
+  for (const item of unbound) {
+    const anchor = failedMessages?.local?.(item.clientId ?? '')?.afterTurnId;
+    const key =
+      anchor === null
+        ? null
+        : anchor && turns.some((turn) => turn.id === anchor)
+          ? anchor
+          : (turns.at(-1)?.id ?? null);
+    const group = anchored.get(key) ?? [];
+    group.push(item);
+    anchored.set(key, group);
+  }
+  const submissionsAfter = (id: string | null) =>
+    anchored
+      .get(id)
+      ?.map((item) => (
+        <Item key={item.clientId ?? item.id} item={item} threadId={thread?.id ?? ''} turnId="" />
+      ));
   const located = locatedQuestion?.turn;
   const detached =
     located && thread?.id === located.threadId && !turns.some((turn) => turn.id === located.id)
@@ -760,6 +791,7 @@ function ConversationContent({
                 {t('conversation:some_older_history_is_omitted_from_this_live')}
               </p>
             )}
+            {submissionsAfter(null)}
             {history?.opening && !thread?.turns.length ? (
               <div className="history-opening" role={history.openingError ? 'alert' : 'status'}>
                 <p>{displayMessage(history.openingError) ?? t('common:loading_session')}</p>
@@ -778,7 +810,7 @@ function ConversationContent({
             ) : !thread?.turns.length && !unbound.length ? (
               emptyState
             ) : (
-              displayTurns.map((turn, index) => (
+              displayTurns.flatMap((turn, index) => [
                 <section
                   className="turn"
                   key={turn.id}
@@ -891,17 +923,10 @@ function ConversationContent({
                   {turn === detached && (
                     <p className="located-question-gap">{t('workspace:question_history_gap')}</p>
                   )}
-                </section>
-              ))
+                </section>,
+                submissionsAfter(turn.id),
+              ])
             )}
-            {unbound.map((item) => (
-              <Item
-                key={item.clientId ?? item.id}
-                item={item}
-                threadId={thread?.id ?? ''}
-                turnId=""
-              />
-            ))}
             <div ref={endRef} />
           </div>
         </div>
