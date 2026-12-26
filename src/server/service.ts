@@ -123,7 +123,12 @@ import { ProjectRegistry } from './projects.js';
 import { BackgroundTasks } from './background-tasks.js';
 import { ProjectClones } from './project-clones.js';
 import { renderThreadExport } from './thread-export.js';
-import { HISTORY_PAGE_SIZE, historyCursor } from '../codex/history-cursor.js';
+import {
+  HISTORY_PAGE_SIZE,
+  INITIAL_HISTORY_TURNS,
+  retainedPosition,
+} from '../codex/history-cursor.js';
+import { precedingHistory, recentHistory } from './recent-history.js';
 import { PreviewAccess } from './preview-access.js';
 import { readLocalImage } from './images.js';
 import { temporaryFileRoots, type FileScope } from './local-files.js';
@@ -2021,7 +2026,7 @@ export class GatewayService {
     const thread = await this.openThread(threadId, false);
     // Copy and cursor share one synchronous boundary; later events are replayable.
     return {
-      data: this.detailThreadView(thread),
+      data: this.recentThreadView(thread),
       cursor: this.events.cursor(),
     };
   }
@@ -2033,6 +2038,31 @@ export class GatewayService {
     // Authorize before reading a page, and check ownership again after the await.
     const metadata = this.normalize(await this.codex.readThreadMetadata(threadId));
     this.workspaces.assertOwnership(metadata.projectId, metadata.cwd, metadata.id);
+    const position = retainedPosition(cursor, threadId, this.codex.epoch);
+    if (position) {
+      const source = this.projection.get(threadId);
+      const detail = 'retainedTurnId' in position;
+      const anchor = detail ? position.retainedTurnId : position.beforeRetainedTurnId;
+      const index = source?.turns.findIndex((turn) => turn.id === anchor) ?? -1;
+      if (
+        !source ||
+        metadata.id !== threadId ||
+        source.projectId !== metadata.projectId ||
+        index < 0
+      )
+        throw new AppError('HISTORY_CURSOR_EXPIRED', '历史分页已失效，请重新同步会话。', 409);
+      this.workspaces.assertOwnership(source.projectId, source.cwd, source.id);
+      const start = detail ? index : Math.max(0, index - HISTORY_PAGE_SIZE);
+      const turns = source.turns.slice(start, detail ? index + 1 : index);
+      const history =
+        !detail && start
+          ? precedingHistory(source, this.codex.epoch, turns[0]!.id)
+          : { olderCursor: null };
+      return {
+        ...this.threadView({ ...source, turns, history }, true, false),
+        pendingQuestions: undefined,
+      };
+    }
     if (!this.codex.readThreadPage)
       throw new AppError('HISTORY_UNAVAILABLE', '当前 Codex 不支持历史分页', 409);
     const page = this.normalize(
@@ -2209,8 +2239,10 @@ export class GatewayService {
     const revision = this.projection.revision(threadId);
     const loading = (async () => {
       const thread = this.normalize(
-        await (this.codex.readThreadPage?.(threadId, undefined, { deferOutput: true }) ??
-          this.codex.readThread(threadId)),
+        await (this.codex.readThreadPage?.(threadId, undefined, {
+          deferOutput: true,
+          initialSnapshot: options?.waitForExecution === false,
+        }) ?? this.codex.readThread(threadId)),
       );
       // Managed live projections are never replaced by a history read finishing later.
       const current = this.projection.get(threadId);
@@ -4406,7 +4438,7 @@ export class GatewayService {
     } else await this.getThread(threadId);
     return this.events.subscribe(
       threadId,
-      () => this.detailThreadView(this.projection.get(threadId)!),
+      () => this.recentThreadView(this.projection.get(threadId)!),
       after,
       listener,
       incremental,
@@ -4884,7 +4916,7 @@ export class GatewayService {
   private publishThread(threadId: string, streamed?: StreamedItem): void {
     const thread = this.projection.get(threadId);
     if (!thread) return;
-    const view = this.detailThreadView(thread, false, !streamed || !thread.pendingQuestions);
+    const view = this.recentThreadView(thread, false, streamed);
     if (view.pendingQuestions) thread.pendingQuestions = view.pendingQuestions;
     this.events.publishThread(view, streamed);
     try {
@@ -4937,18 +4969,53 @@ export class GatewayService {
     return links;
   }
 
-  private detailThreadView(thread: ThreadView, copy = true, includeQuestions = true): ThreadView {
-    if (thread.historyMode !== 'paginated') return this.threadView(thread, copy, includeQuestions);
-    const bounded = thread.turns.length > HISTORY_PAGE_SIZE;
+  // Keep only the boundary for streaming, never a second copy of message bodies.
+  private readonly recentBoundaries = new WeakMap<
+    ThreadView,
+    Pick<ThreadView, 'history'> & { latestId?: string; detailsCursor?: string }
+  >();
+
+  private recentThreadView(thread: ThreadView, copy = true, streamed?: StreamedItem): ThreadView {
+    const view = this.detailThreadView(
+      thread,
+      copy,
+      !streamed || !thread.pendingQuestions,
+      INITIAL_HISTORY_TURNS,
+    );
+    const boundary = streamed && this.recentBoundaries.get(thread);
+    if (boundary && boundary.latestId === streamed.turnId) {
+      view.history = boundary.history;
+      if (boundary.detailsCursor)
+        view.turns = view.turns.map((turn) =>
+          turn.id === streamed.turnId
+            ? { ...turn, detailsCursor: boundary.detailsCursor, diff: undefined }
+            : turn,
+        );
+      return view;
+    }
+    const recent = recentHistory(view, this.codex.epoch);
+    this.recentBoundaries.set(thread, {
+      history: recent.history,
+      latestId: recent.turns.at(-1)?.id,
+      detailsCursor: recent.turns.at(-1)?.detailsCursor,
+    });
+    return recent;
+  }
+
+  private detailThreadView(
+    thread: ThreadView,
+    copy = true,
+    includeQuestions = true,
+    limit = HISTORY_PAGE_SIZE,
+  ): ThreadView {
+    if (thread.historyMode !== 'paginated' && limit === HISTORY_PAGE_SIZE)
+      return this.threadView(thread, copy, includeQuestions);
+    const bounded = thread.turns.length > limit;
+    let turns = bounded ? thread.turns.slice(-limit) : thread.turns;
     const history = bounded
-      ? {
-          olderCursor: historyCursor(thread.id, this.codex.epoch, {
-            beforeTurnId: thread.turns[thread.turns.length - HISTORY_PAGE_SIZE]!.id,
-          }),
-        }
+      ? precedingHistory(thread, this.codex.epoch, turns[0]!.id)
       : thread.history;
-    let turns = bounded ? thread.turns.slice(-HISTORY_PAGE_SIZE) : thread.turns;
-    if (this.codex.canReadDeferredOutput?.()) {
+    if (thread.historyMode === 'paginated' && this.codex.canReadDeferredOutput?.()) {
       turns = turns.map((turn) =>
         isTerminal(turn.status)
           ? {

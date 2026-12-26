@@ -123,6 +123,8 @@ export async function mockHistory(page: Page, full = false, confirm = true) {
   });
   await page.goto('/');
   if (confirm) await confirmCompatibility(page);
+  if ((page.viewportSize()?.width ?? 1000) <= 760)
+    await page.getByRole('button', { name: '打开项目与会话' }).click();
   const started = Date.now();
   await page.locator('[data-thread-id="history-one"]').click();
   await expect(page.locator('.turn')).toHaveCount(full ? 125 : 12);
@@ -144,6 +146,45 @@ export async function mockHistory(page: Page, full = false, confirm = true) {
 test.beforeEach(async ({ request }) => {
   await controlRuntime(request, { reset: true });
 });
+
+for (const width of [390, 1440]) {
+  test(`expands only the requested turn and retries inline at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    const live = await mockHistory(page);
+    const preview = historyPage(35, 36, '35');
+    const turn = preview.turns[0]!;
+    turn.detailsCursor = 'detail-35';
+    turn.items[1]!.truncated = true;
+    turn.items[1]!.text = '最近的回复已经可以阅读。';
+    const requests: string[] = [];
+    await page.route('**/api/threads/*/history?*', async (route) => {
+      requests.push(new URL(route.request().url()).searchParams.get('cursor')!);
+      if (requests.length === 1)
+        return route.fulfill({
+          status: 503,
+          json: { error: { code: 'UNAVAILABLE', message: 'unavailable' } },
+        });
+      const page = historyPage(35, 36, null);
+      page.turns[0]!.items[1]!.text = '已读取本轮的完整回复。';
+      return route.fulfill({ json: page });
+    });
+    live.update(preview);
+    const load = page.getByRole('button', { name: '加载本轮完整内容' });
+    await expect(load).toBeVisible();
+    expect(requests).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath('compact.png') });
+    await load.click();
+    await expect(page.locator('.turn-details [role="alert"]')).toBeVisible();
+    await expect(page.locator('.turn')).toContainText('最近的回复已经可以阅读。');
+    await page.locator('.turn-details button').click();
+    await expect(page.locator('.turn')).toContainText('已读取本轮的完整回复。');
+    await expect(page.locator('.turn-details')).toHaveCount(0);
+    expect(requests).toEqual(['detail-35', 'detail-35']);
+    await page.screenshot({ path: testInfo.outputPath('expanded.png') });
+  });
+}
 
 test('prefetches one page at a time, preserves the visible turn and stops at the end', async ({
   page,

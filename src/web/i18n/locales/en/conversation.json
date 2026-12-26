@@ -65,6 +65,7 @@
   "showing_local_cache_sync_failed_some_history_may": "Showing local cache · Sync failed; some history may be missing.",
   "showing_local_cache_checking_latest_messages_and_task": "Showing local cache · Checking latest messages and task status…",
   "session_messages": "Session messages",
+  "load_full_turn": "Load full turn",
   "loading_earlier_messages": "Loading earlier messages…",
   "scroll_up_to_load_earlier_messages": "Scroll up to load earlier messages",
   "retry_loading": "Retry loading",

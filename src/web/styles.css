@@ -4073,6 +4073,18 @@ dd {
   opacity: 1;
 }
 
+.turn-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 10px;
+  color: var(--warning);
+  font-size: 13px;
+}
+.turn-details button {
+  min-height: 40px;
+}
 .history-pagination {
   display: flex;
   align-items: center;
