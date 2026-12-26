@@ -173,6 +173,7 @@ for (const width of [390, 1440]) {
     live.update(preview);
     const load = page.getByRole('button', { name: '加载本轮完整内容' });
     await expect(load).toBeVisible();
+    await expect(page.locator('.history-pagination')).toHaveText('加载更早的消息');
     expect(requests).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath('compact.png') });
     await load.click();

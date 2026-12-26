@@ -4103,8 +4103,46 @@ dd {
   overflow-anchor: none;
 }
 .history-opening {
-  padding: 48px 16px;
-  color: var(--muted);
+  padding-block: clamp(16px, 6vh, 52px);
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.history-opening p {
+  margin: 6px 0 16px;
+}
+.history-opening-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+}
+.history-opening-title svg,
+.history-page-error {
+  color: var(--warning);
+}
+.history-page-error {
+  overflow-wrap: anywhere;
+}
+.history-opening button,
+.history-pagination button,
+.history-cache-notice button {
+  min-height: 40px;
+}
+.history-pagination:has(.history-page-error) {
+  padding-block: 8px;
+  text-align: center;
+  font-size: 13px;
+}
+@media (pointer: coarse) {
+  .conversation-area
+    :is(.history-opening, .history-pagination, .history-cache-notice, .turn-details)
+    button {
+    min-height: 44px;
+  }
 }
 .history-skeleton {
   display: grid;

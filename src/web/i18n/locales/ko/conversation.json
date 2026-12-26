@@ -66,6 +66,7 @@
   "showing_local_cache_checking_latest_messages_and_task": "로컬 캐시 표시 중 · 최신 메시지 및 작업 상태 확인 중…",
   "session_messages": "세션 메시지",
   "load_full_turn": "이 턴 전체 불러오기",
+  "reading_cache": "저장된 메시지 표시 중",
   "loading_earlier_messages": "이전 메시지 불러오는 중…",
   "scroll_up_to_load_earlier_messages": "위로 스크롤하여 이전 메시지 불러오기",
   "retry_loading": "불러오기 다시 시도",
