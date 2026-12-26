@@ -1,6 +1,6 @@
 import { ResultHost } from './ResultDetails';
 import { useState } from 'react';
-import { ArrowLeft, Plus, ListTree } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Plus, ListTree } from 'lucide-react';
 import type { TeamTask } from '../../shared/teams';
 import { Button } from '../components/ui/button';
 import { label, type TeamBoardProps } from './board';
@@ -153,8 +153,8 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
                           setShowClosed(!expanded);
                         }}
                       >
-                        {label(expanded ? 'hideClosed' : 'showClosed')}
-                        <span>{count}</span>
+                        {label('closedTasks')}
+                        <span>{count}</span> <ChevronDown size={15} aria-hidden />
                       </Button>
                     )}
                   </div>
@@ -217,6 +217,7 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
               team={team}
               task={task}
               tasks={tasks}
+              resultsComplete={!!results.data && !results.data.nextCursor}
               branch={branch}
               locate={locate}
               onCommand={onCommand}
@@ -228,7 +229,9 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
               onAddChild={() => setEditor({ parentTaskId: task.id })}
             />
             <PageEnd page={results} />
-            {!parent && branch && <RootSummary group={current} team={team} locate={locate} />}
+            {!parent && branch && task.status !== 'done' && (
+              <RootSummary group={current} team={team} locate={locate} />
+            )}
           </article>
         )}
 
@@ -247,8 +250,8 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
                   setHistory(next);
                 }}
               >
-                {label(closed.enabled ? 'hideClosed' : 'showClosed')}
-                <span>{current.closedChildCount}</span>
+                {label('closedTasks')}
+                <span>{current.closedChildCount}</span> <ChevronDown size={15} aria-hidden />
               </Button>
             )}
             {closed.enabled && closed.data && childRows(closed.data.items, true)}

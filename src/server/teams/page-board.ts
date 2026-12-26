@@ -68,10 +68,14 @@ export function boardPage(
         (input.filter === 'all' || !!c.fresh === (input.filter === 'unread'))
       );
     });
+    // Surface personal results before internal material, even when a task spans pages.
+    if (input.taskId)
+      rows.sort((a, b) => Number(b.audience === 'user') - Number(a.audience === 'user'));
     const page = take(rows, input, ['results', input.filter, input.taskId, input.rootTaskId]);
     const cards = previews(
       tx,
       page.items.map((c) => c.id),
+      !!input.taskId,
     );
     const path = paths(page.items.map((c) => c.taskId));
     return {

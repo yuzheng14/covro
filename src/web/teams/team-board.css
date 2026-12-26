@@ -334,34 +334,6 @@
   }
 }
 
-.tb-handoffs {
-  font-size: 13px;
-  color: var(--muted);
-}
-.tb-handoffs summary {
-  cursor: pointer;
-  width: fit-content;
-  max-width: 100%;
-  padding-block: 8px;
-}
-.tb-handoffs button {
-  display: block;
-  width: 100%;
-  padding: 10px;
-  color: var(--text-secondary);
-  text-align: start;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  overflow-wrap: anywhere;
-}
-.tb-handoffs button:is(:hover, :focus-visible) {
-  background: var(--accent-soft);
-}
-.tb-handoffs button strong {
-  font-size: 14px;
-  font-weight: 500;
-}
 .tb-routing {
   display: flex;
   flex-wrap: wrap;
@@ -371,7 +343,6 @@
   font-size: 13px;
 }
 @media (pointer: coarse) {
-  .tb-handoffs :is(button, summary),
   .tb-routing button {
     min-height: 44px;
   }

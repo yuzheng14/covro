@@ -53,7 +53,10 @@ export type TeamPath = Pick<TeamTask, 'id' | 'title'>[];
 export type TeamResultPreview = Pick<
   TeamResult,
   'id' | 'taskId' | 'version' | 'readVersion' | 'title' | 'source' | 'audience'
-> & { path?: TeamPath };
+> & {
+  path?: TeamPath;
+  /** Bounded, user-facing preview in a single task only. */ excerpt?: string;
+};
 export interface TeamPreview {
   /** No inbox, decisions, deliverable, evidence, or dependency list. */
   task: TeamTask;

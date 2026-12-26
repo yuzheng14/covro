@@ -21,7 +21,9 @@ export function TaskPlan({
   task,
   tasks,
   locate,
+  blockers = false,
 }: {
+  blockers?: boolean;
   team: Team;
   task: TeamTask;
   locate: (id: string) => void;
@@ -30,7 +32,7 @@ export function TaskPlan({
   const unmet = task.unmetDependencies ?? unmetPrerequisites(tasks, task.dependencies ?? []);
   return (
     <>
-      {task.deliverable && (
+      {!blockers && task.deliverable && (
         <div className="tb-detail">
           <span>{label('deliverable')}</span>
           <div>{task.deliverable}</div>
@@ -39,6 +41,8 @@ export function TaskPlan({
       {task.dependencies?.map(({ taskId, milestone }) => {
         const target = tasks.get(taskId);
         const missing = unmet.some((d) => d.taskId === taskId && d.milestone === milestone);
+        if (blockers !== (missing && task.status !== 'done' && task.status !== 'cancelled'))
+          return null;
         const proof = target?.evidence?.filter((item) => item.milestone === milestone);
         return (
           <div key={milestone + taskId} className="tb-detail">
@@ -67,6 +71,14 @@ export function TaskPlan({
           </div>
         );
       })}
+      {!blockers && task.status !== 'done' && <TaskEvidence task={task} />}
+    </>
+  );
+}
+
+export function TaskEvidence({ task }: { task: TeamTask }) {
+  return (
+    <>
       {task.evidence?.map((item, i) => (
         <div key={i} className="tb-detail">
           <span>{label('evidence')}</span>

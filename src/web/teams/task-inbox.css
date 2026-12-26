@@ -3,80 +3,169 @@
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
-.ti-inbox summary {
-  cursor: pointer;
-  color: var(--accent);
-  width: fit-content;
-  padding-block: 10px;
-}
-.ti-inbox > section {
-  padding: 12px 0 2px;
+.ti-entry + .ti-entry {
   border-top: 1px solid var(--border);
+  padding-top: 6px;
+  margin-top: 6px;
 }
-.ti-inbox > section:last-child {
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 8px;
+.ti-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
+.ti-receipt,
+.ti-history.tv-seen {
+  display: contents;
 }
 .ti-line {
   display: flex;
-  align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 14px;
-}
-.ti-state {
-  border-radius: 6px;
-  padding: 2px 7px;
-  background: var(--surface-muted);
-}
-.ti-inbox :is([data-state='pending'], [data-state='needs_info']) .ti-state {
-  color: var(--warning);
-  background: var(--warning-soft);
-}
-.ti-inbox [data-state='claimed'] .ti-state {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.ti-inbox p {
-  margin: 6px 0 0;
-  white-space: pre-wrap;
-  font-size: 14px;
-  color: var(--text);
-}
-.ti-inbox .ti-note {
-  color: var(--text-secondary);
-  border-inline-start: 2px solid var(--control-border);
-  padding-inline-start: 10px;
-}
-.ti-line > button {
-  display: inline-flex;
   align-items: center;
-  gap: 3px;
-  min-width: 0;
-  padding: 8px 0;
-  border: none;
-  color: var(--accent);
-  background: transparent;
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-.ti-line > button:disabled {
-  color: var(--muted);
-}
-.ti-line > button:hover:not(:disabled) {
-  text-decoration: underline;
-}
-.ti-history[open] {
+  gap: 4px 12px;
   width: 100%;
 }
+.ti-line:has(.ti-history > [aria-expanded='true']) .ti-note {
+  display: none;
+}
+.ti-title,
+.ti-origin {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  border: none;
+  text-align: start;
+  background: transparent;
+  color: inherit;
+  overflow-wrap: anywhere;
+  gap: 4px;
+}
+.ti-title strong {
+  font-size: 14px;
+  font-weight: 550;
+  margin-inline-end: 4px;
+}
+.ti-origin,
+.ti-new {
+  color: var(--accent);
+}
+.ti-origin:disabled {
+  color: var(--muted);
+}
+.ti-title:hover strong,
+.ti-origin:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ti-title:focus-visible,
+.ti-origin:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.ti-state {
+  font-weight: 500;
+}
+.ti-state:is([data-state='pending'], [data-state='needs_info']) {
+  color: var(--warning);
+}
+.ti-state[data-state='claimed'] {
+  color: var(--accent);
+}
+.ti-entry p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+  color: var(--text);
+  font-size: 14px;
+}
+.ti-entry > p,
+.ti-choices {
+  width: 100%;
+}
+.ti-entry .ti-note {
+  color: var(--text-secondary);
+  font-size: 13px;
+  flex: 1 1 7em;
+}
+.ti-line .ti-history > button {
+  margin-inline-start: auto;
+}
+.ti-line .ti-history > button > span {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  font-weight: 400;
+}
 .ti-history ol {
-  margin: 0;
   padding-inline-start: 22px;
+  margin: 0;
 }
 .ti-history li {
-  margin-block-end: 12px;
+  margin-block-end: 10px;
 }
-@media (pointer: coarse) {
-  .ti-inbox :is(summary, button) {
+@media (pointer: coarse), (max-width: 600px) {
+  .ti-title,
+  .ti-origin {
     min-height: 44px;
   }
+}
+
+.td-results {
+  margin-block: 18px 24px;
+}
+.td-results h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+.ti-title.td-result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface);
+}
+.td-result + .td-result {
+  margin-top: 8px;
+}
+.td-result > svg:first-child {
+  align-self: start;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.td-result > svg:last-child {
+  color: var(--muted);
+}
+.td-result strong {
+  font-size: 16px;
+  line-height: 1.45;
+}
+.td-result:hover {
+  background: var(--surface-muted);
+  border-color: var(--control-border);
+}
+.td-result .ti-new {
+  margin-inline-start: 6px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.td-excerpt {
+  margin-block-start: 5px;
+  display: block;
+  line-height: 1.65;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.td-empty {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin: 8px 0 24px;
 }
