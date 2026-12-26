@@ -24,6 +24,11 @@ export interface PendingQuestionsPage {
 }
 
 export interface QuestionLocation {
+  verified?: {
+    activeTurnId?: string;
+    latestTurnId?: string;
+    tracking: NonNullable<ThreadView['questionTracking']>;
+  };
   turn?: TurnView;
   turnNumber?: number;
   cursor?: string;

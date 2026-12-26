@@ -8,6 +8,20 @@ Codex 可以在继续执行任务时提问。选择选项或输入自由回答�
 
 刷新、恢复或 Fork 会话后，已发送的答案仍与原问题关联。格式仅影响显示，提交给 Codex 的仍是原始问题和所选答案。发送失败会保留输入；回执不确定时不会自动重发。
 
+## Recover a failed answer / 找回发送失败的回答
+
+For **You can answer later** questions, choose **Answer again** on a failed answer. Covro checks the original conversation and question, then returns you to the form with your choices and text. A newer edit takes priority. Check the destination before submitting. If the task changed, the button identifies whether you will start a new turn or add the answer to the current task.
+
+Use **Copy reply** to keep just your answers, including when the question was answered elsewhere, skipped or withdrawn. If the receipt is missing, use **Check submission** and check the conversation history. A missing record can still arrive later. An accepted answer can also take time to appear in history.
+
+This tab keeps submitted async answers awaiting confirmation or recovery in session storage for the current instance and account. If storage is unavailable, copy the answers before reloading. Approval responses and the ordinary composer draft stay separate.
+
+对于标有**可稍后回答**的问题，点击失败气泡里的**重新回答**。Covro 会核对原会话和原题，回到题目并保留选项和输入。若你已修改原题草稿，会优先保留新草稿。请核对目标后手动提交。任务变更时，按钮会标明将开始新一轮或追加到当前任务。
+
+点击**复制回答**可取回纯答案，原题已在别处回答、已跳过或已撤销时也可使用。未收到回执时，请点击**核对提交**并查看会话记录。暂时查不到的回执可能迟到，已受理的回答也可能稍后才出现在会话中。
+
+当前标签页会按实例和账号在会话存储中暂存待确认或待恢复的异步回答。浏览器无法保存时，请在刷新前复制回答。审批答复和普通输入框草稿单独处理。
+
 ## Find pending questions / 定位待回答问题
 
 The conversation header shows **Awaiting answer** when a loaded turn has unanswered questions or Codex is waiting for an answer. To find questions in earlier turns without paging through the conversation, choose **More actions → Check pending questions**. Covro searches older turns when you open the list. Select a question to go to its original card. Skip **answer later** questions directly from the list. Each disappears immediately, so you can skip the next one while the earlier request is pending. If a skip fails, that question returns with a prompt to retry. Covro checks uncertain results using the original receipt. If you reload while skips are queued, you can still act on questions whose requests had not been sent. For a native question, use the card to answer or submit skipped questions.

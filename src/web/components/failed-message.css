@@ -101,6 +101,20 @@
   line-height: 1.55;
 }
 
+.answer-actions .reply-copy-controls {
+  margin-inline-start: 0;
+}
+.answer-actions .submission-status:not(.inline-error),
+.answer-recovery-note {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.answer-recovery-note {
+  margin: 10px 0 0;
+}
+
 .local-message-notice:not(:empty) {
   color: var(--text-secondary);
   font-size: 13px;
