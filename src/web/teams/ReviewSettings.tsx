@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import type { ReviewPolicy, ReviewRecord, ReviewReport } from '../../shared/team-reviews';
+import { Switch } from '../components/ui/switch';
 import { Button } from '../components/ui/button';
 import { formatDate, t } from '../i18n';
 import { request, workspaceReadTimeout } from '../lib/api';
@@ -35,7 +36,7 @@ interface Props {
   teamId?: string;
   enabled: boolean;
   value: ReviewPolicy;
-  onChange: (value: ReviewPolicy) => void;
+  onChange: (value: ReviewPolicy, enabled: boolean) => void;
 }
 
 export function ReviewSettings({ teamId, enabled, value, onChange }: Props) {
@@ -62,66 +63,84 @@ export function ReviewSettings({ teamId, enabled, value, onChange }: Props) {
     return () => controller.abort();
   }, [teamId, read, history, reload]);
 
-  if (!enabled && !teamId) return null;
   const { limit, paused, ready } = value;
-  const remaining = limit === null ? null : Math.max(0, limit - (report?.used ?? 0));
+  const mode = !enabled ? 'off' : paused ? 'pause' : 'on';
+  const remaining = limit === null || !report ? null : Math.max(0, limit - report.used);
   const exhausted = remaining === 0;
   return (
     <div className="review-settings">
+      <div className="review-mode">
+        <strong id="review-label">{t('teamRoles:autoReview')}</strong>
+        <div
+          className="team-review-modes"
+          role="radiogroup"
+          aria-labelledby="review-label"
+          aria-describedby="review-quota"
+        >
+          {(['off', 'on', 'pause'] as const).map((key) => (
+            <label key={key}>
+              <input
+                type="radio"
+                name="review-mode"
+                value={key}
+                checked={mode === key}
+                onChange={() => onChange({ ...value, paused: key === 'pause' }, key !== 'off')}
+              />
+              <span>{t('teamRoles:' + key)}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+      <small id="review-quota">{t('teamRoles:quota')}</small>
       {enabled && (
         <>
-          <label className="teams-auto-review">
-            <input
-              type="checkbox"
-              checked={ready}
-              onChange={(e) => onChange({ ...value, ready: e.target.checked })}
-            />
+          <label className="review-ready">
             {t('teamRoles:notifyReady')}
-          </label>
-          <label className="teams-auto-review">
-            <input
-              type="checkbox"
-              checked={paused}
-              onChange={(e) => onChange({ ...value, paused: e.target.checked })}
+            <Switch
+              checked={ready}
+              onCheckedChange={(ready) => onChange({ ...value, ready }, enabled)}
             />
-            {t('teamRoles:pause')}
           </label>
           <label className="review-limit">
-            {t('teamRoles:dailyLimit')}
+            <span>{t('teamRoles:dailyLimit')}</span>
+            {report && (
+              <span className="review-usage" role="status" data-exhausted={exhausted}>
+                {t(
+                  remaining === null
+                    ? 'teamRoles:used'
+                    : exhausted
+                      ? 'teamRoles:reached'
+                      : 'teamRoles:remaining',
+                  { used: report.used, n: remaining },
+                )}
+              </span>
+            )}
             <input
               type="number"
               min={1}
               max={999}
               step={1}
               inputMode="numeric"
+              aria-label={t('teamRoles:dailyLimit')}
+              aria-describedby="review-period"
               value={limit ?? ''}
               placeholder={t('teamRoles:unlimited')}
               onChange={(e) =>
-                onChange({ ...value, limit: e.target.value === '' ? null : e.target.valueAsNumber })
+                onChange(
+                  { ...value, limit: e.target.value === '' ? null : e.target.valueAsNumber },
+                  enabled,
+                )
               }
             />
           </label>
-          <small>{t('teamRoles:period')}</small>
-          {report && (
-            <div className="review-usage" role="status" data-exhausted={exhausted}>
-              {paused && <strong>{t('teamRoles:skip_paused')} · </strong>}
-              {t(
-                remaining === null
-                  ? 'teamRoles:used'
-                  : exhausted
-                    ? 'teamRoles:reached'
-                    : 'teamRoles:remaining',
-                { used: report.used, n: remaining },
-              )}
-            </div>
-          )}
+          <small id="review-period">{t('teamRoles:period')}</small>
         </>
       )}
       {teamId && (
         <details onToggle={(e) => setHistory(e.currentTarget.open)}>
           <summary>
-            <ChevronRight size={16} aria-hidden />
             {t('teamRoles:activity')}
+            <ChevronRight size={16} aria-hidden />
           </summary>
           {history && report?.recent && <Activity rows={report.recent} />}
         </details>

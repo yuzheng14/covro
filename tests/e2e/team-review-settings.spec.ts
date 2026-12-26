@@ -55,12 +55,15 @@ test('keeps ready notices opt-in, saves a pause and reads only the requested act
   await manage.click();
   const editor = page.locator('.teams-editor');
   const settings = editor.locator('.review-settings');
-  const ready = settings.getByRole('checkbox').first();
-  const pause = settings.getByRole('checkbox').last();
+  const ready = settings.getByRole('switch', { name: /前置条件/ });
+  const pause = settings.getByRole('radio', { name: '暂停' });
+  const enabled = settings.getByRole('radio', { name: '开启' });
   const limit = settings.getByRole('spinbutton');
   await expect(ready).not.toBeChecked();
   await ready.press('Space');
-  await pause.press('Space');
+  await expect(enabled).toBeChecked();
+  await enabled.press('ArrowRight');
+  await expect(pause).toBeChecked();
   await limit.fill('2');
   await editor.locator('button[type=submit]').click();
   await expect(editor).toHaveCount(0);
@@ -86,6 +89,16 @@ test('keeps ready notices opt-in, saves a pause and reads only the requested act
   expect(
     await editor.locator('.teams-fields').evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
+  await pause.press('ArrowLeft');
+  await expect(enabled).toBeChecked();
+  await expect(ready).toBeChecked();
+  await expect(limit).toHaveValue('2');
+  await editor.locator('button[type=submit]').click();
+  await expect(editor).toHaveCount(0);
+  await manage.click();
+  await expect(enabled).toBeChecked();
+  await expect(ready).toBeChecked();
+  await expect(limit).toHaveValue('2');
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
 });

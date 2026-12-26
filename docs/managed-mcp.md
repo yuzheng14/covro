@@ -260,7 +260,7 @@ a change of leader or a version conflict, list outstanding items again.
 Manual review works with automatic review off. Never resubmit an uncertain
 operation under a new key.
 
-In **Teams → Manage team → Automatic review**, opt in separately to notices
+In **Teams → Manage team → Automatic review**, choose **On**, **Pause** or **Off** and save. Pausing keeps your settings. Opt in separately to notices
 when the last required merge or publication gains evidence. An assigned task
 must still be actionable. Deferred, blocked, dispatched or accepted work
 does not trigger a handoff. Ordinary progress, editing the plan and enabling
@@ -427,7 +427,7 @@ conversation history.
 
 开启自动查收后，负责人空闲时合批查看新事项，用户输入优先。自动轮次的 `automatic_batch` 为 `true`，只列本批内容。中断、重启、更换负责人或发生版本冲突后，重新查收待处理项。关闭自动查收仍可手动跟进。结果不明时不要换新键重发。
 
-在 **Teams → 管理团队 → 自动查收** 中单独勾选前置条件提醒。当最后一项合并或发布依据补齐，且任务已分配、未暂缓、未阻塞、未交办也未接手时，负责人空闲后会收到提醒。普通进度、编辑依赖或开启设置不会唤醒负责人。自动轮次可通过 `list_team_tasks` 中的 `prerequisite_ready: true` 找到本批任务。交办仍需另行获得授权，并核对最新依据和经办成员。
+在 **Teams → 管理团队 → 自动查收** 中选择“开启”“暂停”或“关闭”后保存。暂停会保留提醒设置和每日上限。前置条件提醒需单独开启。当最后一项合并或发布依据补齐，且任务已分配、未暂缓、未阻塞、未交办也未接手时，负责人空闲后会收到提醒。普通进度、编辑依赖或开启设置不会唤醒负责人。自动轮次可通过 `list_team_tasks` 中的 `prerequisite_ready: true` 找到本批任务。交办仍需另行获得授权，并核对最新依据和经办成员。
 
 暂停和每日上限适用于**本团队的全部自动查收**。留空即不限次，也可填写 1–999。各团队每批预留一次额度，启动失败或回执不明也计一次。每天 UTC 00:00 重置，改上限、暂停或重启不会清零。恢复时不补发，随时可手动查收。展开“最近协调记录”可查看最近 20 条事件的时间、任务和启动状态。同批可能对应多项任务，已启动不代表任务完成。
 

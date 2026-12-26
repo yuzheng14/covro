@@ -155,25 +155,16 @@ export function TeamEditor({
               }}
             />
           </label>
-          <label className="teams-auto-review">
-            <input
-              type="checkbox"
-              checked={autoReview}
-              aria-describedby="teams-auto-review-description"
-              onChange={(event) => {
-                setAutoReview(event.target.checked);
-                setError(undefined);
-              }}
-            />
-            {t('teamRoles:autoReview')}
-            <small id="teams-auto-review-description">{t('teamRoles:quota')}</small>
-          </label>
           {!stale && (
             <ReviewSettings
               teamId={initial?.id}
               enabled={autoReview}
               value={policy}
-              onChange={setPolicy}
+              onChange={(next, enabled) => {
+                setAutoReview(enabled);
+                setPolicy(next);
+                setError(undefined);
+              }}
             />
           )}
           <div className="teams-columns">
