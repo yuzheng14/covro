@@ -41,7 +41,9 @@ function PreviewButton({ path, image }: { path: string; image: boolean }) {
   return (
     <Button
       variant="ghost"
-      onClick={() => (image ? viewer.open({ path, label: name }) : file.open(path))}
+      onClick={(event) =>
+        image ? viewer.open({ path, label: name }, event.currentTarget) : file.open(path)
+      }
     >
       <Paperclip size={15} />
       {name}

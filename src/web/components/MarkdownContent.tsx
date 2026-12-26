@@ -82,10 +82,13 @@ function LocalFileLink({
           onClick={(event) => {
             event.preventDefault();
             if (imageThread) {
-              image.open({
-                path,
-                label: typeof label === 'string' ? label : name || t('common:image'),
-              });
+              image.open(
+                {
+                  path,
+                  label: typeof label === 'string' ? label : name || t('common:image'),
+                },
+                event.currentTarget,
+              );
             } else {
               preview.open(path, event.currentTarget.closest('.file-preview-scroll')?.scrollTop);
             }
