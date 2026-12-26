@@ -133,5 +133,10 @@
   "expand": "「{{title}}」を展開",
   "collapse": "「{{title}}」を折りたたむ",
   "moreIssues": "ほかの問題",
-  "tracking": "{{name}} が対応"
+  "tracking": "{{name}} が対応",
+  "loadMore": "さらに読み込む",
+  "moreQuestions": "その他の確認事項",
+  "moreFresh": "その他の新着成果",
+  "olderVersions": "以前のバージョン",
+  "pagesUpdated": "チームの変更に伴い、一覧を更新しました。"
 }

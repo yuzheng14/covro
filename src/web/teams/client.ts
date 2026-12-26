@@ -1,13 +1,33 @@
-import type { TeamCommand, TeamReceipt, TeamsSnapshot, TeamsStatus } from '../../shared/teams';
+import type {
+  TeamOverview,
+  TeamPageKind,
+  TeamPageRequests,
+  TeamPageResponse,
+} from '../../shared/team-pages';
+import { localDay } from './followups';
+import { TeamReader } from './page-reader';
+import type {
+  Team,
+  TeamCommand,
+  TeamReceipt,
+  TeamsSnapshot,
+  TeamsStatus,
+} from '../../shared/teams';
 import type { ApprovalReference } from '../../shared/types';
 import { HttpError, request, workspaceReadTimeout } from '../lib/api';
 
-// This field only exists on authenticated leader briefing responses.
-export type BriefingSnapshot = TeamsSnapshot & { approvals?: ApprovalReference[] };
+// These fields only exist on authenticated leader briefing responses.
+export type BriefingSnapshot = TeamsSnapshot & { approvals?: ApprovalReference[]; total?: number };
 
 interface TeamsState {
   status?: TeamsStatus;
   snapshot?: BriefingSnapshot;
+  overview?: TeamOverview;
+  reader?: TeamReader;
+  nextCursor?: string;
+  loadingMore?: boolean;
+  moreFailed?: boolean;
+  refreshed?: boolean;
   open?: boolean;
   inbox?: string;
   saving?: boolean;
@@ -17,6 +37,29 @@ interface TeamsState {
 
 const path = '/api/teams';
 
+// A label for an approval may precede its question by several pages.
+// Keep the dispatch match when the full question arrives, and never let
+// a label-only row replace a decision. A first-page poll can overlap append.
+function mergeBrief(previous: Team[], incoming: Team[]) {
+  const merged = new Map(previous.map((team) => [team.id, team]));
+  for (const team of incoming) {
+    const prev = merged.get(team.id);
+    if (!prev) {
+      merged.set(team.id, team);
+      continue;
+    }
+    const tasks = new Map(prev.tasks.map((task) => [task.id, task]));
+    for (const task of team.tasks) {
+      const old = tasks.get(task.id);
+      const row = old && !task.waiting && !task.decisionPending ? old : task;
+      tasks.set(task.id, { ...row, dispatch: task.dispatch ?? old?.dispatch });
+    }
+    const results = new Map([...prev.results, ...team.results].map((row) => [row.id, row]));
+    merged.set(team.id, { ...team, tasks: [...tasks.values()], results: [...results.values()] });
+  }
+  return [...merged.values()];
+}
+
 // Only status is read in Workspace. Team data lives in memory for one visit.
 // A request that loses ownership (including an aborted fetch that still resolves)
 // must not publish its data or schedule the next poll.
@@ -24,6 +67,104 @@ export class TeamsClient {
   private state: TeamsState = {};
   private listeners = new Set<() => void>();
   private active = false;
+  private selected?: string;
+  private day?: string;
+  private checked = 0;
+  private dirty = false;
+  private pages = new AbortController();
+  private readers = new Map<string, TeamReader>();
+  private resetPages() {
+    this.pages.abort();
+    this.pages = new AbortController();
+    this.readers.clear();
+  }
+  reader = (teamId: string) => {
+    const { inbox, snapshot } = this.state;
+    if (!inbox || !snapshot?.teams.some((t) => t.id === teamId))
+      throw new Error('Invalid briefing');
+    return this.makeReader(teamId, snapshot.version, undefined, inbox);
+  };
+  private makeReader(teamId: string, version: number, overview?: TeamOverview, inbox?: string) {
+    const { signal } = this.pages;
+    if (!this.readers.has(teamId)) {
+      const read = async <K extends TeamPageKind>(kind: K, query: TeamPageRequests[K]) => {
+        signal.throwIfAborted();
+        if (inbox && !['result', 'revision', 'history'].includes(kind))
+          throw new Error('Invalid scope');
+        try {
+          const data = await request<TeamPageResponse<K>>(
+            path + '/page',
+            { ...query, kind, teamId, version, today: localDay(new Date()), leaderThreadId: inbox },
+            AbortSignal.any([signal, AbortSignal.timeout(workspaceReadTimeout)]),
+          );
+          signal.throwIfAborted();
+          if (data.version !== version)
+            throw new HttpError(409, { code: 'TEAM_VERSION_CONFLICT', message: 'Conflict' });
+          return data;
+        } catch (error) {
+          if (!signal.aborted) this.handlePageError(error);
+          throw error;
+        }
+      };
+      this.readers.set(teamId, new TeamReader(read, overview?.roots, inbox));
+    }
+    return this.readers.get(teamId)!;
+  }
+  private handlePageError(error: unknown) {
+    if (!(error instanceof HttpError)) return;
+    if ([401, 403].includes(error.status)) {
+      this.cancelRead();
+      this.invalidate();
+      this.publish({ readFailed: true });
+      void this.refresh();
+    } else if (error.status === 409) {
+      this.resetPages();
+      this.dirty = true;
+      this.publish({ ...this.state, refreshed: true, loadingMore: false });
+      void this.refresh();
+    }
+  }
+  choose = (teamId: string) => {
+    if (this.state.inbox || !this.state.open || teamId === this.selected) return;
+    this.selected = teamId;
+    this.cancelRead();
+    this.invalidate();
+    this.publish({ ...this.state, reader: undefined, refreshed: false });
+    void this.refresh();
+  };
+  moreBrief = async () => {
+    const { inbox, snapshot, nextCursor, loadingMore } = this.state;
+    if (!inbox || !snapshot || !nextCursor || loadingMore) return;
+    const { signal } = this.pages;
+    this.publish({ ...this.state, loadingMore: true, moreFailed: false });
+    try {
+      const next = await request<TeamPageResponse<'brief'>>(
+        path + '/page',
+        { kind: 'brief', leaderThreadId: inbox, version: snapshot.version, cursor: nextCursor },
+        AbortSignal.any([signal, AbortSignal.timeout(workspaceReadTimeout)]),
+      );
+      if (signal.aborted) return;
+      if (next.version !== snapshot.version || next.teams.some((t) => t.leaderThreadId !== inbox)) {
+        this.invalidate();
+        this.publish({ status: this.state.status });
+        return;
+      }
+      this.publish({
+        ...this.state,
+        loadingMore: false,
+        nextCursor: next.nextCursor,
+        snapshot: {
+          ...snapshot,
+          teams: mergeBrief(this.state.snapshot!.teams, next.teams),
+          approvals: next.approvals,
+        },
+      });
+    } catch (error) {
+      if (signal.aborted) return;
+      this.handlePageError(error);
+      if (!signal.aborted) this.publish({ ...this.state, loadingMore: false, moreFailed: true });
+    }
+  };
   private threadId?: string;
   private visible = false;
   private timer?: ReturnType<typeof setTimeout>;
@@ -45,6 +186,7 @@ export class TeamsClient {
     this.read = undefined;
   }
   private invalidate() {
+    this.resetPages();
     this.session.abort();
     this.session = new AbortController();
   }
@@ -82,7 +224,8 @@ export class TeamsClient {
     if (open && !this.state.status?.enabled) return;
     this.cancelRead();
     this.invalidate();
-    this.publish({ ...this.state, open, inbox, snapshot: undefined });
+    this.selected = undefined;
+    this.publish({ status: this.state.status, open, inbox });
     void this.refresh();
   };
 
@@ -107,44 +250,116 @@ export class TeamsClient {
         this.publish({ status });
         return;
       }
-      let { snapshot } = this.state;
-      // A retry can replace an RPC without changing the team version or approval count.
-      if (
-        this.state.open &&
-        (force || snapshot?.version !== status.version || (inbox && snapshot?.approvals?.length))
-      ) {
-        snapshot = await request<BriefingSnapshot>(path + (inbox ? query : ''), undefined, signal);
-        if (controller.signal.aborted) return;
-        if (!snapshot.enabled) {
-          this.invalidate();
-          this.publish({ status: { ...status, enabled: false, version: snapshot.version } });
-          return;
-        }
-        // A result may have been published between the two reads.
-        status.version = snapshot.version;
+      let { snapshot, overview, reader, nextCursor, refreshed, loadingMore, moreFailed } =
+        this.state;
+      const today = localDay(new Date());
+      const changed =
+        this.dirty ||
+        snapshot?.version !== status.version ||
+        this.day !== today ||
+        (!inbox && !!overview?.teamId && !reader);
+      const due = overview?.counts.deferred && Date.now() - this.checked >= 60000;
+      if (this.state.open && (force || changed || due || (inbox && snapshot?.approvals?.length))) {
+        if (changed) this.resetPages();
         if (inbox) {
-          if (!snapshot.teams.length || snapshot.teams.some((t) => t.leaderThreadId !== inbox)) {
+          const brief = await request<TeamPageResponse<'brief'>>(
+            path + '/page',
+            { kind: 'brief', leaderThreadId: inbox, today },
+            signal,
+          );
+          if (controller.signal.aborted) return;
+          if (!brief.teams.length || brief.teams.some((t) => t.leaderThreadId !== inbox)) {
             this.invalidate();
             this.publish({ status: { ...status, inbox: undefined } });
             return;
           }
-          status.inbox = {
-            threadId: inbox,
-            unreadCount: snapshot.unreadCount,
-            waitingCount: snapshot.waitingCount,
-          };
+          if (snapshot?.version !== brief.version || changed) {
+            this.resetPages();
+            snapshot = { ...status, ...brief };
+            loadingMore = false;
+            moreFailed = false;
+            nextCursor = brief.nextCursor;
+          } else {
+            ({ nextCursor, loadingMore, moreFailed } = this.state);
+            snapshot = {
+              ...snapshot,
+              teams: mergeBrief(this.state.snapshot!.teams, brief.teams),
+              approvals: brief.approvals,
+            };
+          }
+          status.version = brief.version;
         } else {
-          status.unreadCount = snapshot.unreadCount;
-          status.waitingCount = snapshot.waitingCount;
+          const params = new URLSearchParams({ today });
+          if (this.selected) params.set('teamId', this.selected);
+          const data = await request<TeamOverview>(path + '/overview?' + params, undefined, signal);
+          if (controller.signal.aborted) return;
+          if (!data.enabled) {
+            this.invalidate();
+            this.publish({ status: { ...status, enabled: false, version: data.version } });
+            return;
+          }
+          if (this.selected && data.teamId !== this.selected) {
+            this.invalidate();
+            this.publish({ status });
+            return;
+          }
+          this.selected = data.teamId;
+          if (
+            changed ||
+            data.version !== overview?.version ||
+            JSON.stringify(data.teams) !== JSON.stringify(overview.teams) ||
+            JSON.stringify(data.counts) !== JSON.stringify(overview.counts)
+          ) {
+            this.resetPages();
+            if (reader?.paged) refreshed = true;
+            const next = data.teamId ? this.makeReader(data.teamId, data.version, data) : undefined;
+            await next?.resume(reader);
+            if (controller.signal.aborted) return;
+            reader = next;
+          }
+          overview = data;
+          snapshot = {
+            ...data,
+            teams: data.teams.map((team) => ({ ...team, tasks: [], results: [] })),
+          };
+          status.version = data.version;
+          status.unreadCount = data.unreadCount;
+          status.waitingCount = data.waitingCount;
         }
+        this.day = today;
+        this.checked = Date.now();
+        this.dirty = false;
       }
-      this.publish({ ...this.state, status, snapshot, readFailed: false });
+      this.publish({
+        ...this.state,
+        status,
+        snapshot,
+        overview,
+        nextCursor,
+        reader,
+        refreshed,
+        loadingMore,
+        moreFailed,
+        readFailed: false,
+      });
       return snapshot;
     } catch (error) {
       if (controller.signal.aborted) return;
+      if (error instanceof HttpError && error.status === 409) {
+        this.dirty = true;
+        this.publish({ ...this.state, readFailed: true });
+        return;
+      }
       if (error instanceof HttpError && [401, 403, 404].includes(error.status)) {
         this.invalidate();
         this.publish({ readFailed: true });
+      } else if (!this.readers.size) {
+        this.publish({
+          status: this.state.status,
+          open: this.state.open,
+          inbox: this.state.inbox,
+          readFailed: true,
+        });
       } else this.publish({ ...this.state, readFailed: true });
     } finally {
       if (this.read === controller && this.state.status?.enabled)

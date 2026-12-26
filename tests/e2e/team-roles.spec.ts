@@ -1,3 +1,4 @@
+import { mockTeamPage } from './team-pages-fixture';
 import { test, expect } from '@playwright/test';
 import { teamCommandSchema, type TeamCommand, type TeamsSnapshot } from '../../src/shared/teams';
 import { confirmCompatibility, controlRuntime } from './helpers';
@@ -23,6 +24,8 @@ test('roles follow sessions, independently of leadership, and can be removed', a
   };
   const commands: TeamCommand[] = [];
   await page.route('**/api/teams**', (route) => {
+    const response = mockTeamPage(route, snapshot);
+    if (response) return response;
     const req = route.request();
     if (req.method() === 'GET') return route.fulfill({ json: snapshot });
     const command = teamCommandSchema.parse(req.postDataJSON());

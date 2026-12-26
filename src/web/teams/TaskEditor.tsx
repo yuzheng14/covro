@@ -50,6 +50,7 @@ export function TaskEditor({
   team,
   task,
   parentTaskId,
+  moreTasks,
   onDispatch,
   onLocateTask,
   onCommand,
@@ -59,6 +60,7 @@ export function TaskEditor({
   task?: TeamTask;
   parentTaskId?: string;
   onLocateTask: (id: string) => void;
+  moreTasks?: React.ReactNode;
   onDispatch: (handoff: Handoff) => void;
   onClose: () => void;
   onReload: (task: TeamTask) => void;
@@ -257,6 +259,7 @@ export function TaskEditor({
               onChange={(e) => edit({ nextStep: e.target.value })}
             />
           </label>
+          {moreTasks}
           <TaskPlanFields team={team} task={task} draft={draft} edit={edit} />
           {choice ? (
             <DispatchChoice

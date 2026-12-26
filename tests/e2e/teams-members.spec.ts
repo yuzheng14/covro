@@ -1,3 +1,4 @@
+import { mockTeamPage } from './team-pages-fixture';
 import { test, expect } from '@playwright/test';
 import type { TeamCommand, TeamMember, TeamsSnapshot } from '../../src/shared/teams';
 import {
@@ -34,6 +35,8 @@ test('pick existing sessions across projects, reconcile a lost receipt and rejec
     release = resolve;
   });
   await page.route('**/api/teams**', async (route) => {
+    const response = mockTeamPage(route, snapshot);
+    if (response) return response;
     const req = route.request();
     if (req.method() === 'GET') {
       const { teams: _teams, ...status } = snapshot;
@@ -192,6 +195,8 @@ test('long session and member lists scroll without moving or covering the editor
   const status = { version: 1, enabled: true, unreadCount: 0, waitingCount: 0 };
   const commands: TeamCommand[] = [];
   await page.route('**/api/teams**', (route) => {
+    const response = mockTeamPage(route, { ...status, teams: [team] });
+    if (response) return response;
     if (route.request().method() === 'GET') {
       return route.fulfill({
         json: route.request().url().endsWith('/status') ? status : { ...status, teams: [team] },
