@@ -66,6 +66,7 @@
   "showing_local_cache_checking_latest_messages_and_task": "显示本机缓存 · 正在核对最新消息与任务状态…",
   "session_messages": "会话消息",
   "load_full_turn": "加载本轮完整内容",
+  "reading_cache": "正在显示本机缓存",
   "loading_earlier_messages": "正在加载较早的消息…",
   "scroll_up_to_load_earlier_messages": "向上滚动，加载更早的消息",
   "retry_loading": "重试加载",
