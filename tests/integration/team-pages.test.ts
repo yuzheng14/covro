@@ -187,12 +187,28 @@ it('scopes brief entries and version lookups to public heads and public revision
   expect((await request({ ...revision, leaderThreadId })).status).toBe(404);
   expect(await page(revision)).toMatchObject({ revision: { summary: 'PRIVATE_REV' } });
   expect(await page({ kind: 'results', taskId: 'last', filter: 'all' })).toMatchObject({
-    items: [{ title: 'Report', readVersion: 0 }],
+    items: [{ title: 'Report', readVersion: 0, excerpt: 'USER_BODY' }],
   });
   db.exec(
     "UPDATE team_result_revisions SET audience='leader' WHERE version=4;UPDATE teams_state SET version=8",
   );
   expect((await request({ ...base, ...history, version: 8 })).status).toBe(404);
+  const internal = await page({ kind: 'results', taskId: 'last', filter: 'all', version: 8 });
+  expect(internal.items[0]).not.toHaveProperty('excerpt');
+  expect(JSON.stringify(internal)).not.toContain('USER_BODY');
+});
+
+it('limits task result excerpts to 160 code points and omits them from the team list', async () => {
+  const { db, page } = await setup();
+  const prefix = '测'.repeat(159) + '🧩';
+  db.prepare(
+    "UPDATE team_result_revisions SET body=json_set(body,'$.summary',?) WHERE version=4",
+  ).run(prefix + 'ab');
+  const results = { kind: 'results', filter: 'all' };
+  expect((await page(results)).items[0]).not.toHaveProperty('excerpt');
+  expect(await page({ ...results, taskId: 'last' })).toMatchObject({
+    items: [{ excerpt: prefix + '…' }],
+  });
 });
 
 it('rejects a late directory response after disable, without returning bodies', async () => {

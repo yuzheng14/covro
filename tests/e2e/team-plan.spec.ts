@@ -99,6 +99,7 @@ test('records a cross-project prerequisite on a child, checking for mixed cycles
   await expect(rows.first()).toContainText('已完成 1 / 2');
   await page.getByRole('button', { name: '使用手册', exact: true }).click();
   const manual = rows.last();
+  await manual.locator('.tb-info > button').click();
   await expect(manual).toContainText('中英双语');
   await expect(manual).toContainText('接口 · 开发 · app');
   await expect(manual.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
@@ -250,6 +251,7 @@ test('shows one level at a time, restores focus and locates cross-root matches',
   await toggle('0.32.0');
   await expect(titles).toHaveText(['0.32.0', '使用手册', '文档范围']);
   await toggle('使用手册');
+  await page.locator('.tb-info > button').click();
   await page.locator('.tb-target').click();
   await expect(page.getByRole('article', { name: '选择框' })).toBeFocused();
   await expect(titles).toHaveCount(1);
@@ -294,8 +296,8 @@ test('a quiet phone overview keeps proof in details and restores the last level'
   ]);
   const rows = page.locator('.tb-row');
   const past = page.getByRole('button', { name: '旧版本', exact: true });
-  const show = page.getByRole('button', { name: '显示已结束 1' });
-  const hide = page.getByRole('button', { name: '隐藏已结束 1' });
+  const show = page.getByRole('button', { name: '已结束任务 1', expanded: false });
+  const hide = page.getByRole('button', { name: '已结束任务 1', expanded: true });
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('核对发布说明');
   await expect(show).toHaveAttribute('aria-expanded', 'false');
@@ -327,6 +329,7 @@ test('a quiet phone overview keeps proof in details and restores the last level'
     page.locator('.teams-dialog').evaluate((el) => el.scrollWidth - el.clientWidth),
   ).resolves.toBe(0);
   await rows.last().click();
+  await page.locator('.tb-info > button').click();
   await expect(page.locator('.tb-info')).toContainText('中英双语');
   await page.locator('.teams-back').click();
   await page.locator('.teams-entry:visible').click();

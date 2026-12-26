@@ -6,10 +6,12 @@ export function DecisionBrief({
   brief,
   question,
   inTask,
+  questionVisible,
 }: {
   brief: NonNullable<TeamDecision['brief']>;
   question: string;
   inTask?: boolean;
+  questionVisible?: boolean;
 }) {
   return (
     <div className="tf-brief">
@@ -21,7 +23,7 @@ export function DecisionBrief({
           </div>
         ))}
       </dl>
-      {inTask ? (
+      {questionVisible ? null : inTask ? (
         <TaskSection className="td-original" title={t('teamFollowups:original')}>
           <p>{question}</p>
         </TaskSection>

@@ -365,15 +365,25 @@ test('unrouted questions stay in task details until explicitly forwarded, and ca
   await expect(bar).not.toContainText('使用哪版封面');
   await page.locator('.tb-row').click();
   const details = page.locator('.tf-task-decision');
-  await expect(details.locator(':scope > button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.handoffs > button')).toHaveAttribute('aria-expanded', 'false');
+  await expect(details.getByText('使用哪版封面？')).toBeHidden();
+  await page.locator('.handoffs > button').click();
   await expect(details.getByRole('button', { name: '查看原问题' })).toBeVisible();
   await details.getByRole('button', { name: '交给用户决定' }).click();
+  await expect(details.getByRole('button', { name: '收回给负责人' })).toBeHidden();
+  await details.getByText('决策详情').click();
   await expect(details.getByRole('button', { name: '收回给负责人' })).toBeVisible();
   await page.locator('.tb-back').click();
   await expect(first).toContainText('使用哪版封面');
   await page.locator('.tb-row').click();
-  await expect(details.locator(':scope > button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(details.locator('.td-background > button')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await details.getByText('决策详情').click();
   await details.getByRole('button', { name: '收回给负责人' }).click();
+  await expect(page.locator('.handoffs > button')).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('.handoffs > button').click();
   await expect(details.getByRole('button', { name: '交给用户决定' })).toBeVisible();
   await page.locator('.tb-back').click();
   await expect(first).toHaveCount(0);
@@ -398,7 +408,9 @@ test('a user can answer an internal question from details without exposing it on
   const { bar, commands } = await open(page, [item], (c) => record(item, c));
   await page.locator('.tb-row').click();
   const details = page.locator('.tf-task-decision');
-  await expect(details.locator(':scope > button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.handoffs > button')).toHaveAttribute('aria-expanded', 'false');
+  await expect(details.getByText('使用哪版封面？')).toBeHidden();
+  await page.locator('.handoffs > button').click();
   await details.getByRole('button', { name: '回答' }).click();
   await details.getByRole('textbox', { name: '回答' }).fill('仅内部答复');
   await details.getByRole('button', { name: '仅记录' }).click();
@@ -438,16 +450,20 @@ test('the leader brief stays readable in task details, answers and corrections o
   const { dialog, bar, commands } = await open(page, [item], (c) => record(item, c));
   await page.locator('.tb-row').click();
   const details = page.locator('.tf-task-decision');
-  await expect(details.locator(':scope > button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(details.locator('.td-background > button')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(details.getByText('使用哪版封面？')).toBeVisible();
+  await expect(details.getByRole('button', { name: '回答' })).toBeVisible();
+  await details.getByText('决策详情').click();
   await expect(details.locator('dd')).toHaveText(Object.values(brief));
   const positions = await details
     .locator('dt')
     .evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().top));
   expect(positions[1]!).toBeGreaterThan(positions[0]!);
   expect(positions[2]!).toBeGreaterThan(positions[1]!);
-  await expect(details.getByText('使用哪版封面？')).toBeHidden();
-  await details.getByText('原始问题').click();
-  await expect(details.getByText('使用哪版封面？')).toBeVisible();
+  await expect(details.getByText('使用哪版封面？')).toHaveCount(1);
   await page.locator('.tb-back').click();
   await page.locator('.tf-question').getByRole('button', { name: '回答' }).click();
   await expect(dialog.locator('dd')).toHaveText(Object.values(brief));
@@ -543,13 +559,14 @@ test('keeps user answers, audience and handoff state across reloads with a fixtu
   await expect(preview).toHaveCount(0);
   await page.locator('.tb-row').click();
   const inbox = page.locator('.ti-inbox');
-  await expect(inbox.locator(':scope > button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(inbox.locator(':scope > button')).toHaveAttribute('aria-expanded', 'false');
+  await inbox.locator(':scope > button').click();
   await expect(inbox).toContainText('待负责人查收');
   await expect(inbox).toContainText('封面底色？');
   expect(writes).toEqual(['updateTeam']);
   const detail = page.locator('.tf-task-decision');
-  await expect(detail.locator(':scope > button')).toHaveAttribute('aria-expanded', 'true');
   await detail.getByRole('button', { name: '交给用户决定' }).click();
+  await detail.getByText('决策详情').click();
   await expect(detail.getByRole('button', { name: '收回给负责人' })).toBeVisible();
   await page.locator('.tb-back').click();
   await expect(preview).toContainText('封面底色');

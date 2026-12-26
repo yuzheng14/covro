@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, MessageCircleQuestion } from 'lucide-react';
 import {
   isUserWaiting,
   type Team,
@@ -144,9 +144,9 @@ export function TaskDecision({
   task,
   onCommand,
   onOpenSource,
-}: TeamBoardProps & { task: TeamTask }) {
+  onOutcome,
+}: TeamBoardProps & { task: TeamTask; onOutcome: (outcome?: DecisionOutcome) => void }) {
   const [editing, setEditing] = useState<TeamTask>();
-  const [outcome, setOutcome] = useState<DecisionOutcome>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<number>();
   const attempt = useRef<{ version: number; key: string }>(undefined);
@@ -160,7 +160,7 @@ export function TaskDecision({
       attempt.current = { version: task.version, key: crypto.randomUUID() };
     setBusy(true);
     setFailed(undefined);
-    setOutcome(undefined);
+    onOutcome();
     try {
       await onCommand({
         type: 'setWaitingAudience',
@@ -176,52 +176,67 @@ export function TaskDecision({
       setBusy(false);
     }
   }
-  return (
-    <TaskSection
-      className="tf-task-decision"
-      attention={!!waiting || task.decisionPending}
-      defaultOpen={!!waiting || task.decisionPending}
-      title={
-        !waiting
-          ? t(task.decisionPending ? 'teamFollowups:pickup' : 'teamFollowups:history')
-          : t(visible ? 'teamFollowups:questions' : 'teamFollowups:internal')
-      }
-    >
-      {waiting?.brief ? (
-        <DecisionBrief inTask brief={waiting.brief} question={waiting.reason} />
-      ) : (
-        waiting && <p>{waiting.reason}</p>
+  const context = waiting && (
+    <>
+      {waiting.brief && (
+        <DecisionBrief inTask brief={waiting.brief} question={waiting.reason} questionVisible />
       )}
       <div className="tb-links">
-        {waiting && (
-          <Source
-            team={team}
-            source={waiting.source ?? task.source}
-            kind={waiting.source ? 'question' : undefined}
-            onOpenSource={onOpenSource}
-          />
-        )}
-        {waiting && (
-          <Button disabled={busy} variant="secondary" size="sm" onClick={() => void route()}>
-            {t(visible ? 'teamFollowups:recall' : 'teamFollowups:route')}
-          </Button>
+        <Source
+          team={team}
+          source={waiting.source ?? task.source}
+          kind={waiting.source ? 'question' : undefined}
+          onOpenSource={onOpenSource}
+        />
+        <Button
+          className="td-route"
+          disabled={busy}
+          variant="ghost"
+          size="sm"
+          onClick={() => void route()}
+        >
+          {t(visible ? 'teamFollowups:recall' : 'teamFollowups:route')}
+        </Button>
+      </div>
+    </>
+  );
+  const history = !!task.decisions?.length && (
+    <History
+      team={team}
+      task={task}
+      inTask
+      decisions={task.decisions}
+      onOpenSource={onOpenSource}
+    />
+  );
+  return (
+    <section className={visible ? 'tf-task-decision td-action' : 'tf-task-decision'}>
+      <h3>
+        {visible && <MessageCircleQuestion size={16} aria-hidden />}
+        {waiting
+          ? t(visible ? 'teamFollowups:questions' : 'teamFollowups:internal')
+          : t(task.decisionPending ? 'teamFollowups:pickup' : 'teamFollowups:history')}
+      </h3>
+      {waiting && <p className="td-question">{waiting.reason}</p>}
+      {!visible && context}
+      {!waiting && history}
+      <div className="td-response">
+        {visible && (
+          <TaskSection className="td-background" title={label('decisionDetails')}>
+            {context}
+          </TaskSection>
         )}
         {question && (
-          <Button variant="secondary" disabled={busy} size="sm" onClick={() => setEditing(task)}>
+          <Button className="td-answer" disabled={busy} size="sm" onClick={() => setEditing(task)}>
             {t(question.answer ? 'teamFollowups:change' : 'teamFollowups:answer')}
           </Button>
         )}
       </div>
       {failed === task.version && <p role="alert">{label('failed')}</p>}
-      {outcome && <DecisionNotice title={task.title} outcome={outcome} />}
-      {!!task.decisions?.length && (
-        <History
-          team={team}
-          task={task}
-          inTask
-          decisions={task.decisions}
-          onOpenSource={onOpenSource}
-        />
+      {waiting && history && (
+        <TaskSection className="td-past" title={t('teamFollowups:history')}>
+          {history}
+        </TaskSection>
       )}
       {editing && (
         <DecisionDialog
@@ -231,10 +246,10 @@ export function TaskDecision({
           onClose={() => setEditing(undefined)}
           onRecorded={(value) => {
             setEditing(undefined);
-            setOutcome(value);
+            onOutcome(value);
           }}
         />
       )}
-    </TaskSection>
+    </section>
   );
 }

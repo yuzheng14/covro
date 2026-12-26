@@ -1,12 +1,13 @@
-import type { ComponentProps } from 'react';
-import { ArrowUpRight, Pencil, Plus } from 'lucide-react';
-import type { Team, TeamTask } from '../../shared/teams';
+import { useState, type ComponentProps } from 'react';
+import { ArrowUpRight, Info, Pencil, Plus } from 'lucide-react';
+import { isUserWaiting, type Team, type TeamTask } from '../../shared/teams';
 import { Button } from '../components/ui/button';
 import { canOpen, label, memberName, type TeamBoardProps } from './board';
 import { TaskState } from './TaskTree';
 import { TaskDispatch } from './TaskDispatch';
-import { TaskDecision } from './TaskDecision';
-import { TaskPlan } from './TaskPlan';
+import { TaskDecision, DecisionNotice } from './TaskDecision';
+import type { DecisionOutcome } from './DecisionDialog';
+import { TaskEvidence, TaskPlan } from './TaskPlan';
 import { TaskInbox } from './TaskInbox';
 import { TaskSection } from './TaskSection';
 import { TaskProgress } from './TaskProgress';
@@ -27,6 +28,7 @@ type TaskDetailProps = TeamBoardProps &
   ComponentProps<typeof TaskDispatch> & {
     tasks: Map<string, TeamTask>;
     branch: boolean;
+    resultsComplete: boolean;
     locate: (id: string) => void;
     onEdit: () => void;
     onAddChild: () => void;
@@ -37,6 +39,7 @@ export function TaskDetail({
   task,
   tasks,
   branch,
+  resultsComplete,
   locate,
   onCommand,
   onOpenSource,
@@ -49,6 +52,26 @@ export function TaskDetail({
   const owner = team.members.find((m) => m.threadId === task.assigneeThreadId);
   const link = taskLink(team, task, task.waiting?.kind === 'user');
   const active = task.status !== 'done' && task.status !== 'cancelled';
+  const decision = isUserWaiting(task.waiting);
+  const [outcome, setOutcome] = useState<DecisionOutcome>();
+  const showProgress = active && (task.waiting?.kind !== 'user' || decision);
+  const discussion = (task.waiting?.kind === 'user' || !!task.decisions?.length) && (
+    <TaskDecision
+      team={team}
+      task={task}
+      onCommand={onCommand}
+      onOpenSource={onOpenSource}
+      onOutcome={setOutcome}
+    />
+  );
+  const dispatch = (
+    <TaskDispatch team={team} task={task} attempt={attempt} send={send} onRefresh={onRefresh} />
+  );
+  const showDispatch =
+    active &&
+    (task.status === 'assigned' ||
+      !!attempt?.sending ||
+      (task.dispatch && task.dispatch.status !== 'delivered'));
   const addChild = active && (
     <Button
       variant="ghost"
@@ -62,10 +85,10 @@ export function TaskDetail({
   );
   return (
     <>
-      <div className="tb-bar">
+      <div className="tb-bar td-title">
         <h2 className="tb-heading">
           <strong>{task.title}</strong>
-          <TaskState task={task} />
+          {!decision && <TaskState task={task} />}
         </h2>
         <div className="tb-tools">
           {branch && addChild}
@@ -80,27 +103,41 @@ export function TaskDetail({
           </Button>
         </div>
       </div>
-      {task.nextStep && <TaskProgress text={task.nextStep} />}
-      {task.waiting?.kind === 'other' && (
+      {active && task.waiting?.kind === 'other' && (
         <div className="tb-block">
-          {task.waiting.target} · {task.waiting.reason}
+          <strong>{task.waiting.target}</strong> · {task.waiting.reason}
         </div>
       )}
-      {task.deferredUntil && (
+      {active && task.deferredUntil && (
         <div className="tb-block">{label('deferDate', { date: task.deferredUntil })}</div>
       )}
-      <div className="tb-links">
-        <TaskDispatch team={team} task={task} attempt={attempt} send={send} onRefresh={onRefresh} />
-      </div>
-      <TaskDecision team={team} task={task} onCommand={onCommand} onOpenSource={onOpenSource} />
-      <TaskInbox team={team} task={task} onCommand={onCommand} onOpenSource={onOpenSource} />
-      <TaskSection
-        className="tb-info"
-        title={label('taskDetails')}
-        defaultOpen={
-          !branch && !task.inbox?.length && !team.results.some((row) => row.taskId === task.id)
-        }
+      {decision && discussion}
+      {active && !!task.dependencies?.length && (
+        <TaskPlan blockers team={team} task={task} tasks={tasks} locate={locate} />
+      )}
+      {active && outcome && <DecisionNotice title={task.title} outcome={outcome} />}
+      {showProgress && task.nextStep && <TaskProgress text={task.nextStep} />}
+      {showDispatch && <div className="tb-links">{dispatch}</div>}
+      {task.status === 'done' && <TaskEvidence task={task} />}
+      <TaskInbox
+        team={team}
+        task={task}
+        resultsComplete={resultsComplete}
+        onCommand={onCommand}
+        onOpenSource={onOpenSource}
       >
+        {!decision && discussion}
+      </TaskInbox>
+      <TaskSection className="tb-info" title={label('taskInfo')} icon={Info}>
+        {!showProgress && task.nextStep && (
+          <div className="tb-detail">
+            <span>{label('lastProgress')}</span>
+            <div>
+              <TaskProgress text={task.nextStep} />
+            </div>
+          </div>
+        )}
+        {!showDispatch && task.dispatch && <div className="tb-links">{dispatch}</div>}
         <div className="tb-detail">
           <span>{label('assignee')}</span>
           <div>{memberName(team, task.assigneeThreadId)}</div>

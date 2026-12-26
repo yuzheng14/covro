@@ -1,4 +1,5 @@
-import { ArrowUpRight, ChevronRight } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ArrowUpRight, ChevronRight, FileText, History } from 'lucide-react';
 import type { InboxEvent, Team, TeamInboxItem, TeamTask, TeamSource } from '../../shared/teams';
 import { formatList, t } from '../i18n';
 import { canOpen, label, memberName, type TeamBoardProps } from './board';
@@ -124,16 +125,11 @@ function Receipt({
 
 function Delivery({ row, open, ...context }: Context & { row: Material; open: () => void }) {
   const { result, receipts } = row;
-  const unread =
-    result.version === row.version &&
-    result.audience === 'user' &&
-    result.readVersion < row.version;
   return (
     <section className="ti-entry">
       <button type="button" className="ti-title" onClick={open}>
         <strong>{row.title}</strong>
         <span>v{row.version}</span>
-        {unread && <span className="ti-new">{label('new')}</span>}
         <ChevronRight size={16} aria-hidden />
       </button>
       {!receipts.length && <Origin {...context} source={result.source} />}
@@ -148,53 +144,78 @@ function needsAttention(entry: Material | TeamInboxItem) {
   return 'receipts' in entry ? entry.receipts.some(pendingReceipt) : pendingReceipt(entry);
 }
 
-// Expanding a section or inspecting a receipt never mounts a result revision.
-export function TaskInbox(props: TeamBoardProps & { task: TeamTask }) {
-  const { task, team } = props;
-  const materials = taskMaterials(task, team.results);
-  return (['forYou', 'handoffs'] as const).map((section) => {
-    const personal = section === 'forYou';
-    const deliveries = materials[section];
-    const others = personal ? [] : materials.separate;
-    const entries = [...deliveries, ...others];
-    if (!entries.length) return null;
-    const pending = entries.filter(needsAttention);
-    const ordered = pending.length
-      ? [...pending, ...entries.filter((entry) => !needsAttention(entry))]
-      : entries;
-    return (
-      <ResultList
-        key={section}
-        {...props}
-        rows={deliveries.map((row) => row.result)}
-        section={section}
-      >
-        {(open) => (
-          <TaskSection
-            className={'ti-inbox ' + section}
-            title={label(section)}
-            count={entries.length > 1 ? entries.length : undefined}
-            attention={pending.length > 0}
-            defaultOpen={personal || pending.length > 0}
-          >
-            {ordered.map((entry) =>
-              'receipts' in entry ? (
-                <Delivery
-                  key={'result:' + entry.result.id + ':' + entry.version}
-                  {...props}
-                  row={entry}
-                  open={() => open(entry.result, entry.version)}
-                />
-              ) : (
-                <section key={'request:' + entry.id} className="ti-entry">
-                  <p>{entry.text}</p>
-                  <Receipt item={entry} {...props} />
-                </section>
-              ),
-            )}
-          </TaskSection>
-        )}
-      </ResultList>
-    );
-  });
+// Only the reader acknowledges a result. Previews and collaboration history stay read-only.
+export function TaskInbox(
+  props: TeamBoardProps & { task: TeamTask; resultsComplete: boolean; children?: ReactNode },
+) {
+  const { task, team, resultsComplete } = props;
+  const { forYou, handoffs, separate } = taskMaterials(task, team.results);
+  const done = task.status === 'done';
+  // A shared revision has one public link. Its processing events belong with the team.
+  const entries = [...handoffs, ...separate, ...forYou.flatMap((row) => row.receipts)];
+  const ordered = entries.sort((a, b) => Number(needsAttention(b)) - Number(needsAttention(a)));
+  return (
+    <>
+      {!!forYou.length && (
+        <ResultList {...props} section="forYou" rows={forYou.map((row) => row.result)}>
+          {(open) => (
+            <section className="forYou td-results">
+              <h3>{label(done ? 'finalResult' : 'forYou')}</h3>
+              {forYou.map(({ result }) => (
+                <button
+                  key={result.id}
+                  type="button"
+                  className="ti-title td-result"
+                  onClick={() => open(result)}
+                >
+                  <FileText size={19} aria-hidden />
+                  <span>
+                    <strong>{result.title}</strong>
+                    {result.readVersion < result.version && (
+                      <span className="ti-new">{label('new')}</span>
+                    )}
+                    {result.summary && result.summary !== result.title && (
+                      <span className="td-excerpt">{result.summary}</span>
+                    )}
+                  </span>
+                  <ChevronRight size={17} aria-hidden />
+                </button>
+              ))}
+            </section>
+          )}
+        </ResultList>
+      )}
+      {done && resultsComplete && !forYou.length && !task.evidence?.length && (
+        <p className="td-empty">{label('noResult')}</p>
+      )}
+      {(!!ordered.length || !!props.children) && (
+        <ResultList {...props} rows={handoffs.map((row) => row.result)} section="handoffs">
+          {(open) => (
+            <TaskSection
+              className="ti-inbox handoffs"
+              title={label('collaborationHistory')}
+              icon={History}
+            >
+              {props.children}
+              {ordered.map((entry) =>
+                'receipts' in entry ? (
+                  <Delivery
+                    key={'result:' + entry.result.id + ':' + entry.version}
+                    {...props}
+                    row={entry}
+                    open={() => open(entry.result, entry.version)}
+                  />
+                ) : (
+                  <section key={'request:' + entry.id} className="ti-entry">
+                    <p>{entry.text}</p>
+                    <Receipt item={entry} {...props} />
+                  </section>
+                ),
+              )}
+            </TaskSection>
+          )}
+        </ResultList>
+      )}
+    </>
+  );
 }

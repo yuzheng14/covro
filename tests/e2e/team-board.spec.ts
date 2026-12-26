@@ -438,7 +438,7 @@ test('the last unread result keeps its focus target until closed groups are hidd
   const data = { ...team, tasks: [closed], results: [first, internal] };
   const { commands } = await mount(page, data);
   const card = page.locator('.tb-results > button');
-  const show = page.getByRole('button', { name: 'Show closed 1' });
+  const show = page.getByRole('button', { name: 'Closed tasks 1', expanded: false });
   await expect(show).toHaveCount(0);
   await card.press('Enter');
   await expect.poll(() => commands.map((c) => c.type)).toEqual(['markRead']);
@@ -448,7 +448,7 @@ test('the last unread result keeps its focus target until closed groups are hidd
   await expect(card).toBeAttached();
   await page.keyboard.press('Escape');
   await expect(card).toBeFocused();
-  await page.getByRole('button', { name: 'Hide closed 1' }).press('Space');
+  await page.getByRole('button', { name: 'Closed tasks 1', expanded: true }).press('Space');
   await expect(show).toBeFocused();
   await expect(page.getByText('All tasks are closed')).toBeVisible();
   await show.click();
@@ -528,7 +528,8 @@ test('reading a public delivery never exposes internal revisions outside its tas
   await page.keyboard.press('Escape');
   await page.locator('.tb-row').click();
   const personal = page.locator('.forYou');
-  await expect(personal.locator(':scope > button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(personal.locator('.td-excerpt')).toHaveText(first.summary);
+  await expect(personal).not.toContainText(old.summary);
   await personal.locator('.ti-title').click();
   await dialog.getByRole('button', { name: 'Earlier versions' }).click();
   await chooseSelectOption(page, dialog.getByRole('combobox'), 'Version 1');
@@ -597,6 +598,9 @@ test.describe('leader activity in task details', () => {
     await page.locator('.tb-row').tap();
     const inbox = page.locator('.ti-inbox');
     const toggle = inbox.locator(':scope > button');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.press('Enter');
+    await expect(inbox.getByText('Internal request')).toBeVisible();
     await toggle.press('Enter');
     await expect(inbox.getByText('Internal request')).toBeHidden();
     await toggle.press('Space');
@@ -644,8 +648,13 @@ test('one task delivery keeps its receipt, older draft and user read position se
   await page.locator('.tb-row').press('Enter');
   const detail = page.locator('.tb-current');
   await expect(detail.getByText(first.title, { exact: true })).toHaveCount(1);
-  await expect(detail.locator('.handoffs')).toHaveCount(0);
-  await expect(detail.locator('.ti-title')).toContainText('v2');
+  await expect(detail.locator('.forYou h3')).toHaveText('Final result');
+  await expect(detail.locator('.td-excerpt')).toHaveText(first.summary);
+  await expect(detail.locator('.ti-title')).not.toContainText('v2');
+  await expect(detail.locator('.tb-next, .ti-state, .ti-origin')).toHaveCount(0);
+  await expect(detail.locator('.handoffs > button')).toHaveAttribute('aria-expanded', 'false');
+  await detail.locator('.handoffs > button').press('Enter');
+  await expect(detail.locator('.handoffs')).toContainText('v2');
   await expect(detail.locator('.ti-state')).toHaveText('Shared with user');
   const history = detail.locator('.ti-history > button');
   await history.press('Space');
@@ -655,6 +664,7 @@ test('one task delivery keeps its receipt, older draft and user read position se
   await detail.locator('.ti-origin').click();
   await expect.poll(() => sources).toEqual([first.source]);
   expect(commands).toEqual([]);
+  await detail.locator('.handoffs > button').press('Enter');
   await render(page, {
     ...data,
     tasks: [{ ...task, inbox: [{ ...receipt, resultVersion: 1, state: 'kept' }] }],
@@ -701,6 +711,9 @@ test('progress keeps original links and keyboard navigation on a narrow complete
   const detail = page.locator('.tb-current');
   await expect(detail).toBeFocused();
   await expect(detail.locator('.ti-inbox,.tf-task-decision,summary')).toHaveCount(0);
+  await expect(detail.locator('.td-empty')).toHaveText('No result shared yet');
+  await expect(detail.locator('.tb-next, .tb-metrics')).toHaveCount(0);
+  await detail.locator('.tb-info > button').press('Enter');
   const link = detail.getByRole('link', { name: 'PR #123' });
   await expect(link).toHaveAttribute('href', pr);
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
@@ -742,6 +755,10 @@ test('a result page replaces the standalone receipt without dropping same-title 
   const { commands } = await mount(page, data);
   await page.locator('.tb-row').click();
   const inbox = page.locator('.handoffs');
+  await expect(inbox.locator(':scope > button')).toHaveAttribute('aria-expanded', 'false');
+  await expect(inbox.getByText(first.title)).toBeHidden();
+  await expect(page.locator('.tb-next')).toHaveText(task.nextStep);
+  await inbox.locator(':scope > button').click();
   await expect(inbox.getByText(first.title)).toBeVisible();
   await expect(inbox.locator('.ti-title')).toHaveCount(0);
   await expect(inbox.locator(':scope > button > span')).toHaveCount(0);
@@ -749,7 +766,7 @@ test('a result page replaces the standalone receipt without dropping same-title 
   await render(page, { ...data, results: [row, { ...row, id: 'second', summary: 'Other' }] });
   await expect(inbox.getByText(first.title, { exact: true })).toHaveCount(2);
   await expect(inbox.locator('.ti-entry')).toHaveCount(2);
-  await expect(inbox.locator(':scope > button > span')).toHaveText('2');
+  await expect(inbox.locator(':scope > button > span')).toHaveCount(0);
   await expect(inbox.locator('.ti-entry').first()).toContainText('Awaiting leader');
   await expect(inbox.locator('.ti-entry').last().locator('.ti-state')).toHaveCount(0);
   await expect(inbox.locator('.ti-note')).toHaveText('Ready for review');
