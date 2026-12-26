@@ -128,27 +128,27 @@
   display: flex;
   flex-direction: column;
 }
-.file-preview-header {
+.preview-header {
   display: flex;
   align-items: center;
   flex-shrink: 0;
   gap: 10px;
   min-height: var(--workspace-bar-height);
-  padding: 6px 12px 6px var(--reader-gutter);
+  padding: 6px 12px 6px 20px;
   border-bottom: 1px solid var(--border);
 }
-.file-preview-header > .button {
+.preview-header > .button {
   flex-shrink: 0;
   min-height: 36px;
   color: var(--text-secondary);
 }
-.file-preview-header .button-icon {
+.preview-header .button-icon {
   width: 36px;
 }
-.file-preview-header .preview-dismiss {
-  order: 4;
+.preview-header .preview-dismiss {
+  order: 1;
 }
-.file-preview-header .preview-copy {
+.preview-header .preview-copy {
   gap: 6px;
   color: var(--accent);
   font-size: 13px;
@@ -176,9 +176,6 @@
   text-overflow: ellipsis;
   color: var(--muted);
   font-size: 12px;
-}
-.file-preview-back {
-  display: none;
 }
 .file-preview-toolbar {
   display: flex;
@@ -373,32 +370,28 @@
     background: #11221b45;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (any-pointer: coarse) and (height <= 500px) and (width < 1180px) {
   .file-preview {
     --reader-gutter: var(--workspace-gutter);
     inset: 0;
     border: 0;
     width: 100%;
     box-shadow: none;
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
-  .file-preview-header {
+  .preview-header {
     gap: 4px;
-    padding: max(4px, env(safe-area-inset-top)) 8px 4px;
+    padding: 4px 8px 4px var(--workspace-gutter);
   }
-  .file-preview-header > .button {
+  .preview-header:has(.preview-previous) {
+    padding-left: 8px;
+  }
+  .preview-header > .button {
     min-height: 44px;
   }
-  .file-preview-header .button-icon {
+  .preview-header .button-icon {
     width: 44px;
   }
-  .file-preview-header .preview-dismiss:has(.file-preview-back) {
-    order: 0;
-  }
-  .file-preview-back {
-    display: block;
-  }
-  .file-preview-back + .file-preview-close,
   .file-preview-icon {
     display: none;
   }
@@ -416,7 +409,7 @@
   }
 }
 @media (max-width: 360px) {
-  .file-preview-header .preview-copy {
+  .preview-header .preview-copy {
     width: 44px;
   }
   .preview-copy span {

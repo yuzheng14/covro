@@ -52,6 +52,7 @@
   "copied_source": "Copied {{v0}} source",
   "copy_failed_select_and_copy_the_source_manually": "Copy failed. Select and copy the source manually.",
   "file_preview": "{{v0}} file preview",
+  "close_shortcut": "{{v0}} (Esc)",
   "close_file_preview": "Close file preview",
   "file": "{{v0}} file",
   "file_display_mode": "File display mode",
