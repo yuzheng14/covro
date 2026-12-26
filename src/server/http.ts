@@ -78,7 +78,7 @@ export function createApp({
 }: HttpDependencies) {
   const app = new Hono<{
     Bindings: HttpBindings;
-    Variables: { identity: Identity; operationId?: string };
+    Variables: { identity: Identity; operationId?: string; outputBytes?: number };
   }>();
   app.use('*', async (c, next) => {
     const requestId = randomUUID();
@@ -108,6 +108,7 @@ export function createApp({
         ]('http.completed', {
           requestId,
           operationId: c.get('operationId'),
+          outputBytes: c.get('outputBytes'),
           method: c.req.method,
           route,
           status,
@@ -624,9 +625,15 @@ export function createApp({
       }),
     ),
   );
-  app.get('/api/threads/:threadId/snapshot', async (c) =>
-    c.json(await service.getThreadSnapshot(id(c.req.param('threadId')))),
-  );
+  app.get('/api/threads/:threadId/snapshot', async (c) => {
+    const started = performance.now();
+    const snapshot = await service.getThreadSnapshot(id(c.req.param('threadId')));
+    const elapsed = Math.round(performance.now() - started);
+    const body = JSON.stringify(snapshot);
+    c.set('outputBytes', Buffer.byteLength(body));
+    c.header('Server-Timing', `snapshot;dur=${elapsed}`);
+    return c.body(body, 200, { 'Content-Type': 'application/json' });
+  });
   app.get('/api/threads/:threadId/attention', (c) =>
     c.json(service.getThreadAttention(id(c.req.param('threadId')))),
   );

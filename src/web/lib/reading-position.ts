@@ -32,10 +32,18 @@ export function readingPosition(box: HTMLElement): ReadingPosition | undefined {
     box.parentElement?.querySelector('.sticky-prompt')?.getBoundingClientRect().bottom ?? top;
   const replies = turn.querySelectorAll<HTMLElement>(replySelector);
   const reply = replies[firstIntersecting(replies, edge)];
-  if (!reply || reply.getBoundingClientRect().top > edge) return position;
+  if (!reply) return position;
   // If only a sliver of the previous block is visible, anchor the next readable
   // line instead. The heading and paragraph can have different mobile line heights.
-  const index = firstIntersecting(reply.children, Math.min(bottom, edge + 8));
+  let index = firstIntersecting(reply.children, Math.min(bottom, edge + 8));
+  if (reply.getBoundingClientRect().top > edge) {
+    // The details control can push the reply just below the pinned prompt.
+    // Follow its first readable paragraph across prompt and heading reflow.
+    if (position.offset >= 0 || edge === top) return position;
+    const heading = reply.firstElementChild;
+    if (heading?.matches('h1,h2,h3,h4,h5,h6') && heading.nextElementSibling?.matches('p'))
+      index = 1;
+  }
   const rect = reply.children[index]?.getBoundingClientRect();
   if (rect && rect.top < bottom) {
     position.block = {

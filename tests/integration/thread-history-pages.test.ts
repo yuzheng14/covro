@@ -145,7 +145,7 @@ it('bounds a warm snapshot and resumes history before its oldest visible turn', 
   service.projection.thread({ ...initial, managed: true, turns: full.turns });
 
   const { data } = await service.getThreadSnapshot(source.id);
-  expect(data.turns.map((turn) => turn.id)).toEqual(full.turns.slice(-12).map((turn) => turn.id));
+  expect(data.turns.map((turn) => turn.id)).toEqual(full.turns.slice(-6).map((turn) => turn.id));
   const ids = data.turns.map((turn) => turn.id);
   let cursor = data.history?.olderCursor;
   while (cursor) {
@@ -164,6 +164,81 @@ it('bounds a warm snapshot and resumes history before its oldest visible turn', 
   expect(requests).toContain('"itemsView":"notLoaded"');
   expect(requests).not.toContain('thread/items/list');
 });
+
+it.each([true, false])(
+  'keeps a cold snapshot small and recovers every turn (paginated=%s)',
+  async (paginated) => {
+    const resource = harness();
+    cleanups.push(resource.close);
+    const logPath = join(resource.directory, 'initial.jsonl');
+    const adapter = new CodexAdapter({
+      binary: process.execPath,
+      args: [
+        '--import',
+        'tsx',
+        resolve('tests/fixtures/app-server.ts'),
+        '--options',
+        JSON.stringify({
+          paginated,
+          history: { turns: 29, itemsPerTurn: 1, itemBytes: 32 },
+          logPath,
+        }),
+      ],
+    });
+    cleanups.push(() => adapter.stop());
+    await adapter.start();
+    const source = await adapter.createThread(resource.project);
+    const service = new GatewayService({
+      store: resource.store,
+      projects: resource.projects,
+      codex: adapter,
+    });
+    const [cold, duplicate] = await Promise.all([
+      service.getThreadSnapshot(source.id),
+      service.getThreadSnapshot(source.id),
+    ]);
+    expect(cold.data.turns).toHaveLength(6);
+    expect(cold.data.turns).toEqual(duplicate.data.turns);
+    if (paginated) {
+      const requests = (await readFile(logPath, 'utf8'))
+        .trim()
+        .split('\n')
+        .map((row) => JSON.parse(row));
+      const pages = requests.filter((row) => row.method === 'thread/turns/list');
+      expect(pages).toEqual([
+        expect.objectContaining({ params: expect.objectContaining({ limit: 6 }) }),
+      ]);
+    }
+    const full = await adapter.readThread(source.id);
+    const ids = cold.data.turns.map((turn) => turn.id);
+    let cursor = cold.data.history?.olderCursor;
+    while (cursor) {
+      const page = await service.getThreadHistory(source.id, cursor);
+      expect(page.turns.length).toBeGreaterThan(0);
+      expect(page.turns.length).toBeLessThanOrEqual(12);
+      ids.unshift(...page.turns.map((turn) => turn.id));
+      cursor = page.history?.olderCursor;
+    }
+    expect(ids).toEqual(full.turns.map((turn) => turn.id));
+    const last = full.turns.at(-1)!;
+    last.diff = '大'.repeat(100000);
+    last.items.push({ id: 'answer', type: 'agentMessage', text: '这是最后的回复' });
+    service.projection.thread({ ...cold.data, managed: true, turns: full.turns });
+    const { data } = await service.getThreadSnapshot(source.id);
+    expect(data.turns).toHaveLength(1);
+    expect(Buffer.byteLength(JSON.stringify(data))).toBeLessThan(128 * 1024);
+    const preview = data.turns[0]!;
+    expect(preview.diff).toBeUndefined();
+    expect(preview.items.at(-1)?.text).toBe('这是最后的回复');
+    const detail = await service.getThreadHistory(source.id, preview.detailsCursor);
+    expect(detail.turns).toHaveLength(1);
+    expect(detail.turns[0]?.diff).toBe(last.diff);
+    expect(service.projection.get(source.id)?.turns.at(-1)?.diff).toBe(last.diff);
+    expect(
+      (await service.getThreadHistory(source.id, data.history!.olderCursor!)).turns.at(-1)?.id,
+    ).toBe(full.turns.at(-2)?.id);
+  },
+);
 
 it('pages the history of a new paginated fork', async () => {
   const resource = harness();

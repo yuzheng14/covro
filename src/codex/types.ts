@@ -62,6 +62,7 @@ export type CodexEvent =
   | { type: 'actionResolved'; actionId: string }
   | { type: 'runtime'; diagnostics: CodexDiagnostics };
 export interface HistoryReadOptions {
+  initialSnapshot?: boolean;
   deferOutput?: boolean;
 }
 

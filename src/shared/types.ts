@@ -250,6 +250,8 @@ export interface TurnErrorMetadata {
   errorDetails?: string;
 }
 export interface TurnView extends TurnErrorMetadata {
+  /** Read the retained turn on demand after a compact initial snapshot. */
+  detailsCursor?: string;
   rootTurnId?: string;
   /** Original turn for a gateway capacity continuation; execution IDs remain native. */
   retryOf?: string;

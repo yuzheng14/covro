@@ -25,7 +25,7 @@ export class HistoryWindow {
     if (!latest.history?.olderCursor) {
       this.chunks.length = 0;
       this.recentOlder = [];
-    } else if (this.chunks.length && latest.historyMode === 'paginated') {
+    } else if (this.chunks.length) {
       // A rolling recent page may drop turns already on screen above the live output.
       // Keep those turns between the recent page and any older pages the reader opened.
       const first = latest.turns[0]?.id;
