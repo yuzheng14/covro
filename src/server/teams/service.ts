@@ -67,6 +67,26 @@ export class TeamService {
     return this.store.status(threadId);
   }
 
+  reviews(caller: Caller, teamId: string, history = false) {
+    const { actor } = this.request(caller);
+    if (actor.kind !== 'user') forbidden();
+    return this.store.reviews(teamId, history);
+  }
+
+  // Ephemeral editing signal only. No draft, keystroke or client timer is stored.
+  private readonly inputUntil = new Map<string, number>();
+  noteInput(caller: Caller, threadId: string) {
+    const { actor } = this.request(caller);
+    if (actor.kind !== 'user') forbidden();
+    if (!this.status(threadId).inbox) return;
+    const now = performance.now();
+    for (const [id, end] of this.inputUntil) if (end <= now) this.inputUntil.delete(id);
+    this.inputUntil.set(threadId, now + 5000);
+  }
+  editing(threadId: string) {
+    return (this.inputUntil.get(threadId) ?? 0) > performance.now();
+  }
+
   private request(caller: Caller, write = false) {
     const generation = this.generation;
     const actor: TeamActor =
@@ -218,6 +238,17 @@ export class TeamService {
         if (actor.kind === 'agent' && threadId === actor.threadId) forbidden();
         return { threadId, projectId, title: '', available: false };
       });
+    }
+    if (snapshot.reviewReadyTaskIds) {
+      const assigned = new Set<string>();
+      for (const team of snapshot.teams) {
+        const live = new Set(
+          team.members.filter((member) => member.available).map((m) => m.threadId),
+        );
+        for (const task of team.tasks)
+          if (task.assigneeThreadId && live.has(task.assigneeThreadId)) assigned.add(task.id);
+      }
+      snapshot.reviewReadyTaskIds = snapshot.reviewReadyTaskIds.filter((id) => assigned.has(id));
     }
     if (
       leaderThreadId &&

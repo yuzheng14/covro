@@ -64,6 +64,16 @@ export function teamRoutes(
     user.assertCurrent();
     return c.json(page);
   });
+  routes.get('/:teamId/reviews', (c) =>
+    c.json(teams.reviews(c.get('teamUser'), c.req.param('teamId'), c.req.query('history') === '1')),
+  );
+  routes.post('/input', async (c) => {
+    const body = await c.req.json();
+    const id = typeof body?.threadId === 'string' && leader(body.threadId);
+    if (!id) throw new AppError('TEAM_INVALID', 'Invalid leader.', 400);
+    teams.noteInput(c.get('teamUser'), id);
+    return c.json({ ok: true });
+  });
   routes.get('/', async (c) => {
     const user = c.get('teamUser');
     const threadId = leader(c.req.query('leaderThreadId'));

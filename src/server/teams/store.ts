@@ -8,10 +8,19 @@ import { teamCommandSchema } from '../../shared/teams.js';
 import type { AppDatabase } from '../db/index.js';
 import { requestDigest } from '../db/operations.js';
 import { teamReceipts, teamsState } from '../db/schema.js';
+import { readyReviews } from './review-ready.js';
+import { reviewReport } from './review-policy.js';
+import type { ReviewReport } from '../../shared/team-reviews.js';
 import { reviewMutation, type ReviewJob } from './review-store.js';
 import { authorizeInbox, syncInbox } from './store-inbox.js';
 import { dispatchTask, type DispatchAction } from './store-dispatch.js';
-import { authorize, dispatchTarget, invalid, type TeamReportAnchor } from './store-commands.js';
+import {
+  authorize,
+  dispatchTarget,
+  invalid,
+  type Mutation,
+  type TeamReportAnchor,
+} from './store-commands.js';
 import { disabled, snapshot, state, status } from './store-read.js';
 import type {
   TeamActor,
@@ -54,6 +63,7 @@ export interface TeamRepository extends TeamDispatchRepository {
   readonly pages: TeamPages;
   version(): number;
   status(threadId?: string): TeamsStatus;
+  reviews(teamId: string, history: boolean): ReviewReport;
   /** Stored identities only. Fill titles and availability from the live directory. */
   read(actor: TeamActor, leaderThreadId?: string): TeamsSnapshot;
   /** Supply verified identities for the actor, roster, assignments and explicit sources. */
@@ -106,6 +116,13 @@ export class TeamsStore implements TeamRepository {
 
   status(threadId?: string): TeamsStatus {
     return this.db.transaction((tx) => status(tx, threadId));
+  }
+
+  reviews(teamId: string, history: boolean) {
+    return this.db.transaction((tx) => {
+      if (!state(tx).enabled) disabled();
+      return reviewReport(tx, teamId, history);
+    });
   }
 
   read(actor: TeamActor, leaderThreadId?: string): TeamsSnapshot {
@@ -165,7 +182,7 @@ export class TeamsStore implements TeamRepository {
     if ((type === 'dispatchTask') !== (action !== undefined)) invalid();
     const operationId = requestDigest([actorKey(actor), requestKey]);
     const digest = requestDigest(command);
-    let review: ReviewJob | undefined;
+    const reviews: ReviewJob[] = [];
     const log = this.logger.child({
       operationId,
       kind: type,
@@ -181,7 +198,7 @@ export class TeamsStore implements TeamRepository {
             .from(teamReceipts)
             .where(eq(teamReceipts.operationId, operationId))
             .get();
-          const apply = () => {
+          const apply = (): (Mutation & { replayed: boolean }) | undefined => {
             if (command.type === 'dispatchTask') {
               const task = dispatchTarget(tx, actor, command, members, prior?.receipt.dispatch);
               if (prior && prior.digest !== digest) requestConflict();
@@ -201,14 +218,26 @@ export class TeamsStore implements TeamRepository {
           if (!mutation || mutation.replayed) return mutation;
           if (mutation.changed) {
             const existingQuestion = syncInbox(tx, actor, command, mutation);
-            review = reviewMutation(
+            const review = reviewMutation(
               tx,
               actor,
               command,
               mutation.receipt,
-              'questionChanged' in mutation && mutation.questionChanged === true,
+              mutation.questionChanged === true,
               existingQuestion,
             );
+            if (review) reviews.push(review);
+            if (command.type === 'updateTask' && mutation.milestones)
+              reviews.push(
+                ...readyReviews(
+                  tx,
+                  actor,
+                  command.teamId,
+                  command.taskId,
+                  mutation.receipt.version,
+                  mutation.milestones,
+                ),
+              );
             const version = current.version + 1;
             const enabled = command.type === 'setEnabled' ? command.enabled : current.enabled;
             tx.insert(teamsState)
@@ -226,7 +255,16 @@ export class TeamsStore implements TeamRepository {
       );
       if (!result) return;
       const { receipt, changed, replayed } = result;
-      if (review) {
+      for (const review of reviews) {
+        if (review.skipReason) {
+          log.info('teams.review_skipped', {
+            jobId: review.id,
+            threadId: review.leaderThreadId,
+            kind: review.kind,
+            reason: review.skipReason,
+          });
+          continue;
+        }
         log.info('teams.review_registered', {
           jobId: review.id,
           threadId: review.leaderThreadId,
