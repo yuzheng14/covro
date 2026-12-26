@@ -799,6 +799,7 @@ function markdownReply(
     | 'code'
     | 'highlight'
     | 'math'
+    | 'math-file'
     | 'files'
     | 'skill-documents'
     | 'file-paths'
@@ -956,6 +957,8 @@ function markdownReply(
     ];
   if (kind === 'mermaid') chunks = mermaidChunks;
   if (kind === 'highlight') chunks = highlightChunks;
+  if (kind === 'math-file')
+    chunks = [readFileSync(join(thread.cwd, 'proof.md'), 'utf8'), '\n\n[阅读推导](proof.md)'];
   if (kind === 'math')
     chunks = [
       '无限次可微的函数记作 \\(C^\\inf',
@@ -3218,6 +3221,7 @@ function receive(request: ClientRequest): void {
         commandOutputScenario(thread, turn, prompt.includes('[command-output-truncated]'));
       else if (prompt.includes('[code-copy]')) markdownReply(thread, turn, 'code');
       else if (prompt.includes('[markdown-highlight]')) markdownReply(thread, turn, 'highlight');
+      else if (prompt.includes('请展示推导里的中文公式')) markdownReply(thread, turn, 'math-file');
       else if (prompt.includes('[markdown-math]')) markdownReply(thread, turn, 'math');
       else if (prompt.includes('[mermaid]')) markdownReply(thread, turn, 'mermaid');
       else if (prompt.includes('请帮我查看周报提醒')) markdownReply(thread, turn, 'automation');
