@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { useCopyText } from '../hooks/useCopyText';
 import { t } from '../i18n';
 import { label } from './board';
@@ -16,7 +16,6 @@ function Link({ link }: { link: ProgressLink }) {
     <span className="td-link">
       <a href={url} target="_blank" rel="noopener noreferrer" title={url}>
         {name}
-        <ExternalLink size={13} aria-hidden />
       </a>
       <button type="button" aria-label={action} title={action} onClick={() => void copy(url)}>
         {feedback === 'copied' ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}

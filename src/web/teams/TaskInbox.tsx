@@ -86,35 +86,39 @@ function Receipt({
 }: Context & { item: TeamInboxItem; attached?: boolean }) {
   const last = item.history.at(-1);
   const { task, team } = context;
+  const sameAuthor = last?.actor.kind === 'agent' && last.actor.threadId === item.source.threadId;
   const waiting =
     task.decisionPending &&
     last?.decisionVersion &&
     task.decisions?.at(-1)?.version === last.decisionVersion;
   return (
-    <>
-      <div className="ti-line">
-        {!attached && (
-          <span>
-            {t('teamFollowups:inbox_' + item.kind)}
-            {item.resultVersion && ' · v' + item.resultVersion}
-          </span>
-        )}
-        <span className="ti-state" data-state={item.state}>
-          {state(item)}
+    <div className="ti-receipt">
+      {!attached && (
+        <span>
+          {t('teamFollowups:inbox_' + item.kind)}
+          {item.resultVersion && ' · v' + item.resultVersion}
         </span>
-        {waiting && <span>{t('teamFollowups:pendingChanges')}</span>}
+      )}
+      <span className="ti-state" data-state={item.state}>
+        {state(item)}
+      </span>
+      {waiting && <span>{t('teamFollowups:pendingChanges')}</span>}
+      {!!item.options?.length && (
+        <span className="ti-choices">
+          {t('teamFollowups:choices', { options: formatList(item.options) })}
+        </span>
+      )}
+      <div className="ti-line">
         <Origin {...context} source={item.source} />
+        {pendingReceipt(item) && last?.note && (
+          <p className="ti-note">
+            {!sameAuthor && author(team, last) + ' · '}
+            {last.note}
+          </p>
+        )}
         <ProcessingHistory {...context} item={item} />
       </div>
-      {!!item.options?.length && (
-        <span>{t('teamFollowups:choices', { options: formatList(item.options) })}</span>
-      )}
-      {pendingReceipt(item) && last?.note && (
-        <p className="ti-note">
-          {author(team, last)} · {last.note}
-        </p>
-      )}
-    </>
+    </div>
   );
 }
 
@@ -169,7 +173,7 @@ export function TaskInbox(props: TeamBoardProps & { task: TeamTask }) {
           <TaskSection
             className={'ti-inbox ' + section}
             title={label(section)}
-            count={entries.length}
+            count={entries.length > 1 ? entries.length : undefined}
             attention={pending.length > 0}
             defaultOpen={personal || pending.length > 0}
           >

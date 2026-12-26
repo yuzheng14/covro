@@ -603,7 +603,9 @@ test.describe('leader activity in task details', () => {
     await expect(inbox.getByText('Internal request')).toBeVisible();
     await expect(inbox).toContainText('Awaiting member details');
     await expect(inbox).toContainText('Material · v2');
+    await expect(inbox.locator('.ti-note')).toContainText('lead');
     await inbox.locator('.ti-history > button').first().tap();
+    await expect(inbox.locator('.ti-note')).toBeHidden();
     await expect(inbox.locator('li').first()).toContainText('Claimed');
     await expect(inbox.locator('li').first()).toContainText('lead');
     expect(await inbox.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
@@ -725,7 +727,13 @@ test('a result page replaces the standalone receipt without dropping same-title 
     resultVersion: 1,
     resultId: first.id,
     text: first.title,
-    history: [],
+    history: [
+      {
+        actor: { kind: 'agent' as const, threadId: author.threadId },
+        state: 'pending' as const,
+        note: 'Ready for review',
+      },
+    ],
     state: 'pending' as const,
     source: author,
   };
@@ -736,12 +744,19 @@ test('a result page replaces the standalone receipt without dropping same-title 
   const inbox = page.locator('.handoffs');
   await expect(inbox.getByText(first.title)).toBeVisible();
   await expect(inbox.locator('.ti-title')).toHaveCount(0);
+  await expect(inbox.locator(':scope > button > span')).toHaveCount(0);
   const row = { ...first, audience: 'leader' as const };
   await render(page, { ...data, results: [row, { ...row, id: 'second', summary: 'Other' }] });
   await expect(inbox.getByText(first.title, { exact: true })).toHaveCount(2);
   await expect(inbox.locator('.ti-entry')).toHaveCount(2);
+  await expect(inbox.locator(':scope > button > span')).toHaveText('2');
   await expect(inbox.locator('.ti-entry').first()).toContainText('Awaiting leader');
   await expect(inbox.locator('.ti-entry').last().locator('.ti-state')).toHaveCount(0);
+  await expect(inbox.locator('.ti-note')).toHaveText('Ready for review');
+  await inbox.locator('.ti-history > button').click();
+  await expect(inbox.locator('.ti-note')).toBeHidden();
+  await expect(inbox.locator('li')).toContainText('Ready for review');
+  expect(commands).toEqual([]);
   await inbox.locator('.ti-title').last().click();
   await expect(page.locator('.tb-summary')).toHaveText('Other');
   expect(commands).toEqual([]);
