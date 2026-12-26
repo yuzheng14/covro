@@ -315,6 +315,7 @@ const control = createServer((request, response) => {
       unavailable?: boolean;
       external?: 'free' | 'occupied' | 'error';
       releaseThreadId?: string;
+      wakeByAgent?: string;
       accountUsage?: object;
       fixtureOptions?: object;
       preview?: { threadId: string; projectId: string };
@@ -358,6 +359,20 @@ const control = createServer((request, response) => {
       } else codex.update(input.version, input.unavailable);
       if (input.releaseThreadId) codex.releaseExternal(input.releaseThreadId);
       if (input.external) externalThreadId = await codex.seedExternal(project, input.external);
+      if (input.wakeByAgent) {
+        const source = await runtime.service.createThread('fixture', {
+          clientOperationId: randomUUID(),
+        });
+        const { threadId } = source.result as { threadId: string };
+        // Synthetic caller in the loopback control fixture. Run the ordinary
+        // gateway delivery path and keep its new target turn alive for tests.
+        const receipt = await runtime.service.sendSessionMessage(
+          input.wakeByAgent,
+          { clientOperationId: randomUUID(), message: '[approval] Review the second task' },
+          { threadId, callId: randomUUID(), turnId: randomUUID(), assertCurrent: () => {} },
+        );
+        if (receipt.status === 'failed') throw new Error('Fixture delivery failed');
+      }
       if (input.preview) await seedPreview(input.preview.threadId, input.preview.projectId);
       if (input.stopPreview) {
         const child = previewChildren.get(input.stopPreview);

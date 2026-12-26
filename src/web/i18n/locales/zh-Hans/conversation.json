@@ -164,6 +164,7 @@
   "remove_failed_attachment": "移除 {{name}}",
   "receipt_missing": "未收到回执，消息可能已送达。",
   "edit_warning": "编辑后会另发一条，不会撤回原消息。",
+  "confirm_new_target": "任务已切换。确认追加到当前正在执行的任务？",
   "original_target": "重试仍发往原目标。",
   "new_turn": "将开始新一轮。",
   "remove_local": "移除",
