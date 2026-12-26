@@ -11,14 +11,19 @@ import type {
 } from '../../shared/team-pages.js';
 import type { AppTransaction } from '../db/index.js';
 import { teamTasks as t } from '../db/schema.js';
-import { teamTree, type Node } from './page-tree.js';
+import type { BoardIndex, Node } from './page-tree.js';
 import { keys, taskRows, decisions, previews } from './page-rows.js';
 import { pageWindow } from './page-window.js';
 
 type BoardRequest = TeamPageRequest<'children' | 'flat' | 'results' | 'path'>;
-export function boardPage(tx: AppTransaction, team: TeamHeader, input: BoardRequest) {
+export function boardPage(
+  tx: AppTransaction,
+  index: BoardIndex,
+  team: TeamHeader,
+  input: BoardRequest,
+) {
   const today = input.today ?? new Date().toISOString().slice(0, 10);
-  const tree = teamTree(tx, team, today);
+  const tree = index.read(tx, team, input.version, today);
   const { get, roots, order, counts } = tree;
   const scope = [input.teamId, input.version, today, tree.availability, tree.dueIds];
   function take<T>(rows: T[], window: TeamWindow, query: unknown): TeamPage<T> {
@@ -79,15 +84,16 @@ export function boardPage(tx: AppTransaction, team: TeamHeader, input: BoardRequ
   }
   function branch(b: TeamBranch) {
     const children = b.parentTaskId ? get(b.parentTaskId).children : roots;
-    const rows = children.filter(
-      (n) =>
-        b.filter === 'all' ||
-        (b.filter === 'issues'
-          ? n.counts.issues > 0
-          : b.filter === 'closed'
-            ? n.closed
-            : !n.closed),
-    );
+    const rows =
+      b.filter === 'all'
+        ? children
+        : children.filter((n) =>
+            b.filter === 'issues'
+              ? n.counts.issues > 0
+              : b.filter === 'closed'
+                ? n.closed
+                : !n.closed,
+          );
     const priority = (n: Node) => (n.question ? 0 : n.fresh ? 1 : 2);
     if (b.filter === 'overview') rows.sort((a, b) => priority(a) - priority(b));
     return {
