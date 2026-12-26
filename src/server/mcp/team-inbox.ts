@@ -1,11 +1,10 @@
 import { z } from 'zod';
-import { AppError } from '../../shared/errors.js';
+import type { ManagedPage } from '../teams/store-managed.js';
 import {
   inboxStateSchema,
   teamSourceSchema,
   type TeamInboxItem,
   type TeamTask,
-  type TeamsSnapshot,
 } from '../../shared/teams.js';
 import { toolResult } from './tools.js';
 
@@ -25,17 +24,6 @@ export const inboxInput = z.strictObject(
   },
   { error: 'Invalid Teams arguments' },
 );
-
-function groupBy<T, K>(rows: T[], key: (row: T) => K) {
-  const groups = new Map<K, T[]>();
-  for (const row of rows) {
-    const id = key(row);
-    const items = groups.get(id);
-    if (items) items.push(row);
-    else groups.set(id, [row]);
-  }
-  return groups;
-}
 
 function describe(item: TeamInboxItem, detail: boolean, task: TeamTask) {
   const { source, history } = item;
@@ -68,67 +56,27 @@ function describe(item: TeamInboxItem, detail: boolean, task: TeamTask) {
   };
 }
 
-export function listInbox(
-  snapshot: TeamsSnapshot,
-  input: z.infer<typeof inboxInput>,
-  threadId: string,
-) {
-  if (!snapshot.enabled) throw new AppError('TEAMS_DISABLED', 'Teams is disabled', 403);
-  const teams = snapshot.teams.filter(
-    (t) => t.leaderThreadId === threadId && (!input.team_id || input.team_id === t.id),
-  );
-  if (!teams.length) throw new AppError('TEAM_FORBIDDEN', 'Leader access required', 403);
-  const batch = snapshot.reviewItemIds && new Set(snapshot.reviewItemIds);
-  // Resolve the cursor before filtering state. Claiming or closing the last row
-  // of a page must never skip the first item of the next page.
-  const rows = teams.flatMap((team) =>
-    team.tasks
-      .filter((task) => !input.task_id || task.id === input.task_id)
-      .flatMap((task) => (task.inbox ?? []).map((item) => ({ team, task, item }))),
-  );
-  const after = input.after_item_id
-    ? rows.findIndex((row) => row.item.id === input.after_item_id) + 1
-    : 0;
-  if (input.after_item_id && !after)
-    throw new AppError('TEAM_VERSION_CONFLICT', 'Refresh the inbox.', 409);
-  const limit = input.limit ?? 10;
-  const page = rows
-    .slice(after)
-    .filter(
-      ({ item }) =>
-        (!batch || batch.has(item.id)) &&
-        (!input.item_id || item.id === input.item_id) &&
-        (input.state
-          ? item.state === input.state
-          : input.item_id || ['pending', 'claimed', 'needs_info'].includes(item.state)),
-    );
-  const visible = page.slice(0, limit);
+export function listInbox(page: ManagedPage, input: z.infer<typeof inboxInput>) {
   return toolResult({
-    automatic_batch: !!batch,
-    next_after_item_id: page.length > limit ? visible.at(-1)?.item.id : undefined,
-    teams: Array.from(
-      groupBy(visible, (row) => row.team),
-      ([team, group]) => ({
-        team_id: team.id,
-        name: team.name,
-        team_version: team.version,
-        auto_review: team.autoReview,
-        tasks: Array.from(
-          groupBy(group, (row) => row.task),
-          ([task, items]) => ({
-            task_id: task.id,
-            title: task.title,
-            task_version: task.version,
-            status: task.status,
-            assignee_thread_id: task.assigneeThreadId,
-            next_step: task.nextStep,
-            decision_pending: task.decisionPending,
-            delivery: task.dispatch?.status,
-            accepted: task.dispatch?.accepted,
-            items: items.map(({ item }) => describe(item, !!input.item_id, task)),
-          }),
-        ),
-      }),
-    ),
+    automatic_batch: !!page.reviewItemIds,
+    next_after_item_id: page.nextItemId,
+    teams: page.teams.map((team) => ({
+      team_id: team.id,
+      name: team.name,
+      team_version: team.version,
+      auto_review: team.autoReview,
+      tasks: team.tasks.map((task) => ({
+        task_id: task.id,
+        title: task.title,
+        task_version: task.version,
+        status: task.status,
+        assignee_thread_id: task.assigneeThreadId,
+        next_step: task.nextStep,
+        decision_pending: task.decisionPending,
+        delivery: task.dispatch?.status,
+        accepted: task.dispatch?.accepted,
+        items: task.inbox?.map((item) => describe(item, !!input.item_id, task)),
+      })),
+    })),
   });
 }

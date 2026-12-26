@@ -1,3 +1,4 @@
+import type { ManagedQuery } from './store-managed.js';
 import type { BrowserQuery } from './store-pages.js';
 import type { ApprovalReference } from '../../shared/types.js';
 import { changed } from './page-window.js';
@@ -102,6 +103,15 @@ export class TeamService {
     if (leaderThreadId && actor.kind !== 'user') forbidden();
     const snapshot = this.store.read(actor, leaderThreadId);
     return this.resolvePage(snapshot, actor, check, leaderThreadId);
+  }
+
+  async managedPage(caller: Extract<Caller, { kind: 'agent' }>, query: ManagedQuery) {
+    const { actor, check } = this.request(caller);
+    const page = this.store.managedPage(caller.threadId, query);
+    const result = await this.resolvePage(page, actor, check);
+    check();
+    if (this.store.version() !== page.version) changed();
+    return result;
   }
 
   async browserPage(
