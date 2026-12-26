@@ -5,6 +5,8 @@ import type { Project } from '../../shared/types';
 import { Button } from '../components/ui/button';
 import { t } from '../i18n';
 import { HttpError } from '../lib/api';
+import { defaultReviewPolicy } from '../../shared/team-reviews';
+import { ReviewSettings } from './ReviewSettings';
 import { MemberRole, missingRole } from './MemberRole';
 import { SessionName, SessionPicker } from './SessionPicker';
 import type { TeamsClient } from './client';
@@ -33,6 +35,12 @@ export function TeamEditor({
   const [leader, setLeader] = useState(initial?.leaderThreadId);
   const [selected, setSelected] = useState(initial?.members ?? []);
   const [autoReview, setAutoReview] = useState(initial?.autoReview ?? false);
+  const initialPolicy = initial?.reviewPolicy ?? defaultReviewPolicy;
+  const [policy, setPolicy] = useState(initialPolicy);
+  const policyChanged =
+    policy.ready !== initialPolicy.ready ||
+    policy.paused !== initialPolicy.paused ||
+    policy.limit !== initialPolicy.limit;
   const [roles, setRoles] = useState(initial?.memberRoles ?? []);
   const incompleteRole = roles.some(missingRole);
   const [saving, setSaving] = useState(false);
@@ -81,6 +89,7 @@ export function TeamEditor({
         ? { type: 'updateTeam' as const, teamId: initial.id, expectedVersion: initial.version }
         : { type: 'createTeam' as const }),
       ...(autoReview !== (initial?.autoReview ?? false) && { autoReview }),
+      ...(policyChanged && autoReview && { reviewPolicy: policy }),
       name: name.trim(),
       leaderThreadId: leader,
       memberThreadIds: roster.filter((m) => m.threadId !== leader).map((m) => m.threadId),
@@ -146,19 +155,18 @@ export function TeamEditor({
               }}
             />
           </label>
-          <label className="teams-auto-review">
-            <input
-              type="checkbox"
-              checked={autoReview}
-              aria-describedby="teams-auto-review-description"
-              onChange={(event) => {
-                setAutoReview(event.target.checked);
+          {!stale && (
+            <ReviewSettings
+              teamId={initial?.id}
+              enabled={autoReview}
+              value={policy}
+              onChange={(next, enabled) => {
+                setAutoReview(enabled);
+                setPolicy(next);
                 setError(undefined);
               }}
             />
-            {t('teamRoles:autoReview')}
-            <small id="teams-auto-review-description">{t('teamRoles:quota')}</small>
-          </label>
+          )}
           <div className="teams-columns">
             <div className="teams-roster">
               <h3>{t('teams:roster')}</h3>
