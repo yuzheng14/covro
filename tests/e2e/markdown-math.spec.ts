@@ -60,6 +60,7 @@ test('document math scrolls locally, preserves bad or untrusted input and never 
     '$\\frac{1}{$',
     '\\[\\includegraphics{https://example.invalid/external.png}\\]',
     '$总数=\\unknownCommand{x}$',
+    '$\\text{μm}+\\unknownCommand{x}$',
     '$总数=1%comment$',
     '$总数=é$',
     '$总数=я$',
@@ -104,7 +105,7 @@ test('document math scrolls locally, preserves bad or untrusted input and never 
 });
 
 for (const width of [390, 1440])
-  test(`CJK formulas render and scroll locally in replies and files at ${width}px`, async ({
+  test(`CJK labels and micro units render in replies and files at ${width}px`, async ({
     page,
     request,
   }) => {
@@ -117,6 +118,8 @@ for (const width of [390, 1440])
       '$$面积（平方米）=长 \\times 宽$$',
       '\\[合計=たて \\times よこ + 가로 \\times 세로 + ' + '距离+'.repeat(48) + '1\\]',
       '$v=24\\,\\text{千米/小时}$',
+      '\\[\n0.0015\\text{ mm}=1.5\\text{ μm}\n\\]',
+      '$μ=2\\text{ \u00b5s}$',
       '`' + inline + '`',
       '~~~\n' + inline + '\n~~~',
     ].join('\n\n');
@@ -133,12 +136,14 @@ for (const width of [390, 1440])
         '路程=速度×时间',
         '平均速度',
         '千米/小时',
+        'μ=2 μs',
       ]);
       await expect(container.locator('.formula-inline math mfrac')).toHaveCount(1);
       await expect(container.locator('.katex-display .katex-html')).toContainText([
         '体积速度≈线宽×层高×打印速度',
         '面积（平方米）',
         'たて×よこ+가로×세로',
+        '0.0015 mm=1.5 μm',
       ]);
       await expect(container.locator('code')).toHaveText([inline, inline]);
       const region = container.getByRole('region', { name: '数学公式' });
