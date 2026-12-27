@@ -161,7 +161,7 @@ developer_instructions = "PROBE_DEVELOPER"
 web_search = "disabled"
 [model_providers.stub]
 name = "Offline fixture"
-base_url = "http://127.0.0.1:8925/v1"
+base_url = "http://[::1]:8935/v1"
 wire_api = "responses"
 requires_openai_auth = false
 request_max_retries = 0
@@ -206,7 +206,7 @@ export async function verify(run: (probe: Probe) => Promise<void>, extra = '') {
   });
   try {
     await probe.setup(extra);
-    server.listen(8925, '127.0.0.1');
+    server.listen(8935, '::1');
     await once(server, 'listening');
     await probe.connect();
     await run(probe);
