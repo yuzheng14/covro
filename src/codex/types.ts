@@ -161,7 +161,7 @@ export interface CodexClient {
   readThreadTurnItems?(id: string, turnId: string): Promise<ItemView[]>;
   loadedThreadActivity?(): Promise<ReadonlySet<ThreadView['status']>>;
   readThreadMetadata(id: string): Promise<ThreadView>;
-  createThread(cwd: string, settings?: Settings): Promise<ThreadView>;
+  createThread(cwd: string, settings?: Settings, beforeStart?: () => void): Promise<ThreadView>;
   forkThread(
     id: string,
     cwd: string,
@@ -185,6 +185,7 @@ export interface CodexClient {
     clientUserMessageId?: string,
     outputSchema?: import('./generated/serde_json/JsonValue.js').JsonValue,
     media?: import('./media-input.js').MediaInput[],
+    beforeStart?: () => void,
   ): Promise<TurnView>;
   captureToolTurnSettings?(id: string): ToolTurnSettings;
   startToolOutputTurn?(id: string, turn: ToolOutputTurn): Promise<TurnView>;

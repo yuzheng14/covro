@@ -105,7 +105,16 @@ export const confirmCompatibilitySchema = operationSchema.extend({
   confirm: z.literal(true),
 });
 export const createThreadSchema = operationSchema.extend({ settings: settingsSchema.optional() });
+export const sessionModelSelectionSchema = z
+  .object({
+    model: settingsSchema.shape.model,
+    reasoningEffort: settingsSchema.shape.reasoningEffort,
+    serviceTier: settingsSchema.shape.serviceTier,
+    inheritSettings: z.boolean().optional(),
+  })
+  .strict();
 export const createSessionSchema = operationSchema.extend({
+  modelSelection: sessionModelSelectionSchema.optional(),
   notifications: z.boolean().optional(),
   prompt: z
     .string()

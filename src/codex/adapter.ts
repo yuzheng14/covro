@@ -1377,13 +1377,18 @@ export class CodexAdapter implements CodexClient {
     if (!turns) return this.readThreadWithTurns(id, sequence);
     return this.storedThread({ ...thread, turns }, sequence);
   }
-  async createThread(cwd: string, settings?: Settings): Promise<ThreadView> {
+  async createThread(
+    cwd: string,
+    settings?: Settings,
+    beforeStart?: () => void,
+  ): Promise<ThreadView> {
     await this.validateSettings(
       settings,
       hasModelSettings(settings) ? await this.settingsContext(cwd) : undefined,
     );
     await this.validatePermissionSettings(cwd, settings);
     const titles = this.titles;
+    beforeStart?.();
     const result = await this.call('thread/start', { cwd, ...threadSettings(settings) });
     this.tokenUsage.created(result.thread.id);
     this.totalTokenUsage.created(result.thread.id);
@@ -1989,6 +1994,7 @@ export class CodexAdapter implements CodexClient {
     clientUserMessageId?: string,
     outputSchema?: import('./generated/serde_json/JsonValue.js').JsonValue,
     media?: import('./media-input.js').MediaInput[],
+    beforeStart?: () => void,
   ): Promise<TurnView> {
     await this.validateSettings(
       settings,
@@ -1996,6 +2002,7 @@ export class CodexAdapter implements CodexClient {
     );
     await this.validatePermissionSettings(cwd, settings, id);
     if (media?.length) await this.validateMedia(id, media, settings?.model);
+    beforeStart?.();
     this.titles?.trackUserInput(id);
     const turn = mapTurn(
       id,

@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AppError } from '../../shared/errors.js';
 import type { Operation } from '../../shared/types.js';
-import { scopeKey, UNASSIGNED_SCOPE } from '../../shared/workspace-scope.js';
-import { idSchema } from '../../shared/validation.js';
+import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope.js';
+import { requireManagedSession } from './session-context.js';
+import { idSchema, sessionModelSelectionSchema } from '../../shared/validation.js';
 import type { GatewayService } from '../service.js';
 import type { SessionCreationResult } from '../session-creation.js';
 
@@ -36,6 +37,18 @@ export const createSessionInput = z
       ),
   })
   .strict();
+
+const fields = sessionModelSelectionSchema.shape;
+export const managedCreateSessionInput = createSessionInput.extend({
+  model: fields.model.describe('Selectable model ID from list_models for the target.'),
+  reasoning_effort: fields.reasoningEffort.describe('An effort supported by the selected model.'),
+  service_tier: fields.serviceTier.describe(
+    'Use fast only when supported. Null explicitly restores standard speed. Omit to retain defaults or inherit.',
+  ),
+  inherit_settings: fields.inheritSettings.describe(
+    'Opt in to copying only model, effort and service tier from this active session. Explicit values take priority.',
+  ),
+});
 
 export type ToolResult = {
   content: { type: 'text'; text: string }[];
@@ -91,6 +104,26 @@ function receipt(operation: Operation, origin: string): ToolResult {
         }
       : {}),
     ...(saved?.turnId ? { turn_id: saved.turnId } : {}),
+    ...(saved?.requestedSettings
+      ? {
+          requested_settings: {
+            model: saved.requestedSettings.model,
+            reasoning_effort: saved.requestedSettings.reasoningEffort,
+            service_tier: saved.requestedSettings.serviceTier,
+            inherit_settings: saved.requestedSettings.inheritSettings,
+          },
+        }
+      : {}),
+    ...(saved?.confirmedSettings
+      ? {
+          confirmed_settings: {
+            model: saved.confirmedSettings.model,
+            reasoning_effort: saved.confirmedSettings.reasoningEffort,
+            service_tier: saved.confirmedSettings.serviceTier ?? null,
+            service_tier_known: saved.confirmedSettings.serviceTier !== undefined,
+          },
+        }
+      : {}),
     ...(operation.error ? { error: operation.error } : {}),
   };
   return toolResult(value, operation.status === 'failed' || operation.status === 'unknown');
@@ -116,31 +149,50 @@ export class CovroTools {
     });
   }
 
-  async createSession(input: unknown, meta?: Record<string, unknown>): Promise<ToolResult> {
-    const parsed = createSessionInput.parse(input);
+  async createSession(
+    input: unknown,
+    meta?: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<ToolResult> {
+    const parsed = managedCreateSessionInput.parse(input);
     let key: string | undefined;
     try {
       key = parsed.request_key ?? operationKey(meta);
-      const operation = await this.service.createSession(parsed.project_id, {
-        clientOperationId: key,
-        prompt: parsed.prompt,
-        notifications: parsed.notifications,
-      });
+      const { model, reasoning_effort, service_tier, inherit_settings } = parsed;
+      const selects = [model, reasoning_effort, service_tier, inherit_settings].some(
+        (value) => value !== undefined,
+      );
+      if (selects && !signal)
+        throw new AppError(
+          'MCP_SESSION_REQUIRED',
+          'Model selection requires a managed session',
+          403,
+        );
+      const caller =
+        selects && signal
+          ? await requireManagedSession(this.service, meta, 'create_session', parsed, signal)
+          : undefined;
+      const operation = await this.service.createSession(
+        parsed.project_id,
+        {
+          clientOperationId: key,
+          prompt: parsed.prompt,
+          notifications: parsed.notifications,
+          ...(selects
+            ? {
+                modelSelection: {
+                  model,
+                  reasoningEffort: reasoning_effort,
+                  serviceTier: service_tier,
+                  inheritSettings: inherit_settings,
+                },
+              }
+            : {}),
+        },
+        { caller, returnFailure: true },
+      );
       return receipt(operation, this.origin);
     } catch (error) {
-      if (key && error instanceof AppError && error.code !== 'OPERATION_CONFLICT') {
-        try {
-          const operation = this.service.getOperation(key);
-          if (
-            operation.kind === 'session.create' &&
-            operation.target === scopeKey(parsed.project_id) &&
-            (operation.status === 'failed' || operation.status === 'unknown')
-          )
-            return receipt(operation, this.origin);
-        } catch {
-          /* Validation and shutdown failures may precede a persisted operation. */
-        }
-      }
       return toolResult(
         {
           ...(key ? { request_key: key } : {}),

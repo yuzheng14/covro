@@ -512,10 +512,13 @@ export interface ConfirmCompatibilityInput extends OperationInput {
 export interface CreateThreadInput extends OperationInput {
   settings?: Settings;
 }
+export type SessionModelSettings = Pick<Settings, 'model' | 'reasoningEffort' | 'serviceTier'>;
+export type SessionModelSelection = SessionModelSettings & { inheritSettings?: boolean };
 /** Create a managed conversation and submit its required first user message. */
 export interface CreateSessionInput extends OperationInput {
   prompt: string;
   notifications?: boolean;
+  modelSelection?: SessionModelSelection;
 }
 export type ForkThreadInput = CreateThreadInput;
 export interface ContinueInProjectInput extends OperationInput {
