@@ -52,7 +52,8 @@ class ControlledFixture implements CodexClient {
       home: join(userHome, '.codex'),
       isCurrent: () => this.ready && this.epoch === epoch,
       directoryMatches: async (path: string) =>
-        path === join(userHome, '.codex', 'skills', 'release-notes'),
+        path === join(userHome, '.codex', 'skills', 'release-notes') ||
+        path === join(userHome, '.codex', 'generated_images'),
     };
   }
   get epoch() {

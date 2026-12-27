@@ -5,7 +5,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -17,6 +16,7 @@ import { Button } from './ui/button';
 import { ControlHint } from './ControlHint';
 import { Icon } from './Icon';
 import { Maximize2, Minus, Plus, RotateCw } from 'lucide-react';
+import { maxZoom, minZoom, useImageViewport } from '../hooks/useImageViewport';
 import './image-viewer.css';
 import { useFilePreview } from './FilePreviewProvider';
 
@@ -29,7 +29,7 @@ export const ImagePreviewEpoch = createContext<string | undefined>(undefined);
 const ImageContext = createContext<{
   threadId?: string;
   cache?: LocalImageCache;
-  open: (target: ImageTarget) => void;
+  open: (target: ImageTarget, trigger: HTMLElement) => void;
 }>({ open: () => {} });
 
 export function ImagePreviewProvider(props: { threadId?: string; children: ReactNode }) {
@@ -56,7 +56,9 @@ function ScopedImagePreviewProvider({
     () => ({
       threadId,
       cache,
-      open: (image: ImageTarget) => {
+      open: (image: ImageTarget, trigger: HTMLElement) => {
+        // Safari does not always focus tapped buttons. Give the dialog a return target.
+        trigger.focus({ preventScroll: true });
         // The image dialog is independent of the file panel. Stop media but keep a parent document open.
         closeMedia();
         setTarget(image);
@@ -202,7 +204,7 @@ function ReplyImage({
               type="button"
               className="local-image-open"
               aria-label={t('common:preview_image', { v0: label })}
-              onClick={() => open({ ...source, label })}
+              onClick={(event) => open({ ...source, label }, event.currentTarget)}
             >
               {thumbnail}
             </button>
@@ -238,11 +240,9 @@ export function RemoteImage({ src, ...props }: ImageProps & { src: string }) {
 
 function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
   const image = useImage(target);
-  const [zoom, setZoom] = useState(1);
-  const [natural, setNatural] = useState({ width: 0, height: 0 });
-  const [bounds, setBounds] = useState({ width: 0, height: 0 });
+  const { viewport, natural, setNatural, loaded, zoom, changeZoom, imageStyle, handlers } =
+    useImageViewport(image.src);
 
   useEffect(() => {
     const element = dialog.current;
@@ -254,39 +254,6 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
         trigger.focus({ preventScroll: true });
     };
   }, []);
-  useEffect(() => {
-    const element = viewport.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() =>
-      setBounds({ width: element.clientWidth, height: element.clientHeight }),
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  const fit =
-    natural.width && bounds.width
-      ? Math.min(1, bounds.width / natural.width, bounds.height / natural.height)
-      : 0;
-  const loaded = Boolean(image.src && !image.error && fit);
-  const center = useRef<{ x: number; y: number } | undefined>(undefined);
-  function changeZoom(next: number) {
-    const node = viewport.current;
-    const value = Math.max(0.5, Math.min(4, next));
-    if (!node || value === zoom) return;
-    // Keep the same part of a panned image under the center of the viewport.
-    center.current = {
-      x: (node.scrollLeft + node.clientWidth / 2) / node.scrollWidth,
-      y: (node.scrollTop + node.clientHeight / 2) / node.scrollHeight,
-    };
-    setZoom(value);
-  }
-  useLayoutEffect(() => {
-    const node = viewport.current;
-    if (!node || !center.current) return;
-    node.scrollLeft = center.current.x * node.scrollWidth - node.clientWidth / 2;
-    node.scrollTop = center.current.y * node.scrollHeight - node.clientHeight / 2;
-    center.current = undefined;
-  }, [zoom]);
   return (
     <dialog
       ref={dialog}
@@ -330,6 +297,8 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
       <div
         className="image-preview-viewport"
         ref={viewport}
+        data-loaded={loaded || undefined}
+        {...handlers}
         tabIndex={0}
         aria-label={t('preview:image_viewing_area')}
       >
@@ -346,11 +315,7 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
               src={image.src}
               referrerPolicy={target.url ? 'no-referrer' : undefined}
               alt={target.label}
-              style={
-                fit
-                  ? { width: natural.width * fit * zoom, height: natural.height * fit * zoom }
-                  : { maxWidth: '100%' }
-              }
+              style={imageStyle}
               onLoad={(event) =>
                 setNatural({
                   width: event.currentTarget.naturalWidth,
@@ -371,7 +336,7 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
           variant="ghost"
           size="icon"
           aria-label={t('preview:zoom_out')}
-          disabled={!loaded || zoom <= 0.5}
+          disabled={!loaded || zoom <= minZoom}
           onClick={() => changeZoom(zoom - 0.25)}
         >
           <Minus size={18} aria-hidden="true" />
@@ -381,7 +346,7 @@ function ImagePreviewDialog({ target, onClose }: { target: ImageTarget; onClose:
           variant="ghost"
           size="icon"
           aria-label={t('preview:zoom_in')}
-          disabled={!loaded || zoom >= 4}
+          disabled={!loaded || zoom >= maxZoom}
           onClick={() => changeZoom(zoom + 0.25)}
         >
           <Plus size={18} aria-hidden="true" />
