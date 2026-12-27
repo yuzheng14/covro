@@ -76,5 +76,12 @@
   "issue": "問題あり",
   "describe": "実際の状況",
   "routeAcceptance": "ユーザーに検証を依頼",
-  "requests": "対応待ち"
+  "requests": "対応待ち",
+  "responseVersions": "依頼 v{{request}} · 回答 v{{answer}}",
+  "awaitingHandler": "{{name}} · 引き受け待ち",
+  "pickedUp": "{{name}} · 引き受け済み",
+  "signedBy": "{{name}} · v{{version}} で引き受け済み",
+  "unsigned": "{{name}} · この版は未引き受け",
+  "feedbackHistory": "報告履歴",
+  "pendingFeedback": "報告の引き受け待ち"
 }

@@ -53,6 +53,13 @@ export function assignmentMessage(teamId: string, task: TeamTask): string {
     'Use the normal channels for permissions, secrets and approvals. A leader’s answer never grants user authorization.',
     'team_id: ' + teamId,
     'task_id: ' + task.id,
+    ...(decision && decision.handlerThreadId
+      ? [
+          'Verify latest_decision before accepting. Include decision_version: ' +
+            decision.version +
+            ' with in_progress.',
+        ]
+      : []),
     ...(decision ? [decisionLabel(decision) + ': ' + decision.answer] : []),
   ].join('\n');
   const details =

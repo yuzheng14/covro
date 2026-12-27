@@ -97,14 +97,24 @@ export function DecisionDialog({
       // A lost answer receipt must not start a session. A lost delivery receipt
       // must not invite the user to save a second answer or submit a second message.
       try {
+        const requestKey = crypto.randomUUID();
         const result = await onCommand({
           type: 'dispatchTask',
           teamId: team.id,
           taskId: task.id,
           expectedVersion: receipt.version,
-          requestKey: crypto.randomUUID(),
+          requestKey,
         });
-        onRecorded(result.dispatch?.status ?? 'checkDelivery');
+        if (!mounted.current) return;
+        const valid =
+          result.type === 'dispatchTask' &&
+          result.teamId === team.id &&
+          result.taskId === task.id &&
+          result.requestKey === requestKey &&
+          result.dispatch?.assigneeThreadId === task.assigneeThreadId &&
+          (result.dispatch.decisionVersion === undefined ||
+            result.dispatch.decisionVersion === receipt.version);
+        onRecorded(valid ? result.dispatch!.status : 'checkDelivery');
       } catch {
         onRecorded('checkDelivery');
       }

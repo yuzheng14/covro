@@ -418,7 +418,7 @@ the new task version. Check `dispatch.status` and `dispatch.accepted` in
 `list_team_tasks`. When `decision_pending` is set, the assignee checks
 `latest_decision`, including
 `answered_by` (`leader` or `user` when recorded), then confirms with
-`status: "in_progress"`. Saving a decision alone does not dispatch work.
+`status: "in_progress"`. For user feedback with `handler_thread_id`, include `decision_version` equal to the reviewed `latest_decision.version`, alongside the current task's `expected_version`. Corrections share `request_version` and get a new reply version. Only the assigned handler can confirm it. `accepted_version` records the confirming task version. Saving a decision alone does not dispatch work.
 
 ### What to publish
 
@@ -556,7 +556,7 @@ conversation history.
 
 需要人工验收时，负责人用 `set_team_waiting_audience` 转给用户，或在 `handle_team_inbox` 的 `forward` 中指定 `request_type: "acceptance"`，填写 `acceptance`，省略方案选项和摘要。例如 `{"steps":"在 Android Edge 中文输入，旋转并收起键盘。","expected":"底栏上方仍可看到最后一行。"}`。用户可反馈通过或描述异常，在 `latest_decision.outcome` 中分别记为 `passed` 或 `issue`。验收不授予权限，不关闭任务。方案选择使用 `request_type: "decision"`、选项和摘要，旧版未指定类型的问题继续使用决策表单。
 
-需把答复送回时，先确认任务仍由原成员经办。在明确要求交办的情况下，用新任务版本单独调用 `dispatch_team_task`，通过 `list_team_tasks` 分别核对 `dispatch.status` 和 `dispatch.accepted`。成员看到 `decision_pending` 后核对 `latest_decision`。记录了答复人时，`answered_by` 为 `leader` 或 `user`。经办成员再用 `status: "in_progress"` 确认接手。单独保存决定不会交办任务。
+需把答复送回时，先确认任务仍由原成员经办。在明确要求交办的情况下，用新任务版本单独调用 `dispatch_team_task`，通过 `list_team_tasks` 分别核对 `dispatch.status` 和 `dispatch.accepted`。成员看到 `decision_pending` 后核对 `latest_decision`。记录了答复人时，`answered_by` 为 `leader` 或 `user`。经办成员再用 `status: "in_progress"` 确认接手。用户答复带有 `handler_thread_id` 时，还须传入 `decision_version`，填写本人已核对的 `latest_decision.version`。任务版本仍填 `expected_version`。修改反馈沿用 `request_version`，生成新答复版本。只有该经办人能接手，`accepted_version` 记录确认时的任务版本。单独保存决定不会交办任务。
 
 ### 哪些内容适合发布
 

@@ -577,6 +577,7 @@ it('routes only a current, explicitly reviewed question and preserves who answer
     source,
     audience: 'user',
     requestType: 'decision',
+    requestVersion: 3,
     brief,
   });
   expect(phone.status().waitingCount).toBe(1);
@@ -725,4 +726,98 @@ it('defaults automatic review off, persists explicit opt-in per team and protect
   run(user, { ...team, autoReview: true, requestKey: 'second' });
   run(user, { ...change, requestKey: 'stop', autoReview: false, expectedVersion: 3 });
   expect(store.read(user).teams.map((t) => t.autoReview)).toEqual([false, true]);
+});
+
+it('fences late deliveries and pickup against the exact public reply and handler', () => {
+  const { run, read, patch, store, reopen } = setup();
+  const block = {
+    ...patch,
+    status: 'blocked',
+    waiting: {
+      kind: 'user',
+      audience: 'user',
+      reason: 'Retest',
+      requestType: 'acceptance',
+      acceptance: { steps: 'Rotate', expected: 'Visible' },
+    },
+  } as const;
+  run(lead, block);
+  store.execute(
+    lead,
+    { ...block, expectedVersion: 2, nextStep: 'progress', requestKey: 'progress' },
+    peers,
+    { turnId: 'progress-anchor' },
+  );
+  expect(read().waiting).toMatchObject({
+    requestVersion: 2,
+    source: { turnId: 'progress-anchor' },
+  });
+  const feedback = {
+    ...patch,
+    type: 'decideTask',
+    expectedVersion: 3,
+    requestKey: 'phone',
+    outcome: 'issue',
+    answer: 'Overlap',
+  } as const;
+  const phone = reopen();
+  phone.execute(user, feedback);
+  const dispatch = {
+    ...patch,
+    type: 'dispatchTask',
+    expectedVersion: 4,
+    requestKey: 'send',
+  } as const;
+  expect(store.reserveDispatch(lead, dispatch, peers).dispatch.decisionVersion).toBe(4);
+  expect(() =>
+    run(user, { ...feedback, expectedVersion: 5, requestKey: 'duplicate' }),
+  ).toThrowError(error('TEAM_DECISION_EXPIRED'));
+  run(user, { ...feedback, expectedVersion: 5, answer: 'Clipped', requestKey: 'correction' });
+  expect(() => store.finishDispatch(lead, dispatch, peers, { status: 'delivered' })).toThrowError(
+    error('TEAM_DISPATCH_CONFLICT'),
+  );
+  const retry = { ...dispatch, expectedVersion: 6, requestKey: 'new-send' };
+  store.reserveDispatch(lead, retry, peers);
+  store.finishDispatch(lead, retry, peers, { status: 'delivered' });
+  expect(read()).toMatchObject({
+    decisionPending: true,
+    dispatch: { accepted: false, decisionVersion: 6 },
+  });
+  const confirm = {
+    ...patch,
+    expectedVersion: 8,
+    status: 'in_progress',
+    requestKey: 'take',
+  } as const;
+  expect(() => run(member, confirm)).toThrowError(error('TEAM_TASK_ACCEPTANCE'));
+  expect(() => run(member, { ...confirm, decisionVersion: 4 })).toThrowError(stale);
+  const accept = { ...confirm, decisionVersion: 6 };
+  expect(() => run(lead, accept)).toThrowError(error('TEAM_TASK_ACCEPTANCE'));
+  run(member, accept);
+  expect(phone.execute(member, accept, peers).replayed).toBe(true);
+  expect(read().decisions).toMatchObject([
+    { version: 4, requestVersion: 2, handlerThreadId: 'a' },
+    { version: 6, requestVersion: 2, handlerThreadId: 'a', acceptedVersion: 9 },
+  ]);
+  expect(read().decisions?.[0]).not.toHaveProperty('acceptedVersion');
+  expect(store.read(user, 'lead').teams[0]!.tasks).toEqual([]);
+  run(lead, { ...block, expectedVersion: 9, requestKey: 'again' });
+  run(user, { ...feedback, expectedVersion: 10, requestKey: 'second' });
+  expect(() => run(member, { ...accept, expectedVersion: 11, requestKey: 'old' })).toThrowError(
+    stale,
+  );
+  run(lead, { ...patch, expectedVersion: 11, requestKey: 'reassign', assigneeThreadId: 'b' });
+  expect(() =>
+    run(
+      { kind: 'agent', threadId: 'b' },
+      { ...accept, decisionVersion: 11, expectedVersion: 12, requestKey: 'wrong-owner' },
+    ),
+  ).toThrowError(error('TEAM_DECISION_EXPIRED'));
+  expect(read().decisions?.at(-1)).toMatchObject({
+    version: 11,
+    requestVersion: 10,
+    handlerThreadId: 'a',
+  });
+  expect(read().decisions?.at(-1)).not.toHaveProperty('acceptedVersion');
+  expect(read().decisionPending).toBeUndefined();
 });

@@ -5,7 +5,7 @@ import { Button } from '../components/ui/button';
 import { canOpen, label, memberName, type TeamBoardProps } from './board';
 import { TaskState } from './TaskTree';
 import { TaskDispatch } from './TaskDispatch';
-import { TaskDecision, DecisionNotice } from './TaskDecision';
+import { TaskDecision, DecisionNotice, FeedbackHandler } from './TaskDecision';
 import type { DecisionOutcome } from './DecisionDialog';
 import { TaskEvidence, TaskPlan } from './TaskPlan';
 import { TaskInbox } from './TaskInbox';
@@ -53,6 +53,7 @@ export function TaskDetail({
   const link = taskLink(team, task, task.waiting?.kind === 'user');
   const active = task.status !== 'done' && task.status !== 'cancelled';
   const decision = isUserWaiting(task.waiting);
+  const feedback = task.decisions?.at(-1);
   const [outcome, setOutcome] = useState<DecisionOutcome>();
   const showProgress = active && (task.waiting?.kind !== 'user' || decision);
   const discussion = (task.waiting?.kind === 'user' || !!task.decisions?.length) && (
@@ -112,6 +113,13 @@ export function TaskDetail({
         <div className="tb-block">{label('deferDate', { date: task.deferredUntil })}</div>
       )}
       {decision && discussion}
+      {!decision &&
+        active &&
+        feedback?.audience === 'user' &&
+        feedback.handlerThreadId === task.assigneeThreadId &&
+        (task.decisionPending || (task.status === 'in_progress' && feedback.acceptedVersion)) && (
+          <FeedbackHandler team={team} task={task} decision={feedback} />
+        )}
       {active && !!task.dependencies?.length && (
         <TaskPlan blockers team={team} task={task} tasks={tasks} locate={locate} />
       )}

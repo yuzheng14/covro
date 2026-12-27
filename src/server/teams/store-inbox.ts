@@ -180,6 +180,7 @@ function resolveQuestion(
         ...waiting,
         audience: 'user',
         brief: resolution.brief,
+        requestVersion: task.version + 1,
         requestType: resolution.requestType ?? 'decision',
         acceptance: resolution.acceptance,
         options: resolution.options,

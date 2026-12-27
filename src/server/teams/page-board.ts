@@ -133,8 +133,12 @@ export function boardPage(
     }
   const filter = input.kind === 'flat' ? input.filter : undefined;
   const tasks = taskRows(tx, ids, filter === 'all' ? 'edit' : 'preview');
-  if (filter === 'history') decisions(tx, tasks, 'user');
-  else if (
+  if (filter === 'history') {
+    decisions(tx, tasks, 'user');
+    // A newer internal response must never make the last public answer editable again.
+    for (const task of tasks.values())
+      if (!get(task.id).row.latestUser) delete task.decisionPending;
+  } else if (
     filter &&
     ['pendingChanges', 'checks', 'ready', 'active', 'deferred', 'urgent'].includes(filter)
   )

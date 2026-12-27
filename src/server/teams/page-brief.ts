@@ -83,6 +83,7 @@ function briefTasks(
       ...(dispatch && { dispatch: { ...dispatch, operationId: '' } }),
     };
     if (answers.has(row.id)) tasks.set(row.id, task);
+    else if (task.dispatch) delete task.dispatch.decisionVersion;
     byId.get(teamId)!.tasks.push(task);
   }
   decisions(tx, tasks, 'latestUser');

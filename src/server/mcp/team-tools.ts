@@ -159,6 +159,11 @@ const updateInput = z.strictObject(
     title: title.optional(),
     assignee_thread_id: id.nullable().optional(),
     status: teamTaskStatusSchema.optional(),
+    decision_version: version
+      .optional()
+      .describe(
+        'For in_progress confirming pending user feedback, use the exact latest_decision.version you reviewed.',
+      ),
     next_step: nextStep.optional(),
     waiting: z
       .strictObject(
@@ -363,6 +368,7 @@ function command(
         title,
         assigneeThreadId: assignee_thread_id,
         status,
+        decisionVersion: call.input.decision_version,
         parentTaskId: call.input.parent_task_id,
         deliverable: call.input.deliverable,
         deferredUntil: call.input.deferred_until,
@@ -449,6 +455,7 @@ function dispatch(value: TeamDispatch | undefined) {
       assignee_thread_id: value.assigneeThreadId,
       status: value.status,
       accepted: value.accepted,
+      decision_version: value.decisionVersion,
     }
   );
 }
@@ -496,6 +503,9 @@ function taskDetails(task: TeamTask) {
     decision_pending: task.decisionPending,
     latest_decision: decision && {
       version: decision.version,
+      request_version: decision.requestVersion,
+      handler_thread_id: decision.handlerThreadId,
+      accepted_version: decision.acceptedVersion,
       question: decision.question,
       request_type: decision.requestType,
       acceptance: decision.acceptance,
@@ -568,6 +578,7 @@ function list(snapshot: ManagedPage, input: z.infer<typeof listInput>, threadId:
           target: task.waiting.target,
           reason: task.waiting.reason,
           request_type: task.waiting.requestType,
+          request_version: task.waiting.requestVersion,
           acceptance: task.waiting.acceptance,
           brief: questionBrief(task.waiting.brief),
           options: task.waiting.options,
@@ -603,7 +614,7 @@ function rejectionMessage(code: string) {
     case 'TEAM_DISPATCH_CONFLICT':
       return 'Check the current assignee, task status and existing dispatch in list_team_tasks. Do not resend automatically.';
     case 'TEAM_TASK_ACCEPTANCE':
-      return 'Only the assignee can take this handoff with in_progress.';
+      return 'Only the assignee can take this handoff with in_progress. Check latest_decision and include decision_version for pending user feedback.';
     case 'TEAM_TASK_CHILDREN':
       return 'Resolve open subtasks before closing their parent.';
     case 'TEAM_TASK_CYCLE':
@@ -711,7 +722,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'Take your own assignment or confirm a decision with in_progress. Record progress, commit IDs and test notes in next_step. Add verified evidence here. For questions on work you have taken, use blocked with waiting.kind user. Include context, options, impact and a recommendation for leader review. Keep permissions and secrets in their original channels. Clear resolved waits with a new status and waiting null. Only leaders can edit titles, assignees, parents, deliverables or prerequisites. Avoid separate progress messages. Use submit_team_request for independent questions and coordination, and send_session_message only for urgent direct contact.',
+        'Take your own assignment with in_progress. For pending user feedback, verify latest_decision and include its version as decision_version. Record progress, commit IDs and test notes in next_step. Add verified evidence here. For questions on work you have taken, use blocked with waiting.kind user. Include context, options, impact and a recommendation for leader review. Keep permissions and secrets in their original channels. Clear resolved waits with a new status and waiting null. Only leaders can edit titles, assignees, parents, deliverables or prerequisites. Avoid separate progress messages. Use submit_team_request for independent questions and coordination, and send_session_message only for urgent direct contact.',
       inputSchema: updateInput,
       annotations: write,
     },

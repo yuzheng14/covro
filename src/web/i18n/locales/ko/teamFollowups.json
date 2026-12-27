@@ -76,5 +76,12 @@
   "issue": "문제 발견",
   "describe": "발생한 문제",
   "routeAcceptance": "사용자에게 검증 요청",
-  "requests": "응답 대기"
+  "requests": "응답 대기",
+  "responseVersions": "요청 v{{request}} · 답변 v{{answer}}",
+  "awaitingHandler": "{{name}} · 인수 대기",
+  "pickedUp": "{{name}} · 인수함",
+  "signedBy": "{{name}} · v{{version}}에서 인수함",
+  "unsigned": "{{name}} · 이 버전은 인수하지 않음",
+  "feedbackHistory": "피드백 기록",
+  "pendingFeedback": "피드백 인수 대기"
 }

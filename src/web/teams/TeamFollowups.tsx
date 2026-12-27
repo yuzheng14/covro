@@ -142,6 +142,11 @@ function Followups({
         ? currentQuestion(row.task)
         : undefined;
     const { task, active, missing } = row;
+    const change = question && (
+      <Button variant="secondary" size="sm" onClick={() => setAnswering(task)}>
+        {responseLabel(question)}
+      </Button>
+    );
     const source = (!row.internal && task.waiting?.source) || task.source;
     const role = team.memberRoles?.find((r) => r.threadId === task.assigneeThreadId);
     return (
@@ -149,12 +154,14 @@ function Followups({
         {path && <div className="tf-path">{path}</div>}
         <div className="tf-line">
           <strong>{task.title}</strong>
-          {task.assigneeThreadId && (
-            <span>
-              {memberName(team, task.assigneeThreadId)}
-              {role && row.ownerAvailable && ' · ' + role.role}
-            </span>
-          )}
+          {task.assigneeThreadId &&
+            !(embedded && row.decisions.at(-1)?.handlerThreadId && !role) && (
+              <span>
+                {memberName(team, task.assigneeThreadId)}
+                {role && row.ownerAvailable && ' · ' + role.role}
+              </span>
+            )}
+          {embedded && change}
         </div>
         {!embedded && <Reasons row={row} />}
         {!row.internal &&
@@ -216,11 +223,7 @@ function Followups({
                 {t(row.deferred ? 'teamFollowups:manage' : 'teamFollowups:defer')}
               </Button>
             )}
-            {question && (
-              <Button variant="secondary" size="sm" onClick={() => setAnswering(task)}>
-                {responseLabel(question)}
-              </Button>
-            )}
+            {!embedded && change}
           </div>
         </div>
       </article>
@@ -256,9 +259,12 @@ function Followups({
               >
                 {key === 'checks' && <ListChecks size={16} aria-hidden />}
                 {t(
-                  key === 'questions' && embedded
-                    ? 'teamFollowups:requests'
-                    : 'teamFollowups:' + key,
+                  key === 'pendingChanges' &&
+                    data.pendingChanges.some((row) => row.decisions.at(-1)?.acceptance)
+                    ? 'teamFollowups:pendingFeedback'
+                    : key === 'questions' && embedded
+                      ? 'teamFollowups:requests'
+                      : 'teamFollowups:' + key,
                 )}{' '}
                 {count > 0 && <span>{formatNumber(count)}</span>}
                 {embedded && <ChevronDown size={14} aria-hidden />}
@@ -307,7 +313,7 @@ function Followups({
           )}
           {[...roots.values()].map(({ root, entries }) => {
             const items = entries.map(renderEntry);
-            if (roots.size === 1) return items;
+            if (embedded || roots.size === 1) return items;
             return (
               (listingQuestions && items) || (
                 <details className="tf-root" key={root.id}>
@@ -365,7 +371,9 @@ function Reasons({ row }: { row: Followup }) {
           <span>{t('teamFollowups:' + task.dispatch.status)}</span>
         )}
         {row.missingResult && <span>{t('teamFollowups:missingResult')}</span>}
-        {row.pending && <span>{t('teamFollowups:pickup')}</span>}
+        {row.pending && !row.decisions.at(-1)?.handlerThreadId && (
+          <span>{t('teamFollowups:pickup')}</span>
+        )}
         {!!task.openChildCount && (
           <span>{t('teamFollowups:children', { n: task.openChildCount })}</span>
         )}

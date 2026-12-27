@@ -76,5 +76,12 @@
   "issue": "发现异常",
   "describe": "异常现象",
   "routeAcceptance": "交给用户验收",
-  "requests": "等你处理"
+  "requests": "等你处理",
+  "responseVersions": "请求 v{{request}} · 答复 v{{answer}}",
+  "awaitingHandler": "{{name}} · 待接手",
+  "pickedUp": "{{name}} · 已接手",
+  "signedBy": "{{name}} · 已接手（v{{version}}）",
+  "unsigned": "{{name}} · 此版本未接手",
+  "feedbackHistory": "反馈记录",
+  "pendingFeedback": "反馈待接手"
 }

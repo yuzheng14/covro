@@ -76,5 +76,12 @@
   "issue": "Found an issue",
   "describe": "What happened?",
   "routeAcceptance": "Request verification",
-  "requests": "Needs your input"
+  "requests": "Needs your input",
+  "responseVersions": "Request v{{request}} · Reply v{{answer}}",
+  "awaitingHandler": "{{name}} · Awaiting pickup",
+  "pickedUp": "{{name}} · Accepted",
+  "signedBy": "{{name}} · Accepted at v{{version}}",
+  "unsigned": "{{name}} · This version was not accepted",
+  "feedbackHistory": "Feedback history",
+  "pendingFeedback": "Feedback awaiting pickup"
 }
