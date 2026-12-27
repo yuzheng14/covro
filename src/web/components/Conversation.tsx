@@ -404,6 +404,7 @@ interface ConversationProps {
     onLoadOlder: () => void;
     opening: boolean;
     openingError?: string;
+    waitingForNetwork?: boolean;
     onRetryOpen: () => void;
   };
   emptyState?: React.ReactNode;
@@ -699,11 +700,13 @@ function ConversationContent({
       {history?.cached && (
         <div className="history-cache-notice" role="status">
           <span>
-            {history.syncError
-              ? t('conversation:showing_local_cache_sync_failed_some_history_may')
-              : t('conversation:showing_local_cache_checking_latest_messages_and_task')}
+            {history.waitingForNetwork
+              ? t('conversation:reading_cache')
+              : history.syncError || history.error
+                ? t('conversation:showing_local_cache_sync_failed_some_history_may')
+                : t('conversation:showing_local_cache_checking_latest_messages_and_task')}
           </span>
-          {history.syncError && (
+          {!history.waitingForNetwork && history.syncError && (
             <Button variant="ghost" size="sm" onClick={history.onRetryOpen}>
               {t('conversation:resynchronize')}
             </Button>
@@ -766,21 +769,25 @@ function ConversationContent({
                 aria-live="polite"
                 aria-busy={history?.loading}
               >
-                <span>
-                  {displayMessage(history?.error) ??
-                    (history?.loading
-                      ? t('conversation:loading_earlier_messages')
-                      : t('conversation:scroll_up_to_load_earlier_messages'))}
-                </span>
+                {history?.error && (
+                  <span className="history-page-error">{displayMessage(history.error)}</span>
+                )}
                 <Button
-                  variant="ghost"
+                  variant={history?.error ? 'secondary' : 'ghost'}
                   size="sm"
                   disabled={history?.loading}
                   onClick={() => history?.onLoadOlder()}
                 >
-                  {history?.error
-                    ? t('conversation:retry_loading')
-                    : t('conversation:load_earlier_messages')}
+                  {history?.loading ? (
+                    t('conversation:loading_earlier_messages')
+                  ) : history?.error ? (
+                    <>
+                      <Icon name="refresh" size={15} />
+                      {t('conversation:retry_loading')}
+                    </>
+                  ) : (
+                    t('conversation:load_earlier_messages')
+                  )}
                 </Button>
                 {history?.error && history.cached && thread?.history?.olderCursor && (
                   <Button
@@ -805,17 +812,27 @@ function ConversationContent({
             {submissionsAfter(null)}
             {history?.opening && !thread?.turns.length ? (
               <div className="history-opening" role={history.openingError ? 'alert' : 'status'}>
-                <p>{displayMessage(history.openingError) ?? t('common:loading_session')}</p>
                 {history.openingError ? (
-                  <Button variant="secondary" onClick={history.onRetryOpen}>
-                    {t('conversation:retry_reading')}
-                  </Button>
+                  <>
+                    <div className="history-opening-title">
+                      <Icon name="alert" size={20} />
+                      {t('errors:failed_to_load_session_details')}
+                    </div>
+                    <p>{displayMessage(history.openingError)}</p>
+                    <Button variant="secondary" onClick={history.onRetryOpen}>
+                      <Icon name="refresh" size={16} />
+                      {t('conversation:retry_reading')}
+                    </Button>
+                  </>
                 ) : (
-                  <div className="history-skeleton" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </div>
+                  <>
+                    {!history.waitingForNetwork && <p>{t('common:loading_session')}</p>}
+                    <div className="history-skeleton" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                  </>
                 )}
               </div>
             ) : !thread?.turns.length && !unbound.length ? (

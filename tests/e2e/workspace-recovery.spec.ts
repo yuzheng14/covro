@@ -179,9 +179,11 @@ test('a deep link remains retryable offline and after a silent subscription', as
   await expect(retry).toBeVisible();
   await context.setOffline(true);
   await expect(page.locator('.connection-banner')).toContainText('当前离线');
-  await retry.click();
   await expect(opening).toHaveAttribute('role', 'status');
-  await expect(retry).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+  const reconnect = page.locator('.connection-banner button');
+  await reconnect.click();
+  await expect(reconnect).toBeEnabled();
   expect(sockets).toBe(1);
   await context.setOffline(false);
   await expect.poll(() => attempts).toBe(2);

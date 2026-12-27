@@ -577,12 +577,9 @@ export function App() {
       ? workspace.threadReadFailure?.message
       : undefined;
   const openingError =
-    workspace.authRequired || workspace.retrying
+    workspace.authRequired || workspace.retrying || waitingForNetwork
       ? undefined
-      : waitingForNetwork
-        ? t('errors:READ_FAILED')
-        : (selectedReadError ??
-          (workspace.connection === 'disconnected' ? t('workspace:load_failed') : undefined));
+      : selectedReadError;
   const loopControlsDisabled = (id: string) =>
     offline || workspace.authRequired || busyFor('loop', id);
   const runLoop = (id: string, path: string, input: object) =>
@@ -1586,7 +1583,8 @@ export function App() {
               cached: history.cached,
               cacheExhausted: history.cacheExhausted,
               onLoadCachedOlder: history.loadCachedOlder,
-              syncError: !thread ? openingError : history.error,
+              syncError: !thread ? openingError : undefined,
+              waitingForNetwork,
               loading: history.loading,
               error: history.error,
               onLoadOlder: history.loadOlder,
@@ -1595,7 +1593,7 @@ export function App() {
               onRetryOpen: () => {
                 if (workspace.authRequired || workspace.retrying) return;
                 if (history.error && !waitingForNetwork) void history.loadOlder();
-                workspace.retryConnection();
+                if (!thread || !history.error) workspace.retryConnection();
               },
             }}
             readingEnabled={
