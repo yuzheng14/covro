@@ -1,3 +1,4 @@
+import { TeamPages } from './store-pages.js';
 import { eq } from 'drizzle-orm';
 import { errorFields } from '../../logging/fields.js';
 import { nullLogger, type Logger } from '../../logging/logger.js';
@@ -48,6 +49,8 @@ export interface TeamDispatchRepository {
 }
 
 export interface TeamRepository extends TeamDispatchRepository {
+  readonly pages: TeamPages;
+  version(): number;
   status(threadId?: string): TeamsStatus;
   /** Stored identities only. Fill titles and availability from the live directory. */
   read(actor: TeamActor, leaderThreadId?: string): TeamsSnapshot;
@@ -82,12 +85,17 @@ function actorKey(actor: TeamActor) {
 
 export class TeamsStore implements TeamRepository {
   private readonly logger: Logger;
+  readonly pages: TeamPages;
+  version() {
+    return this.db.transaction((tx) => state(tx).version);
+  }
 
   constructor(
     private readonly db: AppDatabase,
     logger: Logger = nullLogger,
     private readonly onReview?: (job: ReviewJob) => void,
   ) {
+    this.pages = new TeamPages(db);
     this.logger = logger.child({ component: 'teams_store' });
   }
 

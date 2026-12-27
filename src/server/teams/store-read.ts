@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
+import { type SQL, and, count, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { isUserWaiting } from '../../shared/teams.js';
 import { AppError } from '../../shared/errors.js';
 import type {
@@ -86,6 +86,47 @@ export function disabled(): never {
   throw new AppError('TEAMS_DISABLED', 'Teams is disabled.', 403);
 }
 
+export function rosterRows(tx: AppTransaction, visible?: SQL, agent?: string, brief = false) {
+  const byId = new Map<string, Team>();
+  for (const row of tx
+    .select()
+    .from(teams)
+    .where(visible)
+    .orderBy(sql`rowid`)
+    .all()) {
+    const team: Team = { ...row, members: [], tasks: [], results: [] };
+    byId.set(row.id, team);
+  }
+  if (!byId.size) return byId;
+  const roster =
+    agent === undefined
+      ? undefined
+      : or(eq(teams.leaderThreadId, agent), eq(teamMembers.threadId, agent));
+  for (const { member } of tx
+    .select({ member: teamMembers })
+    .from(teamMembers)
+    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+    .where(and(visible, roster))
+    .orderBy(sql`${teamMembers}.rowid`)
+    .all()) {
+    const team = byId.get(member.teamId)!;
+    if (!brief && member.role)
+      (team.memberRoles ??= []).push({
+        threadId: member.threadId,
+        role: member.role,
+        ...(member.responsibility && { responsibility: member.responsibility }),
+      });
+    team.members.push({
+      threadId: member.threadId,
+      projectId: member.projectId,
+      title: '',
+      available: false,
+    });
+  }
+
+  return byId;
+}
+
 export function snapshot(
   tx: AppTransaction,
   actor: TeamActor,
@@ -111,44 +152,9 @@ export function snapshot(
             .from(teamMembers)
             .where(eq(teamMembers.threadId, agent)),
         );
-  const byId = new Map<string, Team>();
-  for (const row of tx
-    .select()
-    .from(teams)
-    .where(visible)
-    .orderBy(sql`rowid`)
-    .all()) {
-    const team: Team = { ...row, members: [], tasks: [], results: [] };
-    byId.set(row.id, team);
-    view.teams.push(team);
-  }
+  const byId = rosterRows(tx, visible, agent);
+  view.teams = [...byId.values()];
   if (!byId.size) return view;
-  const roster =
-    agent === undefined
-      ? undefined
-      : or(eq(teams.leaderThreadId, agent), eq(teamMembers.threadId, agent));
-  for (const { member } of tx
-    .select({ member: teamMembers })
-    .from(teamMembers)
-    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
-    .where(and(visible, roster))
-    .orderBy(sql`${teamMembers}.rowid`)
-    .all()) {
-    const team = byId.get(member.teamId)!;
-    if (member.role)
-      (team.memberRoles ??= []).push({
-        threadId: member.threadId,
-        role: member.role,
-        ...(member.responsibility && { responsibility: member.responsibility }),
-      });
-    team.members.push({
-      threadId: member.threadId,
-      projectId: member.projectId,
-      title: '',
-      available: false,
-    });
-  }
-
   const assigned =
     agent === undefined
       ? undefined

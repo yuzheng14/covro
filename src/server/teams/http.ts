@@ -1,3 +1,4 @@
+import { overviewInput, pageInput } from './page-input.js';
 import { Hono } from 'hono';
 import { withLogContext } from '../../logging/context.js';
 import { AppError } from '../../shared/errors.js';
@@ -47,6 +48,22 @@ export function teamRoutes(
     return id;
   };
   routes.get('/status', (c) => c.json(teams.status(leader(c.req.query('leaderThreadId')))));
+  routes.get('/overview', async (c) => {
+    const user = c.get('teamUser');
+    const page = await teams.browserPage(
+      user,
+      { kind: 'overview', ...overviewInput.parse(c.req.query()) },
+      approvals,
+    );
+    user.assertCurrent();
+    return c.json(page);
+  });
+  routes.post('/page', async (c) => {
+    const user = c.get('teamUser');
+    const page = await teams.browserPage(user, pageInput.parse(await c.req.json()), approvals);
+    user.assertCurrent();
+    return c.json(page);
+  });
   routes.get('/', async (c) => {
     const user = c.get('teamUser');
     const threadId = leader(c.req.query('leaderThreadId'));

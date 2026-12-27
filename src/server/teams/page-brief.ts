@@ -1,0 +1,154 @@
+import { and, desc, eq, sql, inArray, lt, count } from 'drizzle-orm';
+import type { Team, TeamTask, TeamResultRevision } from '../../shared/teams.js';
+import type { TeamPageRequest, TeamPageData } from '../../shared/team-pages.js';
+import type { ApprovalReference } from '../../shared/types.js';
+import type { AppTransaction } from '../db/index.js';
+import { teamTasks as t, teamResults as r, teamResultRevisions as v } from '../db/schema.js';
+import { pageWindow, missing } from './page-window.js';
+import { previews, keys, decisions } from './page-rows.js';
+
+const publicWait = sql`t.status='blocked' AND json_extract(t.waiting,'$.kind')='user' AND json_extract(t.waiting,'$.audience')='user'`;
+const pending = sql`t.status='assigned' AND t.decision_pending AND
+ (SELECT json_extract(d.body,'$.audience')='user' FROM team_decisions d WHERE d.task_id=t.id ORDER BY version DESC LIMIT 1)`;
+const publicCard = sql`SELECT r.id,r.task_id,r.version>r.read_version fresh,r.rowid rank FROM team_results r
+ JOIN team_result_revisions v ON v.result_id=r.id AND v.version=r.version WHERE v.audience='user'`;
+
+// Only a unique delivery on a task already visible to this brief can
+// supply a label. Never pull an internal wait, task plan or prior answer.
+function matching(tx: AppTransaction, teamIds: string[], refs: ApprovalReference[]) {
+  if (!refs.length) return [];
+  return tx
+    .all<{ id: string }>(
+      sql`SELECT t.id FROM team_tasks t
+ WHERE t.team_id IN ${keys(teamIds)} AND json_extract(t.dispatch,'$.status')='delivered'
+ AND json_extract(t.dispatch,'$.assigneeThreadId')=t.assignee_thread_id
+ AND (t.assignee_thread_id,json_extract(t.dispatch,'$.turnId')) IN
+ (SELECT json_extract(value,'$.threadId'), json_extract(value,'$.turnId') FROM json_each(${JSON.stringify(refs)}))
+ AND ((${publicWait}) OR (${pending}) OR t.id IN (SELECT task_id FROM (${publicCard})))
+ GROUP BY t.assignee_thread_id,json_extract(t.dispatch,'$.turnId') HAVING count(*)=1`,
+    )
+    .map((row) => row.id);
+}
+
+export function briefPage(
+  tx: AppTransaction,
+  teams: Team[],
+  input: TeamPageRequest<'brief'>,
+  version: number,
+  approvals: ApprovalReference[],
+): TeamPageData['brief'] {
+  const byId = new Map(teams.map((team) => [team.id, team]));
+  const ids = [...byId.keys()];
+  const scope = keys(ids);
+  const { offset, limit, next } = pageWindow(input, ['brief', version, input.leaderThreadId]);
+  const entries = sql`
+ SELECT t.id,t.team_id teamId,CASE WHEN t.status='blocked' THEN 0 ELSE 1 END priority,t.rowid rank
+ FROM team_tasks t WHERE t.team_id IN ${scope} AND ((${publicWait}) OR (${pending}))
+ UNION ALL
+ SELECT c.id,t.team_id,CASE WHEN c.fresh THEN 2 ELSE 3 END,-c.rank
+ FROM (${publicCard}) c JOIN team_tasks t ON t.id=c.task_id WHERE t.team_id IN ${scope}`;
+  const total = tx.get<{ n: number }>(sql`SELECT count(*) n FROM (${entries})`)!.n;
+  const page = tx.all<{ id: string; teamId: string; priority: number }>(
+    sql`SELECT * FROM (${entries}) ORDER BY priority, rank LIMIT ${limit} OFFSET ${offset}`,
+  );
+  const questions = new Set(page.filter((e) => e.priority === 0).map((e) => e.id));
+  const answers = new Set(page.filter((e) => e.priority === 1).map((e) => e.id));
+  const labels = new Set(matching(tx, ids, approvals));
+  const tasks = new Map<string, TeamTask>();
+  for (const { teamId, waiting, dispatch, ...row } of tx
+    .select({
+      teamId: t.teamId,
+      id: t.id,
+      title: t.title,
+      source: t.source,
+      version: t.version,
+      status: t.status,
+      assigneeThreadId: t.assigneeThreadId,
+      waiting: sql`CASE WHEN ${t.id} IN ${keys(questions)} THEN ${t.waiting} END`.mapWith(
+        t.waiting,
+      ),
+      dispatch: sql`CASE WHEN ${t.id} IN ${keys(labels)} THEN ${t.dispatch} END`.mapWith(
+        t.dispatch,
+      ),
+    })
+    .from(t)
+    .where(inArray(t.id, keys(new Set([...questions, ...answers, ...labels]))))
+    .orderBy(sql`rowid`)
+    .all()) {
+    const task: TeamTask = {
+      ...row,
+      waiting,
+      nextStep: '',
+      ...(answers.has(row.id) && { decisionPending: true }),
+      ...(dispatch && { dispatch: { ...dispatch, operationId: '' } }),
+    };
+    if (answers.has(row.id)) tasks.set(row.id, task);
+    byId.get(teamId)!.tasks.push(task);
+  }
+  decisions(tx, tasks, 'latestUser');
+  const cards = previews(
+    tx,
+    page.filter((e) => e.priority >= 2).map((e) => e.id),
+  );
+  for (const e of page)
+    if (e.priority >= 2)
+      byId.get(e.teamId)!.results.push({ ...cards.get(e.id)!, summary: '', history: [] });
+  return { teams, approvals, total, nextCursor: next(offset + limit < total) };
+}
+
+export function resultPage(
+  tx: AppTransaction,
+  input: TeamPageRequest<'result' | 'history' | 'revision'>,
+): TeamPageData['result' | 'history' | 'revision'] {
+  const { teamId, resultId, leaderThreadId } = input;
+  const card =
+    tx
+      .select({ card: r })
+      .from(r)
+      .innerJoin(t, eq(t.id, r.taskId))
+      .innerJoin(v, and(eq(v.resultId, r.id), eq(v.version, r.version)))
+      .where(
+        and(
+          eq(t.teamId, teamId),
+          eq(r.id, resultId),
+          leaderThreadId ? eq(v.audience, 'user') : undefined,
+        ),
+      )
+      .get()?.card ?? missing();
+  const scope = and(eq(v.resultId, resultId), leaderThreadId ? eq(v.audience, 'user') : undefined);
+  const older = and(scope, lt(v.version, card.version));
+  function revision({ body, version, audience }: typeof v.$inferSelect): TeamResultRevision {
+    return { ...body, version, ...(audience && { audience }) };
+  }
+  function read(version: number) {
+    if (version > card.version) missing();
+    return revision(
+      tx
+        .select()
+        .from(v)
+        .where(and(scope, eq(v.version, version)))
+        .get() ?? missing(),
+    );
+  }
+  if (input.kind === 'revision') return { revision: read(input.resultVersion) };
+  const total = tx.select({ n: count() }).from(v).where(older).get()!.n;
+  if (input.kind === 'result')
+    return { result: { ...read(card.version), ...card, history: [] }, historyCount: total };
+  const { offset, limit, next } = pageWindow(input, [
+    'history',
+    teamId,
+    input.version,
+    resultId,
+    leaderThreadId,
+  ]);
+  const items = tx
+    .select()
+    .from(v)
+    .where(older)
+    .orderBy(desc(v.version))
+    .limit(limit)
+    .offset(offset)
+    .all()
+    .map(revision);
+  return { items, total, nextCursor: next(offset + limit < total) };
+}

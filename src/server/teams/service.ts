@@ -1,3 +1,6 @@
+import type { BrowserQuery } from './store-pages.js';
+import type { ApprovalReference } from '../../shared/types.js';
+import { changed } from './page-window.js';
 import { logContext, withLogContext } from '../../logging/context.js';
 import { errorFields } from '../../logging/fields.js';
 import { AppError } from '../../shared/errors.js';
@@ -26,10 +29,6 @@ import {
 
 function forbidden(): never {
   throw new AppError('TEAM_FORBIDDEN', 'Teams access denied.', 403);
-}
-
-function changed(): never {
-  throw new AppError('TEAM_VERSION_CONFLICT', 'Teams changed. Refresh and try again.', 409);
 }
 
 // Bound concurrent Codex lookups and file handles even for long revision histories.
@@ -102,11 +101,59 @@ export class TeamService {
     // The store scopes membership, tasks, revisions and counts before any lookups.
     if (leaderThreadId && actor.kind !== 'user') forbidden();
     const snapshot = this.store.read(actor, leaderThreadId);
+    return this.resolvePage(snapshot, actor, check, leaderThreadId);
+  }
+
+  async browserPage(
+    caller: Extract<Caller, { kind: 'user' }>,
+    q: BrowserQuery,
+    approvals: (members: ReadonlyMap<string, string | null>) => ApprovalReference[],
+  ) {
+    const { actor, check } = this.request(caller);
+    const scope = this.store.pages.roster(q);
+    const leader = 'leaderThreadId' in q ? q.leaderThreadId : undefined;
+    const { version, teams } = scope;
+    const directory = await this.directory(
+      new Set(teams.flatMap((t) => t.members.map((m) => m.threadId))),
+      check,
+    );
+    this.verifyPage(scope, actor, directory, leader);
+    const members = new Map<string, string | null>();
+    if (q.kind === 'brief')
+      for (const team of teams)
+        for (const m of team.members)
+          if (m.available && m.threadId !== leader) members.set(m.threadId, m.projectId);
+    const data = this.store.pages.read(q, teams, version, members.size ? approvals(members) : []);
+    // Reuse file and delivery checks for the selected bodies only. No
+    // background dispatch inspection, filesystem probes or reads on a list.
+    if ('task' in data) teams[0]!.tasks.push(data.task);
+    if ('result' in data) teams[0]!.results.push(data.result);
+    const revisions =
+      'revision' in data
+        ? [data.revision]
+        : q.kind === 'history' && 'items' in data
+          ? (data.items as TeamResultRevision[])
+          : [];
+    if ('task' in data || 'result' in data || revisions.length)
+      await this.resolvePage(scope, actor, check, leader, directory, revisions);
+    check();
+    if (this.store.version() !== version) changed();
+    return { ...data, version };
+  }
+
+  private async resolvePage<T extends TeamsSnapshot>(
+    snapshot: T,
+    actor: TeamActor,
+    check: () => void,
+    leaderThreadId?: string,
+    existing?: Map<string, TeamSession>,
+    revisions: TeamResultRevision[] = [],
+  ): Promise<T> {
     if (!snapshot.enabled) return snapshot;
     const ids = new Set(snapshot.teams.flatMap((team) => team.members.map((m) => m.threadId)));
     if (actor.kind === 'agent') ids.add(actor.threadId);
-    const directory = await this.directory(ids, check);
-    const files = await this.checkFiles(snapshot, actor, directory, check);
+    const directory = existing ?? (await this.directory(ids, check));
+    const files = await this.checkFiles(snapshot, actor, directory, check, revisions);
 
     const deliveries = new Map<TeamDispatch, TeamSession>();
     for (const team of snapshot.teams) {
@@ -126,18 +173,34 @@ export class TeamService {
     const observed = new Map<TeamDispatch, TeamDispatchOutcome>();
     await each(deliveries, async ([dispatch, session]) => {
       check();
-      if (this.status().version !== snapshot.version) changed();
+      if (this.store.version() !== snapshot.version) changed();
       observed.set(dispatch, await this.inspect(dispatch, session));
     });
 
     // The store's version covers membership, assignments, revisions and read state.
     // Do not return a formerly authorized snapshot if it changed during I/O.
     check();
-    if (this.status().version !== snapshot.version) changed();
-    for (const [id, session] of directory) if (!session.current()) directory.delete(id);
-    if (actor.kind === 'agent' && !directory.has(actor.threadId)) forbidden();
+    this.verifyPage(snapshot, actor, directory, leaderThreadId);
     for (const [dispatch, outcome] of observed)
       if (directory.has(dispatch.assigneeThreadId)) Object.assign(dispatch, outcome);
+    for (const [revision, valid] of files) {
+      if (!directory.has(revision.source.threadId) || !valid()) {
+        delete revision.filePath;
+        Object.assign(revision, { fileUnavailable: true });
+      }
+    }
+    return snapshot;
+  }
+
+  private verifyPage(
+    snapshot: TeamsSnapshot,
+    actor: TeamActor,
+    directory: Map<string, TeamSession>,
+    leaderThreadId?: string,
+  ) {
+    if (this.store.version() !== snapshot.version) changed();
+    for (const [id, session] of directory) if (!session.current()) directory.delete(id);
+    if (actor.kind === 'agent' && !directory.has(actor.threadId)) forbidden();
     for (const team of snapshot.teams) {
       team.members = team.members.map(({ threadId, projectId }) => {
         const live = directory.get(threadId)?.member;
@@ -145,12 +208,6 @@ export class TeamService {
         if (actor.kind === 'agent' && threadId === actor.threadId) forbidden();
         return { threadId, projectId, title: '', available: false };
       });
-    }
-    for (const [revision, valid] of files) {
-      if (!directory.has(revision.source.threadId) || !valid()) {
-        delete revision.filePath;
-        Object.assign(revision, { fileUnavailable: true });
-      }
     }
     if (
       leaderThreadId &&
@@ -161,7 +218,6 @@ export class TeamService {
       )
     )
       forbidden();
-    return snapshot;
   }
 
   private async checkFiles(
@@ -169,20 +225,22 @@ export class TeamService {
     actor: TeamActor,
     directory: Map<string, TeamSession>,
     check: () => void,
+    revisions: TeamResultRevision[],
   ) {
     const files = new Map<TeamResultRevision, TeamSession | undefined>();
     for (const team of snapshot.teams) {
-      for (const result of team.results) {
-        for (const revision of [result, ...result.history]) {
-          if (!revision.filePath) continue;
-          const { threadId, projectId } = revision.source;
-          const source = directory.get(threadId);
-          const allowed =
-            (actor.kind === 'user' || actor.threadId === threadId) &&
-            source?.member.projectId === projectId &&
-            team.members.some((m) => m.threadId === threadId && m.projectId === projectId);
-          files.set(revision, allowed ? source : undefined);
-        }
+      for (const revision of [
+        ...revisions,
+        ...team.results.flatMap((result) => [result, ...result.history]),
+      ]) {
+        if (!revision.filePath) continue;
+        const { threadId, projectId } = revision.source;
+        const source = directory.get(threadId);
+        const allowed =
+          (actor.kind === 'user' || actor.threadId === threadId) &&
+          source?.member.projectId === projectId &&
+          team.members.some((m) => m.threadId === threadId && m.projectId === projectId);
+        files.set(revision, allowed ? source : undefined);
       }
     }
     const verified = new Map<TeamResultRevision, () => boolean>();
