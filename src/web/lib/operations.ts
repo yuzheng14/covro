@@ -20,6 +20,9 @@ function readMutation(kind: string, value?: ThreadMutation): ThreadMutation | un
 }
 
 export interface SavedOperation {
+  browserMessage?: boolean;
+  executionKnown?: boolean;
+  questionReply?: boolean;
   clientOperationId: string;
   kind: string;
   target: string;
@@ -140,6 +143,7 @@ export function readOperations(storage?: Pick<Storage, 'getItem'>): SavedOperati
           navigationSource,
           mutation,
           questionSkipIds,
+          questionReply,
           context,
         }) => ({
           clientOperationId,
@@ -149,6 +153,7 @@ export function readOperations(storage?: Pick<Storage, 'getItem'>): SavedOperati
           status: 'unknown',
           ...(readContext(context) ? { context: readContext(context) } : {}),
           ...(readMutation(kind, mutation) ? { mutation: readMutation(kind, mutation) } : {}),
+          ...(questionReply === true ? { questionReply: true } : {}),
           ...(readQuestionSkipIds(kind, questionSkipIds) ? { questionSkipIds } : {}),
           ...((kind === 'fork' || kind === 'create') && typeof projectId === 'string'
             ? { projectId, navigateToResult: navigateToResult === true }
@@ -175,30 +180,34 @@ export function saveOperations(operations: SavedOperation[], storage?: Pick<Stor
     (storage ?? localStorage).setItem(
       STORAGE_KEY,
       JSON.stringify(
-        operations.map(
-          ({
-            clientOperationId,
-            kind,
-            target,
-            createdAt,
-            projectId,
-            navigateToResult,
-            navigationSource,
-            mutation,
-            questionSkipIds,
-            context,
-          }) => ({
-            clientOperationId,
-            kind,
-            target,
-            createdAt,
-            ...(readContext(context) ? { context: readContext(context) } : {}),
-            ...(kind === 'fork' || kind === 'create' ? { projectId, navigateToResult } : {}),
-            ...(readMutation(kind, mutation) ? { mutation: readMutation(kind, mutation) } : {}),
-            ...(readQuestionSkipIds(kind, questionSkipIds) ? { questionSkipIds } : {}),
-            ...(kind === 'fork' && navigationSource ? { navigationSource } : {}),
-          }),
-        ),
+        operations
+          .filter((entry) => !entry.browserMessage || entry.operation)
+          .map(
+            ({
+              clientOperationId,
+              kind,
+              target,
+              createdAt,
+              projectId,
+              navigateToResult,
+              navigationSource,
+              mutation,
+              questionSkipIds,
+              questionReply,
+              context,
+            }) => ({
+              clientOperationId,
+              kind,
+              target,
+              createdAt,
+              ...(readContext(context) ? { context: readContext(context) } : {}),
+              ...(kind === 'fork' || kind === 'create' ? { projectId, navigateToResult } : {}),
+              ...(readMutation(kind, mutation) ? { mutation: readMutation(kind, mutation) } : {}),
+              ...(questionReply === true ? { questionReply: true } : {}),
+              ...(readQuestionSkipIds(kind, questionSkipIds) ? { questionSkipIds } : {}),
+              ...(kind === 'fork' && navigationSource ? { navigationSource } : {}),
+            }),
+          ),
       ),
     );
     return true;
@@ -234,4 +243,20 @@ export function blocksTarget(entry: SavedOperation, target: string) {
     !entry.operation?.execution?.ended &&
     ['accepted', 'dispatching', 'unknown'].includes(entry.status)
   );
+}
+
+/** A browser-only message identity says nothing about whether the gateway owns a turn.
+ * Keep the stricter lock for non-message operations, question answers and real execution. */
+export function blocksMessage(entry: SavedOperation, target: string) {
+  if (
+    entry.status === 'unknown' &&
+    !entry.operation &&
+    !entry.executionKnown &&
+    !entry.questionReply &&
+    (entry.kind === 'send' ||
+      entry.kind === 'steer' ||
+      (entry.kind === 'create' && entry.browserMessage))
+  )
+    return false;
+  return blocksTarget(entry, target);
 }
