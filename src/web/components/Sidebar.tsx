@@ -39,6 +39,7 @@ interface Props {
   selectedId?: string;
   selectedQuestionCount?: number;
   isUnread: (thread: ThreadSummary) => boolean;
+  onSetPinned: (threadId: string, pinned: boolean) => Promise<void>;
   onSetUnread: (thread: ThreadSummary, unread: boolean) => Promise<void>;
   onThread: (id: string, projectId: string) => void;
   onMore: (projectId: string, cursor: string) => void;
@@ -412,6 +413,7 @@ export function Sidebar(props: Props) {
                         }
                         selected={entry.id === props.selectedId}
                         unread={props.isUnread(entry)}
+                        onSetPinned={(pinned) => props.onSetPinned(entry.id, pinned)}
                         onSetUnread={(unread) => props.onSetUnread(entry, unread)}
                         offline={props.offline}
                         onArchive={() => props.onArchive(entry.id, !entry.archived)}

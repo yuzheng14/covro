@@ -137,6 +137,8 @@ for (const width of [1280, 390, 320]) {
     await expect(trigger).toBeFocused();
     await trigger.press('Enter');
     await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: '置顶', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
     await expect(fork).toBeFocused();
     await page.keyboard.press('Enter');
     if (width < 760) {

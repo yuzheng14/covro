@@ -2153,6 +2153,16 @@ export function useWorkspace() {
     projectThreads,
     entryMarkId,
     changeReadState,
+    setThreadPinned: async (threadId: string, pinned: boolean) => {
+      const accept = projectStore.current.guardSummaryResponse(threadId);
+      try {
+        const { summary, cursor } = await api.setThreadPinned(threadId, pinned);
+        if (accept(cursor)) updateSummary(summary, cursor);
+      } catch (problem) {
+        if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
+        throw problem;
+      }
+    },
     setThreadUnread: (thread: ThreadSummary, unread: boolean) =>
       changeReadState(
         thread.id,

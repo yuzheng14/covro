@@ -36,7 +36,12 @@ interface SummaryVersion {
 
 const empty = (): ProjectThreads => ({ data: [], nextCursor: null, loading: false });
 const sort = (threads: ThreadSummary[]) =>
-  threads.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.id.localeCompare(b.id));
+  threads.sort(
+    (a, b) =>
+      (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) ||
+      (b.updatedAt ?? 0) - (a.updatedAt ?? 0) ||
+      a.id.localeCompare(b.id),
+  );
 
 /** Independent overview state. Summaries never establish a conversation's replay cursor. */
 export class ProjectThreadsStore {
@@ -189,6 +194,7 @@ export class ProjectThreadsStore {
     for (const saved of rows) {
       const known = this.authoritative.get(saved.id);
       const row = known ?? saved;
+      if (previous.loaded && row.pinnedAt !== undefined) continue;
       if (scopeKey(row.projectId) !== projectId || !this.includes(row) || data.has(row.id))
         continue;
       data.set(row.id, row);
@@ -283,6 +289,14 @@ export class ProjectThreadsStore {
           if (mutation.target === entry.id) mutation.base = entry;
       }
     }
+    // The first active page includes pins even when their native page is much older.
+    // Discard stale promotions after a disconnected client missed an unpin or archive.
+    if (!read.append && !this.archived)
+      for (const row of previous.data)
+        if (row.pinnedAt !== undefined && !seen.has(row.id) && !newer(row.id)) {
+          data.delete(row.id);
+          unverified.delete(row.id);
+        }
     // A newly created or newly active conversation may be absent from an older first page.
     for (const entry of this.authoritative.values())
       if (scopeKey(entry.projectId) === read.projectId && this.includes(entry) && newer(entry.id)) {

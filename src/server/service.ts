@@ -116,6 +116,7 @@ import {
 } from './db/operations.js';
 import { EventHub } from './events.js';
 import { TurnUsageStore } from './db/turn-usage.js';
+import { ThreadPins } from './db/thread-pins.js';
 import { ThreadNotifications } from './db/thread-notifications.js';
 import { TurnCompletionReads } from './db/turn-completion-reads.js';
 import { Projection, isActive, isTerminal } from './projection.js';
@@ -238,6 +239,7 @@ export class GatewayService {
   readonly projection: Projection;
   private readonly store: OperationStore;
   private readonly turnUsage: TurnUsageStore;
+  private readonly threadPins: ThreadPins;
   private readonly threadNotifications: ThreadNotifications;
   private readonly turnCompletionReads: TurnCompletionReads;
   private readonly questionTracking: QuestionTrackingStore;
@@ -293,6 +295,7 @@ export class GatewayService {
     );
     this.sessionMessages = new SessionMessageStore(this.store.database);
     this.turnUsage = new TurnUsageStore(this.store.database);
+    this.threadPins = new ThreadPins(this.store.database);
     this.threadNotifications = new ThreadNotifications(this.store.database);
     this.turnCompletionReads = new TurnCompletionReads(this.store.database);
     this.questionTracking = new QuestionTrackingStore(
@@ -1375,6 +1378,26 @@ export class GatewayService {
     };
   }
 
+  private async indexedProjectThreads(projectId: string, ids: string[]) {
+    const cwd = this.projects.get(projectId).canonicalRoot;
+    const rows = new Map<string, ThreadView>();
+    // The native ID filter accepts up to 100 IDs. Never walk history to fill index misses.
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const batch = ids.slice(offset, offset + 100);
+      const page = await this.codex.listThreads(cwd, undefined, false, undefined, batch);
+      this.projects.get(projectId);
+      for (const row of page.data) {
+        // Older servers may ignore includedThreadIds.
+        if (!batch.includes(row.id) || row.archived) continue;
+        const link = this.store.getThreadLink(row.id);
+        if (link?.projectId !== projectId) continue;
+        this.workspaces.assertOwnership(projectId, row.cwd, row.id);
+        rows.set(row.id, row);
+      }
+    }
+    return rows;
+  }
+
   async listThreadSummaries(
     projectId: string | null,
     cursor?: string,
@@ -1382,12 +1405,91 @@ export class GatewayService {
   ): Promise<ThreadSummaryPage> {
     // The list can race with live updates. Browsers retain updates newer than this boundary.
     const boundary = this.events.cursor();
-    const page = await this.listThreads(projectId, cursor, archived);
+    const pins =
+      projectId !== null && !archived && cursor === undefined
+        ? [...this.threadPins.forProject(projectId).keys()]
+        : [];
+    const [page, indexed] = await Promise.all([
+      this.listThreads(projectId, cursor, archived),
+      projectId !== null && pins.length
+        ? this.indexedProjectThreads(projectId, pins).catch((error) => {
+            this.logger.warn('thread.pin_lookup_failed', {
+              count: pins.length,
+              ...errorFields(error),
+            });
+            return new Map<string, ThreadView>();
+          })
+        : undefined,
+    ]);
+    const rows = new Map(page.data.map((thread) => [thread.id, this.threadSummary(thread)]));
+    if (projectId !== null && indexed) {
+      this.projects.get(projectId);
+      for (const [id, row] of indexed) {
+        if (rows.has(id) || !this.threadPins.forProject(projectId).has(id)) continue;
+        const live = this.projection.get(id);
+        const thread: ThreadView = live ?? this.normalize(row, projectId);
+        if (!live) thread.hasMessages ??= true;
+        if (thread.projectId !== projectId || thread.archived || !this.historyVisible(thread))
+          continue;
+        this.workspaces.assertOwnership(projectId, thread.cwd, id);
+        rows.set(id, this.threadSummary(this.threadView(thread, false)));
+      }
+    }
+    // Keep native cursors stable through pin changes. The browser merges subsequent pages by ID.
     return {
-      data: page.data.map((thread) => this.threadSummary(thread)),
+      data: [...rows.values()].sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0)),
       nextCursor: page.nextCursor,
       cursor: boundary,
     };
+  }
+
+  async setThreadPinned(threadId: string, pinned: boolean): Promise<ThreadMutationResult> {
+    const { projectId } = this.sessionWorkspace(threadId);
+    if (projectId === null) throw new AppError('PROJECT_REQUIRED', 'Choose a project session', 400);
+    // A cold sidebar row needs only its indexed header. Never acquire a writer or load turns.
+    const archiveRevision = this.archiveRevisions.get(threadId);
+    const indexed = this.projection.get(threadId)
+      ? undefined
+      : (await this.indexedProjectThreads(projectId, [threadId])).get(threadId);
+    if (!this.accepting) throw new AppError('GATEWAY_STOPPING', 'Gateway is stopping', 503);
+    if (this.isInMaintenance()) throw this.maintenanceError();
+    if (archiveRevision !== this.archiveRevisions.get(threadId))
+      throw new AppError('THREAD_BUSY', 'Archive state changed. Refresh the session list.', 409);
+    const live = this.projection.get(threadId);
+    const thread = live ?? (indexed && this.normalize(indexed, projectId));
+    if (!thread || thread.projectId !== projectId)
+      throw new AppError('THREAD_NOT_FOUND', 'Session not found', 404);
+    this.workspaces.assertOwnership(projectId, thread.cwd, threadId);
+    this.ensureArchiveAvailable(thread);
+    if (thread.archived) throw new AppError('THREAD_ARCHIVED', 'Session is archived', 409);
+    if (!live) thread.hasMessages ??= true;
+    if (!this.historyVisible(thread))
+      throw new AppError('THREAD_NOT_FOUND', 'Session not found', 404);
+    const view = this.threadView(thread, false);
+    const changed = this.saveThreadPin(projectId, threadId, pinned);
+    const summary = this.threadSummary(view);
+    if (changed) this.publishThreadSummary(summary, true);
+    return { threadId, summary, cursor: this.events.cursor() };
+  }
+
+  private saveThreadPin(projectId: string, threadId: string, pinned: boolean, reason?: 'archived') {
+    try {
+      if (!this.threadPins.set(projectId, threadId, pinned)) return false;
+    } catch (error) {
+      if (reason === 'archived') {
+        // Never lose an upstream archive notification because preference cleanup failed.
+        this.logger.warn('thread.pin_cleanup_failed', { threadId, ...errorFields(error) });
+        return false;
+      }
+      this.logger.error('thread.pin_failed', { threadId, ...errorFields(error) });
+      throw new AppError('PIN_WRITE_FAILED', 'Could not save session pin', 500);
+    }
+    this.logger.info('thread.pin_changed', {
+      threadId,
+      state: pinned ? 'pinned' : 'unpinned',
+      reason,
+    });
+    return true;
   }
 
   setThreadNotifications(threadId: string, enabled: boolean) {
@@ -1661,7 +1763,11 @@ export class GatewayService {
 
   private updateArchiveState(threadId: string, archived: boolean): void {
     const thread = this.projection.get(threadId);
-    if (archived) this.pauseArchivedLoops(threadId);
+    if (archived) {
+      this.pauseArchivedLoops(threadId);
+      const projectId = thread ? thread.projectId : this.store.getThreadLink(threadId)?.projectId;
+      if (projectId != null) this.saveThreadPin(projectId, threadId, false, 'archived');
+    }
     if (!thread || Boolean(thread.archived) === archived) return;
     if (archived) this.capacityRetries.clear(threadId);
     thread.archived = archived;
@@ -5162,6 +5268,10 @@ export class GatewayService {
         ? { ...view, turns: view.turns.slice(-HISTORY_PAGE_SIZE) }
         : view,
     );
+    if (view.projectId !== null && !view.archived) {
+      const at = this.threadPins.forProject(view.projectId).get(view.id);
+      if (at !== undefined) summary.pinnedAt = at;
+    }
     summary.hasActiveLoops = this.loops.hasActive(view.id);
     const turnId = completedTurnId(summary);
     const mark = this.turnCompletionReads.unreadMarkId(view.id);

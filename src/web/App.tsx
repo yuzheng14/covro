@@ -965,6 +965,7 @@ export function App() {
       selectedId={workspace.selectedId}
       selectedQuestionCount={loadedThread && loadedQuestionCount}
       isUnread={isUnread}
+      onSetPinned={workspace.setThreadPinned}
       onSetUnread={workspace.setThreadUnread}
       onThread={(id, projectId) => {
         void workspace.selectThread(id, projectId);

@@ -147,6 +147,7 @@ export interface CodexClient {
     cursor?: string,
     archived?: boolean,
     searchTerm?: string,
+    includedThreadIds?: string[],
   ): Promise<ThreadPage>;
   archiveThread(id: string): Promise<void>;
   renameThread(id: string, name: string): Promise<void>;

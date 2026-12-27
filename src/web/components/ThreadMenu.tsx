@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react';
-import { FolderInput, LoaderCircle, Mail, MailOpen } from 'lucide-react';
+import { FolderInput, LoaderCircle, Mail, MailOpen, Pin, PinOff } from 'lucide-react';
 import type { ThreadSummary } from '../../shared/types';
 import { t } from '../i18n';
 import { Icon } from './Icon';
@@ -26,6 +26,8 @@ interface Props {
   forkActivity?: 'fork' | 'continue';
   forkDisabledReason?: string;
   archiveDisabledReason?: string;
+  pinning: boolean;
+  onTogglePin: () => void;
   onToggleRead: () => void;
   onFork: () => void;
   onContinue: () => void;
@@ -85,6 +87,22 @@ export function ThreadMenu(props: Props) {
         )}
         {unread ? t('sidebar:mark_read') : t('sidebar:mark_unread')}
       </Item>
+      {!thread.archived && thread.projectId !== null && (
+        <Item
+          disabled={offline || props.pinning}
+          aria-busy={props.pinning}
+          onSelect={props.onTogglePin}
+        >
+          {props.pinning ? (
+            spinner
+          ) : thread.pinnedAt === undefined ? (
+            <Pin size={16} aria-hidden />
+          ) : (
+            <PinOff size={16} aria-hidden />
+          )}
+          {thread.pinnedAt === undefined ? t('sidebar:pin') : t('sidebar:unpin')}
+        </Item>
+      )}
       <Separator />
       <Item
         aria-describedby={forkHint}

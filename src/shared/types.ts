@@ -372,6 +372,8 @@ export type ThreadSummary = Pick<
   | 'historyVisible'
   | 'notificationsMuted'
 > & {
+  /** Project-local ordering only. Does not change native activity time. */
+  pinnedAt?: number;
   /** At least one schedule can still trigger, independent of turn execution. */
   hasActiveLoops?: boolean;
   pendingActionCount: number;
