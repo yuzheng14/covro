@@ -1,6 +1,7 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { FileAudio, FileVideo, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import type { ItemView, PendingUserMessage } from '../../shared/types';
+import type { AnswerProblem } from '../hooks/useAnswerRecovery';
 import { hasSkillToken } from '../../shared/skills';
 import { t } from '../i18n';
 import { editBindings } from '../lib/input-references';
@@ -16,6 +17,8 @@ export interface FailureControls {
   disabled: boolean;
   activeTurnId?: string;
   activeThreadId?: string;
+  answerProblem?: (failure: PendingUserMessage) => AnswerProblem | undefined;
+  onRecoverAnswer?: (failure: PendingUserMessage) => Promise<AnswerProblem | undefined>;
   onRetry: (failure: PendingUserMessage, content: ItemView, edited: boolean) => Promise<boolean>;
   onDelete: (failure: PendingUserMessage) => Promise<void>;
 }

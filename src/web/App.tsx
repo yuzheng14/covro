@@ -27,6 +27,9 @@ import { LeaderInbox, LeaderEntry } from './teams/LeaderInbox';
 import { TeamsEntry } from './teams/TeamsEntry';
 import { TeamsDialog } from './teams/TeamsDialog';
 import { useTeams } from './teams/useTeams';
+import type { AsyncQuestionReply } from '../shared/types';
+import type { AnswerForm } from './hooks/useLocalSubmissions';
+import { useAnswerRecovery } from './hooks/useAnswerRecovery';
 import { useWorkspace } from './hooks/useWorkspace';
 import { useThreadReadState } from './hooks/useThreadReadState';
 import { useNewSessionShortcut } from './hooks/useNewSessionShortcut';
@@ -742,7 +745,7 @@ export function App() {
   const renameCommand = slashCommands.find((command) => command.name === 'rename')!;
 
   async function sendMessage(
-    text: string,
+    content: string | { replies: AsyncQuestionReply[]; form: AnswerForm },
     steer: boolean,
     images?: string[],
     settings = workspace.settings,
@@ -755,8 +758,10 @@ export function App() {
     handoff?: () => void,
   ) {
     if (!canOperate || workspace.restoringSelection || workspace.savingModelDefaults) return false;
+    const answerForm = typeof content === 'string' ? undefined : content.form;
+    const text = typeof content === 'string' ? content : encodeQuestionReplies(content.replies);
     if (!thread) {
-      if (workspace.selectedId) return false;
+      if (workspace.selectedId || answerForm) return false;
       return workspace.postMessage(
         {
           text,
@@ -808,6 +813,7 @@ export function App() {
       `/api/threads/${encode(thread.id)}/${steer ? 'steer' : 'turns'}`,
       body,
       { kind: 'send', key: workspace.draftKey, text, images, skills, files, attachments },
+      { answerForm },
     );
     return operation?.status === 'acknowledged';
   }
@@ -820,6 +826,17 @@ export function App() {
     busyFor('send') ||
     busyFor('steer') ||
     busyFor('resume');
+  const {
+    review: answerReview,
+    recover: recoverAnswer,
+    problem: answerProblem,
+  } = useAnswerRecovery(
+    thread,
+    questionControlsDisabled,
+    questionSkips,
+    workspace.refreshThread,
+    setLocatedQuestion,
+  );
   const dismissQuestions = (questionIds: string[]) => {
     if (!thread || questionControlsDisabled) return;
     void workspace.skipQuestions(thread.id, questionIds);
@@ -1516,6 +1533,9 @@ export function App() {
                       workspace.savingModelDefaults,
                     activeTurnId: activeTurn?.id,
                     activeThreadId: thread?.id,
+                    answerProblem,
+                    onRecoverAnswer: (failure) =>
+                      recoverAnswer({ ...failure, form: workspace.answerForm(failure.id) }),
                     onRetry: (failure, content, edited) =>
                       sendMessage(
                         content.text ?? '',
@@ -1617,8 +1637,10 @@ export function App() {
               skips: questionSkips,
               onDismiss: dismissQuestions,
               disabled: questionControlsDisabled,
-              onReply: async (replies) =>
-                sendMessage(encodeQuestionReplies(replies), Boolean(activeTurn)),
+              review: answerReview,
+              activeTurnId: activeTurn?.id,
+              latestTurnId: thread?.turns.at(-1)?.id,
+              onReply: async (replies, form) => sendMessage({ replies, form }, Boolean(activeTurn)),
             }}
           />
         )}

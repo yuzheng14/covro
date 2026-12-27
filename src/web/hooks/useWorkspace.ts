@@ -56,6 +56,7 @@ import type { NotificationTarget } from '../lib/notification-navigation';
 import { useBrowserNotifications } from './useBrowserNotifications';
 import { ConversationDrafts, type DraftSubmission } from '../lib/conversation-drafts';
 import { useUpgradeReloadState } from '../lib/upgrade-reload';
+import { useLocalSubmissions, type AnswerForm } from './useLocalSubmissions';
 import { useQuestionSkips, type QuestionSkip } from './useQuestionSkips';
 
 function loadError(problem: unknown) {
@@ -97,25 +98,6 @@ export function useWorkspace() {
   const listBatch = useRef<{ queued: Set<string>; reading: Set<string> } | undefined>(undefined);
   const [projectThreads, setProjectThreads] = useState(projectStore.current.snapshot);
   const [thread, setThread] = useState<ThreadView>();
-  const [localSubmissions, setLocalSubmissions] = useState<Record<string, PendingUserMessage>>({});
-  const settleSubmission = useCallback(
-    (id: string, status: PendingUserMessage['status'], turnId?: string) => {
-      setLocalSubmissions((previous) =>
-        previous[id]
-          ? {
-              ...previous,
-              [id]: {
-                ...previous[id],
-                status,
-                ...(status === 'failed' ? { recovery: 'local' as const } : {}),
-                ...(turnId ? { turnId } : {}),
-              },
-            }
-          : previous,
-      );
-    },
-    [],
-  );
   const [threadReadFailure, setThreadReadFailure] = useState<{
     id: string;
     status: number;
@@ -316,6 +298,29 @@ export function useWorkspace() {
     if (!saveOperations(next))
       setError(message('workspace:the_browser_cannot_save_operation_records_keep_this'));
   }, []);
+  const { localSubmissions, setLocalSubmissions, answerStorageWarning } = useLocalSubmissions(
+    preferenceScope ?? cacheScope,
+    authRequired || connection === 'authenticationRequired',
+    track,
+  );
+  const settleSubmission = useCallback(
+    (id: string, status: PendingUserMessage['status'], turnId?: string) => {
+      setLocalSubmissions((previous) =>
+        previous[id]
+          ? {
+              ...previous,
+              [id]: {
+                ...previous[id],
+                status,
+                ...(status === 'failed' ? { recovery: 'local' as const } : {}),
+                ...(turnId ? { turnId } : {}),
+              },
+            }
+          : previous,
+      );
+    },
+    [],
+  );
   const {
     box,
     revision: outboxRevision,
@@ -511,7 +516,14 @@ export function useWorkspace() {
       if (operationsRef.current.some(handedOff))
         track((previous) => previous.filter((entry) => !handedOff(entry)));
       setLocalSubmissions((previous) => {
-        const owned = new Set(next.pendingMessages?.map((message) => message.id));
+        // A failed server bubble still needs this tab's choice/free-text distinction.
+        const owned = new Set(
+          next.pendingMessages
+            ?.filter(
+              (message) => !message.item.questionReplies?.length || message.status === 'submitted',
+            )
+            .map((message) => message.id),
+        );
         const entries = Object.entries(previous).filter(
           ([id, message]) =>
             message.threadId !== next.id || (!owned.has(id) && !messageConfirmed(next, message)),
@@ -963,6 +975,12 @@ export function useWorkspace() {
       if (!known) return;
       const local = box.current.operation(operation.clientOperationId);
       if (local && !matchesReceipt(local, operation)) return;
+      if (
+        known.questionReply &&
+        (operation.target !== known.target ||
+          operation.kind !== (known.kind === 'steer' ? 'turn.steer' : 'turn.start'))
+      )
+        return;
       // HTTP reads and live receipts can finish out of order. Terminal evidence is monotonic.
       if (
         known.operation &&
@@ -973,6 +991,7 @@ export function useWorkspace() {
           (known.operation.reconciliation && !operation.reconciliation))
       )
         return;
+      if (known.questionReply && operation.status === 'failed') void refreshThread(known.target);
       if (local) {
         // Bridge a receipt that arrives before the native or pending snapshot.
         // Drop the durable body now, and never offer replay for this copy.
@@ -1061,7 +1080,10 @@ export function useWorkspace() {
       if (
         operation.status === 'failed' &&
         operation.error?.code !== 'THREAD_IN_USE' &&
-        !(known.browserMessage && operation.error?.code === 'TURN_CONFLICT') &&
+        !(
+          (known.browserMessage || known.questionReply) &&
+          operation.error?.code === 'TURN_CONFLICT'
+        ) &&
         known.kind !== 'reconcile' &&
         !known.questionSkipIds
       ) {
@@ -1512,6 +1534,7 @@ export function useWorkspace() {
         throwOnError?: boolean;
         forkProjectId?: string;
         questionSkip?: QuestionSkip;
+        answerForm?: AnswerForm;
         actionContext?: SavedOperation['context'];
         message?: { entry: Outgoing; previous?: Outgoing; handoff?: () => void };
       },
@@ -1579,14 +1602,27 @@ export function useWorkspace() {
         (draft?.kind === 'create' && draft.creationId ? draft.creationId : crypto.randomUUID());
       if (skip) activeSkipPosts.current.add(clientOperationId);
       if (draft) conversationDrafts.current.track(clientOperationId, draft);
-      // Question replies remain memory-only while the gateway verifies them.
+      // Only explicitly submitted question forms are recoverable across reloads.
       if (draft?.kind === 'send') {
         const message = body as import('../../shared/types').TaskMessage & {
           expectedTurnId?: string;
         };
         setLocalSubmissions((previous) => {
           const next = { ...previous };
+          const form = options?.answerForm;
+          if (form) {
+            for (const prior of Object.values(previous))
+              if (
+                prior.threadId === target &&
+                prior.status === 'failed' &&
+                prior.form?.itemId === form.itemId &&
+                prior.form.sourceTurnId === form.sourceTurnId
+              )
+                delete next[prior.id];
+          }
           next[clientOperationId] = {
+            form,
+            recovery: 'local',
             id: clientOperationId,
             threadId: target,
             kind: kind === 'steer' ? 'steer' : 'start',
@@ -1692,6 +1728,13 @@ export function useWorkspace() {
       ]);
       try {
         const operation = await api.submit(path, { ...body, clientOperationId });
+        if (
+          options?.answerForm &&
+          (operation.clientOperationId !== clientOperationId ||
+            operation.target !== target ||
+            operation.kind !== (kind === 'steer' ? 'turn.steer' : 'turn.start'))
+        )
+          throw new Error('Invalid answer receipt');
         if (pending && !matchesReceipt(pending, operation))
           throw new Error('Invalid message receipt');
         applyOperation(operation);
@@ -1711,6 +1754,8 @@ export function useWorkspace() {
         const known = operationsRef.current.find(
           (entry) => entry.clientOperationId === clientOperationId,
         );
+        if (options?.answerForm && (!known || known.operation?.status === 'acknowledged'))
+          return known?.operation;
         if (pending && (!known || known.operation || outbox !== box.current))
           return known?.operation;
         const definiteFailure =
@@ -1719,7 +1764,13 @@ export function useWorkspace() {
           problem.status >= 400 &&
           problem.status < 500 &&
           problem.status !== 408 &&
-          (!pending ||
+          (!options?.answerForm ||
+            (!problem.authenticationRequired &&
+              (!problem.problem.clientOperationId ||
+                problem.problem.clientOperationId === clientOperationId) &&
+              known?.operation?.status !== 'dispatching' &&
+              known?.operation?.status !== 'unknown')) &&
+          (!(pending || options?.answerForm) ||
             !['AUTH_REQUIRED', 'OPERATION_CONFLICT', 'HTTP_ERROR'].includes(
               problem.problem.code,
             )) &&
@@ -1733,7 +1784,7 @@ export function useWorkspace() {
           if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
         } else if (
           (!errorOwner || (definiteFailure && kind !== 'reconcile')) &&
-          !(pending && turnConflict) &&
+          !((pending || options?.answerForm) && turnConflict) &&
           !(problem instanceof HttpError && problem.problem.code === 'THREAD_IN_USE')
         )
           report(problem, errorOwner, kind === 'reconcile' ? target : clientOperationId);
@@ -1792,7 +1843,7 @@ export function useWorkspace() {
           return;
         }
         // A live receipt may have beaten the failed HTTP response.
-        if (kind === 'steer') {
+        if (kind === 'steer' || options?.answerForm) {
           const current = operationsRef.current.find(
             (entry) => entry.clientOperationId === clientOperationId,
           );
@@ -1912,7 +1963,8 @@ export function useWorkspace() {
   const visibleError = !errorThreadId || errorThreadId === selectedId ? error : undefined;
   return {
     approvals,
-    storageWarning,
+    storageWarning: storageWarning || answerStorageWarning,
+    answerForm: (id: string) => localSubmissions[id]?.form,
     outbox: box.current,
     firstPending: !selectedId ? localMessages.filter((m) => box.current.get(m.id)?.creationId) : [],
     forgetLocalFailure: (id: string) => {
@@ -2229,7 +2281,7 @@ export function useWorkspace() {
       const local = box.current.operation(id);
       if (local) box.current.remove(local.id);
       conversationDrafts.current.discard(id);
-      if (entry.kind === 'steer') {
+      if (entry.kind === 'steer' || entry.questionReply) {
         setLocalSubmissions((previous) => {
           if (previous[id]?.status !== 'unknown') return previous;
           const next = { ...previous };

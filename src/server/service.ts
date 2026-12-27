@@ -22,7 +22,7 @@ import {
   type QuestionHistory,
 } from './pending-questions.js';
 import type { PendingQuestionsPage, QuestionLocation } from '../shared/pending-questions.js';
-import { canTrackQuestions } from '../shared/pending-questions.js';
+import { canTrackQuestions, indexQuestionReplies } from '../shared/pending-questions.js';
 import { QuestionTrackingStore } from './db/question-tracking.js';
 import { nullLogger, type Logger } from '../logging/logger.js';
 import { errorFields } from '../logging/fields.js';
@@ -1853,6 +1853,94 @@ export class GatewayService {
     };
   }
 
+  private async verifyQuestionLocation(
+    threadId: string,
+    itemId: string,
+    questionId: string,
+    sourceTurnId?: string,
+  ): Promise<QuestionLocation> {
+    // A managed projection may predate another client's answer. Read without taking
+    // ownership, mutating the projection or acquiring a question claim.
+    const expired = () => new AppError('QUESTION_EXPIRED', '该问题已不存在，请刷新会话', 409);
+    const current = this.projection.get(threadId);
+    if (!current) throw expired();
+    this.ensureManaged(current);
+    const { workspaceKey } = this.workspaces.assertOwnership(
+      current.projectId,
+      current.cwd,
+      threadId,
+    );
+    const epoch = this.codex.epoch;
+    const history = await this.codex.readThread(threadId);
+    if (
+      epoch !== this.codex.epoch ||
+      history.id !== threadId ||
+      history.archived ||
+      this.workspaces.assertOwnership(current.projectId, history.cwd, threadId).workspaceKey !==
+        workspaceKey
+    )
+      throw expired();
+    if (history.historyTruncated || history.status === 'unknown')
+      throw new AppError('RESULT_UNKNOWN', '暂时无法核对问题状态', 409);
+    const turn = history.turns.find((t) =>
+      t.items.some((item) => item.type === 'agentMessage' && item.id === itemId),
+    );
+    const questions = turn?.items.find(
+      (item) => item.id === itemId && item.type === 'agentMessage',
+    )?.questions;
+    if (
+      !turn ||
+      turn.threadId !== threadId ||
+      (sourceTurnId && turn.id !== sourceTurnId) ||
+      !canTrackQuestions(turn.status) ||
+      turn.status === 'unknown' ||
+      !questions
+    )
+      throw expired();
+    const ids = questions.map((_, index) => asyncQuestionId(itemId, index));
+    if (!ids.includes(questionId)) throw expired();
+    const location = await this.locateQuestion(threadId, {
+      kind: 'question',
+      id: itemId,
+      questionId,
+      turnId: turn.id,
+    });
+    const latest = this.projection.get(threadId);
+    if (
+      !latest ||
+      this.codex.epoch !== epoch ||
+      JSON.stringify(location.turn?.items.find((item) => item.id === itemId)?.questions) !==
+        JSON.stringify(questions)
+    )
+      throw expired();
+    this.ensureManaged(latest);
+    const activeTurnId = history.turns.findLast((t) => isActive(t.status))?.id;
+    const marker = this.store.activeForThread(threadId);
+    if (
+      latest.status === 'unknown' ||
+      (!activeTurnId && isActive(history.status)) ||
+      activeTurnId !== latest.turns.findLast((t) => isActive(t.status))?.id ||
+      ((marker || activeTurnId) &&
+        (!activeTurnId ||
+          marker?.turnId !== activeTurnId ||
+          marker.codexEpoch !== epoch ||
+          marker.state === 'unknown'))
+    )
+      throw new AppError('TURN_CONFLICT', '目标任务已改变或不再活动，请刷新状态', 409);
+    const replies = indexQuestionReplies(history.turns);
+    const matching = [itemId, ...ids].flatMap((id) => replies.get(id) ?? []);
+    const states = this.questionTracking.states(threadId);
+    return {
+      ...location,
+      replies: [...matching, ...(location.replies ?? [])],
+      verified: {
+        activeTurnId,
+        latestTurnId: history.turns.at(-1)?.id,
+        tracking: Object.fromEntries(ids.filter((id) => states[id]).map((id) => [id, states[id]!])),
+      },
+    };
+  }
+
   async locateQuestion(
     threadId: string,
     target: {
@@ -1860,8 +1948,14 @@ export class GatewayService {
       id: string | undefined;
       turnId?: string;
       questionId: string | undefined;
+      verify?: boolean;
     },
   ): Promise<QuestionLocation> {
+    if (target.verify) {
+      if (target.kind !== 'question' || !target.id || !target.questionId)
+        throw new AppError('QUESTION_EXPIRED', '该问题已不存在，请刷新会话', 409);
+      return this.verifyQuestionLocation(threadId, target.id, target.questionId, target.turnId);
+    }
     const find = async () => {
       const catalog = await this.questionCatalog(threadId);
       const row = catalog.data.find(

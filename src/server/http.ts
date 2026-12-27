@@ -620,6 +620,7 @@ export function createApp({
         id: c.req.query('target'),
         turnId: c.req.query('turn'),
         questionId: c.req.query('question'),
+        verify: c.req.query('verify') === 'true',
       }),
     ),
   );

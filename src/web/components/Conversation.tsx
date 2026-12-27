@@ -281,6 +281,15 @@ function Item({
           {item.type === 'agentMessage' && item.questions?.length ? (
             <AsyncQuestionCard
               itemId={item.id}
+              turnId={turnId}
+              review={
+                questionControls?.review?.sourceTurnId === turnId &&
+                questionControls.review.itemId === item.id
+                  ? questionControls.review
+                  : undefined
+              }
+              activeTurnId={questionControls?.activeTurnId}
+              latestTurnId={questionControls?.latestTurnId}
               questions={item.questions}
               replies={replies}
               tracking={questionControls?.tracking}
