@@ -258,14 +258,16 @@ function Followups({
                 }}
               >
                 {key === 'checks' && <ListChecks size={16} aria-hidden />}
-                {t(
-                  key === 'pendingChanges' &&
-                    data.pendingChanges.some((row) => row.decisions.at(-1)?.acceptance)
-                    ? 'teamFollowups:pendingFeedback'
-                    : key === 'questions' && embedded
-                      ? 'teamFollowups:requests'
-                      : 'teamFollowups:' + key,
-                )}{' '}
+                {!embedded && key === 'questions'
+                  ? label('user')
+                  : t(
+                      key === 'pendingChanges' &&
+                        data.pendingChanges.some((row) => row.decisions.at(-1)?.acceptance)
+                        ? 'teamFollowups:pendingFeedback'
+                        : key === 'questions' && embedded
+                          ? 'teamFollowups:requests'
+                          : 'teamFollowups:' + key,
+                    )}{' '}
                 {count > 0 && <span>{formatNumber(count)}</span>}
                 {embedded && <ChevronDown size={14} aria-hidden />}
               </Button>

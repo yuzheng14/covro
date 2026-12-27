@@ -48,12 +48,14 @@ export function Source({
   source,
   kind,
   preview,
+  hideTitle,
   onOpenSource,
 }: {
   team: Team;
   source?: TeamSource;
   kind?: 'dependency' | 'question';
   preview?: TeamTask;
+  hideTitle?: boolean;
   onOpenSource: TeamBoardProps['onOpenSource'];
 }) {
   const available = source && canOpen(team, source);
@@ -71,7 +73,7 @@ export function Source({
         </>
       )}
       <span>
-        {preview && preview.title + ' · '}
+        {preview && !hideTitle && preview.title + ' · '}
         {text} {available && <ArrowUpRight size={14} aria-hidden />}
       </span>
     </button>

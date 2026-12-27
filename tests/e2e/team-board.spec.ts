@@ -780,3 +780,103 @@ test('a result page replaces the standalone receipt without dropping same-title 
   await expect(page.locator('.tb-summary')).toHaveText('Other');
   expect(commands).toEqual([]);
 });
+
+test('overview shows both kinds of requests above deliveries and keeps team waits internal', async ({
+  page,
+}) => {
+  const root = { ...team.tasks[0]!, status: 'in_progress' as const };
+  const common = { ...published.tasks[0]!, parentTaskId: root.id };
+  const approval = { ...common, id: 'choice', title: 'Channel' };
+  const acceptance = {
+    ...common,
+    id: 'qa',
+    title: 'Keyboard',
+    waiting: {
+      kind: 'user' as const,
+      audience: 'user' as const,
+      reason: 'Retest on Edge',
+      requestType: 'acceptance' as const,
+      acceptance: { steps: 'Close keyboard', expected: 'Bottom bar stays visible' },
+    },
+  };
+  const blocked = {
+    ...common,
+    id: 'delay',
+    title: 'Device',
+    waiting: { kind: 'user' as const, audience: 'leader' as const, reason: 'Internal review' },
+  };
+  const done = { ...root, id: 'docs', title: 'Guide', status: 'done' as const };
+  const { commands } = await mount(page, {
+    ...team,
+    tasks: [
+      { ...root, id: 'work', title: 'Other work' },
+      done,
+      root,
+      approval,
+      acceptance,
+      blocked,
+    ],
+    results: [{ ...first, taskId: done.id }],
+  });
+  const board = page.locator('.tv-overview');
+  await expect(board.locator('.tb-row strong')).toHaveText(['Notes', 'Guide', 'Other work']);
+  await expect(board.locator('.tf-question')).toHaveCount(2);
+  const notes = board.getByRole('article', { name: 'Notes', exact: true });
+  await expect(notes.locator('.tf-question')).toHaveCount(2);
+  const heading = await notes.locator('.tb-row').boundingBox();
+  const request = await notes.locator('.tf-question').first().boundingBox();
+  expect(request!.y).toBeGreaterThanOrEqual(heading!.y + heading!.height);
+  await expect(board.locator('.tf-question').first()).toContainText('Needs your decision');
+  await expect(board.locator('.tf-question').last()).toContainText('Needs testing');
+  await expect(board.locator('.tv-blocker')).toContainText('Waiting for team lead');
+  await expect(board).not.toContainText('Internal review');
+  await board.getByRole('button', { name: 'Give feedback' }).press('Enter');
+  await expect(page.locator('.team-board-dialog')).toContainText('Retest on Edge');
+  expect(commands).toEqual([]);
+});
+
+test('a phone opens the designated public revision and restores its exact row', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const delivered = {
+    ...team.tasks[0]!,
+    status: 'done' as const,
+    finalResult: { resultId: first.id, title: first.title, version: 1 },
+  };
+  const result = {
+    ...first,
+    version: 2,
+    finalVersion: 1,
+    title: 'Later report',
+    summary: 'Follow-up',
+    history: [first],
+  };
+  const questions = Array.from({ length: 6 }, (_, i) => ({
+    ...published.tasks[0]!,
+    id: 'ask' + i,
+    title: 'Choice ' + i,
+  }));
+  const { commands } = await mount(page, {
+    ...team,
+    tasks: [...questions, delivered],
+    results: [result],
+  });
+  const final = page.locator('.tv-delivery button[data-result-version="1"]');
+  await expect(final).toContainText('Final result');
+  await expect(page.locator('.tv-delivery button[data-result-version="2"]')).toContainText(
+    'Later report',
+  );
+  await expect(page.locator('[data-finished] .tb-count')).toHaveCount(0);
+  await final.scrollIntoViewIfNeeded();
+  const top = (await final.boundingBox())!.y;
+  await final.click();
+  await expect(page.locator('.tb-summary')).toHaveText(first.summary);
+  await expect
+    .poll(() => commands)
+    .toEqual([expect.objectContaining({ type: 'markRead', version: 1 })]);
+  await page.keyboard.press('Escape');
+  await expect(final).toBeFocused();
+  await expect.poll(async () => Math.abs((await final.boundingBox())!.y - top)).toBeLessThan(2);
+  expect(commands).toHaveLength(1);
+});

@@ -335,7 +335,7 @@ test('shows each question once under its own root and retains the grouped decisi
     '翻译成哪些语言？',
   );
   await expect(bar.getByRole('article')).toHaveCount(0);
-  await bar.getByRole('button', { name: /等你决定/ }).click();
+  await bar.getByRole('button', { name: /等你处理/ }).click();
   await expect(bar.locator('.tf-root')).toHaveCount(2);
   await expect(bar.locator('.tf-root[open]')).toHaveCount(0);
   await bar.locator('summary').filter({ hasText: '0.32' }).click();

@@ -259,11 +259,15 @@
   color: var(--text-secondary);
 }
 .tb-version {
-  padding: 14px 18px 0;
+  flex-wrap: wrap;
+  padding: 8px 18px 0;
+}
+.tb-version strong {
+  color: var(--accent);
 }
 .team-board-dialog .tb-version .select-trigger {
   flex: none;
-  max-width: 65%;
+  max-width: 100%;
   font-size: 13px;
 }
 .tb-revision {
@@ -276,7 +280,7 @@
   user-select: text;
 }
 .tb-copy {
-  margin: 14px 0 16px;
+  margin: 12px 0;
   flex-wrap: wrap;
 }
 .tb-sources {
@@ -335,6 +339,7 @@
 }
 
 .tb-routing {
+  margin-top: 8px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;

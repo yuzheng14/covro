@@ -105,6 +105,8 @@
   "checkAgain": "再確認",
   "progress": "{{total}} 件中 {{done}} 件完了",
   "waitingTasks": "待機中",
+  "acceptanceReview": "検収待ち",
+  "giveFeedback": "結果を報告",
   "questions": "判断待ち",
   "deliveries": "あなたへの成果",
   "resetFilter": "概要に戻る",

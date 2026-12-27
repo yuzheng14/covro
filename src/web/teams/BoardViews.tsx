@@ -1,5 +1,6 @@
 import { useId, useState, Fragment } from 'react';
 import {
+  ClipboardCheck,
   ChevronDown,
   ChevronRight,
   CirclePause,
@@ -8,7 +9,12 @@ import {
   MessageCircleQuestion,
   SlidersHorizontal,
 } from 'lucide-react';
-import type { TeamTask, TeamResult } from '../../shared/teams';
+import {
+  isUserWaiting,
+  type TeamTask,
+  type TeamResult,
+  type TeamFinalResult,
+} from '../../shared/teams';
 import { t } from '../i18n';
 import { Button } from '../components/ui/button';
 import { label, memberName, type TeamBoardProps } from './board';
@@ -45,12 +51,20 @@ function issueText({ task, issue, missingTitle }: TeamPreview) {
   return label(issue!);
 }
 
+type ResultKey = Pick<TeamResult, 'id' | 'version'>;
+
+function priority(node: TeamNode, recent?: string) {
+  if (node.question) return 0;
+  if (node.fresh || node.task.finalResult || recent === node.task.id) return 1;
+  return 2;
+}
+
 type OverviewProps = TeamBoardProps & {
   nav: Navigation;
   answer: (task: TeamTask) => void;
   showClosed: boolean;
-  recent?: { row: TeamResult; rootId: string };
-  onRead: (row: TeamResult, rootId: string) => void;
+  recent?: { row: ResultKey; rootId: string };
+  onRead: (row: ResultKey, rootId: string) => void;
 };
 export function Overview(props: OverviewProps) {
   const roots = usePage('branch', { filter: 'overview' });
@@ -72,9 +86,11 @@ export function Overview(props: OverviewProps) {
     items.push(pin.data.nodes[0]);
   return (
     <div className="tb-forest tv-overview" data-home>
-      {items.map((node) => (
-        <Root key={node.task.id} node={node} {...props} />
-      ))}
+      {items
+        .sort((a, b) => priority(a, props.recent?.rootId) - priority(b, props.recent?.rootId))
+        .map((node) => (
+          <Root key={node.task.id} node={node} {...props} />
+        ))}
       <PageEnd page={roots} />
       <PageEnd page={pin} />
 
@@ -97,26 +113,27 @@ function Root({ node, nav, answer, recent, onRead, ...props }: OverviewProps & {
   const { team, onOpenSource } = props;
   const { task, counts } = node;
   const rootTaskId = task.id;
+  const final = task.finalResult;
+  const isFinal = (row?: ResultKey) =>
+    !!final && row?.id === final.resultId && row.version === final.version;
+  const highlighted = node.question?.task.id === task.id || node.blocker?.task.id === task.id;
   const id = useId();
   const [expanded, expand] = useState(new Set<string>());
   const available = new Map([
-    ['moreQuestions', counts.questions - 1],
     ['moreIssues', counts.blockers - 1],
     ['moreFresh', counts.unread - 1],
     ['readResults', counts.seen],
   ]);
   const kept = [...expanded].filter((key) => available.get(key)! > 0);
   if (kept.length !== expanded.size) expand(new Set(kept));
-  const questionsPage = usePage(
-    'flat',
-    { filter: 'questions', rootTaskId },
-    expanded.has('moreQuestions'),
-  );
+  const questionsPage = usePage('flat', { filter: 'questions', rootTaskId }, counts.questions > 1);
   const issues = usePage('flat', { filter: 'blockers', rootTaskId }, expanded.has('moreIssues'));
   const fresh = usePage('results', { filter: 'unread', rootTaskId }, expanded.has('moreFresh'));
   const read = usePage('results', { filter: 'seen', rootTaskId }, expanded.has('readResults'));
   const pinned =
-    recent?.rootId === task.id && node.fresh?.id !== recent.row.id ? recent.row : undefined;
+    recent?.rootId === task.id && !isFinal(recent.row) && node.fresh?.id !== recent.row.id
+      ? recent.row
+      : undefined;
   const check = usePage('result', { resultId: pinned?.id ?? '' }, !!pinned);
   const seen =
     pinned && check.data?.result.audience === 'user' && check.data.result.version === pinned.version
@@ -132,36 +149,48 @@ function Root({ node, nav, answer, recent, onRead, ...props }: OverviewProps & {
       locate={nav.locate}
       register={nav.register}
       progress={progress}
+      highlighted={highlighted}
       deferred={!!task.deferredUntil && !node.issue}
     >
       <ResultList {...props}>
         {(open) => {
-          function delivery(preview: TeamResultPreview) {
-            const row = resultCard(preview);
-            const task = { id: row.taskId, title: preview.path?.at(-1)?.title ?? row.title };
-            const unread = row.version > row.readVersion;
+          function delivery(preview: TeamResultPreview | TeamFinalResult) {
+            const designated = 'resultId' in preview;
+            const row = designated ? preview : resultCard(preview);
+            const key = {
+              id: designated ? preview.resultId : preview.id,
+              version: preview.version,
+            };
+            const target = designated
+              ? task
+              : { id: preview.taskId, title: preview.path?.at(-1)?.title ?? preview.title };
+            const unread = !designated && preview.version > preview.readVersion;
             return (
-              <div className="tv-line tv-delivery" key={row.id}>
+              <div className="tv-line tv-delivery" key={key.id + ':' + key.version}>
                 <div className="tb-results">
                   <button
                     type="button"
-                    data-result-id={row.id}
+                    data-result-id={key.id}
+                    data-result-version={key.version}
                     onClick={() => {
-                      if (unread) onRead(row, rootTaskId);
+                      if (unread || (designated && isFinal(node.fresh))) onRead(key, rootTaskId);
                       open(row);
                     }}
                   >
                     <span className="tv-kind">
                       <Files size={16} aria-hidden />
-                      {label(unread ? 'newResults' : 'forYou')}
+                      {label(designated ? 'finalResult' : unread ? 'newResults' : 'forYou')}
                     </span>
                     <span className="tv-copy">
                       <strong>{row.title}</strong>
                     </span>
-                    <ChevronRight size={16} aria-hidden />
+                    <span className="tv-version">
+                      v{key.version}
+                      <ChevronRight size={16} aria-hidden />
+                    </span>
                   </button>
                 </div>
-                <Locate task={task} nav={nav} />
+                <Locate task={target} nav={nav} />
               </div>
             );
           }
@@ -183,8 +212,12 @@ function Root({ node, nav, answer, recent, onRead, ...props }: OverviewProps & {
                   <span className="tv-copy">
                     <strong>{issueText(preview)}</strong>
                     <small>
-                      {task.title}
-                      {reason !== 'unassigned' && reason !== 'unavailable' && ' · ' + tracking}
+                      {[
+                        task.id !== rootTaskId && task.title,
+                        reason !== 'unassigned' && reason !== 'unavailable' && tracking,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </small>
                   </span>
                   <ChevronRight size={16} aria-hidden />
@@ -195,11 +228,18 @@ function Root({ node, nav, answer, recent, onRead, ...props }: OverviewProps & {
           }
 
           function question({ task }: TeamPreview) {
+            if (task.status !== 'blocked' || !isUserWaiting(task.waiting) || task.decisionPending)
+              return null;
+            const acceptance = task.waiting?.requestType === 'acceptance';
             return (
               <section className="tv-line tb-questions tf-question" key={task.id}>
                 <span className="tv-kind">
-                  <MessageCircleQuestion size={16} aria-hidden />
-                  {label('questions')}
+                  {acceptance ? (
+                    <ClipboardCheck size={16} aria-hidden />
+                  ) : (
+                    <MessageCircleQuestion size={16} aria-hidden />
+                  )}
+                  {label(acceptance ? 'acceptanceReview' : 'questions')}
                 </span>
                 <div className="tv-copy">
                   <Source
@@ -208,25 +248,17 @@ function Root({ node, nav, answer, recent, onRead, ...props }: OverviewProps & {
                     kind={task.waiting?.source ? 'question' : undefined}
                     onOpenSource={onOpenSource}
                     preview={task}
+                    hideTitle={task.id === rootTaskId}
                   />
                 </div>
                 <Button variant="secondary" size="sm" onClick={() => answer(task)}>
-                  {t('teamFollowups:answer')}
+                  {acceptance ? label('giveFeedback') : t('teamFollowups:answer')}
                 </Button>
                 <Locate task={task} nav={nav} />
               </section>
             );
           }
           const sections = [
-            {
-              key: 'moreQuestions',
-              count: counts.questions - 1,
-              page: questionsPage,
-              rows: () =>
-                questionsPage.data?.items
-                  .filter((n) => n.task.id !== node.question?.task.id)
-                  .map(question),
-            },
             {
               key: 'moreIssues',
               count: counts.blockers - 1,
@@ -250,9 +282,18 @@ function Root({ node, nav, answer, recent, onRead, ...props }: OverviewProps & {
           return (
             <>
               {node.question && question(node.question)}
-              {node.blocker && blocker(node.blocker)}
-              {node.fresh && delivery(node.fresh)}
+              {questionsPage.enabled &&
+                questionsPage.data?.items
+                  .filter((n) => n.task.id !== node.question?.task.id)
+                  .map(question)}
+              <PageEnd page={questionsPage} />
+              {final && delivery(final)}
+              {node.fresh && !isFinal(node.fresh) && delivery(node.fresh)}
               {seen && delivery(seen)}
+              {node.blocker && blocker(node.blocker)}
+              {task.status === 'done' && !final && !counts.unread && !counts.seen && (
+                <span className="tv-empty">{label('noResult')}</span>
+              )}
               <div className="tv-seen">
                 {sections.map(
                   ({ key, count }) =>
@@ -449,7 +490,7 @@ export function Attention({ counts, nav }: { counts: TeamCounts; nav: Navigation
                 label('issueCount', { count: counts.blockers })
               ) : (
                 <>
-                  {label(key === 'questions' ? 'questions' : 'newResults')} <b>{counts[key]}</b>
+                  {label(key === 'questions' ? 'user' : 'newResults')} <b>{counts[key]}</b>
                 </>
               )}
             </button>
