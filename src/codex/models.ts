@@ -20,23 +20,30 @@ export async function readModels(
       ...(cursor ? { cursor } : {}),
     });
     models.push(
-      ...page.data.map((model) => ({
-        id: model.model,
-        ...(Array.isArray(model.inputModalities)
-          ? {
-              inputModalities: model.inputModalities.filter((value) =>
-                ['text', 'image', 'audio'].includes(value),
-              ),
-            }
-          : {}),
-        name: model.displayName,
-        description: model.description,
-        reasoningEfforts: model.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
-        defaultReasoningEffort: model.defaultReasoningEffort,
-        serviceTiers:
-          model.serviceTiers?.map((tier) => (tier.id === 'priority' ? 'fast' : tier.id)) ??
-          model.additionalSpeedTiers,
-      })),
+      ...page.data
+        .filter((model) => !model.hidden)
+        .map((model) => ({
+          id: model.model,
+          ...(Array.isArray(model.inputModalities)
+            ? {
+                inputModalities: model.inputModalities.filter((value) =>
+                  ['text', 'image', 'audio'].includes(value),
+                ),
+              }
+            : {}),
+          name: model.displayName,
+          description: model.description,
+          reasoningEfforts:
+            model.supportedReasoningEfforts?.map((effort) => effort.reasoningEffort) ?? [],
+          ...(!model.supportedReasoningEfforts ? { reasoningEffortsKnown: false as const } : {}),
+          isDefault: model.isDefault,
+          defaultServiceTier:
+            model.defaultServiceTier === 'priority' ? 'fast' : model.defaultServiceTier,
+          defaultReasoningEffort: model.defaultReasoningEffort,
+          serviceTiers: (
+            model.serviceTiers?.map((tier) => tier.id) ?? model.additionalSpeedTiers
+          )?.map((tier) => (tier === 'priority' ? 'fast' : tier)),
+        })),
     );
     cursor = page.nextCursor;
     if (cursor && (seen.has(cursor) || seen.size >= 100))

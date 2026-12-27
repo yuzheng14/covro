@@ -127,7 +127,10 @@ export interface CodexClient {
     cwd: string,
     forceReload?: boolean,
   ): Promise<import('../shared/skills.js').SkillCatalog>;
-  readRuntimeSettings(cwd: string): Promise<RuntimeSettings>;
+  readRuntimeSettings(
+    cwd: string | undefined,
+    options?: { modelsOnly: boolean },
+  ): Promise<RuntimeSettings>;
   updateLiveSettings?(
     id: string,
     cwd: string,

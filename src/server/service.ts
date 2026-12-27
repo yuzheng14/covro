@@ -1138,6 +1138,53 @@ export class GatewayService {
     return this.codex.readRuntimeSettings(cwd);
   }
 
+  private async readSessionModels(cwd: string | undefined) {
+    const diagnostics = this.codex.diagnostics();
+    this.ensureCompatibilityAvailable(diagnostics);
+    if (diagnostics.compatibility !== 'verified')
+      throw new AppError('MODEL_CATALOG_UNSUPPORTED', 'A verified Codex version is required', 409);
+    const settings = await this.codex.readRuntimeSettings(cwd, { modelsOnly: true }).catch(() => {
+      throw new AppError(
+        'MODEL_CATALOG_UNAVAILABLE',
+        'Unable to read the target configuration',
+        503,
+      );
+    });
+    const catalog = settings.modelCatalog;
+    if (
+      !catalog ||
+      catalog.unavailable ||
+      !settings.modelProvider ||
+      catalog.provider !== settings.modelProvider ||
+      this.codex.epoch !== diagnostics.codexEpoch
+    )
+      throw new AppError('MODEL_CATALOG_UNAVAILABLE', 'Refresh the target model catalog', 503);
+    return { settings, catalog };
+  }
+
+  async listManagedModels(projectId: string | null, caller: ManagedSessionCaller) {
+    const checkScope = () => {
+      caller.assertCurrent(caller.threadId);
+      this.sessionWorkspace(caller.threadId);
+      if (projectId === null) return this.workspaces.existingDefaultsDirectory();
+      const cwd = this.projects.get(projectId).canonicalRoot;
+      this.workspaces.assertProjectDirectory(cwd);
+      return cwd;
+    };
+    const cwd = checkScope();
+    const snapshot = await this.readSessionModels(cwd);
+    if (checkScope() !== cwd)
+      throw new AppError(
+        'MODEL_SCOPE_CHANGED',
+        'Workspace changed during discovery. Query again.',
+        409,
+      );
+    return {
+      ...snapshot,
+      scope: projectId !== null ? 'project' : cwd ? 'unassigned_root' : 'global',
+    };
+  }
+
   async reloadMcpConfig({ threadId }: McpReloadRequest): Promise<McpReloadResult> {
     if (!this.accepting) throw new AppError('CODEX_UNAVAILABLE', '服务正在关闭', 503);
     if (this.maintenance) throw this.maintenanceError();

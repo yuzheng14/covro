@@ -5,6 +5,7 @@ import type { CodexClient, CodexDiagnostics, CodexEvent } from '../../src/codex/
 import type {
   ActionResolution,
   Settings,
+  RuntimeSettings,
   ModelDefaults,
   ThreadPage,
   ThreadView,
@@ -115,7 +116,7 @@ export class DomainCodex implements CodexClient {
     this.emit({ type: 'threadArchive', threadId: id, archived: false });
     return this.readThread(id);
   }
-  async readRuntimeSettings(_cwd: string) {
+  async readRuntimeSettings(_cwd: string | undefined): Promise<RuntimeSettings> {
     return { model: 'test-model', reasoningEffort: 'medium' };
   }
   async saveModelDefaults(_settings: ModelDefaults) {

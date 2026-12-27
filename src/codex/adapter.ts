@@ -1519,16 +1519,23 @@ export class CodexAdapter implements CodexClient {
     });
     return { status: result.status };
   }
-  async readRuntimeSettings(cwd: string): Promise<RuntimeSettings> {
+  async readRuntimeSettings(
+    cwd: string | undefined,
+    options?: { modelsOnly: boolean },
+  ): Promise<RuntimeSettings> {
     const { config } = await this.call('config/read', { cwd, includeLayers: false });
     // Config can contain credentials and instructions. Only displayable fields cross the gateway.
-    return {
+    const models = {
       modelProvider: config.model_provider ?? 'openai',
       ...(await this.reportedCatalog(config.model_provider ?? 'openai')),
       model: typeof config.model === 'string' ? config.model : null,
       reasoningEffort:
         typeof config.model_reasoning_effort === 'string' ? config.model_reasoning_effort : null,
       ...serviceTierSettings(config.service_tier),
+    };
+    if (options?.modelsOnly) return models;
+    return {
+      ...models,
       sandbox: config.sandbox_mode ?? null,
       approvalPolicy:
         typeof config.approval_policy === 'string'

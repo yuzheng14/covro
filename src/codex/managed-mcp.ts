@@ -7,6 +7,7 @@ export const managedSessionToolNames = [
   'list_loops',
   'create_loop',
   'update_loop',
+  'list_models',
   'list_sessions',
   'send_session_message',
   'notify_user',

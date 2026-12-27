@@ -31,6 +31,20 @@ export class WorkspaceRegistry {
     );
   }
 
+  // A discovery request must not provision the workspace root.
+  existingDefaultsDirectory(): string | undefined {
+    if (!this.root) throw this.unavailable();
+    try {
+      const root = realpathSync(this.root);
+      if (!statSync(root).isDirectory()) throw this.unavailable();
+      accessSync(root, constants.R_OK | constants.W_OK | constants.X_OK);
+      return root;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw this.unavailable(error);
+    }
+  }
+
   defaultsDirectory(): string {
     if (!this.root) throw this.unavailable();
     try {

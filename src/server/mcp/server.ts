@@ -23,6 +23,7 @@ import {
   instanceInfoOutput,
   type InstanceInfoSource,
 } from './instance-info.js';
+import { registerModelTool } from './model-tool.js';
 import { listSessions, listSessionsInput } from './session-tools.js';
 import { changeSessionArchive, sessionArchiveInput, sessionArchiveTools } from './archive-tools.js';
 import { registerTeamTools } from './team-tools.js';
@@ -93,6 +94,7 @@ function protocolServer(
       },
       () => getInstanceInfo(instance, logger),
     );
+    registerModelTool(server, service);
     server.registerTool(
       'list_sessions',
       {
