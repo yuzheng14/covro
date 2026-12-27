@@ -716,6 +716,18 @@ it('limits automatic intake to the fresh batch, excluding manual claims, old wor
   const inbox = snapshot.teams[0]!.tasks[0]!.inbox!;
   expect(inbox).toHaveLength(4);
   expect(snapshot.reviewItemIds).toEqual([fresh.itemId, inbox[3]!.id]);
+  const page = await teams.managedPage(caller(leader), {
+    tool: 'list_team_inbox',
+    input: { limit: 1 },
+  });
+  expect(page.reviewItemIds).toEqual([fresh.itemId]);
+  expect(page.nextItemId).toBe(fresh.itemId);
+  expect(JSON.stringify(page)).not.toMatch(/PRIVATE_OLD|PRIVATE_MANUAL/);
+  const rest = await teams.managedPage(caller(leader), {
+    tool: 'list_team_inbox',
+    input: { after_item_id: page.nextItemId },
+  });
+  expect(rest.reviewItemIds).toEqual([inbox[3]!.id]);
   await expect(
     teams.execute(caller(leader), { ...claim, requestKey: operationId(), itemId: inbox[0]!.id }),
   ).rejects.toMatchObject({ code: 'TEAM_INBOX_CONFLICT' });

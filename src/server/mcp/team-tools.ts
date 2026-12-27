@@ -1,3 +1,4 @@
+import type { ManagedPage } from '../teams/store-managed.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { withLogContext } from '../../logging/context.js';
@@ -19,7 +20,6 @@ import {
   type TeamDecisionBrief,
   type TeamDispatch,
   type TeamTask,
-  type TeamsSnapshot,
 } from '../../shared/teams.js';
 import type { GatewayService } from '../service.js';
 import { requireManagedSession } from './session-context.js';
@@ -74,6 +74,15 @@ const listInput = z.strictObject(
     team_id: id.optional(),
     task_id: id.optional(),
     result_id: id.optional().describe('Include the latest conclusion for this result only.'),
+    limit: z.int().min(1).max(50).optional().describe('Page size, default 20.'),
+    cursor: z
+      .string()
+      .min(1)
+      .max(128)
+      .optional()
+      .describe(
+        'Continue with next_cursor and the same filters. Restart on TEAM_VERSION_CONFLICT.',
+      ),
   },
   invalid,
 );
@@ -461,95 +470,81 @@ function taskDetails(task: TeamTask) {
 
 // TeamService scopes the snapshot to the actor. Keep Web read state, history and
 // instance counters out of the model context, even on a detail request.
-function list(snapshot: TeamsSnapshot, input: z.infer<typeof listInput>, threadId: string) {
-  if (!snapshot.enabled) throw new AppError('TEAMS_DISABLED', 'Teams is disabled', 403);
-  const teams = snapshot.teams
-    .filter((team) => !input.team_id || team.id === input.team_id)
-    .map((team) => {
-      const leader = team.leaderThreadId === threadId;
-      const results = team.results.filter(
-        (result) =>
-          (!input.result_id || result.id === input.result_id) &&
-          (!input.task_id || result.taskId === input.task_id),
-      );
-      const tasks = team.tasks.filter(
-        (task) =>
-          (!input.task_id || task.id === input.task_id) &&
-          (!input.result_id || results.some((result) => result.taskId === task.id)),
-      );
-      return {
-        team_id: team.id,
-        name: team.name,
-        role: leader ? 'leader' : 'member',
-        auto_review: leader ? team.autoReview : undefined,
-        member_roles: input.result_id
-          ? undefined
-          : team.memberRoles
-              ?.filter((member) => leader || member.threadId === threadId)
-              .map(({ threadId, role, responsibility }) => ({
-                thread_id: threadId,
-                role,
-                responsibility,
-              })),
-        ...(leader && !input.result_id
+function list(snapshot: ManagedPage, input: z.infer<typeof listInput>, threadId: string) {
+  const teams = snapshot.teams.map((team) => {
+    const leader = team.leaderThreadId === threadId;
+    const { results, tasks } = team;
+    return {
+      team_id: team.id,
+      name: team.name,
+      role: leader ? 'leader' : 'member',
+      auto_review: leader ? team.autoReview : undefined,
+      member_roles: input.result_id
+        ? undefined
+        : team.memberRoles
+            ?.filter((member) => leader || member.threadId === threadId)
+            .map(({ threadId, role, responsibility }) => ({
+              thread_id: threadId,
+              role,
+              responsibility,
+            })),
+      ...(leader && !input.result_id
+        ? {
+            members: team.members.map((member) => ({
+              thread_id: member.threadId,
+              project_id: member.projectId,
+              title: member.title,
+              available: member.available,
+            })),
+          }
+        : {}),
+      tasks: tasks.map((task) => ({
+        task_id: task.id,
+        version: task.version,
+        title: task.title,
+        status: task.status,
+        assignee_thread_id: task.assigneeThreadId,
+        next_step: task.nextStep,
+        ...taskDetails(task),
+        information_requests:
+          !leader && task.inbox?.length
+            ? task.inbox.map((item) => ({
+                item_id: item.id,
+                version: item.version,
+                kind: item.kind,
+                text: item.text,
+                note: item.history.at(-1)?.note,
+                result_id: item.resultId,
+                result_version: item.resultVersion,
+              }))
+            : undefined,
+        waiting: task.waiting && {
+          kind: task.waiting.kind,
+          audience: task.waiting.kind === 'user' ? (task.waiting.audience ?? 'leader') : undefined,
+          target: task.waiting.target,
+          reason: task.waiting.reason,
+          brief: questionBrief(task.waiting.brief),
+          options: task.waiting.options,
+        },
+      })),
+      results: results.map((result) => ({
+        result_id: result.id,
+        task_id: result.taskId,
+        version: result.version,
+        title: result.title,
+        audience: result.audience,
+        ...(input.result_id
           ? {
-              members: team.members.map((member) => ({
-                thread_id: member.threadId,
-                project_id: member.projectId,
-                title: member.title,
-                available: member.available,
-              })),
+              summary: result.summary,
+              url: result.url,
+              file_path: result.filePath,
+              file_unavailable: result.fileUnavailable,
             }
           : {}),
-        tasks: tasks.map((task) => ({
-          task_id: task.id,
-          version: task.version,
-          title: task.title,
-          status: task.status,
-          assignee_thread_id: task.assigneeThreadId,
-          next_step: task.nextStep,
-          ...taskDetails(task),
-          information_requests:
-            !leader && task.inbox?.length
-              ? task.inbox.map((item) => ({
-                  item_id: item.id,
-                  version: item.version,
-                  kind: item.kind,
-                  text: item.text,
-                  note: item.history.at(-1)?.note,
-                  result_id: item.resultId,
-                  result_version: item.resultVersion,
-                }))
-              : undefined,
-          waiting: task.waiting && {
-            kind: task.waiting.kind,
-            audience:
-              task.waiting.kind === 'user' ? (task.waiting.audience ?? 'leader') : undefined,
-            target: task.waiting.target,
-            reason: task.waiting.reason,
-            brief: questionBrief(task.waiting.brief),
-            options: task.waiting.options,
-          },
-        })),
-        results: results.map((result) => ({
-          result_id: result.id,
-          task_id: result.taskId,
-          version: result.version,
-          title: result.title,
-          audience: result.audience,
-          ...(input.result_id
-            ? {
-                summary: result.summary,
-                url: result.url,
-                file_path: result.filePath,
-                file_unavailable: result.fileUnavailable,
-              }
-            : {}),
-        })),
-      };
-    })
-    .filter((team) => (!input.task_id && !input.result_id) || team.tasks.length > 0);
-  return toolResult({ teams });
+      })),
+    };
+  });
+  return toolResult({ teams, next_cursor: snapshot.nextCursor });
 }
 
 // Only fixed guidance is safe to return here. Gateway exceptions can contain private data.
@@ -595,10 +590,10 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
         signal.throwIfAborted();
         caller.assertCurrent(threadId);
         if (call.tool === 'list_team_tasks' || call.tool === 'list_team_inbox') {
-          const snapshot = await service.teams.read(actor);
+          const snapshot = await service.teams.managedPage(actor, call);
           signal.throwIfAborted();
           caller.assertCurrent(threadId);
-          if (call.tool === 'list_team_inbox') return listInbox(snapshot, call.input, threadId);
+          if (call.tool === 'list_team_inbox') return listInbox(snapshot, call.input);
           return list(snapshot, call.input, threadId);
         }
         const parsed = teamCommandSchema.safeParse(command(call));
@@ -629,7 +624,12 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
       });
       // Never forward gateway exception text, paths, arguments or previous receipts.
       const code = error instanceof AppError ? error.code : 'INTERNAL_ERROR';
-      return toolResult({ error: { code, message: rejectionMessage(code) } }, true);
+      const message =
+        code === 'TEAM_VERSION_CONFLICT' &&
+        (call.tool === 'list_team_tasks' || call.tool === 'list_team_inbox')
+          ? 'Refresh the list without a cursor.'
+          : rejectionMessage(code);
+      return toolResult({ error: { code, message } }, true);
     }
   }
 
@@ -643,7 +643,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'List your assignments, parent_task_id, unmet prerequisites, waits, latest decisions and their authors, result titles and audiences. Leaders also see team members and all tasks. Check information_requests for requested details. Pass result_id for the latest conclusion. This never marks a result read.',
+        'List your assignments, parent_task_id, unmet prerequisites, waits, latest decisions and their authors, result titles and audiences. Leaders also see team members and all tasks. Continue with next_cursor as cursor until absent. Check information_requests for requested details. Pass result_id for the latest conclusion. This never marks a result read.',
       inputSchema: listInput,
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },

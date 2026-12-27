@@ -1,3 +1,4 @@
+import { managedPage, type ManagedPage, type ManagedQuery } from './store-managed.js';
 import { TeamPages } from './store-pages.js';
 import { eq } from 'drizzle-orm';
 import { errorFields } from '../../logging/fields.js';
@@ -49,6 +50,7 @@ export interface TeamDispatchRepository {
 }
 
 export interface TeamRepository extends TeamDispatchRepository {
+  managedPage(agent: string, q: ManagedQuery): ManagedPage;
   readonly pages: TeamPages;
   version(): number;
   status(threadId?: string): TeamsStatus;
@@ -86,6 +88,9 @@ function actorKey(actor: TeamActor) {
 export class TeamsStore implements TeamRepository {
   private readonly logger: Logger;
   readonly pages: TeamPages;
+  managedPage(agent: string, q: ManagedQuery) {
+    return this.db.transaction((tx) => managedPage(tx, agent, q));
+  }
   version() {
     return this.db.transaction((tx) => state(tx).version);
   }

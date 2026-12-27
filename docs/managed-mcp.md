@@ -130,6 +130,11 @@ and [manual reload](#reload-mcp-and-plugin-configuration).
    `parent_task_id` to follow the hierarchy and `open_child_count` to check
    for unfinished subtasks. Pass `result_id` for the latest conclusion and
    available links. Reading through MCP leaves the user's unread count alone.
+   The default page has up to 20 entries. Set `limit` to 1–50 and pass
+   `next_cursor` back as `cursor` with the same filters until it is absent.
+   An empty team uses one entry so its roster is still discoverable.
+   On `TEAM_VERSION_CONFLICT`, discard the previous pages and start again
+   without a cursor. Never infer completion from the first page alone.
 2. **Plan.** For a release, start with the version, then create one task per
    requirement or issue and split it into subtasks. The leader registers work
    with `create_team_task`, passing `team_id`, `title`, `assignee_thread_id`
@@ -372,7 +377,7 @@ conversation history.
 
 ### 拆分、交办与接手
 
-1. **查任务。** `list_team_tasks` 返回自己的任务、岗位、阻塞、成果标题、交付对象和版本。负责人还可见名册及全队任务。用 `team_id` 或 `task_id` 筛选，通过 `parent_task_id` 看层级，用 `open_child_count` 核对未关闭的子项。传 `result_id` 获取最新结论和可用链接，用户未读状态保持不变。
+1. **查任务。** `list_team_tasks` 返回自己的任务、岗位、阻塞、成果标题、交付对象和版本。负责人还可见名册及全队任务。用 `team_id` 或 `task_id` 筛选，通过 `parent_task_id` 看层级，用 `open_child_count` 核对未关闭的子项。传 `result_id` 获取最新结论和可用链接，用户未读状态保持不变。默认每页最多 20 项，`limit` 可设为 1–50。保留筛选条件，将 `next_cursor` 作为下一页的 `cursor`，直至响应不再包含该字段。空团队占一项，方便查询名册。遇到 `TEAM_VERSION_CONFLICT` 时丢弃旧页，去掉游标重新读取。不要仅凭第一页判断任务是否全部完成。
 2. **登记工作。** 发版时按「版本 → 需求或 Issue → 子任务」拆分。负责人用 `create_team_task` 传入 `team_id`、`title`、`assignee_thread_id`（成员会话 ID 或 `null`）和新的 `request_key`，可用 `deliverable` 说明交付要求。成员可按[子任务示例](#from-assignment-to-delivery)填写本人任务的 `parent_task_id` 和本人 `assignee_thread_id`，创建时设置的前置也必须属于自己。登记和改派都不会发送消息。
 3. **明确交办。** 仅在明确要求交办时，由负责人单独调用 `dispatch_team_task`。只传 `team_id`、`task_id`、当前任务版本 `expected_version` 和 `request_key`。任务须为 `assigned`，已满足前置且未暂缓。系统向当前经办会话发送任务，可能开启新轮次或排队。`dispatch.status` 记录 `pending`、`queued`、`delivered`、`failed` 或 `unknown`，`dispatch.accepted` 单独记录本人接手。改派会使旧交办失效。不要自动重发。
 4. **接手与上报。** 经办成员用 `update_team_task` 传入上述四个字段，使用最新任务版本、新请求键和 `status: "in_progress"`。用 `next_step` 记录进展。受管会话中只有负责人能修改标题、经办成员、父项、交付要求和前置。关闭父项前先完成或取消未关闭的子项。
