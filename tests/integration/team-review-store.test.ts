@@ -133,3 +133,93 @@ it('keeps pending identities through a crash but never treats old work as a new 
   expect(fresh.execute(member, command, directory).replayed).toBe(true);
   expect(other.transaction(expireReviews)).toBe(0);
 });
+
+it('ignores twenty ordinary progress reports from five members and charges one team per UTC batch', () => {
+  const { db, close, filename } = databaseHarness();
+  cleanup.push(close);
+  const jobs: ReviewJob[] = [];
+  const store = new TeamsStore(db.database, undefined, (job) => jobs.push(job));
+  const other = openDatabase(filename);
+  cleanup.push(other.close);
+  const people = ['leader', 'm1', 'm2', 'm3', 'm4', 'm5'].map((threadId) => ({
+    ...directory[0]!,
+    threadId,
+  }));
+  const ids = people.slice(1).map((m) => m.threadId);
+  store.execute(user, {
+    type: 'setEnabled',
+    enabled: true,
+    expectedVersion: 0,
+    requestKey: 'enable',
+  });
+  const roster = {
+    name: 'Demo',
+    leaderThreadId: 'leader',
+    memberThreadIds: ids,
+    autoReview: true,
+    reviewPolicy: { ready: true, paused: false, limit: 1 },
+  };
+  const create = (key: string) =>
+    store.execute(user, { ...roster, type: 'createTeam', requestKey: key }, people).teamId!;
+  const a = create('a');
+  const b = create('b');
+  const assign = (teamId: string, id: string) =>
+    store.execute(
+      user,
+      { type: 'createTask', title: 'Check', teamId, assigneeThreadId: id, requestKey: teamId + id },
+      people,
+    ).taskId!;
+  const tasks = ids.map((id) => assign(a, id));
+  for (let version = 1; version <= 4; version++)
+    ids.forEach((threadId, i) =>
+      store.execute(
+        { kind: 'agent', threadId },
+        {
+          type: 'updateTask',
+          teamId: a,
+          taskId: tasks[i]!,
+          expectedVersion: version,
+          requestKey: 'report' + version,
+          nextStep: 'PRIVATE_STEP' + version,
+        },
+        people,
+      ),
+    );
+  expect(jobs).toEqual([]);
+  const submit = (teamId: string, taskId: string, key: string) =>
+    store.execute(
+      { kind: 'agent', threadId: 'm1' },
+      {
+        type: 'submitRequest',
+        teamId,
+        taskId,
+        expectedTaskVersion: teamId === a ? 5 : 1,
+        requestKey: key,
+        kind: 'collaboration',
+        text: 'PRIVATE_TEXT' + key,
+      },
+      people,
+    );
+  const task = tasks[0]!;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 0, 1, 23, 59, 59));
+  try {
+    submit(a, task, 'first');
+    submit(a, task, 'second');
+    submit(b, assign(b, 'm1'), 'third');
+    expect(db.database.transaction((tx) => settleReview(tx, jobs[0]!, 'batch'))).toBe(true);
+    expect(other.database.transaction((tx) => settleReview(tx, jobs[1]!, 'another'))).toBe(false);
+    expect(other.database.transaction((tx) => settleReview(tx, jobs[2]!, 'third'))).toBe(true);
+    expect(store.reviews(a, true)).toMatchObject({ used: 1, remaining: 0 });
+    expect(store.reviews(b, true)).toMatchObject({ used: 1, remaining: 0 });
+    for (let i = 0; i < 24; i++) submit(a, task, 'late' + i);
+    expect(jobs).toHaveLength(3);
+    expect(store.reviews(a, true).recent).toHaveLength(20);
+    expect(JSON.stringify(store.reviews(a, true))).not.toContain('PRIVATE');
+    clock.mockReturnValue(Date.UTC(2026, 0, 2));
+    expect(store.reviews(a, false)).toMatchObject({ used: 0, remaining: 1 });
+    submit(a, task, 'later');
+    expect(jobs).toHaveLength(4);
+  } finally {
+    clock.mockRestore();
+  }
+});

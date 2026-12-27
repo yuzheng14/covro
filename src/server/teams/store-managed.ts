@@ -9,7 +9,7 @@ import {
   teamResultRevisions as v,
   teamDecisions,
 } from '../db/schema.js';
-import { activeReview } from './review-store.js';
+import { activeReview, markReadyTasks } from './review-store.js';
 import { state, disabled, rosterRows } from './store-read.js';
 import { keys, taskRows, decisions, previews } from './page-rows.js';
 import { changed, pageWindow } from './page-window.js';
@@ -80,6 +80,8 @@ function assignments(tx: AppTransaction, page: ManagedPage, agent: string, input
     owners.set(id, team);
     if (target.leaderThreadId !== agent) mine.push(id);
   }
+  const batch = activeReview(tx, agent);
+  if (batch) markReadyTasks(page, agent, batch);
   decisions(tx, tasks, 'latest');
   if (mine.length)
     loadInbox(

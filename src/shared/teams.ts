@@ -1,3 +1,4 @@
+import { reviewPolicySchema, type ReviewPolicy } from './team-reviews.js';
 import { z } from 'zod';
 import type { SessionMessageStatus } from './session-message.js';
 
@@ -194,6 +195,7 @@ export interface Team {
   name: string;
   leaderThreadId: string;
   autoReview?: boolean;
+  reviewPolicy?: ReviewPolicy;
   /** Team metadata and membership only. */
   version: number;
   members: TeamMember[];
@@ -213,6 +215,7 @@ export interface TeamsStatus {
 export interface TeamsSnapshot extends TeamsStatus {
   /** Only on a managed leader's automatic review turn. */
   reviewItemIds?: string[];
+  reviewReadyTaskIds?: string[];
   teams: Team[];
 }
 
@@ -222,6 +225,7 @@ const roster = {
   name: text(100),
   leaderThreadId: id,
   autoReview: z.boolean().optional(),
+  reviewPolicy: reviewPolicySchema.optional(),
   memberRoles: z
     .array(teamMemberRoleSchema)
     .max(101)

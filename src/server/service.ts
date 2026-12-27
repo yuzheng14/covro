@@ -2703,6 +2703,7 @@ export class GatewayService {
       return 'unavailable';
     if (
       this.loopDispatchDeferred() ||
+      this.teams.editing(threadId) ||
       marker ||
       pending.length ||
       this.hasActiveSessionWork(thread) ||

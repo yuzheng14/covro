@@ -12,6 +12,7 @@ import type { AppDatabase } from '../db/index.js';
 import { teams } from '../db/schema.js';
 import { state, disabled, rosterRows } from './store-read.js';
 import { changed, missing } from './page-window.js';
+import { loadReviewPolicies } from './review-policy.js';
 import { boardPage, headerCounts } from './page-board.js';
 import { taskDetail } from './page-rows.js';
 import { BoardIndex, emptyCounts } from './page-tree.js';
@@ -52,6 +53,7 @@ export class TeamPages {
       const current = state(tx);
       if (current.version !== version) changed();
       if (q.kind === 'overview') {
+        loadReviewPolicies(tx, list);
         const headers = list.map(header);
         if (current.enabled) headerCounts(tx, headers);
         const team = (q.teamId && headers.find((t) => t.id === q.teamId)) || headers[0];

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { AppError } from '../../shared/errors.js';
+import { milestoneChange } from './review-ready.js';
+import { reviewPolicy, savePolicy } from './review-policy.js';
 import { terminal, validateTask } from './store-graph.js';
 import { teamSourceSchema } from '../../shared/teams.js';
 import type { TeamActor, TeamCommand, TeamMember, TeamSource } from '../../shared/teams.js';
@@ -19,9 +21,10 @@ import {
 type Command<T extends TeamCommand['type']> = Extract<TeamCommand, { type: T }>;
 type StoredTask = typeof teamTasks.$inferSelect;
 type Receipt = typeof teamReceipts.$inferSelect.receipt;
-type Mutation = {
+export type Mutation = {
   receipt: Receipt;
   changed: boolean;
+  milestones?: ReturnType<typeof milestoneChange>;
   questionChanged?: boolean;
   reassigned?: boolean;
   leaderChanged?: boolean;
@@ -114,6 +117,8 @@ function saveTeam(
     if (
       !removed.length &&
       !rolesChanged &&
+      (!command.reviewPolicy ||
+        isDeepStrictEqual(command.reviewPolicy, reviewPolicy(tx, teamId))) &&
       members.length === previous.length &&
       autoReview === team.autoReview &&
       name === team.name &&
@@ -144,6 +149,7 @@ function saveTeam(
         .run();
     }
   }
+  if (command.reviewPolicy) savePolicy(tx, teamId, command.reviewPolicy);
   tx.insert(teamMembers)
     .values(members)
     .onConflictDoUpdate({
@@ -654,6 +660,7 @@ export function authorize(
       receipt: { teamId, taskId, version },
       changed,
       questionChanged,
+      milestones: milestoneChange(task, next),
       reassigned: task.assigneeThreadId !== next.assigneeThreadId,
     };
   };

@@ -775,3 +775,50 @@ it('adds only live, accessible member locators to the browser briefing and pins 
   expect(codex).toMatchObject({ starts: 0, steers: 0, replies: 0, resumes: 0 });
   expect(JSON.stringify(records)).not.toContain('PRIVATE_');
 });
+
+it('serves bounded, on-demand coordination diagnostics to a current browser identity only', async () => {
+  const { app, post, service, codex } = setup();
+  await post(enable);
+  await service.createThread('project', { clientOperationId: operationId() });
+  await service.createThread(null, { clientOperationId: operationId() });
+  const reviewPolicy = { ready: true, paused: true, limit: 3 };
+  const { teamId } = await (await post({ ...roster, autoReview: true, reviewPolicy })).json();
+  const path = url + '/' + teamId + '/reviews';
+  const read = () => app.request(path + '?history=1');
+  const snapshot = await (await app.request(url)).json();
+  expect(snapshot.teams[0].reviewPolicy).toEqual(reviewPolicy);
+  const board = await (await app.request(url + '/overview')).json();
+  expect(board.teams[0].reviewPolicy).toEqual(reviewPolicy);
+  const brief = await (await app.request(url + '?leaderThreadId=' + roster.leaderThreadId)).json();
+  expect(brief.teams[0].id).toBe(teamId);
+  expect(brief.teams[0]).not.toHaveProperty('reviewPolicy');
+  const newer = await app.request(url + '/page', {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'brief', leaderThreadId: roster.leaderThreadId }),
+  });
+  expect(newer.status).toBe(200);
+  expect(await newer.text()).not.toContain('reviewPolicy');
+  expect((await post({ ...roster, reviewPolicy: { ...reviewPolicy, limit: 0 } })).status).toBe(400);
+  const metadata = vi.spyOn(codex, 'readThreadMetadata');
+  const usage = await app.request(path);
+  expect(usage.headers.get('cache-control')).toBe('no-store');
+  expect(await usage.json()).toEqual({ used: 0, remaining: 3, resetsAt: expect.any(Number) });
+  expect(await (await read()).json()).toMatchObject({ recent: [] });
+  expect(metadata).not.toHaveBeenCalled();
+  expect((await app.request(url + '/missing/reviews')).status).toBe(404);
+  const input = await app.request(url + '/input', {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ threadId: roster.leaderThreadId }),
+  });
+  expect(input.status).toBe(200);
+  expect(service.teams.editing(roster.leaderThreadId)).toBe(true);
+  await post({
+    ...enable,
+    requestKey: operationId(),
+    expectedVersion: snapshot.version,
+    enabled: false,
+  });
+  expect((await read()).status).toBe(403);
+});
