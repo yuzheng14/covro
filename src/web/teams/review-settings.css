@@ -1,0 +1,150 @@
+.review-settings {
+  margin-top: 18px;
+  padding: 12px 0 4px;
+  border-block: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.review-mode,
+.teams-fields .review-settings :is(.review-limit, .review-ready),
+.review-settings summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-height: 42px;
+  font-weight: 500;
+}
+.review-mode {
+  flex-wrap: wrap;
+}
+.team-review-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--surface-muted);
+  border-radius: 10px;
+  padding: 3px;
+}
+.teams-fields .team-review-modes label {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+}
+.team-review-modes input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.team-review-modes span {
+  display: block;
+  min-width: 58px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+}
+.team-review-modes input:checked + span {
+  background: var(--surface);
+  box-shadow: 0 1px 4px #0002;
+  color: var(--text);
+  font-weight: 600;
+}
+.team-review-modes input[value='on']:checked + span {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.team-review-modes input[value='pause']:checked + span {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.review-settings small,
+.review-settings time,
+.review-settings li span {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.review-settings small {
+  margin: 2px 0 8px;
+}
+.review-ready,
+.review-settings summary {
+  cursor: pointer;
+}
+.teams-fields .review-settings .review-limit {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.teams-fields .review-limit input[type='number'] {
+  width: 7.5em;
+  max-width: 100%;
+  margin-left: auto;
+  height: 36px;
+}
+.review-usage {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.review-usage[data-exhausted='true'] {
+  color: var(--warning);
+}
+.review-settings summary::-webkit-details-marker {
+  display: none;
+}
+.review-settings details[open] summary svg {
+  transform: rotate(90deg);
+}
+.review-settings ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.review-settings li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.review-settings li strong {
+  flex: 1 1 100px;
+}
+.review-settings li span {
+  width: 100%;
+}
+.team-review-modes input:focus-visible + span,
+.review-settings :is(summary, input[type='number'], button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .team-review-modes {
+    margin-inline-start: auto;
+  }
+  .team-review-modes span {
+    padding: 10px 9px;
+  }
+  .teams-fields .review-limit input[type='number'] {
+    width: 6.25em;
+    height: 40px;
+  }
+  .review-settings summary,
+  .teams-fields .review-settings :is(.review-limit, .review-ready) {
+    min-height: 46px;
+  }
+}
+@media (forced-colors: active) {
+  .team-review-modes input:checked + span {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}

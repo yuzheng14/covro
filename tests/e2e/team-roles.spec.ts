@@ -61,9 +61,10 @@ test('roles follow sessions, independently of leadership, and can be removed', a
   );
   await page.locator('.teams-create').click();
   const editor = page.locator('.teams-editor');
-  const autoReview = editor.getByRole('checkbox', { name: /自动查收/ });
+  const modes = editor.getByRole('radiogroup', { name: '自动查收' });
+  const autoReview = modes.getByRole('radio', { name: '开启' });
   await expect(autoReview).not.toBeChecked();
-  await expect(autoReview).toHaveAccessibleDescription(/唤醒.*消耗额度/);
+  await expect(modes).toHaveAccessibleDescription(/唤醒.*消耗额度/);
   await autoReview.check();
   await editor.getByRole('textbox', { name: '团队名称' }).fill('设计组');
   await editor.locator('.teams-option').first().click();
@@ -91,7 +92,7 @@ test('roles follow sessions, independently of leadership, and can be removed', a
   });
   await page.locator('.teams-manage').click();
   await expect(autoReview).toBeChecked();
-  await autoReview.uncheck();
+  await modes.getByRole('radio', { name: '关闭' }).check();
   await expect(roles.first().locator('summary')).toContainText('交付封面');
   await editor.getByRole('button', { name: '移除「设计」' }).first().click();
   await editor.locator('.teams-option').first().click();
