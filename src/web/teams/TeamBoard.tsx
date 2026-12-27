@@ -1,187 +1,275 @@
+import { ResultHost } from './ResultDetails';
 import { useState } from 'react';
 import { ArrowLeft, Plus, ListTree } from 'lucide-react';
 import type { TeamTask } from '../../shared/teams';
 import { Button } from '../components/ui/button';
 import { label, type TeamBoardProps } from './board';
-import { taskForest } from './task-tree';
+import { PageEnd, resultCard, usePage } from './pages';
+import type { TeamNode, TeamOverview } from '../../shared/team-pages';
 import { useTaskTree, TaskRow, RootSummary } from './TaskTree';
 import { useTaskDispatch } from './TaskDispatch';
 import { TeamFollowups } from './TeamFollowups';
 import { TaskEditor } from './TaskEditor';
-import { boardView, overviewGroups } from './board-view';
-import { Overview, FullTree } from './BoardViews';
+
+import { Overview, FullTree, Attention } from './BoardViews';
 import { TaskDetail } from './TaskDetail';
 import './team-board.css';
 
 export type { TeamBoardProps } from './board';
 
-export function TeamBoard(props: TeamBoardProps) {
+type Props = TeamBoardProps & { overview: TeamOverview; refreshed?: boolean };
+export function TeamBoard(props: Props) {
   return <Board key={props.team.id} {...props} />;
 }
 
-function Board({ team, onCommand, onOpenSource, onRefresh }: TeamBoardProps) {
-  const { attempts, send } = useTaskDispatch(team, onCommand);
+function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, refreshed }: Props) {
   const [editor, setEditor] = useState<{ task?: TeamTask; parentTaskId?: string }>();
-  const tasks = new Map(team.tasks.map((task) => [task.id, task]));
-
-  const forest = taskForest(team, tasks);
-  const nav = useTaskTree(team, forest);
-  const { current, parent, visible, group, locate, register, back } = nav;
-  const task = current?.task;
-  const branch = !!current?.children.length;
-  const home = !task;
+  const { counts } = overview;
+  const nav = useTaskTree(header, counts);
+  const { id, current, parent, register, locate, back } = nav;
+  const home = !id;
+  const taskId = id ?? '';
+  const detail = usePage('detail', { taskId }, !!id);
+  const task = detail.data?.task;
+  const branch = !!current?.childCount;
+  const results = usePage('results', { taskId, filter: 'all' }, !!id);
+  const choices = usePage('flat', { filter: 'all', limit: 50 }, !!editor);
+  const children = usePage(
+    'branch',
+    { parentTaskId: id, filter: 'open' },
+    branch && current!.childCount > current!.closedChildCount,
+  );
+  const [history, setHistory] = useState(new Set<string>());
+  const closed = usePage(
+    'branch',
+    { parentTaskId: id, filter: 'closed' },
+    branch && history.has(taskId),
+  );
+  function childRows(items: TeamNode[] = [], ended = false) {
+    const pin = nav.returnChild;
+    const rows =
+      pin && pin.closed === ended && !items.some((item) => item.task.id === pin.task.id)
+        ? [...items, pin]
+        : items;
+    return rows.map((row) => (
+      <TaskRow key={row.task.id} row={{ ...row, depth: 1 }} locate={locate} register={register} />
+    ));
+  }
+  const tasks = new Map(
+    [
+      ...(choices.data?.items.map((n) => n.task) ?? []),
+      ...nav.nodes.map((n) => n.task),
+      ...(detail.data?.dependencies ?? []),
+      ...(task ? [task] : []),
+    ].map((item) => [item.id, item]),
+  );
+  const team = {
+    ...header,
+    tasks: home && !editor ? [] : [...tasks.values()],
+    results: results.data?.items.map(resultCard) ?? [],
+  };
+  const { attempts, send } = useTaskDispatch(team, onCommand);
   const [showClosed, setShowClosed] = useState(false);
-  // Keep the last opened delivery mounted for native dialog focus restoration,
-  // but only for this visit to the overview.
-  const [recent, setRecent] = useState<string>();
+  const count = counts.closedRoots;
+  const [recent, setRecent] = useState<{
+    row: import('../../shared/teams').TeamResult;
+    rootId: string;
+  }>();
+  const expanded =
+    showClosed ||
+    (!!recent && count === 1 && !overview.roots.items.some((n) => n.task.id === recent.rootId));
   if (recent && (!home || nav.tree)) setRecent(undefined);
   return (
-    <div
-      className="team-board tb-browser"
-      onKeyDown={(event) => {
-        if (
-          task &&
-          event.key === 'Escape' &&
-          !event.defaultPrevented &&
-          !event.nativeEvent.isComposing &&
-          (event.target as HTMLElement).closest('dialog') === event.currentTarget.closest('dialog')
-        ) {
-          event.preventDefault();
-          event.stopPropagation();
-          back();
-        }
-      }}
-    >
-      {home && (
-        <TeamFollowups
-          team={team}
-          onCommand={onCommand}
-          onOpenSource={onOpenSource}
-          onLocateTask={locate}
-        >
-          {(data, answer) => {
-            const view = boardView(forest, data);
-            const { groups, count, expanded } = overviewGroups(view, showClosed, recent);
-            return (
-              <>
-                <div className="tb-bar">
-                  <div className="tv-switch" role="group" aria-label={label('tasks')}>
-                    <button
-                      type="button"
-                      ref={!nav.tree ? nav.switchButton : undefined}
-                      aria-pressed={!nav.tree}
-                      onClick={nav.showOverview}
-                    >
-                      {label('overview')}
-                    </button>
-                    <button
-                      type="button"
-                      ref={nav.tree ? nav.switchButton : undefined}
-                      aria-pressed={nav.tree}
-                      onClick={() => nav.showTree()}
-                    >
-                      {label('tree')}
-                    </button>
-                  </div>
-                  <Button variant="ghost" onClick={() => setEditor({})}>
-                    <Plus size={16} />
-                    {label('create')}
-                  </Button>
-                  {!nav.tree && count > 0 && (
-                    <Button
-                      variant="ghost"
-                      className="tv-closed"
-                      aria-expanded={expanded}
-                      onClick={() => {
-                        if (expanded) setRecent(undefined);
-                        setShowClosed(!expanded);
-                      }}
-                    >
-                      {label(expanded ? 'hideClosed' : 'showClosed')}
-                      <span>{count}</span>
-                    </Button>
-                  )}
-                </div>
-                {!team.tasks.length && <p className="tb-empty">{label('empty')}</p>}
-                {nav.tree && forest.length ? (
-                  <FullTree forest={forest} view={view} nav={nav} />
-                ) : (
-                  <Overview
-                    team={team}
-                    onCommand={onCommand}
-                    onOpenSource={onOpenSource}
-                    view={{ ...view, groups }}
-                    recent={recent}
-                    onRead={setRecent}
-                    answer={answer}
-                    nav={nav}
-                  />
-                )}
-              </>
-            );
-          }}
-        </TeamFollowups>
-      )}
-      {task && (
-        <article
-          key={task.id}
-          className="tb-task tb-current"
-          tabIndex={-1}
-          ref={(el) => register(task.id, el)}
-          aria-label={task.title}
-        >
-          <div className="tb-bar tb-nav">
-            <Button className="tb-back" variant="ghost" onClick={() => back()}>
-              <ArrowLeft size={16} aria-hidden />
-              <span>{nav.fromTree ? label('tree') : (parent?.title ?? label('tasks'))}</span>
+    <ResultHost team={team} onOpenSource={onOpenSource} onCommand={onCommand}>
+      <div
+        className="team-board tb-browser"
+        onKeyDown={(event) => {
+          if (
+            id &&
+            event.key === 'Escape' &&
+            !event.defaultPrevented &&
+            !event.nativeEvent.isComposing &&
+            (event.target as HTMLElement).closest('dialog') ===
+              event.currentTarget.closest('dialog')
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            back();
+          }
+        }}
+      >
+        {refreshed && <p role="status">{label('pagesUpdated')}</p>}
+        {!home && (!task || !current) && (
+          <>
+            <Button variant="ghost" autoFocus className="tb-back" onClick={() => back(true)}>
+              <ArrowLeft size={16} />
+              {label('tasks')}
             </Button>
-            {parent && (
-              <Button
-                variant="ghost"
-                onClick={() => (nav.fromTree ? locate(parent.id) : back(true))}
-              >
-                <ListTree size={16} aria-hidden />
-                {nav.fromTree ? label('parentTask') : label(nav.tree ? 'tree' : 'tasks')}
-              </Button>
-            )}
-          </div>
-          <TaskDetail
+            <PageEnd page={detail} />
+            <PageEnd page={nav.path} />
+          </>
+        )}
+        {home && (
+          <TeamFollowups
+            counts={counts}
             team={team}
-            task={task}
-            tasks={tasks}
-            branch={branch}
-            locate={locate}
             onCommand={onCommand}
             onOpenSource={onOpenSource}
-            onRefresh={onRefresh}
-            attempt={attempts.get(task.id)}
-            send={send}
-            onEdit={() => setEditor({ task })}
-            onAddChild={() => setEditor({ parentTaskId: task.id })}
+            onLocateTask={locate}
+          >
+            {(answer) => {
+              return (
+                <>
+                  <div className="tb-bar">
+                    <div className="tv-switch" role="group" aria-label={label('tasks')}>
+                      <button
+                        type="button"
+                        ref={!nav.tree ? nav.switchButton : undefined}
+                        aria-pressed={!nav.tree}
+                        onClick={nav.showOverview}
+                      >
+                        {label('overview')}
+                      </button>
+                      <button
+                        type="button"
+                        ref={nav.tree ? nav.switchButton : undefined}
+                        aria-pressed={nav.tree}
+                        onClick={() => nav.showTree()}
+                      >
+                        {label('tree')}
+                      </button>
+                    </div>
+                    <Button variant="ghost" onClick={() => setEditor({})}>
+                      <Plus size={16} />
+                      {label('create')}
+                    </Button>
+                    {!nav.tree && count > 0 && (
+                      <Button
+                        variant="ghost"
+                        className="tv-closed"
+                        aria-expanded={expanded}
+                        onClick={() => {
+                          if (expanded) setRecent(undefined);
+                          setShowClosed(!expanded);
+                        }}
+                      >
+                        {label(expanded ? 'hideClosed' : 'showClosed')}
+                        <span>{count}</span>
+                      </Button>
+                    )}
+                  </div>
+                  {!counts.all ? (
+                    <p className="tb-empty">{label('empty')}</p>
+                  ) : nav.tree ? (
+                    <FullTree nav={nav} />
+                  ) : (
+                    <>
+                      {counts.openRoots > 0 &&
+                        (counts.openRoots > 1 || counts.issues > 0 || counts.unread > 0) && (
+                          <Attention counts={counts} nav={nav} />
+                        )}
+                      {!counts.openRoots && !showClosed && !recent && !counts.unread && (
+                        <p role="status" className="tb-empty">
+                          {label('allClosed')}
+                        </p>
+                      )}
+                      <Overview
+                        team={team}
+                        onCommand={onCommand}
+                        onOpenSource={onOpenSource}
+                        showClosed={showClosed}
+                        recent={recent}
+                        onRead={(row, rootId) => setRecent({ row, rootId })}
+                        answer={answer}
+                        nav={nav}
+                      />
+                    </>
+                  )}
+                </>
+              );
+            }}
+          </TeamFollowups>
+        )}
+        {task && current && (
+          <article
+            key={task.id}
+            className="tb-task tb-current"
+            tabIndex={-1}
+            ref={(el) => register(task.id, el)}
+            aria-label={task.title}
+          >
+            <div className="tb-bar tb-nav">
+              <Button className="tb-back" variant="ghost" onClick={() => back()}>
+                <ArrowLeft size={16} aria-hidden />
+                <span>{nav.fromTree ? label('tree') : (parent?.title ?? label('tasks'))}</span>
+              </Button>
+              {parent && (
+                <Button
+                  variant="ghost"
+                  onClick={() => (nav.fromTree ? locate(parent.id) : back(true))}
+                >
+                  <ListTree size={16} aria-hidden />
+                  {nav.fromTree ? label('parentTask') : label(nav.tree ? 'tree' : 'tasks')}
+                </Button>
+              )}
+            </div>
+            <TaskDetail
+              team={team}
+              task={task}
+              tasks={tasks}
+              branch={branch}
+              locate={locate}
+              onCommand={onCommand}
+              onOpenSource={onOpenSource}
+              onRefresh={onRefresh}
+              attempt={attempts.get(task.id)}
+              send={send}
+              onEdit={() => setEditor({ task })}
+              onAddChild={() => setEditor({ parentTaskId: task.id })}
+            />
+            <PageEnd page={results} />
+            {!parent && branch && <RootSummary group={current} team={team} locate={locate} />}
+          </article>
+        )}
+
+        {task && current && branch && (
+          <div className="tb-forest">
+            {children.data && childRows(children.data.items)}
+            <PageEnd page={children} title={task.title} />
+            {current.closedChildCount > 0 && (
+              <Button
+                variant="ghost"
+                className="tv-closed"
+                aria-expanded={closed.enabled}
+                onClick={() => {
+                  const next = new Set(history);
+                  if (!next.delete(task.id)) next.add(task.id);
+                  setHistory(next);
+                }}
+              >
+                {label(closed.enabled ? 'hideClosed' : 'showClosed')}
+                <span>{current.closedChildCount}</span>
+              </Button>
+            )}
+            {closed.enabled && closed.data && childRows(closed.data.items, true)}
+            <PageEnd page={closed} title={task.title} />
+          </div>
+        )}
+        {editor && (
+          <TaskEditor
+            key={editor.task?.version ?? 'new'}
+            team={team}
+            task={editor.task}
+            parentTaskId={editor.parentTaskId}
+            moreTasks={<PageEnd page={choices} />}
+            onDispatch={send}
+            onLocateTask={locate}
+            onCommand={onCommand}
+            onClose={() => setEditor(undefined)}
+            onReload={(task) => setEditor({ task })}
           />
-          {group && branch && <RootSummary group={group} team={team} locate={locate} />}
-        </article>
-      )}
-      {!home && !!visible.length && (
-        <div className="tb-forest">
-          {visible.map((row) => (
-            <TaskRow key={row.task.id} row={row} locate={locate} register={register} />
-          ))}
-        </div>
-      )}
-      {editor && (
-        <TaskEditor
-          key={editor.task?.version ?? 'new'}
-          team={team}
-          task={editor.task}
-          parentTaskId={editor.parentTaskId}
-          onDispatch={send}
-          onLocateTask={locate}
-          onCommand={onCommand}
-          onClose={() => setEditor(undefined)}
-          onReload={(task) => setEditor({ task })}
-        />
-      )}
-    </div>
+        )}
+      </div>
+    </ResultHost>
   );
 }

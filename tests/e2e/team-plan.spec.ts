@@ -1,3 +1,4 @@
+import { mockTeamPage } from './team-pages-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import {
   teamCommandSchema,
@@ -62,6 +63,8 @@ async function openBoard(page: Page, tasks = team.tasks) {
     teams: [{ ...team, tasks }],
   };
   await page.route('**/api/teams**', (route) => {
+    const response = mockTeamPage(route, snapshot);
+    if (response) return response;
     const { teams: _teams, ...status } = snapshot;
     const req = route.request();
     if (req.method() === 'GET')
@@ -309,6 +312,7 @@ test('a quiet phone overview keeps proof in details and restores the last level'
   await expect(show).toBeFocused();
   await expect(past).toHaveCount(0);
   await page.getByRole('button', { name: '任务树' }).press('Enter');
+  await page.getByRole('button', { name: '全部展开' }).click();
   await expect(page.locator('.tv-task')).toHaveCount(4);
   await expect(show).toHaveCount(0);
   await page.getByRole('button', { name: '总览' }).press('Enter');
@@ -494,6 +498,7 @@ test('a narrow tree keeps the entire path and returns to the selected row withou
   };
   await expect(page.locator('.team-board')).not.toContainText('需要翻译吗？');
   await button('任务树').click();
+  await button('全部展开').click();
   await button('全部收起').click();
   await expect(rows).toHaveCount(1);
   await button('全部展开').click();

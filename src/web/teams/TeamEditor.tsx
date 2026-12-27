@@ -12,6 +12,7 @@ import { SessionName, SessionPicker } from './SessionPicker';
 import type { TeamsClient } from './client';
 
 interface Props {
+  assignees?: string[];
   initial?: Team;
   latest?: Team;
   projects: Project[];
@@ -23,6 +24,7 @@ interface Props {
 
 export function TeamEditor({
   initial,
+  assignees,
   latest,
   projects,
   projectId,
@@ -54,9 +56,11 @@ export function TeamEditor({
       ) ?? m,
   );
   const unavailable = roster.some((m) => !m.available);
-  const assignedRemoved = latest?.tasks.some(
-    (task) => task.assigneeThreadId && !roster.some((m) => m.threadId === task.assigneeThreadId),
-  );
+  const assignedRemoved =
+    assignees?.some((id) => !roster.some((m) => m.threadId === id)) ??
+    latest?.tasks.some(
+      (task) => task.assigneeThreadId && !roster.some((m) => m.threadId === task.assigneeThreadId),
+    );
   const blocked = saving || !name.trim() || !leader || !!stale || unavailable || incompleteRole;
   useLayoutEffect(() => {
     const element = dialog.current!;

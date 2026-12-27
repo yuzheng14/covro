@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { PageEnd, usePage } from './pages';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Check, ChevronRight, Copy, ExternalLink, Files } from 'lucide-react';
 import type { TeamResult, TeamResultRevision } from '../../shared/teams';
 import {
@@ -15,7 +16,13 @@ import { canOpen, label, memberName, type TeamBoardProps } from './board';
 import { ResultAttachment } from './ResultAttachment';
 import { BoardDialog } from './BoardDialog';
 
-type Selection = { id: string; version: number };
+type Selection = {
+  id: string;
+  version: number;
+  audience?: TeamResult['audience'];
+  section?: 'handoffs' | 'forYou';
+};
+const OpenResult = createContext<(selection: Selection) => void>(() => {});
 
 type ResultContent = {
   children?: (open: (row: TeamResult, version?: number) => void) => ReactNode;
@@ -29,36 +36,22 @@ export function Results(props: TeamBoardProps & ResultContent) {
 }
 
 export function ResultList({
-  team,
-  onOpenSource,
-  onCommand,
-  rows,
+  rows = [],
   section,
   children,
-}: TeamBoardProps & ResultContent & { rows: TeamResult[]; section?: 'handoffs' | 'forYou' }) {
-  const [selected, setSelected] = useState<Selection>();
-  const result = rows.find((row) => row.id === selected?.id);
-  // Mixed revision histories stay accessible only in the owning task.
-  const history = result?.history.filter((item) => section || item.audience === 'user') ?? [];
-  const revision =
-    result?.version === selected?.version
-      ? result
-      : history.find((r) => r.version === selected?.version);
-  // A reclassification or removal closes the reader. Do not reopen it if the item returns.
-  useEffect(() => {
-    if (selected && !revision) setSelected(undefined);
-  }, [selected, revision]);
+}: TeamBoardProps & ResultContent & { rows?: TeamResult[]; section?: 'handoffs' | 'forYou' }) {
+  const show = useContext(OpenResult);
   if (!rows.length && !children) return null;
-  const open = (row: TeamResult, version = row.version) => setSelected({ id: row.id, version });
+  const open = (row: TeamResult, version = row.version) =>
+    show({ id: row.id, version, audience: row.audience, section });
   const entries =
     !children &&
     rows.map((row) => (
-      <button type="button" key={row.id} onClick={() => open(row)}>
+      <button type="button" key={row.id} data-result-id={row.id} onClick={() => open(row)}>
         <strong>
           {row.title} {row.version > row.readVersion && <span>{label('new')}</span>}{' '}
           <ChevronRight size={15} />
         </strong>
-        <span className="tb-snippet">{row.summary.trim().split('\n', 1)[0]?.slice(0, 160)}</span>
       </button>
     ));
   return (
@@ -74,44 +67,141 @@ export function ResultList({
           {entries}
         </section>
       )}
-      {result && revision && (
-        <BoardDialog title={revision.title} onClose={() => setSelected(undefined)}>
-          <div className="tb-version">
-            <span>{team.tasks.find((task) => task.id === result.taskId)?.title}</span>
-            {history.length > 0 && (
-              <Select
-                value={String(revision.version)}
-                onValueChange={(value) => setSelected({ id: result.id, version: Number(value) })}
-              >
-                <SelectTrigger aria-label={label('versions')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {[result, ...history].map((item) => (
-                    <SelectItem key={item.version} value={String(item.version)}>
-                      {label(item.version === result.version ? 'latest' : 'revision', {
-                        version: item.version,
-                      })}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-          <Revision
-            key={revision.version}
-            team={team}
-            result={result}
-            revision={revision}
-            onCommand={onCommand}
-            onOpenSource={(source) => {
-              setSelected(undefined);
-              onOpenSource(source);
-            }}
-          />
+    </>
+  );
+}
+
+// Keep the modal alive when a read receipt moves its card to another
+// page. The new reader revalidates the selected version before rendering.
+export function ResultHost({
+  team,
+  onOpenSource,
+  onCommand,
+  children,
+}: TeamBoardProps & { children: ReactNode }) {
+  const [selected, setSelected] = useState<Selection>();
+  const [pinnedVersion, pin] = useState<number>();
+  const receipts = useRef(new Map<number, ReturnType<TeamBoardProps['onCommand']>>());
+  // A refresh unmounts the body while its new audience is checked. Keep
+  // the acknowledgement in the reader so this cannot replay a write.
+  function acknowledge(command: Parameters<TeamBoardProps['onCommand']>[0]) {
+    if (command.type !== 'markRead') return onCommand(command);
+    const { version } = command;
+    const sent = receipts.current.get(version);
+    if (sent) return sent;
+    const attempt = onCommand(command);
+    receipts.current.set(version, attempt);
+    void attempt.catch(() => {
+      if (receipts.current.get(version) === attempt) receipts.current.delete(version);
+    });
+    return attempt;
+  }
+  const section = selected?.section;
+  const resultId = selected?.id ?? '';
+  const latest = usePage('result', { resultId }, !!selected);
+  const result = latest.data?.result;
+  const [expanded, expand] = useState(false);
+  const older = usePage('history', { resultId, limit: 10 }, !!selected && expanded);
+  const history = older.data?.items.filter((item) => section || item.audience === 'user') ?? [];
+  const previous = selected?.version === result?.version ? pinnedVersion : selected?.version;
+  const known = history.find((item) => item.version === previous);
+  const old = usePage(
+    'revision',
+    { resultId, resultVersion: previous ?? 0 },
+    !!result && !!previous && result.version !== previous && !known,
+  );
+  const revision = result?.version === selected?.version ? result : (known ?? old.data?.revision);
+  if (
+    old.data &&
+    result &&
+    old.data.revision.version !== result.version &&
+    !known &&
+    (section || old.data.revision.audience === 'user')
+  )
+    history.push(old.data.revision);
+  const hidden =
+    latest.missing ||
+    old.missing ||
+    (result && selected?.audience !== result.audience) ||
+    (!section &&
+      ((result && result.audience !== 'user') || (revision && revision.audience !== 'user')));
+  useEffect(() => {
+    if (selected && hidden) setSelected(undefined);
+  }, [selected, hidden]);
+
+  return (
+    <OpenResult.Provider
+      value={(selection) => {
+        receipts.current.clear();
+        pin(undefined);
+        expand(false);
+        setSelected(selection);
+      }}
+    >
+      {children}
+      {selected && !hidden && (
+        <BoardDialog
+          title={revision?.title ?? label('forYou')}
+          onClose={() => {
+            setSelected(undefined);
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLElement>('[data-result-id="' + CSS.escape(selected.id) + '"]')
+                ?.focus({ preventScroll: true }),
+            );
+          }}
+        >
+          <PageEnd page={latest} />
+          <PageEnd page={old} />
+          {result && revision && (
+            <>
+              <div className="tb-version">
+                <span>{team.tasks.find((task) => task.id === result.taskId)?.title}</span>
+                {!expanded && !!latest.data?.historyCount && (
+                  <Button size="sm" variant="ghost" onClick={() => expand(true)}>
+                    {label('olderVersions')}
+                  </Button>
+                )}
+                <PageEnd page={older} />
+                {history.length > 0 && (
+                  <Select
+                    value={String(revision.version)}
+                    onValueChange={(value) => {
+                      if (old.data) pin(old.data.revision.version);
+                      setSelected({ ...selected, version: Number(value) });
+                    }}
+                  >
+                    <SelectTrigger aria-label={label('versions')}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[result, ...history].map((item) => (
+                        <SelectItem key={item.version} value={String(item.version)}>
+                          {label(item.version === result.version ? 'latest' : 'revision', {
+                            version: item.version,
+                          })}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+              <Revision
+                key={revision.version}
+                team={team}
+                result={result}
+                revision={revision}
+                onCommand={acknowledge}
+                onOpenSource={(source) => {
+                  setSelected(undefined);
+                  onOpenSource(source);
+                }}
+              />
+            </>
+          )}
         </BoardDialog>
       )}
-    </>
+    </OpenResult.Provider>
   );
 }
 

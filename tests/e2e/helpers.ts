@@ -11,6 +11,7 @@ export function trackOperationPosts(page: Page): string[] {
     const url = request.url();
     if (
       request.method() === 'POST' &&
+      new URL(url).pathname !== '/api/teams/page' &&
       !/^\/api\/threads\/[^/]+\/completion-read$/.test(new URL(url).pathname)
     )
       posts.push(url);

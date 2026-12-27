@@ -1,3 +1,4 @@
+import { mockTeamPage } from './team-pages-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import {
   teamCommandSchema,
@@ -49,6 +50,8 @@ async function open(
   };
   const commands: TeamCommand[] = [];
   await page.route('**/api/teams**', (route) => {
+    const response = mockTeamPage(route, snapshot);
+    if (response) return response;
     if (route.request().method() === 'GET') return route.fulfill({ json: snapshot });
     const command = teamCommandSchema.parse(route.request().postDataJSON());
     commands.push(command);

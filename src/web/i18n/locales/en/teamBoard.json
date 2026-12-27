@@ -133,5 +133,10 @@
   "expand": "Expand “{{title}}”",
   "collapse": "Collapse “{{title}}”",
   "moreIssues": "More issues",
-  "tracking": "Follow-up by {{name}}"
+  "tracking": "Follow-up by {{name}}",
+  "loadMore": "Load more",
+  "moreQuestions": "More questions",
+  "moreFresh": "More new results",
+  "olderVersions": "Earlier versions",
+  "pagesUpdated": "The team changed. Pages have been refreshed."
 }

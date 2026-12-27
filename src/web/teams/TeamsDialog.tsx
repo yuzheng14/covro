@@ -1,4 +1,4 @@
-import { isUserWaiting } from '../../shared/teams';
+import { PageContext } from './pages';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Plus, Users } from 'lucide-react';
 import type { Team, TeamSource } from '../../shared/teams';
@@ -16,15 +16,6 @@ import { TeamEditor } from './TeamEditor';
 import { TeamBoard } from './TeamBoard';
 import type { Teams } from './useTeams';
 
-function hasUnread(team: Team) {
-  return team.results.some(
-    (result) => result.audience === 'user' && result.version > result.readVersion,
-  );
-}
-function needsInput(team: Team) {
-  return team.tasks.some((task) => isUserWaiting(task.waiting));
-}
-
 export function TeamsDialog({
   teams,
   projects,
@@ -41,17 +32,9 @@ export function TeamsDialog({
   const navigation = useRef(0);
   const [sourceFailed, setSourceFailed] = useState(false);
   const [editor, setEditor] = useState<Team | 'new'>();
-  const [selected, setSelected] = useState<string>();
-  const list = snapshot?.teams ?? [];
-  const current =
-    list.find((team) => team.id === selected) ??
-    list.find(hasUnread) ??
-    list.find(needsInput) ??
-    list[0];
-  // Once a board is visible, a new result in another team must not switch it.
-  useLayoutEffect(() => {
-    if (current && !selected) setSelected(current.id);
-  }, [current, selected]);
+  const { overview, reader } = teams;
+  const list = overview?.teams ?? [];
+  const current = snapshot?.teams.find((team) => team.id === overview?.teamId);
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -137,7 +120,7 @@ export function TeamsDialog({
                       onValueChange={(value) => {
                         navigation.current++;
                         setSourceFailed(false);
-                        setSelected(value);
+                        client.choose(value);
                       }}
                     >
                       <SelectTrigger className="teams-picker" aria-label={t('teams:switch')}>
@@ -147,7 +130,7 @@ export function TeamsDialog({
                         {list.map((team) => (
                           <SelectItem key={team.id} value={team.id}>
                             {team.name}
-                            {hasUnread(team) || needsInput(team) ? ' •' : ''}
+                            {team.unreadCount || team.waitingCount ? ' •' : ''}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -172,12 +155,20 @@ export function TeamsDialog({
                 <span>{t('teams:manage')}</span>
               </Button>
             </div>
-            <TeamBoard
-              team={current}
-              onCommand={client.command}
-              onOpenSource={openSource}
-              onRefresh={client.refresh}
-            />
+            {reader && overview ? (
+              <PageContext.Provider value={reader}>
+                <TeamBoard
+                  overview={overview}
+                  refreshed={teams.refreshed}
+                  team={current}
+                  onCommand={client.command}
+                  onOpenSource={openSource}
+                  onRefresh={client.refresh}
+                />
+              </PageContext.Provider>
+            ) : (
+              <p role="status">{t('common:loading_2')}</p>
+            )}
           </>
         ) : (
           <div className="teams-empty">
@@ -191,6 +182,7 @@ export function TeamsDialog({
         <TeamEditor
           initial={editor === 'new' ? undefined : editor}
           latest={editor === 'new' ? undefined : current}
+          assignees={list.find((team) => team.id === current?.id)?.activeAssignees}
           projects={projects}
           projectId={projectId}
           client={client}
@@ -198,7 +190,7 @@ export function TeamsDialog({
           onClose={(id) => {
             navigation.current++;
             setEditor(undefined);
-            if (id) setSelected(id);
+            if (id) client.choose(id);
           }}
         />
       )}

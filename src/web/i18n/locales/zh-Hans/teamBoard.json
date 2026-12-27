@@ -133,5 +133,10 @@
   "expand": "展开「{{title}}」",
   "collapse": "收起「{{title}}」",
   "moreIssues": "更多异常",
-  "tracking": "{{name}} 跟进"
+  "tracking": "{{name}} 跟进",
+  "loadMore": "加载更多",
+  "moreQuestions": "更多待决定",
+  "moreFresh": "更多新成果",
+  "olderVersions": "历史版本",
+  "pagesUpdated": "团队数据有变化，已刷新列表。"
 }

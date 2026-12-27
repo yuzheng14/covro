@@ -1,3 +1,4 @@
+import { mockTeamPage } from './team-pages-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import type { TeamCommand, TeamsSnapshot } from '../../src/shared/teams';
 import {
@@ -12,6 +13,8 @@ import {
 async function mockTeams(page: Page, snapshot: TeamsSnapshot) {
   const commands: TeamCommand[] = [];
   await page.route('**/api/teams**', (route) => {
+    const response = mockTeamPage(route, snapshot);
+    if (response) return response;
     const { teams: _teams, ...status } = snapshot;
     if (route.request().method() === 'GET')
       return route.fulfill({ json: route.request().url().endsWith('/status') ? status : snapshot });

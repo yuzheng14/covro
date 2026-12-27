@@ -3,32 +3,7 @@ import { createsTaskCycle, needsAssigneePickup, unmetPrerequisites } from '../..
 import { t } from '../i18n';
 import { label, memberName, type TaskDraft } from './board';
 
-export function taskRows(tasks: TeamTask[]) {
-  const children = new Map<string | undefined, TeamTask[]>();
-  for (const task of tasks) {
-    const group = children.get(task.parentTaskId) ?? [];
-    group.push(task);
-    children.set(task.parentTaskId, group);
-  }
-  const rows: { task: TeamTask; depth: number; children: TeamTask[] }[] = [];
-  const seen = new Set<string>();
-  // A partial snapshot may omit the parent. Keep every visible task reachable exactly once.
-  const ids = new Set(tasks.map((task) => task.id));
-  const roots = tasks.filter((task) => !task.parentTaskId || !ids.has(task.parentTaskId));
-  for (const root of [...roots, ...tasks]) {
-    const stack = [{ task: root, depth: 0 }];
-    while (stack.length) {
-      const { task, depth } = stack.pop()!;
-      if (seen.has(task.id)) continue;
-      seen.add(task.id);
-      const group = children.get(task.id) ?? [];
-      rows.push({ task, depth, children: group });
-      for (let i = group.length - 1; i >= 0; i--) stack.push({ task: group[i]!, depth: depth + 1 });
-    }
-  }
-  return rows;
-}
-
+export { taskRows } from './task-tree';
 export function taskCaption(team: Team, task: TeamTask) {
   const owner = team.members.find((member) => member.threadId === task.assigneeThreadId);
   const project =

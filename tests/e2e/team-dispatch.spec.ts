@@ -1,3 +1,4 @@
+import { mockTeamPage } from './team-pages-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import {
   teamCommandSchema,
@@ -45,6 +46,8 @@ async function board(page: Page, initial = [task], lose?: 'createTask' | 'dispat
   const status = { enabled: true, version: 1, waitingCount: 0, unreadCount: 0 };
   let lost = false;
   await page.route('**/api/teams**', (route) => {
+    const response = mockTeamPage(route, { ...status, teams: [team] });
+    if (response) return response;
     const request = route.request();
     if (request.method() === 'GET')
       return route.fulfill({

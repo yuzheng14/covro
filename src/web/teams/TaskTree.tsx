@@ -2,133 +2,155 @@ import { isUserWaiting } from '../../shared/teams';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronRight, Files, MessageCircleQuestion, X } from 'lucide-react';
 import type { Team, TeamTask } from '../../shared/teams';
-import { taskPath } from '../../shared/team-plan';
+
 import { label, memberName } from './board';
-import { taskLevel, type Category, type TaskGroup } from './task-tree';
+import type { Category } from './task-tree';
 import './task-tree.css';
 
-function savedLocation(key: string, team: Team) {
-  // Opening Teams from a new question or delivery must show the inbox first.
-  if (
-    team.tasks.some((t) => isUserWaiting(t.waiting)) ||
-    team.results.some((r) => r.audience === 'user' && r.version > r.readVersion)
-  )
-    return;
-  try {
-    return sessionStorage.getItem(key) ?? undefined;
-  } catch {
-    return;
-  }
-}
+import type { TeamCounts, TeamNode } from '../../shared/team-pages';
+import { PageEnd, usePage } from './pages';
+type Expansion = { all: boolean; exceptions: Set<string> };
+const expansion = (all = false): Expansion => ({ all, exceptions: new Set() });
 
-export function useTaskTree(team: Team, forest: TaskGroup[]) {
+export function useTaskTree(team: Team, counts: TeamCounts) {
   const key = 'covro:team-location:' + team.id;
-  // A return selects the parent but focuses the child we just left.
   const [location, navigate] = useState(() => {
-    const id = savedLocation(key, team);
+    let id: string | undefined;
+    try {
+      if (!counts.questions && !counts.unread) id = sessionStorage.getItem(key) ?? undefined;
+    } catch {
+      /* private browsing */
+    }
     return { id, focusId: id };
   });
   const [tree, setTree] = useState(false);
-  const [collapsed, setCollapsed] = useState(
-    () =>
-      new Set(
-        forest
-          .filter((g) => g.root.status === 'done' || g.root.status === 'cancelled')
-          .map((g) => g.root.id),
-      ),
-  );
-  const [exceptions, setExceptions] = useState<Set<string>>();
+  const [pathId, setPathId] = useState<string>();
+  const [regular, setRegular] = useState(() => expansion());
+  const [issues, setIssues] = useState<Expansion>();
   const [origin, setOrigin] = useState<{ id: string; top: number }>();
   const switchButton = useRef<HTMLButtonElement>(null);
-  const level = taskLevel(forest, location.id);
-  const current = level.current?.task.id;
+  const { id } = location;
+  const path = usePage('path', { taskId: id ?? pathId ?? '' }, !!id || !!pathId);
+  // Back can target a child reached through a highlight, outside the
+  // parent's first page. Reuse its path only within this reader version.
+  const previous = usePage('path', { taskId: location.focusId ?? '' }, false);
+  const child = previous.data?.nodes.at(-1);
+  const nodes = path.data?.nodes ?? [];
+  const current = id ? nodes.at(-1) : undefined;
+  const parent = current && nodes.at(-2)?.task;
   const elements = useRef(new Map<string, HTMLElement>());
+  const pending = useRef(location.focusId);
   function register(id: string, element: HTMLElement | null) {
-    if (element) elements.current.set(id, element);
-    else elements.current.delete(id);
+    if (!element) {
+      elements.current.delete(id);
+      return;
+    }
+    elements.current.set(id, element);
+    if (id !== pending.current) return;
+    pending.current = undefined;
+    const dialog = element.closest('dialog');
+    if (!current && origin?.id === id && dialog)
+      dialog.scrollTop += element.getBoundingClientRect().top - origin.top;
+    element.focus({ preventScroll: true });
+    element.scrollIntoView({ block: current?.task.id === id ? 'start' : 'nearest' });
   }
   useLayoutEffect(() => {
     try {
-      if (current) sessionStorage.setItem(key, current);
+      if (id) sessionStorage.setItem(key, id);
       else sessionStorage.removeItem(key);
     } catch {
-      // Storage can be disabled in a private tab.
+      /* private browsing */
     }
-    // Forget a vanished selection, even if a later snapshot reuses the ID.
-    if (location.id && !current) {
-      navigate({ id: undefined, focusId: undefined });
-      switchButton.current?.focus();
+    if (id && (path.missing || (path.data && !current))) {
+      setPathId(undefined);
+      move(undefined);
       return;
     }
-    const { focusId } = location;
-    if (!focusId) return;
-    const el = elements.current.get(focusId);
-    // A resolved exception may no longer have a row in the filtered tree.
-    if (!el) {
-      switchButton.current?.focus();
-      return;
-    }
-    if (!current && origin?.id === focusId) {
-      const dialog = el.closest('dialog');
-      if (dialog) dialog.scrollTop += el.getBoundingClientRect().top - origin.top;
-    }
-    el.focus({ preventScroll: true });
-    el.scrollIntoView({ block: current === focusId ? 'start' : 'nearest' });
-  }, [current, key, location, origin]);
-  function showTree(id?: string) {
+    if (!id && location.focusId && elements.current.has(location.focusId))
+      register(location.focusId, elements.current.get(location.focusId)!);
+  }, [location, key, path.missing, path.data]);
+  function move(id?: string, focusId = id) {
+    pending.current = focusId;
+    navigate({ id, focusId });
+  }
+  function showTree(target?: string) {
     setTree(true);
-    if (!id) return;
+    if (!target) return;
+    setPathId(target);
     setOrigin(undefined);
-    setExceptions(undefined);
-    const next = new Set(collapsed);
-    for (const item of taskPath(team.tasks, id)) next.delete(item.id);
-    setCollapsed(next);
-    navigate({ id: undefined, focusId: id });
+    setIssues(undefined);
+
+    move(undefined, target);
   }
-  function locate(id: string) {
-    if (!current) {
-      const el = elements.current.get(id);
-      setOrigin(el ? { id, top: el.getBoundingClientRect().top } : undefined);
+  function locate(target: string) {
+    if (!id) {
+      const el = elements.current.get(target);
+      setOrigin(el ? { id: target, top: el.getBoundingClientRect().top } : undefined);
     }
-    navigate({ id, focusId: id });
+    move(target);
   }
-  const fromTree = tree && (current === origin?.id || !level.parent);
+  const fromTree = tree && (id === origin?.id || !parent);
   function back(home = false) {
-    if (fromTree || (tree && home)) {
-      const id = origin?.id ?? current;
-      // A task can be reparented while its detail is open.
-      const reveal = (closed: Set<string>) => {
-        const next = new Set(closed);
-        if (id) for (const item of taskPath(team.tasks, id).slice(0, -1)) next.delete(item.id);
-        return next;
-      };
-      if (exceptions) setExceptions(reveal(exceptions));
-      else setCollapsed(reveal(collapsed));
-      navigate({ id: undefined, focusId: id });
-      return;
+    if (tree && (fromTree || home)) {
+      const target = origin?.id ?? id;
+      setPathId(target);
+      move(undefined, target);
+    } else move(home ? undefined : parent?.id, home ? nodes[0]?.task.id : id);
+  }
+  useLayoutEffect(() => {
+    if (!tree || id || !pathId || !path.data) return;
+    const ancestors = path.data.nodes.slice(0, -1);
+    function reveal(prev: Expansion) {
+      const exceptions = new Set(prev.exceptions);
+      for (const { task } of ancestors) {
+        if (prev.all) exceptions.delete(task.id);
+        else exceptions.add(task.id);
+      }
+      return { ...prev, exceptions };
     }
-    const focusId = home
-      ? forest.find((g) => g.rows.some((r) => r.task.id === current))?.root.id
-      : current;
-    navigate({ id: home ? undefined : level.parent?.id, focusId });
+    setRegular(reveal);
+    setIssues((prev) => prev && reveal(prev));
+  }, [tree, id, pathId, path.data]);
+  const state = issues ?? regular;
+  const change = issues ? setIssues : setRegular;
+  function expanded(node: TeamNode) {
+    return state.all !== state.exceptions.has(node.task.id);
+  }
+  function toggle(id: string) {
+    const exceptions = new Set(state.exceptions);
+    if (!exceptions.delete(id)) exceptions.add(id);
+    change({ ...state, exceptions });
   }
   return {
-    ...level,
-    locate,
+    id,
+    current,
+    returnChild: id && child?.task.parentTaskId === id ? child : undefined,
+    parent,
+    counts,
+    nodes,
+    path,
+    tree,
     register,
     back,
-    tree,
-    showTree,
-    showOverview: () => setTree(false),
-    onlyIssues: !!exceptions,
-    filter: () => setExceptions(exceptions ? undefined : new Set()),
-    collapsed: exceptions ?? collapsed,
-    collapse: (value: Set<string>) => (exceptions ? setExceptions(value) : setCollapsed(value)),
     fromTree,
+    showTree,
+    locate,
+    showOverview: () => {
+      setTree(false);
+      setPathId(undefined);
+    },
     switchButton,
+    onlyIssues: !!issues,
+    filter: () => setIssues(issues ? undefined : expansion(true)),
+    expanded,
+    toggle,
+    expandAll: !state.all || !!state.exceptions.size,
+    setAll: (all: boolean) => {
+      setPathId(undefined);
+      change(expansion(all));
+    },
   };
 }
-
 export function TaskState({ task }: { task: TeamTask }) {
   return (
     <span className="tb-state" data-state={task.status}>
@@ -153,11 +175,11 @@ export function TaskRow({
   progress?: string;
   deferred?: boolean;
   children?: ReactNode;
-  row: TaskGroup['rows'][number];
+  row: { task: TeamTask; depth: number; childCount: number };
   locate: (id: string) => void;
   register: (id: string, el: HTMLElement | null) => void;
 }) {
-  const { task, depth, children } = row;
+  const { task, depth, childCount } = row;
   const description = useId();
   const finished = task.status === 'done' || task.status === 'cancelled';
   const summary =
@@ -188,8 +210,8 @@ export function TaskRow({
                 <TaskState task={task} />
               )}
               {progress && <span className="tb-count">{progress}</span>}
-              {!!depth && !!children.length && (
-                <span className="tb-count">{label('childCount', { total: children.length })}</span>
+              {!!depth && !!childCount && (
+                <span className="tb-count">{label('childCount', { total: childCount })}</span>
               )}
             </span>
           </span>
@@ -207,16 +229,35 @@ export function RootSummary({
   team,
   locate,
 }: {
-  group: TaskGroup;
+  group: TeamNode;
   team: Team;
   locate: (id: string) => void;
 }) {
   const [filter, setFilter] = useState<Category>();
-  const { groups, total } = group;
-  const done = groups.done.length;
-  const selected = filter && groups[filter].length ? filter : undefined;
+  const { counts } = group;
+  const { total, done } = counts;
+  const deliveries = counts.unread + counts.seen;
+  const selected = filter;
+  const rootTaskId = group.task.id;
+  const tasks = usePage(
+    'flat',
+    { filter: filter && filter !== 'deliveries' ? filter : 'all', rootTaskId },
+    !!filter && filter !== 'deliveries',
+  );
+  const results = usePage('results', { filter: 'all', rootTaskId }, filter === 'deliveries');
+  const rows =
+    filter === 'deliveries'
+      ? results.data?.items.map((result) => ({
+          task: {
+            id: result.taskId,
+            title: result.path?.at(-1)?.title ?? result.title,
+          } as TeamTask,
+          result,
+          path: result.path,
+        }))
+      : tasks.data?.items.map((row) => ({ ...row, result: undefined }));
   function metric(key: Category) {
-    const count = groups[key].length;
+    const count = key === 'deliveries' ? deliveries : counts[key];
     if (!count) return null;
     return (
       <button
@@ -250,10 +291,10 @@ export function RootSummary({
         {metric('blocked')}
       </div>
       <div className="tb-signals">
-        {!!groups.unassigned.length && metric('unassigned')}
-        {!!groups.cancelled.length && metric('cancelled')}
-        {!!groups.questions.length && metric('questions')}
-        {!!groups.deliveries.length && metric('deliveries')}
+        {!!counts.unassigned && metric('unassigned')}
+        {!!counts.cancelled && metric('cancelled')}
+        {!!counts.questions && metric('questions')}
+        {!!deliveries && metric('deliveries')}
       </div>
       {selected && (
         <div className="tb-matches">
@@ -267,7 +308,7 @@ export function RootSummary({
               <X size={16} />
             </button>
           </div>
-          {groups[selected].map(({ task, result }) => (
+          {rows?.map(({ task, result, path }) => (
             <button
               type="button"
               key={result?.id ?? task.id}
@@ -277,7 +318,7 @@ export function RootSummary({
               }}
             >
               <span>
-                {taskPath(team.tasks, task.id)
+                {(path ?? [])
                   .slice(1)
                   .map((item) => item.title)
                   .join(' / ') || task.title}
@@ -296,6 +337,7 @@ export function RootSummary({
               <ChevronRight size={14} aria-hidden />
             </button>
           ))}
+          <PageEnd page={selected === 'deliveries' ? results : tasks} />
         </div>
       )}
     </div>
