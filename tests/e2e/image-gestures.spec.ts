@@ -1,7 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { confirmCompatibility, controlRuntime, createEmptyThread } from './helpers';
+import {
+  confirmCompatibility,
+  controlRuntime,
+  createEmptyThread,
+  createThreadButton,
+} from './helpers';
 
 test.use({ hasTouch: true, isMobile: true });
 
@@ -152,11 +157,13 @@ test('generated and workspace images reset between opens, preserve the draft and
   await open(page, '小图');
   const img = viewer(page).locator('img');
   await expect(img).toHaveCSS('width', '64px');
-  await img.tap();
-  await img.tap();
+  // Get the center once. Re-running actionability checks between taps can
+  // exceed the double-tap window on a busy worker.
+  const small = (await img.boundingBox())!;
+  const tapCenter = () => doubleTap(page, small.x + small.width / 2, small.y + small.height / 2);
+  await tapCenter();
   await expect(img).toHaveCSS('width', '128px');
-  await img.tap();
-  await img.tap();
+  await tapCenter();
   await expect(img).toHaveCSS('width', '64px');
   await viewer(page).getByRole('button', { name: '关闭图片预览' }).tap();
   await expect(page.getByRole('link', { name: '小图', exact: true })).toBeFocused();
@@ -197,4 +204,142 @@ test('interrupted contacts cannot resume panning or trigger a double tap', async
   await page.touchscreen.tap(195, 400);
   await expect(zoom(page)).toHaveText('200%');
   await expect(viewer(page).locator('.image-preview-toolbar')).toHaveCSS('touch-action', 'auto');
+});
+
+test('draft and historical thumbnails share gestures without sending or leaking attachment bytes', async ({
+  page,
+}) => {
+  await controlRuntime(page.request, { reset: true });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await createThreadButton(page).click();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const composer = page.locator('.composer-box textarea');
+  const picker = page.locator('.composer-box input[type=file]');
+  const file = { name: 'chart.png', mimeType: 'image/png', buffer: await png(page, 960, 760) };
+  const reads: string[] = [];
+  page.on('request', (request) => {
+    if (
+      /\/(images|turns|threads)$/.test(new URL(request.url()).pathname) &&
+      (request.method() === 'POST' || request.url().includes('/images?'))
+    )
+      reads.push(request.url());
+  });
+  await composer.fill('待发送');
+  await picker.setInputFiles([
+    file,
+    { ...file, name: 'broken.png', buffer: Buffer.from('broken') },
+  ]);
+  const draft = page.locator('.composer-images .attachment-image-open');
+  await expect(draft).toHaveCount(2);
+  await draft.first().tap();
+  await expect(viewport(page)).toHaveCSS('touch-action', 'none');
+  await doubleTap(page, 210, 260);
+  await expect(zoom(page)).toHaveText('200%');
+  await expect(viewer(page).locator('a,code')).toHaveCount(0);
+  await viewer(page).locator('.image-preview-heading button').tap();
+  await expect(draft.first()).toBeFocused();
+  await expect(composer).toHaveValue('待发送');
+  await draft.last().press('Enter');
+  await expect(viewer(page).getByRole('alert')).toContainText('图片无法解码');
+  await expect(viewer(page)).not.toContainText('data:image');
+  await expect(viewer(page).locator('a')).toHaveCount(0);
+  await expect(viewport(page)).toHaveCSS('touch-action', 'auto');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '移除图片 2' }).click();
+  await expect(draft).toHaveCount(1);
+  expect(reads).toEqual([]);
+  await page.getByRole('button', { name: '发送任务', exact: true }).click();
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  await page.reload();
+  const sent = page.locator('.message-images .attachment-image-open');
+  await expect(sent).toBeVisible();
+  await composer.fill('新的草稿');
+  await picker.setInputFiles(file);
+  await expect(draft).toHaveCount(1);
+  await sent.scrollIntoViewIfNeeded();
+  const reading = () => page.locator('.conversation-scroll').evaluate((node) => node.scrollTop);
+  const top = await reading();
+  await sent.tap();
+  await expect(viewport(page)).toHaveCSS('touch-action', 'none');
+  await expect(zoom(page)).toHaveText('100%');
+  await doubleTap(page, 210, 260);
+  await expect(zoom(page)).toHaveText('200%');
+  await page.keyboard.press('Escape');
+  await expect(sent).toBeFocused();
+  expect(await reading()).toBeCloseTo(top, 0);
+  await expect(composer).toHaveValue('新的草稿');
+  await expect(draft).toHaveCount(1);
+  expect(reads.filter((path) => path.includes('/images?'))).toEqual([]);
+});
+
+test('a path-only attachment is fetched on demand with its literal name and can be retried', async ({
+  page,
+}) => {
+  await controlRuntime(page.request, { reset: true });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await createEmptyThread(page);
+  const bytes = await png(page, 900, 500);
+  const requests: string[] = [];
+  await page.route('**/api/threads/*/images?*', (route) => {
+    requests.push(new URL(route.request().url()).searchParams.get('path')!);
+    return requests.length === 1
+      ? route.fulfill({
+          status: 404,
+          json: { error: { code: 'IMAGE_NOT_FOUND', message: '找不到图片' } },
+        })
+      : route.fulfill({ contentType: 'image/png', body: bytes });
+  });
+  await page.locator('.composer-box textarea').fill('[local-attachment] 查看附件');
+  await page.getByRole('button', { name: '发送任务', exact: true }).click();
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  const file = page.getByRole('link', { name: '原图 #1%20.png', exact: true });
+  await expect(file).toBeVisible();
+  expect(requests).toEqual([]);
+  await file.press('Enter');
+  await viewer(page).getByRole('button', { name: '重试加载图片' }).tap();
+  await expect(viewport(page)).toHaveCSS('touch-action', 'none');
+  expect(requests).toEqual(Array(2).fill('/Users/demo/Desktop/原图 #1%20.png'));
+  const rect = (await viewer(page).locator('img').boundingBox())!;
+  await doubleTap(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await expect(zoom(page)).toHaveText('200%');
+  await page.keyboard.press('Escape');
+  await expect(file).toBeFocused();
+});
+
+test('closing an edited attachment keeps the failed message in edit mode', async ({ page }) => {
+  await controlRuntime(page.request, { reset: true });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await createEmptyThread(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.composer-box input[type=file]').setInputFiles({
+    name: 'detail.png',
+    mimeType: 'image/png',
+    buffer: await png(page, 840, 920),
+  });
+  await page.locator('.composer-box textarea').fill('保留附件');
+  await page.route('**/api/threads/*/turns', (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: { code: 'BAD_REQUEST', message: '测试发送失败' } },
+    }),
+  );
+  await page.getByRole('button', { name: '发送任务', exact: true }).click();
+  const failed = page.locator('.failed-message');
+  await expect(failed.getByRole('button', { name: '预览图片：图片 1', exact: true })).toBeVisible();
+  await failed.getByRole('button', { name: '编辑消息' }).click();
+  const editor = failed.locator('textarea');
+  await editor.fill('继续编辑');
+  const thumbnail = failed.locator('.attachment-image-open');
+  await thumbnail.press('Enter');
+  await expect(viewer(page).getByRole('heading')).toHaveText('图片 1');
+  await expect(viewport(page)).toHaveCSS('touch-action', 'none');
+  await doubleTap(page, 195, 400);
+  await expect(zoom(page)).toHaveText('200%');
+  await page.keyboard.press('Escape');
+  await expect(thumbnail).toBeFocused();
+  await expect(editor).toHaveValue('继续编辑');
+  await expect(failed.locator('.failed-images img')).toHaveCount(1);
 });

@@ -49,6 +49,7 @@
   "service_settings": "サービス設定",
   "authentication_mode": "認証方式",
   "image": "画像",
+  "image_number": "画像 {{v0}}",
   "preview_image": "画像をプレビュー：{{v0}}",
   "permission_details": "権限の詳細",
   "not_reported": "報告なし",

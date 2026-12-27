@@ -49,6 +49,7 @@
   "service_settings": "Service settings",
   "authentication_mode": "Authentication mode",
   "image": "Image",
+  "image_number": "Image {{v0}}",
   "preview_image": "Preview image: {{v0}}",
   "permission_details": "Permission details",
   "not_reported": "Not reported",
