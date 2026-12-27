@@ -139,6 +139,24 @@ it('summarizes unseen descendants and batches siblings with scoped, expiring cur
   expect((await request(next)).status).toBe(409);
   expect((await request({ ...next, version: 8 })).status).toBe(409);
   expect((await overview()).roots.items[0].task.id).toBe('second');
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      event: 'http.completed',
+      route: '/api/teams/page',
+      status: 200,
+      level: 20,
+      requestId: expect.any(String),
+    }),
+  );
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      event: 'http.failed',
+      route: '/api/teams/page',
+      errorCode: 'TEAM_VERSION_CONFLICT',
+      status: 409,
+    }),
+  );
+  expect(JSON.stringify(records)).not.toContain(cursor);
   expect(JSON.stringify(records)).not.toContain('PRIVATE_');
 });
 
@@ -257,4 +275,119 @@ it('adds only unique delivered public task labels for a live approval turn', asy
   expect(JSON.stringify(await read())).not.toContain('"dispatch"');
   codex.threads.get('thread-2')!.archived = true;
   expect((await read()).approvals).toEqual([]);
+});
+
+it('reuses a scalar index only within one team version, directory and due interval', async () => {
+  const { db, overview, page, request, codex } = await setup();
+  const prepare = vi.spyOn(db, 'prepare');
+  const reads = () =>
+    prepare.mock.calls.filter(([text]) => String(text).includes('t.parent_task_id parent')).length;
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  db.prepare("UPDATE team_tasks SET deferred_until=? WHERE id='second'").run(
+    new Date(now + 1000).toISOString(),
+  );
+  const first = await overview();
+  expect(first.counts.urgent).toBe(0);
+  const filter = { ...base, kind: 'flat', filter: 'all', limit: 1, today };
+  const flat = await page(filter);
+  expect(await page({ ...filter, cursor: flat.nextCursor })).toMatchObject({
+    items: [{ task: { id: 'leaf' } }],
+  });
+  expect(reads()).toBe(1);
+  clock.mockReturnValue(now + 1000);
+  expect((await request({ ...filter, cursor: flat.nextCursor })).status).toBe(409);
+  expect((await page({ ...filter, filter: 'urgent' })).items[0].task.id).toBe('second');
+  expect(reads()).toBe(2);
+  const after = await page(filter);
+  codex.threads.get('thread-1')!.archived = true;
+  expect((await request({ ...filter, cursor: after.nextCursor })).status).toBe(409);
+  expect((await page({ ...filter, filter: 'ready' })).total).toBe(0);
+  expect(reads()).toBe(3);
+  expect((await page({ ...filter, teamId: 'B' })).items[0].task.id).toBe('outside');
+  expect(reads()).toBe(4);
+});
+
+it('retains a finished subtree with an unmet milestone or unread delivery and counts checks independently', async () => {
+  const { db, overview, page } = await setup();
+  db.exec(`
+ UPDATE team_tasks SET dependencies='[{"taskId":"root","milestone":"merged"}]' WHERE id='closed';
+ UPDATE team_results SET task_id='leaf';
+ UPDATE team_tasks SET deferred_until='2031-05-01' WHERE id='second';
+ `);
+  const top = await overview();
+  expect(top.counts).toMatchObject({ closedRoots: 0, openRoots: 3, done: 2, unread: 1 });
+  const checks = await page({ kind: 'flat', filter: 'checks', today: '2031-04-30' });
+  expect(checks.items[0]).toMatchObject({
+    task: { id: 'closed' },
+    issue: 'needsReview',
+    missingTitle: 'Release',
+    review: true,
+  });
+  expect((await page({ kind: 'flat', filter: 'urgent', today: '2031-05-01' })).total).toBe(2);
+  const children = await page({
+    kind: 'children',
+    branches: [
+      { filter: 'open', parentTaskId: 'root' },
+      { filter: 'issues', parentTaskId: 'root' },
+    ],
+  });
+  expect(children.pages[0].items[0]).toMatchObject({
+    task: { id: 'leaf' },
+    closed: false,
+    unread: true,
+    missingResult: false,
+  });
+  expect(children.pages[1].total).toBe(2);
+  db.exec(
+    `UPDATE team_tasks SET evidence='[{"milestone":"merged","url":"https://example.org/merged"}]' WHERE id='root';UPDATE teams_state SET version=8`,
+  );
+  const next = await overview();
+  expect(next.counts.closedRoots).toBe(1);
+  expect(await page({ version: 8, kind: 'detail', taskId: 'closed' })).toMatchObject({
+    dependencies: [{ id: 'root', evidence: [{ url: 'https://example.org/merged' }] }],
+  });
+});
+
+it('bounds first-page content for a wide branch and reads a batch with one task projection', async () => {
+  const { db, overview, page } = await setup();
+  const insert = db.prepare(
+    "INSERT INTO team_tasks (id,team_id,title,status,version,next_step,source,parent_task_id) VALUES(?,'A','PRIVATE_ARCHIVE','done',1,'','{}','root')",
+  );
+  const populate = db.transaction((start: number, end: number) => {
+    for (let i = start; i < end; i++) insert.run('c' + i);
+    db.exec('UPDATE teams_state SET version=version+1');
+  });
+  populate(0, 1000);
+  const small = JSON.stringify(await overview());
+  populate(1000, 10000);
+  db.exec("UPDATE team_tasks SET parent_task_id='c9999' WHERE id IN ('blocked','last')");
+  const large = await overview();
+  expect(large.roots.items[0]).toMatchObject({
+    question: { task: { id: 'last' } },
+    blocker: { task: { id: 'blocked' } },
+    fresh: { id: 'result' },
+    counts: { done: 10000 },
+  });
+  expect(JSON.stringify(large)).not.toMatch(/PRIVATE_ARCHIVE|PRIVATE_INBOX|PRIVATE_REV|USER_BODY/);
+  expect(JSON.stringify(large).length).toBeLessThan(small.length + 100);
+  const prepare = vi.spyOn(db, 'prepare');
+  const result = await page({
+    kind: 'children',
+    version: 9,
+    branches: [
+      { filter: 'closed', parentTaskId: 'root', limit: 2 },
+      { filter: 'issues', parentTaskId: 'root' },
+      { filter: 'all', parentTaskId: 'c9999' },
+    ],
+  });
+  expect(result.pages).toMatchObject([
+    { total: 10000 },
+    { items: [{ task: { id: 'c9999' } }] },
+    { total: 2 },
+  ]);
+  expect(prepare.mock.calls.filter(([text]) => String(text).includes('"next_step"'))).toHaveLength(
+    1,
+  );
 });

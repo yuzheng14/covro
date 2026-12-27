@@ -14,7 +14,7 @@ import { state, disabled, rosterRows } from './store-read.js';
 import { changed, missing } from './page-window.js';
 import { boardPage, headerCounts } from './page-board.js';
 import { taskDetail } from './page-rows.js';
-import { emptyCounts } from './page-tree.js';
+import { BoardIndex, emptyCounts } from './page-tree.js';
 import { briefPage, resultPage } from './page-brief.js';
 import type { OverviewInput } from './page-input.js';
 
@@ -24,6 +24,7 @@ function header({ tasks: _tasks, results: _results, ...team }: Team): TeamHeader
 }
 
 export class TeamPages {
+  private readonly index = new BoardIndex();
   constructor(private readonly db: AppDatabase) {}
   roster(q: BrowserQuery) {
     return this.db.transaction((tx) => {
@@ -60,7 +61,7 @@ export class TeamPages {
         };
         const base = { ...current, ...totals, teams: headers };
         if (!team) return { ...base, counts: emptyCounts(), roots: { items: [], total: 0 } };
-        const { counts, data } = boardPage(tx, team, {
+        const { counts, data } = boardPage(tx, this.index, team, {
           kind: 'children',
           teamId: team.id,
           version,
@@ -74,7 +75,7 @@ export class TeamPages {
       if (q.kind === 'detail') return taskDetail(tx, q.teamId, q.taskId);
       if (q.kind === 'result' || q.kind === 'revision' || q.kind === 'history')
         return resultPage(tx, q);
-      return boardPage(tx, header(list[0]!), q).data;
+      return boardPage(tx, this.index, header(list[0]!), q).data;
     });
   }
 }

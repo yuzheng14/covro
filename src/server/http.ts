@@ -100,6 +100,7 @@ export function createApp({
                 ? 'warn'
                 : route === '/api/health' ||
                     route === '/api/files/search' ||
+                    route === '/api/teams/page' ||
                     route.includes('account') ||
                     c.req.method === 'GET'
                   ? 'debug'
