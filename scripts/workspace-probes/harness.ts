@@ -14,7 +14,14 @@ import { RpcTransport, type RpcNotification } from '../../src/codex/transport.js
 
 export type ModelRequest = {
   tools?: { name?: string; type: string; tools?: { name: string }[] }[];
-  input: { type: string; role?: string; call_id?: string; output?: unknown; content?: unknown }[];
+  input: {
+    type: string;
+    role?: string;
+    call_id?: string;
+    output?: unknown;
+    content?: unknown;
+    tools?: ModelRequest['tools'];
+  }[];
   instructions?: string;
 };
 export function answer(text: string) {

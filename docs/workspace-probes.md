@@ -45,3 +45,27 @@ node --import tsx scripts/workspace-probes/session-instructions.ts "$(command -v
 | 仅用合成标记测试高权限字段                                    | `developerInstructions` 替换原开发者指令。两次冷恢复分别尝试改值和传空串，仍看到覆盖值。`config.instructions` 与 `additionalContext.kind=application` 都进入开发者消息。 |
 
 **暂缓自动注入。** 线程创建、恢复与分叉返回的审批和沙箱保持 `never`、`readOnly`、`networkAccess=false`。版本标记可送达，但工具输出没有用户指令的身份，清空不会撤回历史，也不能独立更新某个来源。未增加产品存储、提议工具或设置入口。后续需要由服务端按实例、认证身份和线程核对期望版本，用户确认后保存，分叉默认不复制设置，并另行验证有独立作用域的用户级送达渠道。
+
+## 委派偏好与强制限制
+
+```sh
+node --import tsx scripts/workspace-probes/delegation.ts "$(command -v codex)"
+```
+
+两代各 13 个场景。隔离配置基准为 `[agents] enabled=true`，使用仓库的 `reload-mcp.mjs` 提供一个合成的 `inspect` 工具，`offline` 模式让它在初始化前退出。A、B 的 `additionalContext` 分别带 `prefer-native`、`prefer-mcp` 标记。逐轮核对实际请求、工具目录、合成 `spawn_agent` 调用与同一 `call_id` 的回执。不调用真实 Covro 工具，不模拟模型的自主选择。
+
+- V1（gpt-5.6-luna）从 `functions.exec` 读取当轮 `ALL_TOOLS`。在 `multi_agent_v1__` 下可见 `close_agent`、`resume_agent`、`send_input`、`spawn_agent`、`wait_agent`。
+- V2（gpt-6.1-sol）从 `input[type=additional_tools]` 读取 `collaboration` 的 `followup_task`、`interrupt_agent`、`list_agents`、`send_message`、`spawn_agent`、`wait_agent`。冷恢复请求仍可能含有旧声明，不能只搜索工具名判断权限。
+- 输出的 `direct` 包括历史声明，`nested` 来自当轮延迟工具目录，`hasMcp` 是当轮 `mcp__fixture__inspect` 的可见性，`spawn` 记录调用受理或拒绝。受理只核验 V1 的 `agent_id` 或 V2 的 `task_name`，不代表子任务已完成。
+
+| 条件                                                          | 两代实测                                                                                                                             |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 默认与两条相反偏好                                            | 两条请求只包含各自标记。工具和调用受理结果相同。实验字段 `multiAgentMode=proactive` 返回 `explicitRequestOnly`，也没有移除原生工具。 |
+| MCP 离线                                                      | MCP 工具消失，原生工具仍可用。这里的原生调用由测试替身显式发出，不能据此推断自动改派。                                               |
+| 新线程 `agents.enabled=false`，`features.multi_agent_v2=true` | 两个测试模型都能使用 V2。仅第一项关闭不足以限制。                                                                                    |
+| 新线程两项均为 `false`                                        | 原生目录项消失，调用返回 `unsupported call`，MCP 工具仍可见。                                                                        |
+| B 已加载，`thread/resume` 将两项均设为 `false`                | 重新加入成功，下一轮依然可调用。不能据恢复回执报告已禁用。                                                                           |
+| 重建测试进程，再给 B 两项均传 `false`                         | 两代调用均被拒绝。显式重传的 MCP 工具仍可见。V2 历史中仍可看到旧声明。                                                               |
+| 同模型分叉 B、再次冷恢复 B，均省略覆盖值                      | 这组样本仍拒绝原生调用。独立 A 冷恢复及分叉仍能调用。两边分叉历史都能看到源偏好标记，未重传的临时 MCP 配置没有保留。                 |
+
+**集成边界。** 保持默认不干预。偏好最多表达“优先”，无法阻止自行执行、移除工具或保证模型遵守。加载中的线程不能可靠地即时禁用原生委派，分叉也不能假定恢复默认。此次未增加偏好注入、强制开关、自动改派或权限变更。该测试只覆盖指定 CLI、模型、配置和本地 MCP 目录，未验证线上推理、其他模型或全部工具路径。
