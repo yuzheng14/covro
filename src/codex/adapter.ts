@@ -1,7 +1,7 @@
 import { checkMcpStartup, McpReloadObservation, type McpReloadReceipt } from './mcp-reload.js';
 import type { GlobalDefaultsSnapshot, SaveGlobalDefaultsInput } from '../shared/global-defaults.js';
 import type { ConfigEdit } from './generated/v2/ConfigEdit.js';
-import { HISTORY_PAGE_SIZE, historyCursor } from './history-cursor.js';
+import { HISTORY_PAGE_SIZE, INITIAL_HISTORY_TURNS, historyCursor } from './history-cursor.js';
 import { questionAnswers } from '../shared/question-resolution.js';
 import { nullLogger, type Logger } from '../logging/logger.js';
 import { errorFields } from '../logging/fields.js';
@@ -1160,7 +1160,10 @@ export class CodexAdapter implements CodexClient {
               const page: ThreadTurnsListResponse = await this.call('thread/turns/list', {
                 threadId: id,
                 cursor,
-                limit: HISTORY_PAGE_SIZE,
+                limit:
+                  !continuation && options?.initialSnapshot
+                    ? INITIAL_HISTORY_TURNS
+                    : HISTORY_PAGE_SIZE,
                 sortDirection: 'desc',
                 itemsView: 'summary',
               });

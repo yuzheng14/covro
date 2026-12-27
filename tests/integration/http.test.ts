@@ -1043,6 +1043,27 @@ it('returns only displayable runtime defaults for registered projects and reject
   expect((await fetch(`${origin}/api/projects/unknown/runtime-settings`)).status).toBe(404);
 });
 
+it('records snapshot duration and UTF-8 bytes without logging message content', async () => {
+  const { origin, post, logs } = await setup();
+  const created = await post('/api/projects/test/threads', { clientOperationId: randomUUID() });
+  const { threadId } = (await created.json()).result;
+  const text = 'PRIVATE_SNAPSHOT_中文';
+  await post(`/api/threads/${threadId}/turns`, { clientOperationId: randomUUID(), text });
+  const snapshot = await fetch(`${origin}/api/threads/${threadId}/snapshot`);
+  const body = await snapshot.text();
+  expect(body).toContain(text);
+  expect(snapshot.headers.get('server-timing')).toMatch(/^snapshot;dur=\d+$/);
+  expect(logs.records).toContainEqual(
+    expect.objectContaining({
+      event: 'http.completed',
+      requestId: snapshot.headers.get('x-request-id'),
+      outputBytes: Buffer.byteLength(body),
+      durationMs: expect.any(Number),
+    }),
+  );
+  expect(JSON.stringify(logs.records)).not.toContain(text);
+});
+
 it('keeps file search and cancellation at debug level without logging file or prompt data', async () => {
   const { post, runtime, logs } = await setup();
   const created = await post('/api/projects/test/threads', { clientOperationId: randomUUID() });

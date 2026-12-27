@@ -44,6 +44,7 @@ import { AgentSessionMessage } from './AgentSessionMessage';
 import { StickyPrompt } from './StickyPrompt';
 import { FilePath } from './FilePath';
 import { useDiffPreview } from './FilePreviewProvider';
+import { useTurnDetails } from '../hooks/useTurnDetails';
 import { useAgentMessageTitles } from '../hooks/useAgentMessageTitles';
 
 const activityStatusLabels: Record<string, string> = {
@@ -449,8 +450,9 @@ function ConversationContent({
   const lastScrollTop = useRef(0);
   const scrollingUp = useRef(false);
   const userScrolled = useRef(false);
-  const { turns, unbound } = thread
-    ? submittedConversation(thread)
+  const { view, expand, details } = useTurnDetails(thread);
+  const { turns, unbound } = view
+    ? submittedConversation(view)
     : {
         turns: [],
         unbound:
@@ -830,6 +832,25 @@ function ConversationContent({
                     <span>{t('conversation:turn', { v0: turnNumber(turn.id, index) })}</span>
                     <Status status={turn.status} offline={offline} />
                   </div>
+                  {turn.detailsCursor && (
+                    <div className="turn-details">
+                      {details?.cursor === turn.detailsCursor && details.error && (
+                        <span role="alert">{displayMessage(details.error)}</span>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={details?.cursor === turn.detailsCursor && !details.error}
+                        onClick={() => void expand(turn)}
+                      >
+                        {details?.cursor !== turn.detailsCursor
+                          ? t('conversation:load_full_turn')
+                          : details.error
+                            ? t('conversation:retry_loading')
+                            : t('common:loading')}
+                      </Button>
+                    </div>
+                  )}
                   {turn.id !== latestTurn?.id &&
                     turn.reconnect?.status === 'failed' &&
                     !isCapacityTurnError(turn) && (

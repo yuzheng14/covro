@@ -86,7 +86,11 @@ test('disclosure keeps the current draft and reading position while hidden lists
   await row(page, current).click();
   const composer = page.getByRole('textbox', { name: '任务内容', exact: true });
   const conversation = page.locator('.conversation-scroll');
+  await expect(page.locator('.turn')).toHaveCount(6);
+  await expect(page.locator('.turn').first()).toContainText('Review item 7');
+  await page.getByRole('button', { name: '加载更早的消息' }).click();
   await expect(page.locator('.turn')).toHaveCount(12);
+  await expect(page.locator('.turn').first()).toContainText(/Review item 1\b/);
   await composer.fill('Keep this follow-up draft');
   const scrollTop = await conversation.evaluate((el) => {
     el.scrollTop = 250;

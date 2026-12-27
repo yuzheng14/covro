@@ -31,7 +31,9 @@ test('long history stays complete across live updates, reconnect, reload, and ap
   expect(id).toBeTruthy();
   const snapshot = await request.get(`/api/threads/${id}/snapshot`);
   expect(snapshot.ok()).toBe(true);
-  expect((await snapshot.body()).length).toBeGreaterThan(2 * 1024 * 1024);
+  expect((await snapshot.body()).length).toBeLessThan(128 * 1024);
+  const details = page.getByRole('button', { name: '加载本轮完整内容' });
+  await expect(details).toHaveCount(1);
   updates.length = 0;
   await page
     .getByRole('textbox', { name: '任务内容', exact: true })
@@ -55,10 +57,14 @@ test('long history stays complete across live updates, reconnect, reload, and ap
   await expect(ending).toHaveCount(1);
   await expect(page.getByText('模拟任务已完成。', { exact: true })).toBeVisible();
   await expect(page.locator('.conversation-content')).not.toContainText('内容已截断');
+  const restored = page.waitForResponse((response) => response.url().includes('/history?cursor='));
+  await details.click();
+  expect((await (await restored).body()).length).toBeGreaterThan(2 * 1024 * 1024);
+  await expect(details).toHaveCount(0);
   await page.locator('details.activity-group').first().locator('summary').first().click();
   const command = page.locator('details.activity').first();
   await command.locator('summary').first().click();
   await expect(command.locator('.tool-output')).toContainText('完整工具输出的末尾。');
   await ending.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: '/tmp/covro-285-long-history.png' });
+  await page.screenshot({ path: test.info().outputPath('long-history.png') });
 });
