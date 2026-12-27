@@ -15,7 +15,8 @@ import {
 import { emptyImageState, LocalImageCache, type ImageState } from '../lib/local-image-cache';
 import { Button } from './ui/button';
 import { ControlHint } from './ControlHint';
-import { Icon } from './Icon';
+import { Image as ImageIcon } from 'lucide-react';
+import { PreviewHeader } from './PreviewHeader';
 import { Maximize2, Minus, Plus, RotateCw } from 'lucide-react';
 import { maxZoom, minZoom, useImageViewport } from '../hooks/useImageViewport';
 import './image-viewer.css';
@@ -302,23 +303,22 @@ function ImagePreviewDialog({
         }
       }}
     >
-      <div className="image-preview-heading">
-        <h2>{target.label}</h2>
-        {loaded && (
-          <span className="image-size">
-            {natural.width} × {natural.height}
-          </span>
-        )}
-        <Button
-          autoFocus
-          variant="ghost"
-          size="icon"
-          aria-label={t('preview:close_image_preview')}
-          onClick={onClose}
-        >
-          <Icon name="close" size={19} />
-        </Button>
-      </div>
+      <PreviewHeader
+        className="image-preview-heading"
+        title={target.label}
+        subtitle={
+          loaded ? (
+            <span className="image-size">
+              {natural.width} × {natural.height}
+            </span>
+          ) : (
+            t('common:image')
+          )
+        }
+        icon={<ImageIcon className="file-preview-icon" size={19} aria-hidden="true" />}
+        closeLabel={t('preview:close_image_preview')}
+        onClose={onClose}
+      />
       <div
         className="image-preview-viewport"
         ref={viewport}

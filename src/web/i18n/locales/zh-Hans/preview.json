@@ -52,6 +52,7 @@
   "copied_source": "已复制 {{v0}} 原文",
   "copy_failed_select_and_copy_the_source_manually": "复制失败，请在原文中手动选择复制。",
   "file_preview": "{{v0}} 文件预览",
+  "close_shortcut": "{{v0}}（Esc）",
   "close_file_preview": "关闭文件预览",
   "file": "{{v0}} 文件",
   "file_display_mode": "文件展示方式",

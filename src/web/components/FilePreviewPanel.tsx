@@ -1,7 +1,6 @@
 import { t } from '../i18n';
 import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { ArrowLeft, X } from 'lucide-react';
-import { Button } from './ui/button';
+import { PreviewHeader } from './PreviewHeader';
 import './file-reader.css';
 
 export const PreviewBack = createContext<(() => void) | undefined>(undefined);
@@ -28,7 +27,6 @@ export function FilePreviewPanel({
 }) {
   const back = useContext(PreviewBack);
   const dialog = useRef<HTMLDialogElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const element = dialog.current!;
     const trigger = document.activeElement;
@@ -42,12 +40,16 @@ export function FilePreviewPanel({
         return;
       }
       if (element.open && element.matches(':modal') === compact.matches) return;
+      // show()/showModal() focus the first control again, even after the image
+      // viewer has already returned focus to its link in this document.
+      const focused = document.activeElement;
       element.close();
       if (compact.matches) element.showModal();
       else element.show();
+      if (focused instanceof HTMLElement && element.contains(focused))
+        focused.focus({ preventScroll: true });
     };
     updateMode();
-    closeButton.current?.focus({ preventScroll: true });
     compact.addEventListener('change', updateMode);
     const escape = (event: KeyboardEvent) => {
       if (
@@ -70,8 +72,14 @@ export function FilePreviewPanel({
       nested?.removeEventListener('close', updateMode);
       compact.removeEventListener('change', updateMode);
       document.removeEventListener('keydown', escape);
+      // A docked reader can close while the user is editing or opening a different link.
+      const focused = document.activeElement;
       element.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected)
+      if (
+        (focused === document.body || element.contains(focused)) &&
+        trigger instanceof HTMLElement &&
+        trigger.isConnected
+      )
         trigger.focus({ preventScroll: true });
     };
   }, [onClose]);
@@ -86,35 +94,16 @@ export function FilePreviewPanel({
         onClose();
       }}
     >
-      <header className="file-preview-header">
-        <Button
-          className="preview-dismiss"
-          ref={closeButton}
-          variant="ghost"
-          size="icon"
-          aria-label={closeLabel}
-          onClick={onClose}
-        >
-          {!back && <ArrowLeft className="file-preview-back" size={20} />}
-          <X className="file-preview-close" size={20} />
-        </Button>
-        {back && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t('preview:previous_document')}
-            onClick={back}
-          >
-            <ArrowLeft size={20} />
-          </Button>
-        )}
-        {icon}
-        <div className="file-preview-title">
-          <h2>{title}</h2>
-          <span>{subtitle}</span>
-        </div>
-        {actions}
-      </header>
+      <PreviewHeader
+        className="file-preview-header"
+        title={title}
+        subtitle={subtitle}
+        icon={icon}
+        actions={actions}
+        closeLabel={closeLabel}
+        onClose={onClose}
+        onBack={back}
+      />
       {children}
     </dialog>
   );

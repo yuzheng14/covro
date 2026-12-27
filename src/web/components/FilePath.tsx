@@ -29,11 +29,35 @@ export function FilePath({
   const id = useId();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
+  const [trigger, setTrigger] = useState<HTMLElement>();
   const hide = useRef<ReturnType<typeof setTimeout>>(undefined);
   const name = path.split(/[\\/]/).filter(Boolean).at(-1) || path;
   const PathIcon = path.endsWith('/') ? Folder : File;
   const { text, unresolved } = displayFilePath(path, cwd);
   useEffect(() => () => clearTimeout(hide.current), []);
+  useEffect(() => {
+    const reader = trigger?.closest<HTMLElement>('.file-preview-scroll, .conversation-scroll');
+    if (!reader || !trigger) return;
+    // A native dialog can return focus during React's unmount, before synthetic
+    // focus events resume. Watch only the activated link and its reading area.
+    const observer = new ResizeObserver(() => {
+      if (document.activeElement !== trigger) return;
+      const area = reader.getBoundingClientRect();
+      const link = trigger.getBoundingClientRect();
+      if (link.bottom <= area.top || link.top >= area.bottom)
+        reader.scrollTop += link.top - area.top - Math.max(0, (area.height - link.height) / 2);
+    });
+    const restore = () => {
+      observer.disconnect();
+      observer.observe(reader);
+    };
+    trigger.addEventListener('focus', restore);
+    if (document.activeElement === trigger) restore();
+    return () => {
+      trigger.removeEventListener('focus', restore);
+      observer.disconnect();
+    };
+  }, [trigger]);
 
   return (
     <span
@@ -53,13 +77,22 @@ export function FilePath({
       }}
       onClick={(event) => {
         // A preview trigger keeps its own click action, even on older webviews.
-        if (children && !(event.target as Element).closest('.file-path-toggle, .file-path-popover'))
-          close();
+        const link = (event.target as Element).closest<HTMLElement>(
+          'a.local-file-link, a.local-image-link, button.local-image-open',
+        );
+        if (!link) return;
+        // A tap in WebKit may leave the scroll container focused when the dialog opens.
+        link.focus({ preventScroll: true });
+        setTrigger(link);
+        close();
       }}
       onFocus={(event) => {
-        if (event.target.matches(':focus-visible')) setOpen(true);
+        // A restored focus must not open another layer that consumes the next Escape.
+        if (event.relatedTarget?.matches('.preview-dismiss')) setTrigger(event.target);
+        else if (event.target !== trigger && event.target.matches(':focus-visible')) setOpen(true);
       }}
       onBlur={(event) => {
+        if (!event.relatedTarget?.matches('.preview-dismiss')) setTrigger(undefined);
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >

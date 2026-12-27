@@ -52,6 +52,7 @@
   "copied_source": "{{v0}} の原文をコピーしました",
   "copy_failed_select_and_copy_the_source_manually": "コピーできませんでした。原文を選択して手動でコピーしてください。",
   "file_preview": "{{v0}} ファイルのプレビュー",
+  "close_shortcut": "{{v0}}（Esc）",
   "close_file_preview": "ファイルプレビューを閉じる",
   "file": "{{v0}} ファイル",
   "file_display_mode": "ファイルの表示方法",

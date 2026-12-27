@@ -125,7 +125,6 @@ button.local-image-open {
 .image-preview-dialog::backdrop {
   background: #101b16b8;
 }
-.image-preview-heading,
 .image-preview-toolbar {
   display: flex;
   align-items: center;
@@ -133,29 +132,14 @@ button.local-image-open {
   flex: none;
   padding: 8px var(--image-gutter);
 }
-.image-preview-heading {
-  min-height: 60px;
-}
-.image-preview-heading h2 {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.image-preview-heading .button,
 .image-preview-toolbar .button {
   flex-shrink: 0;
   color: var(--text-secondary);
   min-height: 36px;
 }
-.image-preview-dialog .button-icon {
+.image-preview-toolbar .button-icon {
   width: 36px;
 }
-.image-size,
 .image-preview-shortcuts {
   color: var(--muted);
   font-size: 12px;
@@ -225,7 +209,7 @@ button.local-image-open {
   user-select: all;
   -webkit-user-select: all;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (any-pointer: coarse) and (height <= 500px) and (width < 1180px) {
   .image-preview-dialog {
     --image-gutter: var(--workspace-gutter);
     width: 100%;
@@ -234,22 +218,15 @@ button.local-image-open {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
       env(safe-area-inset-left);
   }
-  .image-preview-heading {
-    padding-block: 4px;
-    min-height: var(--workspace-bar-height);
-  }
-  .image-preview-heading h2 {
-    font-size: 15px;
-  }
   .image-preview-toolbar {
     justify-content: center;
     gap: 4px;
   }
-  .image-preview-dialog .button,
+  .image-preview-toolbar .button,
   .image-retry {
     min-height: 44px;
   }
-  .image-preview-dialog .button-icon {
+  .image-preview-toolbar .button-icon {
     width: 44px;
   }
   .image-preview-shortcuts {
