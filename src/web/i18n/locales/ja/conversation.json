@@ -161,5 +161,16 @@
   "delete_failed": "削除",
   "resend_message": "送信",
   "add_to_current_task": "現在のタスクに追加",
-  "remove_failed_attachment": "{{name}} を削除"
+  "remove_failed_attachment": "{{name}} を削除",
+  "receipt_missing": "受領通知がありません。届いている可能性があります。",
+  "edit_warning": "編集して送信しても元のメッセージは取り消されません。",
+  "original_target": "元の宛先に再試行します。",
+  "new_turn": "新しいターンを開始します。",
+  "remove_local": "取り除く",
+  "confirm_remove_local": "このブラウザの記録だけを取り除きますか？",
+  "first_ready": "セッション作成済み。最初のメッセージは未送信です。",
+  "open_first": "セッションを開く",
+  "create_missing": "作成結果が不明です。同じ作成リクエストで再試行します。",
+  "expired_upload": "添付の期限が切れました。編集して削除するか、入力欄で選び直してください。",
+  "storage_warning": "メッセージを保存できません。タブを開いたままにし、再読み込みの前に未送信の内容をコピーしてください。"
 }

@@ -11,13 +11,11 @@ import {
 
 const input = (page: Page) => page.locator('.composer-box textarea');
 const send = (page: Page) => page.locator('.composer-submit button');
-const check = (page: Page) =>
-  page.locator('.pending-notice').getByRole('button', { name: '核对提交' });
 const panel = (page: Page) => page.locator('.diagnostics-panel');
 const card = (page: Page) => panel(page).getByRole('article', { name: /^追加消息 ·/ });
 const clear = (page: Page) => card(page).getByRole('button', { name: '解除本页限制…' });
 const dialog = (page: Page) => page.getByRole('dialog', { name: '解除本页限制' });
-const pending = (page: Page) => page.locator('.user-message[data-submission-state=unknown]');
+const pending = (page: Page) => page.locator('.user-message[data-submission-state=failed]');
 const draft = '补充手机端的验证步骤';
 const steer = '**/api/threads/*/steer';
 
@@ -41,7 +39,7 @@ async function loseSteer(page: Page) {
   await send(page).click();
   const data = (await request).postDataJSON() as SteerInput;
   await expect(pending(page)).toHaveAttribute('data-prompt-id', data.clientOperationId);
-  await expect(page.locator('.pending-notice')).toContainText('服务端找不到这次提交记录');
+  await expect(pending(page)).toContainText('未收到回执');
   await expect(send(page)).toBeDisabled();
   return data;
 }
@@ -92,7 +90,7 @@ for (const width of [1250, 390]) {
       await page.locator(`[data-thread-id="${original.target}"]`).click();
       await expect(pending(page)).toHaveCount(1);
     }
-    await check(page).click();
+    await openDiagnostics(page);
     await expect(card(page)).toContainText('服务端找不到这次提交记录');
     await expect(panel(page).getByRole('article', { name: /^发送消息 ·/ })).toContainText(
       '仍在运行',
@@ -100,7 +98,7 @@ for (const width of [1250, 390]) {
     await clear(page).click();
     await expect(dialog(page)).toContainText('再次发送可能重复执行');
     await dialog(page).getByRole('button', { name: '取消' }).click();
-    await expect(send(page)).toBeDisabled();
+    if (edited) await expect(send(page)).toBeEnabled();
     await clear(page).click();
     await dialog(page)
       .getByRole('button', { name: '解除本页限制', exact: true })
@@ -112,11 +110,9 @@ for (const width of [1250, 390]) {
     await expect(card(page)).toHaveCount(0);
     await panel(page).getByRole('button', { name: '关闭', exact: true }).click();
     await expect(pending(page)).toHaveCount(0);
-    await expect(input(page)).toHaveValue(edited ? '换成新的要求' : draft);
-    await expect(page.locator('.composer-image-name')).toHaveText(
-      edited ? ['original.png', 'next.png'] : ['original.png'],
-    );
-    await expect(send(page)).toBeEnabled();
+    await expect(input(page)).toHaveValue(edited ? '换成新的要求' : '');
+    await expect(page.locator('.composer-image-name')).toHaveText(edited ? ['next.png'] : []);
+    if (edited) await expect(send(page)).toBeEnabled();
     expect(posts).toEqual([expect.stringContaining('/steer')]);
     expect((await request.get('/api/operations/' + lost.clientOperationId)).status()).toBe(404);
     await input(page).fill('只发送下一条');
@@ -125,7 +121,7 @@ for (const width of [1250, 390]) {
     const next = (await following).postDataJSON() as SteerInput;
     expect(next.clientOperationId).not.toBe(lost.clientOperationId);
     expect(next.expectedTurnId).toBe(lost.expectedTurnId);
-    expect(next.images).toHaveLength(edited ? 2 : 1);
+    expect(next.images ?? []).toHaveLength(edited ? 1 : 0);
     await expect(page.locator('.user-message').filter({ hasText: '只发送下一条' })).toHaveCount(1);
     await expect(page.locator('.action-card')).toHaveCount(1);
     expect(posts).toHaveLength(2);
@@ -156,7 +152,8 @@ test('a stalled receipt times out and can be checked again while the parent read
     await route.continue();
   });
   try {
-    await check(page).click();
+    await openDiagnostics(page);
+    await card(page).getByRole('button', { name: '重新检查' }).click();
     await expect(card(page).getByRole('button', { name: '正在核对…' })).toBeDisabled();
     await expect(clear(page)).toBeDisabled();
     await panel(page).getByRole('button', { name: '刷新状态' }).click();
@@ -175,6 +172,7 @@ test('a stalled receipt times out and can be checked again while the parent read
     await expect(panel(page).getByRole('button', { name: '正在核对…' }).first()).toBeDisabled();
     await clear(page).click();
     await dialog(page).getByRole('button', { name: '解除本页限制', exact: true }).click();
+    await input(page).fill('下一条');
     await expect(send(page)).toBeEnabled();
     expect(posts).toHaveLength(1);
   } finally {
@@ -220,9 +218,7 @@ test('an in-flight steer never offers local removal and a lost response is recov
   await expect(clear(page)).toHaveCount(0);
   expect(reads).toBe(0);
   await input(page).fill('新的草稿');
-  const receipt = page.waitForResponse(path);
   release();
-  expect((await receipt).ok()).toBe(true);
   await expect(card(page)).toHaveCount(0);
   await expect(input(page)).toHaveValue('新的草稿');
   await expect(send(page)).toBeEnabled();
@@ -240,7 +236,7 @@ for (const cleared of [false, true]) {
     const lost = await loseSteer(page);
     await input(page).fill('后来编辑的内容');
     await pasteImage(page, 'later.png');
-    await check(page).click();
+    await openDiagnostics(page);
     await clear(page).click();
     if (cleared)
       await dialog(page).getByRole('button', { name: '解除本页限制', exact: true }).click();

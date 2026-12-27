@@ -247,7 +247,24 @@ export function blocksTarget(entry: SavedOperation, target: string) {
 
 /** A browser-only message identity says nothing about whether the gateway owns a turn.
  * Keep the stricter lock for non-message operations, question answers and real execution. */
-export function blocksMessage(entry: SavedOperation, target: string) {
+export function blocksMessage(
+  entry: SavedOperation,
+  target: string,
+  steering?: Operation['execution'],
+) {
+  // A live turn allows a follow-up even when the browser missed the start
+  // receipt. Never infer delivery of any steer from the parent execution.
+  if (
+    steering?.turnId &&
+    !steering.ended &&
+    steering.threadId === target &&
+    steering.operationId === entry.clientOperationId &&
+    entry.kind === 'send' &&
+    !entry.questionReply &&
+    entry.status === 'unknown' &&
+    !entry.operation
+  )
+    return false;
   if (
     entry.status === 'unknown' &&
     !entry.operation &&

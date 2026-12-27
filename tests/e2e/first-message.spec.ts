@@ -42,7 +42,7 @@ test('welcome sends the first prompt with the chosen settings; project and new e
   await page.getByRole('option', { name: 'high', exact: true }).click();
   await expect(page.locator('.model-scope')).toContainText('仅此草稿');
   await input(page).fill('实现首条消息直接创建会话 [title-fail]');
-  await page.screenshot({ path: '/tmp/issue-115-welcome.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('issue-115-welcome.png'), fullPage: true });
   await send(page).click();
   await complete(page);
   expect(requests.creates).toHaveLength(1);
@@ -57,7 +57,7 @@ test('welcome sends the first prompt with the chosen settings; project and new e
   const thread = await (await page.request.get(`/api/threads/${id}`)).json();
   expect(thread.runtimeSettings.reasoningEffort).toBe('high');
   await expect(page.locator(`[data-thread-id="${id}"]`)).toBeVisible();
-  await page.screenshot({ path: '/tmp/issue-115-success.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('issue-115-success.png'), fullPage: true });
   await input(page).fill('会话内的独立草稿');
   await projectGroup(page).getByRole('button', { name: '测试项目', exact: true }).click();
   await expect(page.getByTestId('workspace-start')).toBeVisible();
@@ -114,12 +114,12 @@ test('creation failure retains text and pasted images and permits one explicit r
   await expect(page.locator('.composer-images img')).toHaveCount(1);
   await send(page).click();
   await expect(page.locator('.error-banner.dismissible')).toContainText('创建失败，请重试');
-  await expect(input(page)).toHaveValue('创建失败后保留草稿');
-  await expect(page.locator('.composer-images img')).toHaveCount(1);
-  await expect(send(page)).toBeEnabled();
+  await expect(input(page)).toHaveValue('');
+  await expect(page.locator('.failed-message img')).toHaveCount(1);
+  await expect(page.locator('.failed-retry')).toBeEnabled();
   expect(requests.sends).toHaveLength(0);
   await page.unroute('**/api/projects/fixture/threads');
-  await send(page).click();
+  await page.locator('.failed-retry').click();
   await complete(page);
   await expect(page.locator('.message-images img')).toHaveCount(1);
   expect(requests.creates).toHaveLength(2);
@@ -143,13 +143,17 @@ test('a failed first send keeps its draft and settings on the created thread and
   await input(page).fill('复用已经创建的会话');
   await send(page).click();
   await expect(page.locator('.error-banner.dismissible')).toContainText('首轮发送失败，请重试');
-  await expect(input(page)).toHaveValue('复用已经创建的会话');
-  await expect(send(page)).toBeEnabled();
+  await expect(input(page)).toHaveValue('');
+  await expect(page.locator('.failed-message')).toContainText('复用已经创建的会话');
   const id = await selected(page);
   expect(id).toBeTruthy();
-  await page.screenshot({ path: '/tmp/issue-115-send-failed.png', fullPage: true });
+  await page.screenshot({
+    path: test.info().outputPath('issue-115-send-failed.png'),
+    fullPage: true,
+  });
   await page.unroute('**/api/threads/*/turns');
-  await send(page).click();
+  await page.reload();
+  await page.locator('.failed-retry').click();
   await complete(page);
   expect(await selected(page)).toBe(id);
   expect(requests.creates).toHaveLength(1);
@@ -190,7 +194,7 @@ test('duplicate Enter and click events cannot duplicate creation or the first pr
   });
   await expect(page.getByRole('button', { name: '正在提交…', exact: true })).toBeDisabled();
   await expect(page.getByText('正在创建会话并发送首条消息…')).toBeVisible();
-  await page.screenshot({ path: '/tmp/issue-115-creating.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('issue-115-creating.png'), fullPage: true });
   expect(requests.creates).toHaveLength(1);
   releaseCreate();
   await expect.poll(() => requests.sends.length).toBe(1);
@@ -200,7 +204,10 @@ test('duplicate Enter and click events cannot duplicate creation or the first pr
     .evaluate((element) => (element as HTMLButtonElement).click());
   expect(requests.creates).toHaveLength(1);
   expect(requests.sends).toHaveLength(1);
-  await expect(input(page)).toHaveValue('只创建一次，只发送一次');
+  await expect(input(page)).toHaveValue('');
+  await expect(page.locator('[data-submission-state=submitting]')).toContainText(
+    '只创建一次，只发送一次',
+  );
   releaseSend();
   await complete(page);
   await expect(page.locator('.turn')).toHaveCount(1);
@@ -219,13 +226,13 @@ test('mobile project navigation closes the drawer and starts a conversation from
   await input(page).fill('在手机上直接开始任务');
   await expect(send(page)).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: '/tmp/issue-115-mobile.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('issue-115-mobile.png'), fullPage: true });
   await send(page).click();
   await complete(page);
 });
 
 for (const stage of ['create', 'send'] as const) {
-  test(`an uncertain ${stage} receipt preserves the draft and prevents duplicates until reconciled`, async ({
+  test(`a lost ${stage} response leaves the next draft free without an automatic replay`, async ({
     page,
   }) => {
     await page.routeWebSocket('**/ws?overview=1', (socket) => {
@@ -261,20 +268,23 @@ for (const stage of ['create', 'send'] as const) {
     });
     await input(page).fill('等待回执确认的首条消息');
     await send(page).click();
-    await expect(page.locator('.pending-notice')).toBeVisible();
-    await expect(send(page)).toBeDisabled();
-    await expect(input(page)).toHaveValue('等待回执确认的首条消息');
-    await input(page).press('Enter');
+    await expect(input(page)).toHaveValue('');
+    if (stage === 'create')
+      await expect(page.locator('.failed-message')).toContainText('未收到创建回执');
+    else await expect(page.locator('.turn')).toHaveCount(1);
+    await input(page).fill('下一份草稿');
     expect(requests.creates).toHaveLength(1);
     expect(requests.sends).toHaveLength(stage === 'create' ? 0 : 1);
     await page.unroute('**/api/operations/*');
     await page.unroute(path);
-    await page.getByRole('button', { name: '核对提交', exact: true }).click();
     if (stage === 'create') {
-      await expect.poll(() => selected(page)).toBeTruthy();
-      await expect(send(page)).toBeEnabled();
-      await expect(input(page)).toHaveValue('等待回执确认的首条消息');
-      await send(page).click();
+      await page.reload();
+      await page.getByRole('button', { name: '打开会话', exact: true }).click();
+      expect(requests.sends).toHaveLength(0);
+      await page.locator('.failed-retry').click();
+    } else {
+      await expect(input(page)).toHaveValue('下一份草稿');
+      await input(page).clear();
     }
     await complete(page);
     expect(requests.creates).toHaveLength(1);

@@ -21,6 +21,7 @@ const record = z.object({
   retryId: z.uuid(),
   project: idSchema,
   creationId: z.uuid().optional(),
+  afterTurnId: idSchema.nullable().optional(),
   threadId: idSchema.optional(),
   createdAt: z.number().positive(),
   phase: z.enum(['missing', 'rejected', 'ready', 'gateway']),
@@ -50,7 +51,8 @@ function decode(raw: string | null): Outgoing | undefined {
   try {
     const value = JSON.parse(raw);
     const fields = record.parse(value);
-    if (!fields.threadId && !fields.creationId) return;
+    if (!fields.threadId && (!fields.creationId || value.body.expectedTurnId)) return;
+    if (value.body.clientOperationId !== undefined) return;
     const schema = value.body.expectedTurnId ? steerSchema : startTurnSchema;
     // Validate against the gateway contract, but replay the exact, untransformed body.
     schema.parse({ ...value.body, clientOperationId: fields.id });
@@ -136,8 +138,10 @@ export function nextAttempt(
     entry.creationId,
   );
   // Two tabs retrying one definite rejection share the replacement identity.
-  if (!entry.threadId && entry.phase === 'rejected') next.creationId = entry.retryId;
-  else if (!edited) next.id = entry.retryId;
+  if (!entry.threadId && entry.phase === 'rejected') {
+    next.creationId = entry.retryId;
+    if (!edited) next.id = entry.id;
+  } else if (!edited) next.id = entry.retryId;
   return next;
 }
 
@@ -145,15 +149,20 @@ export function nextAttempt(
 export class MessageOutbox {
   private entries = new Map<string, Outgoing>();
   private volatile = new Set<string>();
-  private readonly namespace: string;
-  private readonly storage?: Storage;
+  private storage?: Storage;
+  private get namespace() {
+    return prefix + this.scope + ':';
+  }
   constructor(
-    readonly scope: string | undefined,
+    public scope: string | undefined,
     private changed: () => void,
     private warn: () => void,
     storage?: Storage,
   ) {
-    this.namespace = prefix + scope + ':';
+    if (scope) this.bind(scope, storage);
+  }
+  bind(scope: string, storage?: Storage) {
+    this.scope = scope;
     if (scope) {
       try {
         this.storage = storage ?? localStorage;
@@ -209,11 +218,21 @@ export class MessageOutbox {
     if (!event.key || event.key.startsWith(this.namespace)) this.load();
   };
   current(entry: Outgoing) {
-    if (this.entries.get(entry.id) !== entry) return false;
+    const current = this.entries.get(entry.id);
+    if (
+      !current ||
+      current.phase !== entry.phase ||
+      current.threadId !== entry.threadId ||
+      current.creationId !== entry.creationId ||
+      current.retryId !== entry.retryId
+    )
+      return false;
     if (!this.storage || this.volatile.has(entry.id)) return true;
     try {
       const stored = decode(this.storage.getItem(this.key(entry)));
-      return stored?.id === entry.id && stored.phase === entry.phase;
+      return (
+        stored?.id === entry.id && stored.phase === entry.phase && stored.retryId === entry.retryId
+      );
     } catch {
       this.warn();
       return false;
@@ -231,9 +250,14 @@ export class MessageOutbox {
       this.warn();
     }
     if (previous && this.key(previous) !== key) {
-      const inMemory = this.volatile.has(entry.id);
-      this.remove(previous.id);
-      if (inMemory) this.volatile.add(entry.id);
+      if (previous.id !== entry.id) this.remove(previous.id);
+      else {
+        try {
+          this.storage?.removeItem(this.key(previous));
+        } catch {
+          this.warn();
+        }
+      }
     }
     this.entries.set(entry.id, entry);
     this.changed();

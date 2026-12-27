@@ -233,7 +233,7 @@ test('Enter honors unavailable-project, blank-draft, offline, compatibility and 
   await expect(input).toHaveValue(draft);
 });
 
-test('an uncertain submission keeps its draft and blocks another Enter request', async ({
+test('an uncertain submission moves to the bubble and empty Enter does not repeat it', async ({
   page,
 }) => {
   await newThread(page);
@@ -247,12 +247,14 @@ test('an uncertain submission keeps its draft and blocks another Enter request',
   });
   await taskInput(page).fill('等待确认的任务');
   await taskInput(page).press('Enter');
-  await expect(page.locator('.pending-notice')).toBeVisible();
+  await expect(page.locator('.failed-message')).toContainText('等待确认的任务');
   await expect(sendButton(page)).toBeDisabled();
   await taskInput(page).press('Enter');
   await flushKeyboardEvents(page);
   expect(attempts).toBe(1);
-  await expect(taskInput(page)).toHaveValue('等待确认的任务');
+  await expect(taskInput(page)).toHaveValue('');
+  await taskInput(page).fill('继续');
+  await expect(sendButton(page)).toBeEnabled();
 });
 
 test('repeated and duplicate Enter events dispatch once, and a failed send keeps the draft', async ({
@@ -304,10 +306,10 @@ test('repeated and duplicate Enter events dispatch once, and a failed send keeps
   expect(outgoing).toHaveLength(1);
   release();
   await expect(page.locator('.error-banner.dismissible')).toContainText('测试发送失败');
-  await expect(input).toHaveValue(draft);
-  await expect(sendButton(page)).toBeEnabled();
+  await expect(input).toHaveValue('');
+  await expect(page.locator('.failed-message')).toContainText(draft);
   await page.unroute('**/api/threads/*/turns');
-  await input.press('Enter');
+  await page.locator('.failed-retry').press('Enter');
   await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
   expect(outgoing).toHaveLength(2);
 });
@@ -331,7 +333,7 @@ for (const viewport of [
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
     await page.screenshot({
-      path: `/tmp/issue-26-${viewport.name}.png`,
+      path: test.info().outputPath(`issue-26-${viewport.name}.png`),
       fullPage: true,
       animations: 'disabled',
     });
@@ -341,9 +343,9 @@ for (const viewport of [
       await expect(tooltip).toHaveText('Enter 发送 / Shift + Enter 换行');
       await page
         .locator('.composer-box')
-        .screenshot({ path: '/tmp/codex-shadcn-send-tooltip.png' });
+        .screenshot({ path: test.info().outputPath('codex-shadcn-send-tooltip.png') });
       await page.screenshot({
-        path: '/tmp/issue-26-tooltip.png',
+        path: test.info().outputPath('issue-26-tooltip.png'),
         fullPage: true,
         animations: 'disabled',
       });

@@ -305,11 +305,11 @@ test('an unknown source submission can fork without resending the source operati
   });
   await page.getByRole('textbox', { name: '任务内容' }).fill('回执未知的任务');
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
-  await expect(page.locator('.pending-notice')).toBeVisible();
+  await expect(page.locator('.failed-retry')).toBeVisible();
   await expect(page.getByRole('button', { name: '发送任务', exact: true })).toBeDisabled();
   await selectedRow(page).locator('.thread-details-trigger').click();
   await expect(forkButton(page)).toBeEnabled();
-  await page.locator('.pending-notice').getByRole('button', { name: 'Fork 为新会话' }).click();
+  await forkButton(page).click();
   await expect(page.getByRole('button', { name: '返回原会话', exact: true })).toBeVisible();
   await expect(
     page.locator('.conversation-content').getByText('未知提交前的已保存历史', { exact: true }),

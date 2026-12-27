@@ -91,3 +91,15 @@ it('preserves delivery uncertainty in cached reading views', () => {
   });
   expect(view.pendingMessages?.map((message) => message.status)).toEqual(['unknown', 'failed']);
 });
+it('hides only the identified server failure during local replacement, without caching a second copy', () => {
+  const failure = { ...pending('old'), status: 'failed' as const, recovery: 'server' as const };
+  const previous = { ...thread, pendingMessages: [failure, pending('other')] };
+  const replacement = { ...pending('new'), recovery: 'local' as const };
+  const view = withPendingMessages(previous, [replacement], new Set(['old']));
+  expect(view.pendingMessages?.map((m) => m.id)).toEqual(['new', 'other']);
+  expect(cachedReadingView(view).pendingMessages?.map((m) => m.id)).toEqual(['other']);
+  expect(withPendingMessages(previous, []).pendingMessages?.map((m) => m.id)).toEqual([
+    'old',
+    'other',
+  ]);
+});

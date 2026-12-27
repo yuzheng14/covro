@@ -167,7 +167,10 @@ export function Diagnostics({
     thread?.id === selectedId
       ? (thread?.pendingMessages?.filter(
           (message) =>
-            message.status === 'unknown' &&
+            (message.status === 'unknown' ||
+              (message.recovery === 'local' &&
+                message.status === 'failed' &&
+                operations.some((entry) => entry.clientOperationId === message.id))) &&
             !message.item.sessionMessage &&
             !message.item.questionReplies?.length,
         ) ?? [])

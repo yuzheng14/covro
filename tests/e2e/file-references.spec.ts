@@ -57,6 +57,7 @@ test('unassigned first-message selection keeps its reserved cwd through creation
   const sent = await outgoing;
   const id = new URL(sent.url()).pathname.split('/')[3]!;
   await expect(editor(page)).toHaveValue('');
+  await sent.response();
   const thread = await (await request.get(`/api/threads/${id}`)).json();
   expect(thread.cwd).toBe(cwd);
   expect(thread.projectId).toBeNull();
@@ -135,6 +136,7 @@ test('native deletion and undo preserve file identity, and file-only active stee
   const sent = await outgoing;
   const id = new URL(sent.url()).pathname.split('/')[3]!;
   await expect(input).toHaveValue('');
+  await sent.response();
   const thread = await (await request.get(`/api/threads/${id}`)).json();
   expect(thread.turns).toHaveLength(1);
   expect(
@@ -251,7 +253,9 @@ test('empty/error/offline search and failed sends retain the exact bound draft; 
   await expect(menu(page).getByRole('option')).toHaveCount(2);
   await input.press('Tab');
   const saved = await input.inputValue();
-  await page.route('**/api/threads/*/turns', (route) =>
+  const turns = '**/api/threads/*/turns';
+  const original = page.waitForRequest(turns);
+  await page.route(turns, (route) =>
     route.fulfill({
       status: 404,
       json: { error: { code: 'FILE_REFERENCE_NOT_FOUND', message: 'File was moved or deleted' } },
@@ -261,9 +265,28 @@ test('empty/error/offline search and failed sends retain the exact bound draft; 
   await expect(
     page.getByRole('alert').filter({ hasText: '文件已移动或删除' }).first(),
   ).toBeVisible();
-  await expect(input).toHaveValue(saved);
-  await expect(page.locator('mark[data-file-path]')).toHaveCount(1);
+  const failed = page.locator('.failed-message');
+  await expect(input).toHaveValue('');
+  await expect(page.locator('mark[data-file-path]')).toHaveCount(0);
+  const edit = failed.getByRole('button', { name: '编辑消息' });
+  await edit.click();
+  await expect(failed.locator('textarea')).toHaveValue(saved);
   await page.screenshot({ path: 'test-results/files-deleted-draft.png', animations: 'disabled' });
+  await failed.locator('textarea').press('Escape');
+  await expect(edit).toBeFocused();
+  await choose(page, '@same', 'b/same.ts');
+  await page.unroute(turns);
+  const retry = page.waitForRequest(turns);
+  await failed.locator('.failed-retry').click();
+  const body = (await original).postDataJSON();
+  expect(body.files[0].path).toBe('a/same.ts');
+  const retried = (await retry).postDataJSON();
+  expect(retried).toMatchObject({ text: saved, files: body.files });
+  expect(retried.clientOperationId).not.toBe(body.clientOperationId);
+  await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  await expect(failed).toHaveCount(0);
+  await expect(input).toHaveValue('@b/same.ts ');
+  await expect(page.locator('mark[data-file-path]')).toHaveAttribute('data-file-path', 'b/same.ts');
   await input.press(lineStartKey);
   await page.keyboard.insertText('/status ');
   await page.locator('.composer-submit button').click();

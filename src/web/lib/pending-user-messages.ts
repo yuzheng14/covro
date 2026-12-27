@@ -12,13 +12,22 @@ export function messageConfirmed(thread: ThreadView, message: PendingUserMessage
 }
 
 /** Server snapshots own accepted submissions; browser copies bridge the initial HTTP request. */
-export function withPendingMessages(thread: ThreadView, local: PendingUserMessage[]): ThreadView {
+export function withPendingMessages(
+  thread: ThreadView,
+  local: PendingUserMessage[],
+  replacements?: ReadonlySet<string>,
+): ThreadView {
   const messages = new Map(
     local
       .filter((message) => message.threadId === thread.id)
       .map((message) => [message.id, message]),
   );
-  for (const message of thread.pendingMessages ?? []) messages.set(message.id, message);
+  for (const message of thread.pendingMessages ?? []) {
+    // Keep a server failure intact until dispatch. While a browser replacement
+    // is pending, show its editable copy once. Removal reveals the original.
+    if (message.recovery === 'server' && replacements?.has(message.id)) continue;
+    messages.set(message.id, message);
+  }
   return {
     ...thread,
     pendingMessages: [...messages.values()]

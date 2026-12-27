@@ -133,8 +133,12 @@ export const api = {
   importGatewayConfig: (config: unknown) =>
     request<GatewayConfigImport>('/api/config/import', { config }),
   exportGatewayConfig: () => request<GatewayConfig>('/api/config/export'),
-  historyCacheContext: () =>
-    request<{ scope: string; preferenceScope?: string }>('/api/history-cache-context'),
+  historyCacheContext: (signal?: AbortSignal) =>
+    request<{ scope: string; preferenceScope?: string }>(
+      '/api/history-cache-context',
+      undefined,
+      signal,
+    ),
   system: (signal?: AbortSignal) => request<SystemInfo>('/api/system', undefined, signal),
   accountUsage: () =>
     request<import('../../shared/account-usage').AccountUsage>('/api/account/usage'),

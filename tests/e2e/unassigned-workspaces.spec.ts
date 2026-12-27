@@ -135,29 +135,70 @@ test('retains failed prompts and retries the first turn without allocating anoth
       json: { error: { code: 'WORKSPACE_UNAVAILABLE', message: '工作目录不可写，请重试' } },
     });
   });
-  await input(page).fill('保留这条消息，修复目录后继续');
+  const text = '保留这条消息，修复目录后继续';
+  const failed = page.locator('.failed-message');
+  const workspaces = () => readdir(join(root, 'data', 'workspaces'));
+  await input(page).fill(text);
   await send(page).click();
   await expect(page.locator('.error-banner.dismissible')).toContainText('工作目录不可写');
-  await expect(input(page)).toHaveValue('保留这条消息，修复目录后继续');
-  await expect(send(page)).toBeEnabled();
+  await expect(input(page)).toHaveValue('');
+  await expect(failed).toContainText(text);
+  await page.reload();
+  await expect(failed).toContainText(text);
+  expect(creations).toBe(1);
+  expect(await workspaces()).toHaveLength(0);
   await page.unroute('**/api/unassigned/threads');
-  await page.route('**/api/threads/*/turns', (route) =>
-    route.fulfill({
-      status: 400,
-      json: { error: { code: 'SEND_FAILED', message: '首轮发送失败' } },
-    }),
+  const turns = '**/api/threads/*/turns';
+  await page.route(
+    turns,
+    (route) =>
+      route.fulfill({
+        status: 400,
+        json: { error: { code: 'SEND_FAILED', message: '首轮发送失败' } },
+      }),
+    { times: 1 },
   );
-  await send(page).click();
+  const rejected = page.waitForRequest(turns);
+  await failed.locator('.failed-retry').click();
   await expect(page.locator('.error-banner.dismissible')).toContainText('首轮发送失败');
-  await expect(input(page)).toHaveValue('保留这条消息，修复目录后继续');
-  const id = await selected(page);
-  expect(await readdir(join(root, 'data', 'workspaces'))).toHaveLength(1);
-  await page.unroute('**/api/threads/*/turns');
+  const original = await rejected;
+  expect(original.postDataJSON().text).toBe(text);
+  await expect(input(page)).toHaveValue('');
+  await expect(failed).toContainText(text);
+  const id = (await selected(page))!;
+  expect(id).toBeTruthy();
+  const allocated = await workspaces();
+  expect(allocated).toHaveLength(1);
+  await page.reload();
+  await expect(failed).toContainText(text);
+  expect(await selected(page)).toBe(id);
+  await expect(page.locator(`[data-thread-id="${id}"]`)).toHaveCount(0);
+  expect(codex.starts).toBe(0);
+  await input(page).fill('第二条先发');
+  await expect(send(page)).toBeEnabled();
   await send(page).click();
   await complete(page);
+  await input(page).fill('下一条草稿');
+  await failed.getByRole('button', { name: '编辑消息' }).click();
+  await failed.locator('textarea').fill('取消修改');
+  await failed.locator('textarea').press('Escape');
+  await expect(failed).toContainText(text);
+  const retry = page.waitForRequest(turns);
+  await failed.locator('.failed-retry').click();
+  const retried = await retry;
+  expect(retried.url()).toBe(original.url());
+  expect(retried.postDataJSON().clientOperationId).not.toBe(
+    original.postDataJSON().clientOperationId,
+  );
+  await expect(page.locator('.turn .user-text')).toHaveText(['第二条先发', text]);
+  await expect(page.locator('.turn-heading .status')).toHaveText(['已完成', '已完成']);
+  await expect(failed).toHaveCount(0);
+  await expect(input(page)).toHaveValue('下一条草稿');
   expect(await selected(page)).toBe(id);
   expect(creations).toBe(2); // One rejected request, one actual allocation.
   expect(codex.creates).toBe(1);
+  expect(codex.starts).toBe(2);
+  expect(await workspaces()).toEqual(allocated);
 });
 
 test('global new switches out of a project, isolates drafts, and works on mobile', async ({

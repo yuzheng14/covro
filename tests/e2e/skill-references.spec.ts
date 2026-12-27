@@ -160,10 +160,26 @@ test('literal dollars, cancellation, token edits and a failed send retain editab
     }),
   );
   await input(page).press('Enter');
-  await expect(input(page)).toHaveValue('$review-code check');
+  const failed = page.locator('.failed-message');
+  await expect(failed).toContainText('$review-code check');
+  await expect(input(page)).toHaveValue('');
+  await expect(selectedSkills(page)).toHaveCount(0);
+  await choose(page);
   await expect(selectedSkills(page)).toHaveCount(1);
   await input(page).fill('$review-code-edited check');
   await expect(selectedSkills(page)).toHaveCount(0);
+  await failed.getByRole('button', { name: '编辑消息' }).click();
+  await expect(failed.locator('textarea')).toHaveValue('$review-code check');
+  await failed.locator('textarea').fill('不再使用该技能');
+  await page.unroute('**/api/threads/*/turns');
+  const edit = page.waitForRequest('**/api/threads/*/turns');
+  await failed.getByRole('button', { name: '发送', exact: true }).click();
+  const body = (await edit).postDataJSON();
+  expect(body.text).toBe('不再使用该技能');
+  expect(body.skills ?? []).toEqual([]);
+  await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  await expect(failed).toHaveCount(0);
+  await expect(input(page)).toHaveValue('$review-code-edited check');
 });
 for (const [locale, title] of [
   ['en', 'Skills'],
@@ -235,17 +251,32 @@ test('an uncertain reference send retains its draft and is never automatically s
   await createEmptyThread(page);
   await choose(page);
   await input(page).pressSequentially('check');
+  const path = await selectedSkills(page).getAttribute('data-skill-path');
+  const turns = '**/api/threads/*/turns';
+  const original = page.waitForRequest(turns);
   let count = 0;
-  await page.route('**/api/threads/*/turns', async (route) => {
+  await page.route(turns, async (route) => {
     count++;
     await route.abort('failed');
   });
   await input(page).press('Enter');
-  await expect(input(page)).toHaveValue('$review-code check');
-  await expect(selectedSkills(page)).toHaveCount(1);
+  const failed = page.locator('.failed-message');
+  await expect(failed).toContainText('未收到回执');
+  await expect(input(page)).toHaveValue('');
+  await expect(selectedSkills(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: '发送任务', exact: true })).toBeDisabled();
   await input(page).press('Enter');
+  await page.reload();
+  await expect(failed).toContainText('$review-code check');
   expect(count).toBe(1);
+  await page.unroute(turns);
+  const retry = page.waitForRequest(turns);
+  await failed.locator('.failed-retry').click();
+  const body = (await original).postDataJSON();
+  expect(body.skills[0].path).toBe(path);
+  expect((await retry).postDataJSON()).toEqual(body);
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+  await expect(failed).toHaveCount(0);
 });
 test('skill identity survives image attachments and IME confirmation', async ({ page }) => {
   await page.goto('/');
@@ -275,8 +306,8 @@ test('skill identity survives image attachments and IME confirmation', async ({ 
   await input(page).pressSequentially('check');
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   await expect(input(page)).toHaveValue('');
-  expect(sent).toHaveLength(1);
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
     text: '$review-code check',
     skills: [{ name: 'review-code' }],

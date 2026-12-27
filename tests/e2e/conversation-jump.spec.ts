@@ -45,7 +45,7 @@ for (const width of [1250, 390, 320]) {
     await page.route('**/api/threads/*/steer', (route) => route.abort());
     await input.fill('补充手机端的验证结果');
     await submit.click();
-    const pending = page.locator('.user-message[data-submission-state=unknown]');
+    const pending = page.locator('.user-message[data-submission-state=failed]');
     await expect(pending).toBeVisible();
     if (withChanges) {
       await approval.getByRole('button', { name: '允许本次', exact: true }).click();
@@ -65,8 +65,7 @@ for (const width of [1250, 390, 320]) {
         box.scrollTop = 100;
       });
     for (let i = 0; i < 2; i++) {
-      if (i === 0) await page.locator('.pending-notice button').first().click();
-      else await openDiagnostics(page);
+      await openDiagnostics(page);
       await expect(panel).toHaveAttribute('aria-busy', 'false');
       await expect(panel).toBeVisible();
       expect(await layout(page)).toEqual(before);

@@ -156,9 +156,7 @@ test('unsupported and empty images leave the draft intact', async ({ page }) => 
   }
 });
 
-test('failed and uncertain sends preserve images; only acknowledged attachments clear', async ({
-  page,
-}) => {
+test('failed and uncertain sends keep images in the retry bubble', async ({ page }) => {
   await openThread(page);
   await pasteFiles(page);
   let release!: () => void;
@@ -173,16 +171,16 @@ test('failed and uncertain sends preserve images; only acknowledged attachments 
   await send(page).click();
   await expect(page.getByRole('button', { name: '正在提交…' })).toBeDisabled();
   release();
-  await expect(send(page)).toBeEnabled();
-  await expect(previews(page)).toHaveCount(1);
+  await expect(page.locator('.failed-retry')).toBeEnabled();
+  await expect(page.locator('.failed-message img')).toHaveCount(1);
   status = 409;
   code = 'RESULT_UNKNOWN';
-  await send(page).click();
+  await page.locator('.failed-retry').click();
   await expect(page.getByRole('button', { name: '正在提交…' })).toBeDisabled();
   release();
-  await expect(page.locator('.pending-notice')).toBeVisible();
+  await expect(page.locator('.failed-message')).toContainText('未收到回执');
   await expect(send(page)).toBeDisabled();
-  await expect(previews(page)).toHaveCount(1);
+  await expect(page.locator('.failed-message img')).toHaveCount(1);
 });
 
 test('images pasted while a send is in flight remain in the next draft', async ({ page }) => {
@@ -200,7 +198,7 @@ test('images pasted while a send is in flight remain in the next draft', async (
   await expect(page.getByRole('button', { name: '正在提交…' })).toBeDisabled();
   await pasteFiles(page);
   await input(page).fill('下一条消息');
-  await expect(previews(page)).toHaveCount(2);
+  await expect(previews(page)).toHaveCount(1);
   await expect.poll(() => typeof release).toBe('function');
   release();
   await expect(previews(page)).toHaveCount(1);

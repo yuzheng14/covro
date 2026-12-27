@@ -163,12 +163,23 @@ test('a failed send keeps text and attachments and an explicit retry sends them'
   );
   await send(page).click();
   await expect(page.getByRole('alert').filter({ hasText: '测试上传失败' })).toBeVisible();
-  await expect(previews(page)).toHaveCount(1);
-  await expect(input(page)).toHaveValue('失败后重试');
-  await page.unroute('**/api/threads/*/turns');
-  await send(page).click();
+  const failed = page.locator('.failed-message');
+  await expect(failed).toContainText('失败后重试');
+  await expect(failed.locator('img')).toHaveCount(1);
   await expect(previews(page)).toHaveCount(0);
+  await expect(input(page)).toHaveValue('');
+  await input(page).fill('下一条草稿');
+  await page.unroute('**/api/threads/*/turns');
+  const retry = page.waitForRequest('**/api/threads/*/turns');
+  await failed.locator('.failed-retry').click();
+  expect((await retry).postDataJSON()).toMatchObject({
+    text: '失败后重试',
+    images: [`data:image/png;base64,${png.toString('base64')}`],
+  });
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  await expect(failed).toHaveCount(0);
+  await expect(previews(page)).toHaveCount(0);
+  await expect(input(page)).toHaveValue('下一条草稿');
 });
 
 test('slow reads stay with their original project draft and removed images do not return', async ({

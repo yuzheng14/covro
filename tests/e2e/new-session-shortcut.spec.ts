@@ -280,22 +280,29 @@ test('saving defaults and first-message creation block shortcuts until their rec
     await created;
     await route.continue();
   });
+  const text = '创建完成前保留草稿 [title-fail]';
   try {
-    await input(page).fill('创建完成前保留草稿 [title-fail]');
+    await input(page).fill(text);
     await page.getByRole('button', { name: '发送任务', exact: true }).click();
     await expect.poll(() => requests).toBe(1);
     await expect(
       projectGroup(page).getByRole('button', { name: '正在创建…', exact: true }),
     ).toBeDisabled();
+    await expect(page.locator('[data-submission-state=submitting]')).toContainText(text);
+    await expect(input(page)).toHaveValue('');
+    await input(page).fill('下一条草稿');
     await project.focus();
     await page.keyboard.press(chord);
     await expect(project).toBeFocused();
-    await expect(input(page)).toHaveValue('创建完成前保留草稿 [title-fail]');
+    await expect(input(page)).toHaveValue('下一条草稿');
     expect(requests).toBe(1);
   } finally {
     releaseCreate();
   }
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  await expect(page.locator('.turn .user-text')).toHaveText(text);
+  await expect(input(page)).toHaveValue('下一条草稿');
+  expect(requests).toBe(1);
   await page.keyboard.press(chord);
   await expect(input(page)).toBeFocused();
   await expect(page.getByTestId('workspace-start')).toBeVisible();

@@ -57,6 +57,7 @@ import { Button } from './components/ui/button';
 import { ControlHint } from './components/ControlHint';
 import {
   blocksTarget,
+  blocksMessage,
   continuationTarget,
   isUnconfirmedSteer,
   type SavedOperation,
@@ -64,7 +65,7 @@ import {
 import { operationName, operationReason } from './components/OperationCard';
 import { createSlashCommands, type SlashCommandContext } from './lib/slash-commands';
 import { downloadThreadExport } from './lib/thread-export';
-import { encodeQuestionReplies } from '../shared/async-questions';
+import { parseQuestionReplies, encodeQuestionReplies } from '../shared/async-questions';
 import { pendingAttention } from '../shared/thread-attention';
 import { CompatibilityNotice } from './components/CompatibilityNotice';
 import { AgentNotificationJump } from './components/AgentNotificationJump';
@@ -451,7 +452,7 @@ export function App() {
   const creating = (projectId: string) =>
     workspace.firstMessages.includes(projectId) ||
     busyFor('create', projectId) ||
-    unsettledFor(projectId);
+    workspace.operations.some((entry) => blocksMessage(entry, projectId));
   const canCreate = (projectId: string) =>
     canControl &&
     !workspace.savingModelDefaults &&
@@ -480,8 +481,18 @@ export function App() {
       (thread.managed && thread.status === 'unknown') ||
       (thread.execution && !thread.execution.ended && thread.status === 'unknown')
     : !busyFor('create', workspace.projectId) && unsettledFor(workspace.projectId);
+  const steering =
+    activeTurn && thread?.execution?.turnId === activeTurn.id ? thread.execution : undefined;
+  const waitingForMessage = Boolean(
+    waitingForConfirmation &&
+    ((thread?.status === 'unknown' &&
+      (thread.managed || (thread.execution && !thread.execution.ended))) ||
+      workspace.operations.some((entry) =>
+        blocksMessage(entry, thread?.id ?? workspace.projectId, steering),
+      )),
+  );
   const blockingOperation = workspace.operations.find((entry) =>
-    blocksTarget(entry, thread?.id ?? workspace.projectId),
+    blocksMessage(entry, thread?.id ?? workspace.projectId, steering),
   );
   const checkingSubmission =
     blockingOperation && isUnconfirmedSteer(blockingOperation)
@@ -491,7 +502,7 @@ export function App() {
     thread &&
     (!canOperate ||
       thread.archived ||
-      unsettledFor(thread.id) ||
+      workspace.operations.some((entry) => blocksMessage(entry, thread.id)) ||
       busyFor('resume') ||
       (thread.execution && !thread.execution.ended)),
   );
@@ -740,11 +751,27 @@ export function App() {
     files?: import('../shared/file-references').FileReference[],
     attachments?: import('../shared/attachments').MediaAttachment[],
     recovery?: PendingUserMessage,
+    edited = false,
+    handoff?: () => void,
   ) {
     if (!canOperate || workspace.restoringSelection || workspace.savingModelDefaults) return false;
     if (!thread) {
       if (workspace.selectedId) return false;
-      return workspace.sendFirstMessage(text, images, taskKind, skills, files, attachments);
+      return workspace.postMessage(
+        {
+          text,
+          images,
+          taskKind,
+          skills,
+          files,
+          settings,
+          attachmentIds: attachments?.map((item) => item.id),
+        },
+        attachments,
+        recovery,
+        edited,
+        handoff,
+      );
     }
     if (steer && !activeTurn) return false;
     const attachmentIds = attachments?.map((item) => item.id);
@@ -755,52 +782,33 @@ export function App() {
           ? {
               replaceInterrupted: {
                 id: recovery.id,
-                turnId: recovery.turnId,
-                confirmDuplicate: true,
+                turnId: recovery.turnId!,
+                confirmDuplicate: true as const,
               },
             }
           : { replaceFailedId: recovery.id };
+    const body = {
+      text,
+      images,
+      skills,
+      files,
+      attachmentIds,
+      ...replacement,
+      ...(steer ? { expectedTurnId: activeTurn!.id } : { settings, taskKind }),
+    };
+    if (!parseQuestionReplies(text)) {
+      const result = await workspace.postMessage(body, attachments, recovery, edited, handoff);
+      if (recovery) void workspace.refreshThread(thread.id);
+      return result;
+    }
+    // Question responses keep their dedicated receipt lock and never enter the outbox.
     const operation = await workspace.run(
       steer ? 'steer' : 'send',
       thread.id,
       `/api/threads/${encode(thread.id)}/${steer ? 'steer' : 'turns'}`,
-      steer
-        ? {
-            text,
-            images,
-            skills,
-            files,
-            attachmentIds,
-            ...replacement,
-            expectedTurnId: activeTurn!.id,
-          }
-        : {
-            text,
-            images,
-            skills,
-            files,
-            attachmentIds,
-            ...replacement,
-            settings,
-            ...(taskKind ? { taskKind } : {}),
-          },
-      recovery?.recovery
-        ? {
-            kind: 'send',
-            key: workspace.draftKey,
-            recovery: { id: recovery.id, source: recovery.recovery },
-            text: recovery.item.submittedFileInput?.text ?? recovery.item.text ?? '',
-            files: recovery.item.submittedFileInput?.files,
-            images: recovery.item.images,
-            skills: recovery.item.submittedSkills,
-            attachments: recovery.item.attachments,
-          }
-        : { kind: 'send', key: workspace.draftKey, text, images, skills, files, attachments },
+      body,
+      { kind: 'send', key: workspace.draftKey, text, images, skills, files, attachments },
     );
-    if (recovery) {
-      if (operation?.status === 'acknowledged') workspace.forgetLocalFailure(recovery.id);
-      void workspace.refreshThread(thread.id);
-    }
     return operation?.status === 'acknowledged';
   }
 
@@ -1493,19 +1501,22 @@ export function App() {
             thread={history.thread}
             locatedQuestion={location}
             failedMessages={
-              thread && !thread.archived
+              (thread && !thread.archived) || workspace.firstPending.length
                 ? {
-                    messages: thread.pendingMessages ?? [],
+                    messages: thread?.pendingMessages ?? workspace.firstPending,
+                    local: (id) => workspace.outbox.get(id),
+                    open: (id) => void workspace.selectThread(id, workspace.projectId),
                     disabled:
                       !canOperate ||
-                      !thread.managed ||
-                      Boolean(waitingForConfirmation) ||
+                      Boolean(thread && !thread.managed) ||
+                      waitingForMessage ||
                       busyFor('send') ||
                       busyFor('steer') ||
                       workspace.restoringSelection ||
                       workspace.savingModelDefaults,
                     activeTurnId: activeTurn?.id,
-                    onRetry: (failure, content) =>
+                    activeThreadId: thread?.id,
+                    onRetry: (failure, content, edited) =>
                       sendMessage(
                         content.text ?? '',
                         Boolean(activeTurn),
@@ -1516,6 +1527,7 @@ export function App() {
                         content.submittedFileInput?.files,
                         content.attachments,
                         failure,
+                        edited,
                       ),
                     onDelete: async (failure) => {
                       if (await workspace.deleteFailedMessage(failure)) {
@@ -1639,10 +1651,15 @@ export function App() {
               ))}
             </div>
           )}
-          {waitingForConfirmation &&
+          {workspace.storageWarning && (
+            <p role="alert" className="inline-error">
+              {t('conversation:storage_warning')}
+            </p>
+          )}
+          {waitingForMessage &&
             !workspace.operations.some(
               (entry) =>
-                blocksTarget(entry, thread?.id ?? workspace.projectId) &&
+                blocksMessage(entry, thread?.id ?? workspace.projectId, steering) &&
                 busyFor(entry.kind, entry.target),
             ) && (
               <div className="pending-notice" role="status">
@@ -1789,7 +1806,6 @@ export function App() {
                   ? t('composer:skills_offline')
                   : undefined
             }
-            sentDrafts={workspace.sentDrafts}
             projectId={
               workspace.projectId === UNASSIGNED_SCOPE
                 ? UNASSIGNED_SCOPE
@@ -1812,7 +1828,7 @@ export function App() {
             disabled={
               !canOperate ||
               workspace.restoringSelection ||
-              Boolean(waitingForConfirmation) ||
+              waitingForMessage ||
               Boolean(thread?.archived)
             }
             canInterrupt={
@@ -1850,7 +1866,7 @@ export function App() {
                   { expectedTurnId: activeTurn.id },
                 );
             }}
-            onSend={(text, steer, images, skills, files, attachments) =>
+            onSend={(text, steer, images, skills, files, attachments, handoff) =>
               sendMessage(
                 text,
                 steer,
@@ -1860,6 +1876,9 @@ export function App() {
                 skills,
                 files,
                 attachments,
+                undefined,
+                false,
+                handoff,
               )
             }
           />
