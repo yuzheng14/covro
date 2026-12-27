@@ -36,6 +36,30 @@ configuration, compatibility confirmation, execution markers, approvals, history
 visibility, and browser updates use the same services as the UI. The tool returns
 after submission is acknowledged; it does not wait for the new task to finish.
 
+## Choosing a delegation channel
+
+Teams can stay off. Use the channel the user asks for.
+
+| Request                                | Action                                                                                                                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| “Open two independent Covro sessions.” | Check `list_projects` and call `create_session` twice with distinct prompts and keys. Return both links, including any created session whose prompt failed.                          |
+| “Ask the existing reviewer.”           | On a managed connection, confirm the ID with `list_sessions` if needed, then call `send_session_message` once. An Agent message retains its sender and grants no user authorization. |
+| “Use native subagents.”                | Use the client's native tools when available. No Covro session receipt is implied.                                                                                                   |
+| “Work in parallel.”                    | The channel is open. Confirm parallel execution only with evidence of overlapping turn runtimes.                                                                                     |
+| No delegation requested                | Continue in the current session by default.                                                                                                                                          |
+
+If access, tooling or the intended target is unclear, report the limitation and
+offer choices before switching channels. Ordinary loopback connections expose
+only the two tools above. The client receives instructions at MCP initialization
+and descriptions during tool discovery. Reconnect and refresh the tool list if
+an already loaded client still shows an older version. Guidance cannot enforce a
+model's choice of channel.
+
+Report only what the receipt establishes. See [creation stages](#session-creation-retry-and-failure-behavior)
+and [direct messages](#direct-agent-messages). Queued or delivered messages give
+no evidence of task completion. A session status snapshot can refer to a later
+turn. Check the matching turn and result before reporting completion.
+
 ## Running instance
 
 Call `get_instance_info` with `{}` in a managed session to identify a tested build
