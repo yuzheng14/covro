@@ -1,3 +1,4 @@
+import { legacyBrief } from './page-brief.js';
 import { type SQL, and, count, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { isUserWaiting } from '../../shared/teams.js';
 import { AppError } from '../../shared/errors.js';
@@ -103,14 +104,22 @@ export function rosterRows(tx: AppTransaction, visible?: SQL, agent?: string, br
       ? undefined
       : or(eq(teams.leaderThreadId, agent), eq(teamMembers.threadId, agent));
   for (const { member } of tx
-    .select({ member: teamMembers })
+    .select({
+      member: {
+        teamId: teamMembers.teamId,
+        threadId: teamMembers.threadId,
+        projectId: teamMembers.projectId,
+        role: brief ? sql<null>`NULL` : teamMembers.role,
+        responsibility: brief ? sql<null>`NULL` : teamMembers.responsibility,
+      },
+    })
     .from(teamMembers)
     .innerJoin(teams, eq(teams.id, teamMembers.teamId))
     .where(and(visible, roster))
     .orderBy(sql`${teamMembers}.rowid`)
     .all()) {
     const team = byId.get(member.teamId)!;
-    if (!brief && member.role)
+    if (member.role)
       (team.memberRoles ??= []).push({
         threadId: member.threadId,
         role: member.role,
@@ -152,9 +161,13 @@ export function snapshot(
             .from(teamMembers)
             .where(eq(teamMembers.threadId, agent)),
         );
-  const byId = rosterRows(tx, visible, agent);
+  const byId = rosterRows(tx, visible, agent, !!leaderThreadId);
   view.teams = [...byId.values()];
   if (!byId.size) return view;
+  if (leaderThreadId && agent === undefined) {
+    legacyBrief(tx, byId, view);
+    return view;
+  }
   const assigned =
     agent === undefined
       ? undefined
@@ -278,22 +291,6 @@ export function snapshot(
       results.set(card.id, result);
       byId.get(teamId)!.results.push(result);
       if (revision.audience === 'user' && card.readVersion < card.version) view.unreadCount++;
-    }
-  }
-  if (leaderThreadId && agent === undefined) {
-    for (const team of view.teams) {
-      // Never send an internal revision, including a prior draft of a shared result.
-      team.results = team.results.filter((r) => r.audience === 'user');
-      const relevant = new Set(team.results.map((r) => r.taskId));
-      for (const result of team.results)
-        result.history = result.history.filter((v) => v.audience === 'user');
-      for (const task of team.tasks) {
-        if (!isUserWaiting(task.waiting)) task.waiting = null;
-        if (task.decisions?.at(-1)?.audience !== 'user') delete task.decisionPending;
-        if (task.decisions) task.decisions = task.decisions.filter((d) => d.audience === 'user');
-        if (task.waiting || task.decisionPending) relevant.add(task.id);
-      }
-      team.tasks = team.tasks.filter((task) => relevant.has(task.id));
     }
   }
   return view;

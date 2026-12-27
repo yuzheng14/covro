@@ -195,3 +195,66 @@ it('rejects a late directory response after disable, without returning bodies', 
   expect(await res.text()).not.toContain('PRIVATE_');
   expect((await request({ ...base, kind: 'detail', taskId: 'last' })).status).toBe(403);
 });
+
+it('keeps role labels for decisions but no assignments, history drafts or policy in either briefing', async () => {
+  const { db, app, request } = await setup();
+  vi.restoreAllMocks();
+  db.exec(`
+ UPDATE team_members SET role='Reviewer',responsibility='PRIVATE_RESPONSIBILITY' WHERE team_id='A';
+ UPDATE team_members SET role='PRIVATE_UNRELATED_ROLE' WHERE team_id='B';
+ UPDATE team_tasks SET deliverable='PRIVATE_PLAN',evidence='[{"milestone":"merged","url":"https://example.test/PRIVATE_URL"}]' WHERE id='last';
+ UPDATE team_tasks SET decision_pending=1,next_step='PRIVATE_STEP' WHERE id='second';
+ INSERT INTO team_decisions VALUES('second',1,'{"audience":"user","answer":"PRIVATE_REPLACED"}'),('second',2,'{"audience":"user","answer":"Approved"}');
+ `);
+  const leaderThreadId = 'thread-1';
+  const old = await (await app.request(url + '?leaderThreadId=' + leaderThreadId)).json();
+  const current = await (await request({ kind: 'brief', leaderThreadId })).json();
+  for (const brief of [old, current]) {
+    expect(brief.teams[0].memberRoles).toEqual([{ threadId: 'thread-1', role: 'Reviewer' }]);
+    expect(brief.teams[0].tasks).toMatchObject([
+      { id: 'last', waiting: { reason: 'Choose' } },
+      { id: 'second', decisionPending: true, decisions: [{ version: 2, answer: 'Approved' }] },
+    ]);
+    expect(JSON.stringify(brief)).not.toMatch(/PRIVATE_|reviewPolicy|responsibility|operationId/);
+  }
+  expect(old.teams[0].results[0]).toMatchObject({
+    summary: 'USER_BODY',
+    history: [{ version: 3 }, { version: 1 }],
+  });
+  expect(JSON.stringify(current)).not.toMatch(/USER_BODY|NEW_USER|OLD_USER/);
+});
+
+it('adds only unique delivered public task labels for a live approval turn', async () => {
+  const { db, service, codex, request } = await setup();
+  await service.createThread('project', { clientOperationId: operationId() });
+  db.exec(`
+ INSERT INTO team_members(team_id,thread_id,project_id) VALUES('A','thread-2','project');
+ UPDATE team_tasks SET assignee_thread_id='thread-2',dispatch='{"status":"delivered","assigneeThreadId":"thread-2","turnId":"turn","operationId":"PRIVATE_ID","accepted":false}' WHERE id IN ('last','leaf');
+ `);
+  codex.emit({
+    type: 'action',
+    action: {
+      actionId: operationId(),
+      codexEpoch: codex.epoch,
+      rpcId: 1,
+      kind: 'network',
+      threadId: 'thread-2',
+      turnId: 'turn',
+      status: 'pending',
+      title: 'PRIVATE_COMMAND',
+      options: [],
+    },
+  });
+  const read = async () => (await request({ kind: 'brief', leaderThreadId: 'thread-1' })).json();
+  const first = await read();
+  expect(first.teams[0].tasks).toMatchObject([
+    { id: 'last', dispatch: { status: 'delivered', turnId: 'turn' } },
+  ]);
+  expect(JSON.stringify(first)).not.toContain('PRIVATE_');
+  db.exec(
+    `UPDATE team_tasks SET status='blocked',waiting='{"kind":"user","audience":"user","reason":"Question"}' WHERE id='leaf';UPDATE teams_state SET version=8`,
+  );
+  expect(JSON.stringify(await read())).not.toContain('"dispatch"');
+  codex.threads.get('thread-2')!.archived = true;
+  expect((await read()).approvals).toEqual([]);
+});
