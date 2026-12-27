@@ -85,6 +85,7 @@ export async function controlRuntime(
     unavailable?: boolean;
     external?: 'free' | 'occupied' | 'error';
     releaseThreadId?: string;
+    wakeByAgent?: string;
     accountUsage?: Record<string, unknown>;
     fixtureOptions?: Pick<
       import('../fixtures/app-server').SimulatorOptions,

@@ -36,7 +36,14 @@ export function FailedMessageActions({
       m.id === item.clientId && (unknown ? m.interrupted : m.status === 'failed') && m.recovery,
   );
   const [edit, setEdit] = useState<ItemView>();
-  const [confirm, setConfirm] = useState<'remove' | 'send'>();
+  // A confirmation applies to one turn only, even if the task changes while it is open.
+  const [confirmation, setConfirm] = useState<'remove' | { turnId?: string }>();
+  const confirm =
+    confirmation === 'remove'
+      ? 'remove'
+      : confirmation && confirmation.turnId === controls?.activeTurnId
+        ? 'send'
+        : undefined;
   const resend = useRef<HTMLButtonElement>(null);
   const action = useRef<HTMLButtonElement>(null);
   const sending = useRef(false);
@@ -105,8 +112,8 @@ export function FailedMessageActions({
   };
   const perform = async () => {
     if (sending.current) return;
-    if (failure.interrupted && !confirm) {
-      setConfirm('send');
+    if ((failure.interrupted || (append && fresh)) && !confirm) {
+      setConfirm({ turnId: controls.activeTurnId });
       return;
     }
     sending.current = true;
@@ -224,16 +231,8 @@ export function FailedMessageActions({
               )}
             </div>
           )}
-          {local.threadId && switched && (
-            <div>
-              {t(
-                !fresh
-                  ? 'conversation:original_target'
-                  : append
-                    ? 'conversation:add_to_current_task'
-                    : 'conversation:new_turn',
-              )}
-            </div>
+          {local.threadId && switched && (!fresh || !append) && (
+            <div>{t(fresh ? 'conversation:new_turn' : 'conversation:original_target')}</div>
           )}
           {expired.some((a) => payload.attachments?.some((item) => item.id === a.id)) && (
             <div>{t('conversation:expired_upload')}</div>
@@ -247,7 +246,9 @@ export function FailedMessageActions({
               <span role="alert">
                 {t(
                   confirm === 'send'
-                    ? 'conversation:duplicate_warning'
+                    ? failure.interrupted
+                      ? 'conversation:duplicate_warning'
+                      : 'conversation:confirm_new_target'
                     : local
                       ? 'conversation:confirm_remove_local'
                       : failure.interrupted
@@ -275,7 +276,7 @@ export function FailedMessageActions({
             >
               {t(
                 confirm === 'send'
-                  ? append
+                  ? append && failure.interrupted
                     ? 'conversation:add_to_current_task'
                     : 'conversation:confirm_send'
                   : confirm === 'remove'

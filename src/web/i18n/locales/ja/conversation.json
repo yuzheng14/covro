@@ -164,6 +164,7 @@
   "remove_failed_attachment": "{{name}} を削除",
   "receipt_missing": "受領通知がありません。届いている可能性があります。",
   "edit_warning": "編集して送信しても元のメッセージは取り消されません。",
+  "confirm_new_target": "タスクが切り替わりました。実行中のタスクにこのメッセージを追加しますか？",
   "original_target": "元の宛先に再試行します。",
   "new_turn": "新しいターンを開始します。",
   "remove_local": "取り除く",

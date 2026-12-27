@@ -108,3 +108,8 @@
   margin-top: 6px;
   overflow-wrap: anywhere;
 }
+
+/* Keep a focused recovery action reachable above a tall approval panel. */
+.conversation-viewport:has(.failed-message:focus-within) .back-to-bottom {
+  visibility: hidden;
+}

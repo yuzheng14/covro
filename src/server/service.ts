@@ -4692,8 +4692,22 @@ export class GatewayService {
       !marker ||
       marker.turnId !== expectedTurnId ||
       marker.codexEpoch !== this.codex.epoch
-    )
+    ) {
+      // Only log an ID resolved from the projection, never raw request content.
+      this.logger.warn('turn.conflict', {
+        threadId,
+        turnId: turn?.id,
+        state: turn?.status ?? 'missing',
+        reason: !marker
+          ? 'marker_missing'
+          : marker.codexEpoch !== this.codex.epoch
+            ? 'epoch_changed'
+            : marker.turnId !== expectedTurnId
+              ? 'turn_mismatch'
+              : 'turn_inactive',
+      });
       throw new AppError('TURN_CONFLICT', '目标任务已改变或不再活动，请刷新状态', 409);
+    }
   }
 
   private markerIsActive(thread: ThreadView, turnId: string | null): boolean {

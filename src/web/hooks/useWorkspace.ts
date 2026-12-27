@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { isActive } from '../components/Status';
 import { UNASSIGNED_SCOPE, scopeKey, scopeApi } from '../../shared/workspace-scope';
 import { errorMessage } from '../lib/error-message';
 import { message } from '../i18n/messages';
@@ -1060,6 +1061,7 @@ export function useWorkspace() {
       if (
         operation.status === 'failed' &&
         operation.error?.code !== 'THREAD_IN_USE' &&
+        !(known.browserMessage && operation.error?.code === 'TURN_CONFLICT') &&
         known.kind !== 'reconcile' &&
         !known.questionSkipIds
       ) {
@@ -1693,8 +1695,19 @@ export function useWorkspace() {
         if (pending && !matchesReceipt(pending, operation))
           throw new Error('Invalid message receipt');
         applyOperation(operation);
+        if (kind === 'liveSettings' && operation.error?.code === 'TURN_CONFLICT')
+          await refreshThread(target);
         return operation;
       } catch (problem) {
+        // A stale turn can be rejected before dispatch, with no pending row
+        // or live update. Refresh only its owner. Never forward the rejected
+        // message or a queued settings change to the replacement turn.
+        const turnConflict =
+          problem instanceof HttpError && problem.problem.code === 'TURN_CONFLICT';
+        if ((kind === 'steer' || kind === 'liveSettings') && turnConflict) {
+          const refresh = refreshThread(target);
+          if (kind === 'liveSettings') await refresh;
+        }
         const known = operationsRef.current.find(
           (entry) => entry.clientOperationId === clientOperationId,
         );
@@ -1720,6 +1733,7 @@ export function useWorkspace() {
           if (problem instanceof HttpError && problem.authenticationRequired) report(problem);
         } else if (
           (!errorOwner || (definiteFailure && kind !== 'reconcile')) &&
+          !(pending && turnConflict) &&
           !(problem instanceof HttpError && problem.problem.code === 'THREAD_IN_USE')
         )
           report(problem, errorOwner, kind === 'reconcile' ? target : clientOperationId);
@@ -2136,14 +2150,23 @@ export function useWorkspace() {
       const previous = liveSettingsQueue.current.get(target.id) ?? Promise.resolve();
       const writing = previous
         .catch(() => {})
-        .then(() =>
-          run(
+        .then(() => {
+          const current = selectedThreadRef.current;
+          const latest = current?.turns.at(-1);
+          if (
+            !current?.managed ||
+            current.id !== target.id ||
+            latest?.id !== turn.id ||
+            !isActive(latest.status)
+          )
+            return;
+          return run(
             'liveSettings',
             target.id,
             `/api/threads/${encodeURIComponent(target.id)}/live-settings`,
             { expectedTurnId: turn.id, settings },
-          ),
-        );
+          );
+        });
       liveSettingsQueue.current.set(target.id, writing);
       void writing.finally(() => {
         if (liveSettingsQueue.current.get(target.id) === writing)
