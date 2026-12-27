@@ -1538,18 +1538,43 @@ export class GatewayService {
     return receipt;
   }
 
-  async renameThread(threadId: string, input: RenameThreadInput): Promise<Operation> {
-    return this.perform('thread.rename', threadId, input, async () => {
+  async renameThread(
+    threadId: string,
+    input: RenameThreadInput,
+    caller?: ManagedSessionCaller,
+  ): Promise<Operation> {
+    const assertCaller = () => {
+      if (!caller) return;
+      caller.assertCurrent(caller.threadId);
+      this.sessionWorkspace(caller.threadId);
+    };
+    assertCaller();
+    const rename = async () => {
       const problem = threadNameError(input.name);
       if (problem) throw new AppError('VALIDATION_ERROR', problem);
       const name = input.name.trim();
-      const thread = await this.loadThread(threadId);
+      const thread = await this.loadThread(
+        threadId,
+        caller && { raw: true, waitForExecution: false },
+      );
+      if (thread.id !== threadId) throw new AppError('THREAD_NOT_FOUND', 'Session not found', 404);
       this.ensureManaged(thread);
       this.ensureCompatibilityConfirmed();
       this.ensureRenameAvailable(thread, input.clientOperationId);
       this.store.associateProject(input.clientOperationId, thread.projectId);
       this.renameChanges.add(threadId);
       try {
+        if (caller) {
+          // The target may have been archived or moved since discovery.
+          const current = await this.codex.readThreadMetadata(threadId);
+          if (current.id !== threadId)
+            throw new AppError('THREAD_NOT_FOUND', 'Session not found', 404);
+          this.workspaces.assertOwnership(thread.projectId, current.cwd, threadId);
+          if (current.archived) throw new AppError('THREAD_ARCHIVED', 'Session is archived', 409);
+          this.ensureManaged(thread);
+          this.ensureCompatibilityConfirmed();
+          assertCaller();
+        }
         const epoch = this.codex.epoch;
         this.store.dispatch(input.clientOperationId);
         await this.codex.renameThread(threadId, name);
@@ -1581,7 +1606,16 @@ export class GatewayService {
       } finally {
         this.renameChanges.delete(threadId);
       }
-    });
+    };
+    const receipt = await this.perform(
+      'thread.rename',
+      threadId,
+      caller ? { ...input, sourceThreadId: caller.threadId } : input,
+      rename,
+      { returnFailure: Boolean(caller) },
+    );
+    if (caller && receipt.status === 'acknowledged') this.sessionWorkspace(threadId);
+    return receipt;
   }
 
   private ensureRenameAvailable(thread: ThreadView, operationId?: string): void {

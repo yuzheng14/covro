@@ -25,6 +25,7 @@ import {
 } from './instance-info.js';
 import { registerModelTool } from './model-tool.js';
 import { listSessions, listSessionsInput } from './session-tools.js';
+import { registerRenameSession } from './rename-tool.js';
 import { changeSessionArchive, sessionArchiveInput, sessionArchiveTools } from './archive-tools.js';
 import { registerTeamTools } from './team-tools.js';
 import {
@@ -148,6 +149,7 @@ function protocolServer(
           changeSessionArchive(service, logger, name, input, extra._meta, extra.signal),
       );
     }
+    registerRenameSession(server, service, logger);
     server.registerTool(
       'reload_mcp_config',
       {
