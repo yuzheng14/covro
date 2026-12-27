@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Check, ChevronRight, Copy, ExternalLink, Files } from 'lucide-react';
-import type { TeamResult, TeamResultRevision, TeamTask } from '../../shared/teams';
+import type { TeamResult, TeamResultRevision } from '../../shared/teams';
 import {
   Select,
   SelectContent,
@@ -17,7 +17,9 @@ import { BoardDialog } from './BoardDialog';
 
 type Selection = { id: string; version: number };
 
-type ResultContent = { children?: (open: (row: TeamResult) => void) => ReactNode };
+type ResultContent = {
+  children?: (open: (row: TeamResult, version?: number) => void) => ReactNode;
+};
 
 export function Results(props: TeamBoardProps & ResultContent) {
   const cards = props.team.results.filter((row) => row.audience === 'user');
@@ -26,25 +28,7 @@ export function Results(props: TeamBoardProps & ResultContent) {
   return <ResultList {...props} rows={[...unread, ...seen]} />;
 }
 
-export function TaskResults({ task, ...props }: TeamBoardProps & { task: TeamTask }) {
-  const rows = props.team.results.filter((row) => row.taskId === task.id);
-  return (
-    <>
-      <ResultList
-        {...props}
-        rows={rows.filter((row) => row.audience === 'user')}
-        section="forYou"
-      />
-      <ResultList
-        {...props}
-        rows={rows.filter((row) => row.audience !== 'user')}
-        section="handoffs"
-      />
-    </>
-  );
-}
-
-function ResultList({
+export function ResultList({
   team,
   onOpenSource,
   onCommand,
@@ -65,30 +49,22 @@ function ResultList({
     if (selected && !revision) setSelected(undefined);
   }, [selected, revision]);
   if (!rows.length && !children) return null;
-  const open = (row: TeamResult) => setSelected({ id: row.id, version: row.version });
+  const open = (row: TeamResult, version = row.version) => setSelected({ id: row.id, version });
   const entries =
     !children &&
     rows.map((row) => (
       <button type="button" key={row.id} onClick={() => open(row)}>
         <strong>
-          {row.title}{' '}
-          {section !== 'handoffs' && row.version > row.readVersion && <span>{label('new')}</span>}{' '}
+          {row.title} {row.version > row.readVersion && <span>{label('new')}</span>}{' '}
           <ChevronRight size={15} />
         </strong>
-        {!section && (
-          <span className="tb-snippet">{row.summary.trim().split('\n', 1)[0]?.slice(0, 160)}</span>
-        )}
+        <span className="tb-snippet">{row.summary.trim().split('\n', 1)[0]?.slice(0, 160)}</span>
       </button>
     ));
   return (
     <>
       {children ? (
         children(open)
-      ) : section ? (
-        <details className="tb-handoffs" data-section={section}>
-          <summary>{label(section, { count: rows.length })}</summary>
-          {entries}
-        </details>
       ) : (
         <section className="tb-results">
           <h3>
