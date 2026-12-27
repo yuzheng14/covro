@@ -160,6 +160,8 @@ test('keyboard changes to a wait stay inside the task dialog on a phone', async 
   await wait.press('Space');
   await expect(dialog.getByRole('option', { name: 'Needs your input' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('option', { name: 'Awaiting verification' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(dialog.getByRole('option', { name: 'Waiting on others' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(wait).toBeFocused();

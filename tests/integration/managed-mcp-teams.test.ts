@@ -1504,3 +1504,58 @@ it('continues the scoped inbox after closing the anchor without reading unrelate
   expect(JSON.stringify(await list({ item_id: 'a' }))).toContain('private-history');
   expect(full).not.toHaveBeenCalled();
 });
+
+it('routes a manual verification separately through the managed leader', async () => {
+  const { call, team_id, assign, other, service } = await teamFixture();
+  const task_id = await assign(other);
+  const task = { team_id, task_id };
+  await call(
+    'update_team_task',
+    {
+      ...task,
+      expected_version: 1,
+      request_key: operationId(),
+      status: 'blocked',
+      waiting: { kind: 'user', reason: 'Edge keyboard' },
+    },
+    other,
+  );
+  const acceptance = { steps: 'Type and rotate', expected: 'Composer stays visible' };
+  const route = {
+    ...task,
+    expected_version: 2,
+    request_key: operationId(),
+    audience: 'user',
+    request_type: 'acceptance',
+    acceptance,
+  };
+  expect((await call('set_team_waiting_audience', route, other)).isError).toBe(true);
+  expect((await call('set_team_waiting_audience', route)).structuredContent).toMatchObject({
+    version: 3,
+  });
+  await service.teams.execute(user, {
+    type: 'decideTask',
+    teamId: team_id,
+    taskId: task_id,
+    expectedVersion: 3,
+    outcome: 'issue',
+    answer: 'Overlap',
+    requestKey: operationId(),
+  });
+  expect((await call('list_team_tasks', task, other)).structuredContent).toMatchObject({
+    teams: [
+      {
+        tasks: [
+          {
+            latest_decision: {
+              request_type: 'acceptance',
+              acceptance,
+              outcome: 'issue',
+              answer: 'Overlap',
+            },
+          },
+        ],
+      },
+    ],
+  });
+});

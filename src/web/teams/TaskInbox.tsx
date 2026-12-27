@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronRight, FileText, History } from 'lucide-react';
 import type { InboxEvent, Team, TeamInboxItem, TeamTask, TeamSource } from '../../shared/teams';
 import { formatList, t } from '../i18n';
 import { canOpen, label, memberName, type TeamBoardProps } from './board';
+import { Verification, responseText } from './Acceptance';
 import { DecisionBrief } from './DecisionBrief';
 import { TaskSection } from './TaskSection';
 import { ResultList } from './ResultDetails';
@@ -15,7 +16,12 @@ function author(team: Team, event: InboxEvent) {
     : memberName(team, event.actor.threadId);
 }
 
-function state(item: TeamInboxItem, value = item.state) {
+function state(
+  item: TeamInboxItem,
+  value = item.state,
+  acceptance = item.history.at(-1)?.acceptance,
+) {
+  if (value === 'forwarded' && acceptance) return t('teamFollowups:acceptance');
   return t(
     'teamFollowups:inbox_' + (value === 'forwarded' && item.kind === 'result' ? 'shared' : value),
   );
@@ -45,12 +51,13 @@ function ProcessingHistory({
           return (
             <li key={index}>
               <span>
-                {author(team, event)} · {state(item, event.state)}
+                {author(team, event)} · {state(item, event.state, event.acceptance)}
                 {event.resultVersion && ' · v' + event.resultVersion}
               </span>
               {event.note && <p>{event.note}</p>}
               {event.brief && <DecisionBrief inTask brief={event.brief} question={item.text} />}
-              {decision && <p>{decision.answer}</p>}
+              <Verification value={event.acceptance} />
+              {decision && <p>{responseText(decision)}</p>}
             </li>
           );
         })}

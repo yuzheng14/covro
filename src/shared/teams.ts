@@ -26,8 +26,26 @@ export type TeamSource = z.infer<typeof teamSourceSchema>;
 export const teamResultAudienceSchema = z.enum(['leader', 'user']);
 export type TeamResultAudience = z.infer<typeof teamResultAudienceSchema>;
 
+const requestFields = {
+  requestType: z.enum(['decision', 'acceptance']).optional(),
+  acceptance: z.strictObject({ steps: text(2000), expected: text(2000) }).optional(),
+};
+const outcomeSchema = z.enum(['passed', 'issue']);
+export type TeamAcceptance = z.infer<typeof requestFields.acceptance>;
+function validRequest(input: {
+  requestType?: string;
+  acceptance?: TeamAcceptance;
+  options?: string[];
+  brief?: TeamDecisionBrief;
+}) {
+  return input.requestType === 'acceptance'
+    ? !!input.acceptance && !input.options && !input.brief
+    : !input.acceptance;
+}
+
 export const teamWaitingSchema = z
   .strictObject({
+    ...requestFields,
     kind: z.enum(['user', 'other']),
     audience: teamResultAudienceSchema.optional(),
     target: text(200).optional(),
@@ -35,6 +53,14 @@ export const teamWaitingSchema = z
     options: z.array(text(300)).min(1).max(10).optional(),
     source: teamSourceSchema.optional(),
   })
+  .refine(validRequest)
+  .refine(
+    (wait) =>
+      !wait.requestType ||
+      (wait.kind === 'user' &&
+        wait.audience === 'user' &&
+        (wait.requestType !== 'decision' || !!wait.options?.length)),
+  )
   .refine((wait) => wait.kind === 'user' || (!!wait.target && !wait.options && !wait.audience));
 // A member cannot attach or impersonate a leader's brief on updateTask.
 const decisionBriefSchema = z.strictObject({
@@ -88,6 +114,9 @@ export interface TeamDecision {
   /** Task version at the time the answer was recorded. Newest decision is last. */
   version: number;
   question: string;
+  requestType?: TeamWaiting['requestType'];
+  acceptance?: TeamAcceptance;
+  outcome?: z.infer<typeof outcomeSchema>;
   audience?: TeamResultAudience;
   answeredBy?: TeamActor;
   brief?: TeamDecisionBrief;
@@ -129,6 +158,7 @@ export interface InboxEvent {
   note?: string;
   resultVersion?: number;
   decisionVersion?: number;
+  acceptance?: TeamAcceptance;
   brief?: TeamDecisionBrief;
 }
 export interface TeamInboxItem {
@@ -275,11 +305,14 @@ export const inboxActionSchema = z.discriminatedUnion('action', [
     reason: text(2000).optional(),
   }),
   z.strictObject({ action: z.literal('keep'), note: text(2000).optional() }),
-  z.strictObject({
-    action: z.literal('forward'),
-    brief: decisionBriefSchema.optional(),
-    options: teamWaitingSchema.shape.options,
-  }),
+  z
+    .strictObject({
+      action: z.literal('forward'),
+      ...requestFields,
+      brief: decisionBriefSchema.optional(),
+      options: teamWaitingSchema.shape.options,
+    })
+    .refine(validRequest),
 ]);
 export const submitRequestSchema = z
   .strictObject({
@@ -364,13 +397,16 @@ export const teamCommandSchema = z.discriminatedUnion('type', [
   z
     .strictObject({
       type: z.literal('setWaitingAudience'),
+      ...requestFields,
       ...taskCommand,
       audience: teamResultAudienceSchema,
       brief: decisionBriefSchema.optional(),
     })
-    .refine((route) => route.audience === 'user' || !route.brief),
+    .refine(validRequest)
+    .refine((route) => route.audience === 'user' || (!route.brief && !route.requestType)),
   z.strictObject({
     type: z.literal('decideTask'),
+    outcome: outcomeSchema.optional(),
     ...taskCommand,
     answer: text(2000),
     reason: text(2000).optional(),

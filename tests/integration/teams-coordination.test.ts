@@ -572,7 +572,13 @@ it('routes only a current, explicitly reviewed question and preserves who answer
   expect(() => run(member, answer)).toThrowError(denied);
   const sent = run(lead, forward);
   expect(phone.execute(lead, forward, peers)).toEqual({ ...sent, replayed: true });
-  expect(read().waiting).toEqual({ ...waiting, source, audience: 'user', brief });
+  expect(read().waiting).toEqual({
+    ...waiting,
+    source,
+    audience: 'user',
+    requestType: 'decision',
+    brief,
+  });
   expect(phone.status().waitingCount).toBe(1);
   expect(phone.read(user).waitingCount).toBe(1);
   expect(() => run(lead, answer)).toThrowError(denied);

@@ -51,6 +51,7 @@ export interface TaskDraft {
   target: string;
   reason: string;
   options: string[];
+  acceptance?: TeamWaiting['acceptance'];
   parentTaskId?: string;
   deliverable: string;
   dependencies: TeamDependency[];
@@ -67,6 +68,7 @@ export function taskDraft(task?: TeamTask, parentTaskId?: string): TaskDraft {
     target: task?.waiting?.target ?? '',
     reason: task?.waiting?.reason ?? '',
     options: task?.waiting?.options ?? [],
+    acceptance: task?.waiting?.acceptance,
     parentTaskId: task?.parentTaskId ?? parentTaskId,
     deliverable: task?.deliverable ?? '',
     dependencies: task?.dependencies ?? [],
@@ -123,10 +125,14 @@ export function taskChange(
       const target = kind === 'other' ? draft.target.trim() : undefined;
       if (!reason || target === '') return;
       const previous = task.waiting;
-      const options = kind === 'user' ? draft.options.map((v) => v.trim()) : [];
+      const acceptance = kind === 'user' ? draft.acceptance : undefined;
+      if (acceptance && (!acceptance.steps.trim() || !acceptance.expected.trim())) return;
+      const options = kind === 'user' && !acceptance ? draft.options.map((v) => v.trim()) : [];
       if (options.some((v) => !v)) return;
       if (
         previous?.kind !== kind ||
+        previous.acceptance?.steps !== acceptance?.steps ||
+        previous.acceptance?.expected !== acceptance?.expected ||
         JSON.stringify(previous.options ?? []) !== JSON.stringify(options) ||
         previous.reason.trim() !== reason ||
         (kind === 'other' && previous.target?.trim() !== target)
@@ -135,6 +141,7 @@ export function taskChange(
           kind,
           reason,
           ...(target && { target }),
+          ...(acceptance && { requestType: 'acceptance', acceptance, audience: 'user' }),
           // Editing choices must not forward an internal or legacy question.
           ...(kind === 'user' &&
             previous?.kind === 'user' && { audience: previous.audience ?? 'leader' }),

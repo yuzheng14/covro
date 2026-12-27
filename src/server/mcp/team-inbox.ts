@@ -52,6 +52,7 @@ function describe(item: TeamInboxItem, detail: boolean, task: TeamTask) {
           ? task.decisions?.find((d) => d.version === event.decisionVersion)?.answer
           : undefined,
       brief: event.brief,
+      acceptance: event.acceptance,
     })),
   };
 }

@@ -100,6 +100,8 @@ export function currentQuestion(task: TeamTask) {
   if (task.status === 'blocked' && task.waiting?.kind === 'user') {
     return {
       text: task.waiting.reason,
+      acceptance: task.waiting.acceptance,
+      outcome: undefined,
       brief: task.waiting.brief,
       options: task.waiting.options,
       answer: '',
@@ -110,6 +112,8 @@ export function currentQuestion(task: TeamTask) {
   if (task.status === 'assigned' && task.decisionPending && latest) {
     return {
       text: latest.question,
+      acceptance: latest.acceptance,
+      outcome: latest.outcome,
       brief: latest.brief,
       options: latest.options,
       answer: latest.answer,

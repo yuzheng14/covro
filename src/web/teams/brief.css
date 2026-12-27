@@ -1,0 +1,212 @@
+/* Match the Teams reader without changing unrelated board dialogs. */
+.team-board-dialog:has(> :is(.leader-inbox, .tf-decision)) {
+  --brief-pad: clamp(16px, 4vw, 24px);
+  width: min(560px, 100%);
+  border-radius: 20px;
+  box-shadow:
+    0 20px 80px #0a151228,
+    0 3px 14px #0a151210;
+}
+.team-board-dialog:has(> :is(.leader-inbox, .tf-decision)) > .tb-bar {
+  padding: 16px var(--brief-pad);
+  border: 0;
+}
+.team-board-dialog > .leader-inbox {
+  padding: 0 var(--brief-pad);
+}
+.tf-embedded .tb-highlights > h3,
+.tf-embedded .tf-filters h3 {
+  margin-inline-end: auto;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.tf-embedded .tf-filters {
+  margin: 0 0 10px;
+  gap: 6px;
+}
+.tf-embedded .tf-filters .button {
+  border-radius: 20px;
+  gap: 6px;
+  padding-inline: 12px;
+}
+.tf-embedded .tf-filters [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.tf-embedded .tf-question,
+.tf-embedded .brief-request {
+  background: var(--surface-muted);
+  color: var(--text);
+  padding: 16px;
+  border: 0;
+  border-radius: 14px;
+}
+.tf-embedded .brief-request {
+  padding: 0;
+}
+.brief-request + .brief-request {
+  margin-top: 10px;
+}
+.tf-embedded .brief-summary {
+  color: var(--text-secondary);
+  border-radius: 12px;
+}
+.brief-request > .brief-summary {
+  padding: 15px 16px;
+}
+.brief-request > .brief-summary:focus-visible {
+  outline-offset: -2px;
+  outline-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.brief-request:not([open]) > summary:hover {
+  background: var(--surface-hover);
+}
+.brief-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--warning);
+}
+.brief-kind[data-type='acceptance'] {
+  color: var(--accent);
+}
+.brief-copy {
+  min-width: 0;
+}
+.brief-copy .brief-source {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+}
+.brief-request > .tf-brief,
+.brief-request > .brief-actions {
+  margin: 0 16px;
+}
+.brief-actions.tf-line {
+  border: 0;
+  padding-block: 10px;
+  gap: 4px 14px;
+}
+.brief-actions > .button {
+  margin-inline-start: auto;
+}
+.tf-embedded .brief-heading .button,
+.tf-embedded .brief-actions > .button {
+  border-radius: 10px;
+  font-size: 13px;
+}
+.tf-verification dl {
+  gap: 14px;
+  margin: 0;
+}
+.tf-verification dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.tf-verification dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.tf-verification dd {
+  padding-inline-start: 22px;
+  line-height: 1.6;
+}
+.brief-question .tf-verification,
+.brief-request .tf-verification {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.brief-question .tf-verification {
+  margin-top: 12px;
+}
+.team-board-dialog .tf-decision fieldset {
+  gap: 18px;
+  padding: 0 var(--brief-pad);
+}
+.tf-prompt > strong,
+.tf-decision fieldset > strong {
+  display: block;
+  font-size: 17px;
+  color: var(--text);
+}
+.tf-prompt > p {
+  margin-bottom: 3px;
+}
+.tf-decision .tf-verification {
+  background: var(--surface-muted);
+  border-radius: 14px;
+  padding: 16px;
+}
+.tf-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--surface-muted);
+}
+.tf-verdict .button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  white-space: normal;
+  padding-inline: 8px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+}
+.tf-decision .tf-verdict .button[aria-pressed='true']:not(:disabled) {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 1px 4px #0001;
+  border-color: var(--border);
+}
+.tf-decision .tf-verdict .button[data-outcome='issue'][aria-pressed='true']:not(:disabled) {
+  color: var(--warning);
+}
+.team-board-dialog .tf-decision fieldset textarea {
+  padding: 12px;
+  line-height: 1.5;
+  border-radius: 12px;
+  resize: vertical;
+}
+.team-board-dialog .tf-decision textarea:focus-visible {
+  outline: 3px solid var(--accent-soft);
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+.tf-decision .tb-actions {
+  padding: 18px var(--brief-pad) var(--brief-pad);
+  gap: 10px;
+}
+.tf-decision .tb-actions .button {
+  border-radius: 11px;
+  min-height: 42px;
+  padding-inline: 18px;
+  white-space: normal;
+}
+@media (max-width: 600px) {
+  .team-board-dialog:has(> :is(.leader-inbox, .tf-decision)) {
+    height: fit-content;
+    max-height: calc(100dvh - max(16px, env(safe-area-inset-top)));
+    margin: auto 0 0;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .team-board-dialog:has(> :is(.leader-inbox, .tf-decision)) > .tb-bar {
+    padding-block: 12px;
+  }
+  .tf-decision .tb-actions .button {
+    flex: 1 1 auto;
+    min-height: 46px;
+    padding-inline: 10px;
+  }
+  .tf-verdict .button {
+    font-size: 14px;
+  }
+  .team-board-dialog .tf-decision fieldset textarea {
+    resize: none;
+  }
+}

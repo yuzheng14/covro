@@ -239,15 +239,29 @@ function routeQuestion(
   match(expectedVersion, task.version);
   if (task.waiting?.kind !== 'user')
     throw new AppError('TEAM_DECISION_EXPIRED', 'There is no current question to route.', 409);
-  const changed =
-    (task.waiting.audience ?? 'leader') !== audience ||
-    (command.brief !== undefined && !isDeepStrictEqual(task.waiting.brief, command.brief));
+  if (command.requestType === 'decision' && !task.waiting.options?.length) invalid();
+  const waiting = { ...task.waiting, audience };
+  if (audience === 'leader' || command.requestType === 'acceptance') {
+    delete waiting.brief;
+    delete waiting.acceptance;
+    delete waiting.requestType;
+  }
+  if (command.acceptance) {
+    delete waiting.options;
+    waiting.acceptance = command.acceptance;
+    waiting.requestType = 'acceptance';
+  } else if (command.brief || command.requestType) {
+    delete waiting.acceptance;
+    if (command.brief) waiting.brief = command.brief;
+    waiting.requestType = 'decision';
+  }
+  if (audience === 'user') waiting.requestType ??= 'decision';
+  const changed = !isDeepStrictEqual(waiting, {
+    ...task.waiting,
+    audience: task.waiting.audience ?? 'leader',
+  });
   const version = task.version + Number(changed);
-  if (changed)
-    tx.update(teamTasks)
-      .set({ version, waiting: { ...task.waiting, audience, brief: command.brief } })
-      .where(eq(teamTasks.id, taskId))
-      .run();
+  if (changed) tx.update(teamTasks).set({ version, waiting }).where(eq(teamTasks.id, taskId)).run();
   return { changed, receipt: { teamId, taskId, version } };
 }
 
@@ -273,6 +287,8 @@ export function decide(
     task.waiting?.kind === 'user'
       ? {
           question: task.waiting.reason,
+          requestType: task.waiting.requestType,
+          acceptance: task.waiting.acceptance,
           brief: task.waiting.brief,
           audience: task.waiting.audience ?? 'leader',
           options: task.waiting.options,
@@ -290,6 +306,11 @@ export function decide(
     (question.audience !== 'leader' || previous?.body.answeredBy?.kind === 'user')
   )
     forbidden();
+  if (
+    !!question.acceptance !== !!command.outcome ||
+    (command.outcome && (reason || (command.outcome === 'passed' && answer !== 'passed')))
+  )
+    invalid();
   const version = task.version + 1;
   tx.insert(teamDecisions)
     .values({
@@ -297,6 +318,9 @@ export function decide(
       version,
       body: {
         question: question.question,
+        requestType: question.requestType,
+        acceptance: question.acceptance,
+        outcome: command.outcome,
         brief: question.brief,
         audience: question.audience,
         answeredBy:
@@ -584,7 +608,8 @@ export function authorize(
       agent &&
       command.type === 'setWaitingAudience' &&
       command.audience === 'user' &&
-      !command.brief
+      !command.brief &&
+      !command.acceptance
     )
       invalid();
     return command.type === 'setWaitingAudience'
@@ -629,6 +654,7 @@ export function authorize(
         ...next.waiting,
         audience: command.waiting.audience ?? (manager ? 'user' : 'leader'),
       };
+      if (next.waiting.audience === 'user') next.waiting.requestType ??= 'decision';
     }
     const changed = !isDeepStrictEqual({ ...task, ...next }, task);
     const version = task.version + Number(changed);

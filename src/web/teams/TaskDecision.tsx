@@ -7,6 +7,8 @@ import {
   type TeamSource,
   type TeamTask,
 } from '../../shared/teams';
+import { Verification, VerificationFields, responseLabel, responseText } from './Acceptance';
+import { BoardDialog } from './BoardDialog';
 import { TaskSection } from './TaskSection';
 import { DecisionBrief } from './DecisionBrief';
 import { Button } from '../components/ui/button';
@@ -92,6 +94,7 @@ export function History({
         {decision.brief && (
           <DecisionBrief inTask={inTask} brief={decision.brief} question={decision.question} />
         )}
+        <Verification value={decision.acceptance} />
         {decision.options?.length ? (
           <p>{t('teamFollowups:choices', { options: formatList(decision.options) })}</p>
         ) : null}
@@ -106,7 +109,7 @@ export function History({
               ·{' '}
             </b>
           )}
-          {decision.answer}
+          {responseText(decision)}
         </p>
         {decision.reason && <p>{t('teamFollowups:because', { reason: decision.reason })}</p>}
         <div className="tb-links">
@@ -149,15 +152,17 @@ export function TaskDecision({
   const [editing, setEditing] = useState<TeamTask>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<number>();
-  const attempt = useRef<{ version: number; key: string }>(undefined);
+  const [review, setReview] = useState<{ version: number; steps: string; expected: string }>();
+  const attempt = useRef<{ body: string; key: string }>(undefined);
   const waiting = task.waiting?.kind === 'user' ? task.waiting : null;
   const visible = isUserWaiting(waiting);
   const question = currentQuestion(task);
   if (!waiting && !task.decisions?.length && !editing) return null;
   async function route() {
     if (busy || !waiting) return;
-    if (attempt.current?.version !== task.version)
-      attempt.current = { version: task.version, key: crypto.randomUUID() };
+    if (review && review.version !== task.version) return;
+    const body = JSON.stringify([task.version, review]);
+    if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() };
     setBusy(true);
     setFailed(undefined);
     onOutcome();
@@ -168,8 +173,13 @@ export function TaskDecision({
         taskId: task.id,
         expectedVersion: task.version,
         audience: visible ? 'leader' : 'user',
+        ...(review && {
+          requestType: 'acceptance',
+          acceptance: { steps: review.steps.trim(), expected: review.expected.trim() },
+        }),
         requestKey: attempt.current.key,
       });
+      setReview(undefined);
     } catch {
       setFailed(task.version);
     } finally {
@@ -197,6 +207,16 @@ export function TaskDecision({
         >
           {t(visible ? 'teamFollowups:recall' : 'teamFollowups:route')}
         </Button>
+        {!visible && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => setReview({ version: task.version, steps: '', expected: '' })}
+          >
+            {t('teamFollowups:routeAcceptance')}
+          </Button>
+        )}
       </div>
     </>
   );
@@ -214,25 +234,74 @@ export function TaskDecision({
       <h3>
         {visible && <MessageCircleQuestion size={16} aria-hidden />}
         {waiting
-          ? t(visible ? 'teamFollowups:questions' : 'teamFollowups:internal')
+          ? t(
+              !visible
+                ? 'teamFollowups:internal'
+                : waiting.acceptance
+                  ? 'teamFollowups:acceptance'
+                  : 'teamFollowups:decision',
+            )
           : t(task.decisionPending ? 'teamFollowups:pickup' : 'teamFollowups:history')}
       </h3>
       {waiting && <p className="td-question">{waiting.reason}</p>}
+      {visible && <Verification value={waiting?.acceptance} />}
       {!visible && context}
       {!waiting && history}
       <div className="td-response">
         {visible && (
-          <TaskSection className="td-background" title={label('decisionDetails')}>
+          <TaskSection
+            className="td-background"
+            title={waiting?.acceptance ? t('teams:briefDetails') : label('decisionDetails')}
+          >
             {context}
           </TaskSection>
         )}
         {question && (
           <Button className="td-answer" disabled={busy} size="sm" onClick={() => setEditing(task)}>
-            {t(question.answer ? 'teamFollowups:change' : 'teamFollowups:answer')}
+            {responseLabel(question)}
           </Button>
         )}
       </div>
-      {failed === task.version && <p role="alert">{label('failed')}</p>}
+      {review && (
+        <BoardDialog
+          title={t('teamFollowups:routeAcceptance')}
+          onClose={() => setReview(undefined)}
+          busy={busy}
+        >
+          <form
+            className="tf-decision"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void route();
+            }}
+          >
+            <fieldset disabled={busy || task.version !== review.version}>
+              <strong>{waiting?.reason}</strong>
+              <VerificationFields
+                value={{ steps: review.steps, expected: review.expected }}
+                onChange={(value) => setReview({ ...review, ...value })}
+              />
+              {(failed === task.version || task.version !== review.version) && (
+                <p role="alert">{label(task.version !== review.version ? 'stale' : 'failed')}</p>
+              )}
+            </fieldset>
+            <div className="tb-actions">
+              <Button
+                type="submit"
+                disabled={
+                  busy ||
+                  task.version !== review.version ||
+                  !review.steps.trim() ||
+                  !review.expected.trim()
+                }
+              >
+                {t('teamFollowups:routeAcceptance')}
+              </Button>
+            </div>
+          </form>
+        </BoardDialog>
+      )}
+      {!review && failed === task.version && <p role="alert">{label('failed')}</p>}
       {waiting && history && (
         <TaskSection className="td-past" title={t('teamFollowups:history')}>
           {history}
