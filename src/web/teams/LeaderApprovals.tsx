@@ -43,15 +43,17 @@ function LeaderApprovals({
         >
           <span>
             <span>
-              <bdi>{project}</bdi> /{' '}
-              <strong dir="auto">{title || t('workspace:new_session')}</strong>
+              <strong>{t('approvals:' + labels[ref.kind])}</strong> · #
+              <code>{ref.actionId.slice(-8)}</code>
+            </span>
+            <span>
+              <bdi>{project}</bdi> / <bdi>{title || t('workspace:new_session')}</bdi>
             </span>
             {task && <span dir="auto">{t('approvals:assignedInTurn', { task })}</span>}
-            <span>
-              {t('approvals:' + labels[ref.kind])} · #<code>{ref.actionId.slice(-8)}</code>
-            </span>
           </span>
-          <ChevronRight size={16} aria-hidden />
+          <span className="leader-approval-open">
+            {t('teams:viewApproval')} <ChevronRight size={16} aria-hidden />
+          </span>
         </button>
       ))}
     </section>

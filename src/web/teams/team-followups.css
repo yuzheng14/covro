@@ -63,15 +63,6 @@
   min-width: 0;
   margin-bottom: 0;
 }
-.tf-question h3 .button {
-  margin-left: auto;
-}
-.tf-question > button > :is(strong, span) {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
 .tf .tf-actions {
   display: flex;
   margin-left: auto;
@@ -114,11 +105,6 @@
 }
 .tb-highlights:has(> .tf) > section:only-of-type {
   grid-column: 1 / -1;
-}
-@media (max-width: 640px) {
-  .tf-question h3 .button {
-    min-height: 40px;
-  }
 }
 .tf-embedded:not(:has(.tb-questions, .tf)) {
   display: none;
@@ -181,5 +167,80 @@
   }
   .tf-decision .tb-actions {
     padding-block: 8px;
+  }
+}
+
+.tf-embedded .tf-question {
+  background: var(--surface-muted);
+}
+.brief-heading,
+.brief-summary,
+.brief-summary > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.brief-heading,
+.brief-summary {
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--accent);
+}
+.brief-heading .button,
+.brief-actions > .button {
+  padding-inline: 16px;
+  min-height: 36px;
+}
+.brief-question > strong,
+.brief-summary strong {
+  display: block;
+  margin-top: 6px;
+  white-space: pre-wrap;
+}
+.brief-summary {
+  cursor: pointer;
+  min-height: 40px;
+  padding-block: 6px;
+  list-style: none;
+  font-size: 13px;
+}
+.brief-summary::-webkit-details-marker {
+  display: none;
+}
+.brief-source {
+  color: var(--text-secondary);
+}
+.brief-summary > span:last-child {
+  flex: none;
+}
+details[open] > .brief-summary svg {
+  transform: rotate(180deg);
+}
+.brief-question:has(> details:not([open])) > strong,
+details:not([open]) > .brief-summary strong,
+details:not([open]) > .brief-summary .brief-source {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+details:not([open]) > .brief-summary .brief-source {
+  -webkit-line-clamp: 2;
+}
+.brief-actions {
+  border-top: 1px solid var(--border);
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.brief-actions + .tf-brief {
+  padding-bottom: 12px;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .brief-heading .button,
+  .brief-summary,
+  .brief-actions .tb-links button,
+  .brief-actions > .button {
+    min-height: 44px;
   }
 }

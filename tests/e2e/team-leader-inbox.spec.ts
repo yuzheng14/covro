@@ -96,6 +96,19 @@ for (const width of [1280, 390, 320])
       await expect(panel).toContainText('试用文案');
       await expect(panel).not.toContainText('内部检查');
       await expect(page.locator('.teams-dialog')).toHaveCount(0);
+      const question = panel.locator('.tf-question');
+      await expect(question.getByText('选择发布渠道', { exact: true })).toBeVisible();
+      const answer = question.getByRole('button', { name: '回答', exact: true });
+      await expect(answer).toHaveAccessibleDescription('选择发布渠道');
+      const details = question.locator('summary');
+      await expect(details).toContainText('确定发布渠道');
+      await expect(question.getByText(brief.context)).toBeHidden();
+      await details.press('Enter');
+      await expect(question.locator('dd')).toHaveText(Object.values(brief));
+      await expect(question.getByRole('button', { name: '回原会话' })).toBeVisible();
+      await expect(panel.getByRole('heading', { name: '查看成果' })).toBeVisible();
+      await expect(entry).toContainText('1 份新成果');
+      expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       expect(posts).toEqual([]);
       await panel.getByRole('button', { name: /试用文案/ }).click();
       await expect(

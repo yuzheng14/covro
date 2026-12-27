@@ -30,5 +30,9 @@
   "stale": "다른 곳에서 팀이 변경되었습니다. 다시 열어 최신 멤버를 확인하세요.",
   "save": "저장",
   "inbox": "팀 브리핑",
+  "decisionBrief": "결정 브리핑",
+  "briefDetails": "세부 정보",
+  "viewApproval": "승인 요청 보기",
+  "viewResults": "결과 보기",
   "inboxEmpty": "아직 결정할 사항이나 결과가 없습니다"
 }

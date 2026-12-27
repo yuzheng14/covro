@@ -61,8 +61,8 @@ export function ResultList({
       ) : (
         <section className="tb-results">
           <h3>
-            <Files size={16} />
-            {label('forYou')}
+            <Files size={16} aria-hidden />
+            {t('teams:viewResults')}
           </h3>
           {entries}
         </section>

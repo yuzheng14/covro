@@ -30,5 +30,9 @@
   "stale": "The team changed elsewhere. Reopen it to review the latest members.",
   "save": "Save",
   "inbox": "Team briefing",
+  "decisionBrief": "Decision briefing",
+  "briefDetails": "Details",
+  "viewApproval": "View request",
+  "viewResults": "View results",
   "inboxEmpty": "No decisions or results yet"
 }

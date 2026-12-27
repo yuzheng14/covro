@@ -410,3 +410,18 @@
   margin: 0 0 14px;
   color: var(--text-secondary);
 }
+.leader-inbox .tb-results > button {
+  position: relative;
+  padding-inline-end: 30px;
+  min-height: 44px;
+}
+.leader-inbox .tb-results strong {
+  color: var(--text);
+  font-size: 14px;
+}
+.leader-inbox .tb-results strong svg {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: calc(50% - 8px);
+  color: var(--accent);
+}

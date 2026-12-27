@@ -16,12 +16,7 @@ export function DecisionBrief({
   return (
     <div className="tf-brief">
       <dl>
-        {(['context', 'impact', 'recommendation'] as const).map((key) => (
-          <div key={key}>
-            <dt>{t('teamFollowups:' + key)}</dt>
-            <dd>{brief[key]}</dd>
-          </div>
-        ))}
+        <DecisionFields brief={brief} />
       </dl>
       {questionVisible ? null : inTask ? (
         <TaskSection className="td-original" title={t('teamFollowups:original')}>
@@ -35,4 +30,13 @@ export function DecisionBrief({
       )}
     </div>
   );
+}
+
+export function DecisionFields({ brief }: { brief: NonNullable<TeamDecision['brief']> }) {
+  return (['context', 'impact', 'recommendation'] as const).map((key) => (
+    <div key={key}>
+      <dt>{t('teamFollowups:' + key)}</dt>
+      <dd>{brief[key]}</dd>
+    </div>
+  ));
 }

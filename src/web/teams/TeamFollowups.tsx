@@ -1,8 +1,9 @@
 import { PageEnd, usePage } from './pages';
 import type { TeamCounts } from '../../shared/team-pages';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { ListChecks, MessageCircleQuestion } from 'lucide-react';
+import { ListChecks } from 'lucide-react';
 import type { TeamTask } from '../../shared/teams';
+import { BriefQuestion } from './BriefQuestion';
 import { DecisionBrief } from './DecisionBrief';
 import { Button } from '../components/ui/button';
 import { formatDate, formatNumber, t } from '../i18n';
@@ -120,7 +121,20 @@ function Followups({
     return () => clearInterval(timer);
   }, [hasDeferred]);
 
+  const listingQuestions = embedded && group === 'questions';
   function renderEntry({ row, path }: { row: Followup; path: string }) {
+    if (listingQuestions) {
+      return (
+        <BriefQuestion
+          key={row.task.id}
+          team={team}
+          task={row.task}
+          path={path}
+          onOpenSource={onOpenSource}
+          onAnswer={setAnswering}
+        />
+      );
+    }
     const question =
       row.pending || (!row.internal && row.task.waiting?.kind === 'user')
         ? currentQuestion(row.task)
@@ -217,26 +231,18 @@ function Followups({
     <>
       {children?.(setAnswering)}
       {embedded && first && (
-        <section className="tb-questions tf-question">
-          <h3>
-            <MessageCircleQuestion size={16} aria-hidden />
-            {t('teamFollowups:questions')}
-            <Button size="sm" variant="secondary" onClick={() => setAnswering(first)}>
-              {t('teamFollowups:answer')}
-            </Button>
-          </h3>
-          {fullBrief && (
-            <>
-              <strong>{first.title}</strong>
-              <DecisionBrief brief={fullBrief} question={first.waiting!.reason} />
-            </>
-          )}
-          <Source
+        <section
+          className="tb-questions tf-question"
+          key={first.id}
+          hidden={listingQuestions}
+          aria-label={fullBrief ? t('teams:decisionBrief') : t('teamFollowups:questions')}
+        >
+          <BriefQuestion
             team={team}
-            source={first.waiting?.source ?? first.source}
-            kind={first.waiting?.source ? 'question' : undefined}
+            task={first}
             onOpenSource={onOpenSource}
-            preview={fullBrief ? undefined : first}
+            onAnswer={setAnswering}
+            featured
           />
         </section>
       )}
@@ -286,12 +292,14 @@ function Followups({
             const items = entries.map(renderEntry);
             if (roots.size === 1) return items;
             return (
-              <details className="tf-root" key={root.id}>
-                <summary>
-                  {root.title} · {formatNumber(entries.length)}
-                </summary>
-                {items}
-              </details>
+              (listingQuestions && items) || (
+                <details className="tf-root" key={root.id}>
+                  <summary>
+                    {root.title} · {formatNumber(entries.length)}
+                  </summary>
+                  {items}
+                </details>
+              )
             );
           })}
           <PageEnd page={page} />

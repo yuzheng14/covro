@@ -201,7 +201,27 @@ it('shows the leader session only explicitly forwarded questions, with no intern
       }),
     );
   }
-  expect(render([member])).not.toContain('Internal question');
+  const followUp: TeamTask = {
+    ...member,
+    waiting: { kind: 'other', target: 'QA', reason: 'Please answer: approved?' },
+  };
+  const deferred = { ...forwarded, deferredUntil: '2099-01-01' };
+  expect(render([member, followUp, deferred])).not.toMatch(
+    /Internal question|Public question|Please answer|回答/,
+  );
+  // An unavailable report must not fall back to the available task creator.
+  const unavailable = render([
+    {
+      ...forwarded,
+      waiting: {
+        ...forwarded.waiting!,
+        source: { ...source, projectId: 'another', itemId: 'original' },
+      },
+    },
+  ]);
+  expect(unavailable).toContain('来源不可用');
+  expect(unavailable).not.toMatch(/查看原问题|回原会话/);
+  expect(unavailable).toContain('回答');
   const visible = render([member, forwarded]);
   expect(visible).toContain('Public question');
   expect(visible).not.toContain('Internal question');
