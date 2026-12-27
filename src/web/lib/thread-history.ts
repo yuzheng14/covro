@@ -16,33 +16,89 @@ export interface HistoryChunk {
   page: ThreadView;
 }
 
+/** Only hydrate previews from a matching submission in this open conversation. */
+function restoreImages(previous: ThreadView, latest: ThreadView): ThreadView {
+  if (!latest.turns.some((turn) => turn.detailsCursor)) return latest;
+  const turns = latest.turns.map((turn) => {
+    if (!turn.detailsCursor) return turn;
+    const prior = previous.turns.find((entry) => entry.id === turn.id);
+    let restored = false;
+    const items = turn.items.map((item) => {
+      if (item.type !== 'userMessage' || item.images?.length || !item.imageCount) return item;
+      const images =
+        prior?.items.find(
+          (old) => old.type === item.type && old.id === item.id && old.clientId === item.clientId,
+        )?.images ??
+        previous.pendingMessages?.find(
+          (m) =>
+            m.id === item.clientId &&
+            m.threadId === latest.id &&
+            (!m.turnId || m.turnId === turn.id),
+        )?.item.images;
+      if (images?.length !== item.imageCount) return item;
+      restored = true;
+      return { ...item, images };
+    });
+    if (!restored) return turn;
+    const complete =
+      turn.detailsImagesOnly &&
+      items.every(
+        (item) =>
+          item.type !== 'userMessage' ||
+          !item.imageCount ||
+          item.images?.length === item.imageCount,
+      );
+    return complete
+      ? { ...turn, items, detailsCursor: undefined, detailsImagesOnly: undefined }
+      : { ...turn, items };
+  });
+  return { ...latest, turns };
+}
+
 /** History pages never replace live metadata, actions, or execution ownership. */
 export class HistoryWindow {
   readonly chunks: HistoryChunk[] = [];
-  private recentOlder: TurnView[] = [];
+  private retained?: { turns: TurnView[]; cursor: string | null };
   constructor(public latest: ThreadView) {}
-  update(latest: ThreadView) {
-    if (!latest.history?.olderCursor) {
+  update(latest: ThreadView, previousCached = false) {
+    const previous = this.latest;
+    const same = previous.id === latest.id && previous.projectId === latest.projectId;
+    this.latest = same && !previousCached ? restoreImages(previous, latest) : latest;
+    if (!same || !latest.history?.olderCursor) {
       this.chunks.length = 0;
-      this.recentOlder = [];
-    } else if (this.chunks.length) {
-      // A rolling recent page may drop turns already on screen above the live output.
-      // Keep those turns between the recent page and any older pages the reader opened.
-      const first = latest.turns[0]?.id;
-      const shift = this.latest.turns.findIndex((turn) => turn.id === first);
-      if (shift > 0)
-        this.recentOlder = mergeHistoryTurns(this.recentOlder, this.latest.turns.slice(0, shift));
-      else if (shift < 0 && !latest.turns.some((turn) => turn.id === this.latest.turns[0]?.id)) {
-        this.chunks.length = 0;
-        this.recentOlder = [];
-      }
+      this.retained = undefined;
+      return;
     }
-    this.latest = latest;
+    // Revalidate opened offline pages only when the server confirms their boundary.
+    // Never reuse images or a prefix from an unverified device snapshot.
+    if (previousCached) {
+      this.retained = undefined;
+      if (previous.history?.olderCursor !== latest.history.olderCursor) this.chunks.length = 0;
+      return;
+    }
+    // An authoritative update owns its entire suffix. Keep only a contiguous
+    // prefix, even before the first manual page load. Never splice across a gap.
+    const first = latest.turns[0]?.id;
+    if (first === previous.turns[0]?.id) return;
+    const known = [...(this.retained?.turns ?? []), ...previous.turns];
+    const split =
+      latest.history.previousTurnId && latest.history.previousTurnId === known.at(-1)?.id
+        ? known.length
+        : known.findIndex((turn) => turn.id === first);
+    if (split > 0) {
+      this.retained = {
+        turns: known.slice(0, split),
+        cursor: this.retained ? this.retained.cursor : (previous.history?.olderCursor ?? null),
+      };
+    } else {
+      this.retained = undefined;
+      if (split < 0 && !latest.turns.some((turn) => turn.id === known[0]?.id))
+        this.chunks.length = 0;
+    }
   }
   get cursor(): string | null {
-    return (
-      (this.chunks.length ? this.chunks.at(-1)!.page : this.latest).history?.olderCursor ?? null
-    );
+    if (this.chunks.length) return this.chunks.at(-1)!.page.history?.olderCursor ?? null;
+    return this.retained ? this.retained.cursor : (this.latest.history?.olderCursor ?? null);
   }
   append(cursor: string, page: ThreadView) {
     if (page.id !== this.latest.id || page.projectId !== this.latest.projectId)
@@ -81,7 +137,10 @@ export class HistoryWindow {
       turns = mergeHistoryTurns(turns, chunk.page.turns);
     return {
       ...this.latest,
-      turns: mergeHistoryTurns(mergeHistoryTurns(turns, this.recentOlder), this.latest.turns),
+      turns: mergeHistoryTurns(
+        mergeHistoryTurns(turns, this.retained?.turns ?? []),
+        this.latest.turns,
+      ),
       history: { olderCursor: this.cursor },
     };
   }

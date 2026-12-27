@@ -74,3 +74,40 @@ it('keeps a readable tail of a single oversized answer', () => {
   expect(result.turns[0]?.detailsCursor).toBeTruthy();
   expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(RECENT_HISTORY_BYTES);
 });
+
+it('keeps pending images outside the live history budget and identifies image-only previews', () => {
+  const source = fixture(3, 'previous');
+  const item = {
+    id: 'photo',
+    type: 'userMessage',
+    clientId: 'send',
+    text: 'question',
+    images: ['a'.repeat(200000)],
+  };
+  source.pendingMessages = [
+    { id: 'send', createdAt: 1, kind: 'start', status: 'submitting', threadId: source.id, item },
+  ];
+  const live = recentHistory(source, 'epoch', 'live');
+  expect(live.turns).toEqual(source.turns);
+  delete source.pendingMessages;
+  source.turns.push({
+    id: '3',
+    threadId: source.id,
+    status: 'running',
+    items: [item, { id: 'cmd', type: 'commandExecution', status: 'completed', output: 'OK' }],
+  });
+  const compact = recentHistory(source, 'epoch', 'live');
+  expect(compact.history?.previousTurnId).toBe('2');
+  expect(compact.turns).toHaveLength(1);
+  expect(compact.turns[0]?.detailsImagesOnly).toBe(true);
+  expect(compact.turns[0]?.items[0]?.imageCount).toBe(1);
+  expect(compact.turns[0]?.items[1]?.output).toBe('OK');
+  expect(retainedPosition(compact.turns[0]!.detailsCursor!, source.id, 'epoch')).toEqual({
+    retainedTurnId: '3',
+  });
+  expect(Buffer.byteLength(JSON.stringify(recentHistory(source, 'epoch')))).toBeLessThan(
+    RECENT_HISTORY_BYTES,
+  );
+  source.turns[3]!.diff = 'large'.repeat(50000);
+  expect(recentHistory(source, 'epoch', 'live').turns[0]?.detailsImagesOnly).toBeUndefined();
+});

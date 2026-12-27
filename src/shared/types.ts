@@ -252,6 +252,8 @@ export interface TurnErrorMetadata {
 export interface TurnView extends TurnErrorMetadata {
   /** Read the retained turn on demand after a compact initial snapshot. */
   detailsCursor?: string;
+  /** Only submitted user images were omitted. The sender can restore them locally. */
+  detailsImagesOnly?: boolean;
   rootTurnId?: string;
   /** Original turn for a gateway capacity continuation; execution IDs remain native. */
   retryOf?: string;
@@ -340,7 +342,11 @@ export interface ThreadView {
   historyTruncated?: boolean;
   historyMode?: 'legacy' | 'paginated';
   /** Present on a paged history window; turns are in chronological order. */
-  history?: { olderCursor: string | null };
+  history?: {
+    olderCursor: string | null;
+    /** Immediate predecessor when a byte limit cuts the recent window. */
+    previousTurnId?: string;
+  };
   /** Suppress automatic browser alerts only. Explicit Agent notices remain enabled. */
   notificationsMuted?: boolean;
   /** Native preview/history evidence, also available when a response omits turns. */

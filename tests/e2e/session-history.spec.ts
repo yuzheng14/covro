@@ -178,9 +178,12 @@ for (const width of [390, 1440]) {
     await page.screenshot({ path: testInfo.outputPath('compact.png') });
     await load.click();
     await expect(page.locator('.turn-details [role="alert"]')).toBeVisible();
-    await expect(page.locator('.turn')).toContainText('最近的回复已经可以阅读。');
+    const target = page.locator('[data-turn-id="history-one-35"]');
+    await expect(page.locator('.turn')).toHaveCount(12);
+    await expect(target).toContainText('最近的回复已经可以阅读。');
     await page.locator('.turn-details button').click();
-    await expect(page.locator('.turn')).toContainText('已读取本轮的完整回复。');
+    await expect(target).toContainText('已读取本轮的完整回复。');
+    await expect(page.locator('.turn')).toHaveCount(12);
     await expect(page.locator('.turn-details')).toHaveCount(0);
     expect(requests).toEqual(['detail-35', 'detail-35']);
     await page.screenshot({ path: testInfo.outputPath('expanded.png') });

@@ -21,6 +21,21 @@ function previewItem(item: ItemView, active: boolean): ItemView {
 }
 
 function previewTurn(turn: TurnView, cursor: string, budget: number): TurnView {
+  // Keep the rest of an ordinary turn intact when only its inline images are large.
+  // A client without the matching submission still needs the normal expansion cursor.
+  if (turn.items.some((item) => item.type === 'userMessage' && item.images?.length)) {
+    const withoutImages = {
+      ...turn,
+      detailsCursor: cursor,
+      detailsImagesOnly: true,
+      items: turn.items.map((item) =>
+        item.type === 'userMessage' && item.images?.length
+          ? { ...item, imageCount: item.imageCount ?? item.images.length, images: undefined }
+          : item,
+      ),
+    };
+    if (bytes(withoutImages) <= budget) return withoutImages;
+  }
   const active = isActive(turn.status);
   const preview = {
     ...turn,
@@ -74,16 +89,29 @@ export function precedingHistory(thread: ThreadView, epoch: string, first: strin
 }
 
 /** Operates on the decorated transport view. The projection remains available for expansion. */
-export function recentHistory(thread: ThreadView, epoch: string): ThreadView {
+export function recentHistory(
+  thread: ThreadView,
+  epoch: string,
+  mode: 'snapshot' | 'live' = 'snapshot',
+): ThreadView {
   const turns = thread.turns;
   if (!turns.length) return thread;
-  const base = bytes({ ...thread, turns: [], history: undefined });
-  let used = base;
+  // A live patch already carries pending submissions separately. Their transient
+  // payload must not turn the preceding reply into a preview while a send settles.
+  let used = bytes({
+    ...thread,
+    turns: [],
+    history: undefined,
+    pendingMessages: mode === 'live' ? undefined : thread.pendingMessages,
+  });
   let start = turns.length;
   let history = thread.history;
   while (start > Math.max(0, turns.length - INITIAL_HISTORY_TURNS)) {
     const turn = turns[start - 1]!;
-    const next = start > 1 ? precedingHistory(thread, epoch, turn.id) : thread.history;
+    const next =
+      start > 1
+        ? { ...precedingHistory(thread, epoch, turn.id), previousTurnId: turns[start - 2]!.id }
+        : thread.history;
     const cost = bytes(turn) + (start < turns.length ? 1 : 0);
     const available = RECENT_HISTORY_BYTES - used - (next ? bytes({ history: next }) : 0);
     if (cost > available) {
