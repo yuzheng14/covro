@@ -4916,7 +4916,7 @@ export class GatewayService {
   private publishThread(threadId: string, streamed?: StreamedItem): void {
     const thread = this.projection.get(threadId);
     if (!thread) return;
-    const view = this.recentThreadView(thread, false, streamed);
+    const view = this.recentThreadView(thread, 'live', streamed);
     if (view.pendingQuestions) thread.pendingQuestions = view.pendingQuestions;
     this.events.publishThread(view, streamed);
     try {
@@ -4972,13 +4972,21 @@ export class GatewayService {
   // Keep only the boundary for streaming, never a second copy of message bodies.
   private readonly recentBoundaries = new WeakMap<
     ThreadView,
-    Pick<ThreadView, 'history'> & { latestId?: string; detailsCursor?: string }
+    Pick<ThreadView, 'history'> & {
+      latestId?: string;
+      detailsCursor?: string;
+      detailsImagesOnly?: boolean;
+    }
   >();
 
-  private recentThreadView(thread: ThreadView, copy = true, streamed?: StreamedItem): ThreadView {
+  private recentThreadView(
+    thread: ThreadView,
+    mode: 'snapshot' | 'live' = 'snapshot',
+    streamed?: StreamedItem,
+  ): ThreadView {
     const view = this.detailThreadView(
       thread,
-      copy,
+      mode === 'snapshot',
       !streamed || !thread.pendingQuestions,
       INITIAL_HISTORY_TURNS,
     );
@@ -4988,16 +4996,22 @@ export class GatewayService {
       if (boundary.detailsCursor)
         view.turns = view.turns.map((turn) =>
           turn.id === streamed.turnId
-            ? { ...turn, detailsCursor: boundary.detailsCursor, diff: undefined }
+            ? {
+                ...turn,
+                detailsCursor: boundary.detailsCursor,
+                detailsImagesOnly: boundary.detailsImagesOnly,
+                diff: boundary.detailsImagesOnly ? turn.diff : undefined,
+              }
             : turn,
         );
       return view;
     }
-    const recent = recentHistory(view, this.codex.epoch);
+    const recent = recentHistory(view, this.codex.epoch, mode);
     this.recentBoundaries.set(thread, {
       history: recent.history,
       latestId: recent.turns.at(-1)?.id,
       detailsCursor: recent.turns.at(-1)?.detailsCursor,
+      detailsImagesOnly: recent.turns.at(-1)?.detailsImagesOnly,
     });
     return recent;
   }

@@ -69,3 +69,75 @@ it.each(['paginated', 'legacy'] as const)(
     expect(window.cursor).toBeNull();
   },
 );
+
+it('keeps the original cursor through live cuts and a delayed first page, including a disjoint image send', () => {
+  const window = new HistoryWindow(page(['c', 'd', 'e'], 'before-c'));
+  window.update(page(['d', 'e', 'f'], 'before-d'));
+  expect(window.cursor).toBe('before-c');
+  const next = page(['g'], 'before-g');
+  next.history!.previousTurnId = 'f';
+  window.update(next);
+  window.append('before-c', page(['a', 'b'], null));
+  expect(window.view.turns.map((t) => t.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+  expect(window.cursor).toBeNull();
+  const wider = page(['e', 'f', 'g', 'h'], 'before-e');
+  wider.turns[0] = turn('e', 'corrected');
+  window.update(wider);
+  expect(window.view.turns.map((t) => t.items[0]?.text)).toEqual([
+    'a',
+    'b',
+    'c',
+    'd',
+    'corrected',
+    'f',
+    'g',
+    'h',
+  ]);
+  window.update(page(['z'], 'before-z'));
+  expect(window.view.turns.map((t) => t.id)).toEqual(['z']);
+  expect(window.cursor).toBe('before-z');
+});
+
+it('restores matching image submissions without hiding deferred tool data or crossing projects', () => {
+  const initial = page(['a', 'b'], null);
+  initial.pendingMessages = [
+    {
+      id: 'send',
+      threadId: 'one',
+      turnId: 'c',
+      status: 'submitted',
+      createdAt: 1,
+      kind: 'start',
+      item: { id: 'pending', type: 'userMessage', clientId: 'send', images: ['image'] },
+    },
+  ];
+  const compact = page(['c'], 'before-c');
+  compact.history!.previousTurnId = 'b';
+  const last = compact.turns[0]!;
+  last.items = [{ id: 'actual', type: 'userMessage', clientId: 'send', imageCount: 1 }];
+  last.detailsCursor = 'full';
+  last.detailsImagesOnly = true;
+  const offline = new HistoryWindow(initial);
+  offline.update(compact, true);
+  expect(offline.view.turns).toEqual(compact.turns);
+  expect(offline.cursor).toBe('before-c');
+  const window = new HistoryWindow(initial);
+  window.update(compact);
+  window.update(compact);
+  expect(window.cursor).toBeNull();
+  expect(window.view.turns.map((t) => t.id)).toEqual(['a', 'b', 'c']);
+  expect(window.view.turns.at(-1)?.items[0]?.images).toEqual(['image']);
+  expect(window.view.turns.at(-1)?.detailsCursor).toBeUndefined();
+  expect(compact.turns[0]?.items[0]?.images).toBeUndefined();
+  window.update({ ...compact, turns: [{ ...last, detailsImagesOnly: undefined }] });
+  expect(window.view.turns.at(-1)?.detailsCursor).toBe('full');
+  expect(window.view.turns.at(-1)?.items[0]?.images).toEqual(['image']);
+  window.update({ ...compact, projectId: 'another' });
+  expect(window.view.turns).toEqual(compact.turns);
+  for (const patch of [{ clientId: 'different' }, { imageCount: 2 }]) {
+    const fresh = new HistoryWindow(initial);
+    fresh.update({ ...compact, turns: [{ ...last, items: [{ ...last.items[0]!, ...patch }] }] });
+    expect(fresh.view.turns.at(-1)?.detailsCursor).toBe('full');
+    expect(fresh.view.turns.at(-1)?.items[0]?.images).toBeUndefined();
+  }
+});

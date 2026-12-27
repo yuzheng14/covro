@@ -72,7 +72,8 @@ export function useConversationHistory(
   }, [selectedId, projectId, cache, scope, forbidden, publish]);
   useEffect(() => {
     if (!thread || thread.id !== selectedId || forbidden) return;
-    if (windowRef.current?.latest.id === thread.id) windowRef.current.update(thread);
+    if (windowRef.current?.latest.id === thread.id)
+      windowRef.current.update(thread, latestCached.current);
     else windowRef.current = new HistoryWindow(thread);
     latestCached.current = false;
     if (!windowRef.current.chunks.length) unverified.current.clear();
