@@ -1,8 +1,12 @@
-import { ArrowUpRight } from 'lucide-react';
-import type { InboxEvent, Team, TeamInboxItem, TeamTask } from '../../shared/teams';
+import type { ReactNode } from 'react';
+import { ArrowUpRight, ChevronRight, FileText, History } from 'lucide-react';
+import type { InboxEvent, Team, TeamInboxItem, TeamTask, TeamSource } from '../../shared/teams';
 import { formatList, t } from '../i18n';
-import { canOpen, memberName, type TeamBoardProps } from './board';
+import { canOpen, label, memberName, type TeamBoardProps } from './board';
 import { DecisionBrief } from './DecisionBrief';
+import { TaskSection } from './TaskSection';
+import { ResultList } from './ResultDetails';
+import { pendingReceipt, taskMaterials, type Material } from './task-materials';
 import './task-inbox.css';
 
 function author(team: Team, event: InboxEvent) {
@@ -28,8 +32,11 @@ function ProcessingHistory({
 }) {
   if (!item.history.length) return null;
   return (
-    <details className="ti-history">
-      <summary>{t('teamFollowups:inboxHistory')}</summary>
+    <TaskSection
+      className="ti-history"
+      title={t('teamFollowups:inboxHistory')}
+      count={item.history.length}
+    >
       <ol>
         {item.history.map((event, index) => {
           const decision =
@@ -42,63 +49,173 @@ function ProcessingHistory({
                 {event.resultVersion && ' · v' + event.resultVersion}
               </span>
               {event.note && <p>{event.note}</p>}
-              {event.brief && <DecisionBrief brief={event.brief} question={item.text} />}
+              {event.brief && <DecisionBrief inTask brief={event.brief} question={item.text} />}
               {decision && <p>{decision.answer}</p>}
             </li>
           );
         })}
       </ol>
-    </details>
+    </TaskSection>
   );
 }
 
-// Read-only by construction. Neither disclosure nor navigation can claim, route or read a result.
-export function TaskInbox({
+type Context = Pick<TeamBoardProps, 'team' | 'onOpenSource'> & { task: TeamTask };
+
+function Origin({
   team,
-  task,
+  source,
   onOpenSource,
-}: Pick<TeamBoardProps, 'team' | 'onOpenSource'> & { task: TeamTask }) {
-  if (!task.inbox?.length) return null;
+}: Pick<Context, 'team' | 'onOpenSource'> & { source: TeamSource }) {
+  const available = canOpen(team, source);
   return (
-    <details className="ti-inbox">
-      <summary>{t('teamFollowups:inboxTitle', { n: task.inbox.length })}</summary>
-      {task.inbox.map((item) => {
-        const last = item.history.at(-1);
-        const { source } = item;
-        const available = canOpen(team, source);
-        const waiting =
-          task.decisionPending &&
-          last?.decisionVersion &&
-          task.decisions?.at(-1)?.version === last.decisionVersion;
-        return (
-          <section key={item.id} data-state={item.state}>
-            <div className="ti-line">
-              <span>
-                {t('teamFollowups:inbox_' + item.kind)}
-                {item.resultVersion && ' · v' + item.resultVersion}
-              </span>
-              <span className="ti-state">{state(item)}</span>
-              {waiting && <span>{t('teamFollowups:pendingChanges')}</span>}
-            </div>
-            <p>{item.text}</p>
-            {!!item.options?.length && (
-              <span>{t('teamFollowups:choices', { options: formatList(item.options) })}</span>
-            )}
-            {last?.note && (
-              <p className="ti-note">
-                {author(team, last)} · {last.note}
-              </p>
-            )}
-            <div className="ti-line">
-              <button type="button" disabled={!available} onClick={() => onOpenSource(source)}>
-                {memberName(team, source.threadId)}{' '}
-                {available && <ArrowUpRight size={14} aria-hidden />}
-              </button>
-              <ProcessingHistory team={team} task={task} item={item} />
-            </div>
-          </section>
-        );
-      })}
-    </details>
+    <button
+      className="ti-origin"
+      type="button"
+      disabled={!available}
+      onClick={() => onOpenSource(source)}
+    >
+      {memberName(team, source.threadId)}
+      {available && <ArrowUpRight size={14} aria-hidden />}
+    </button>
+  );
+}
+
+function Receipt({
+  item,
+  attached,
+  ...context
+}: Context & { item: TeamInboxItem; attached?: boolean }) {
+  const last = item.history.at(-1);
+  const { task, team } = context;
+  const sameAuthor = last?.actor.kind === 'agent' && last.actor.threadId === item.source.threadId;
+  const waiting =
+    task.decisionPending &&
+    last?.decisionVersion &&
+    task.decisions?.at(-1)?.version === last.decisionVersion;
+  return (
+    <div className="ti-receipt">
+      {!attached && (
+        <span>
+          {t('teamFollowups:inbox_' + item.kind)}
+          {item.resultVersion && ' · v' + item.resultVersion}
+        </span>
+      )}
+      <span className="ti-state" data-state={item.state}>
+        {state(item)}
+      </span>
+      {waiting && <span>{t('teamFollowups:pendingChanges')}</span>}
+      {!!item.options?.length && (
+        <span className="ti-choices">
+          {t('teamFollowups:choices', { options: formatList(item.options) })}
+        </span>
+      )}
+      <div className="ti-line">
+        <Origin {...context} source={item.source} />
+        {pendingReceipt(item) && last?.note && (
+          <p className="ti-note">
+            {!sameAuthor && author(team, last) + ' · '}
+            {last.note}
+          </p>
+        )}
+        <ProcessingHistory {...context} item={item} />
+      </div>
+    </div>
+  );
+}
+
+function Delivery({ row, open, ...context }: Context & { row: Material; open: () => void }) {
+  const { result, receipts } = row;
+  return (
+    <section className="ti-entry">
+      <button type="button" className="ti-title" onClick={open}>
+        <strong>{row.title}</strong>
+        <span>v{row.version}</span>
+        <ChevronRight size={16} aria-hidden />
+      </button>
+      {!receipts.length && <Origin {...context} source={result.source} />}
+      {receipts.map((item) => (
+        <Receipt key={item.id} item={item} attached {...context} />
+      ))}
+    </section>
+  );
+}
+
+function needsAttention(entry: Material | TeamInboxItem) {
+  return 'receipts' in entry ? entry.receipts.some(pendingReceipt) : pendingReceipt(entry);
+}
+
+// Only the reader acknowledges a result. Previews and collaboration history stay read-only.
+export function TaskInbox(
+  props: TeamBoardProps & { task: TeamTask; resultsComplete: boolean; children?: ReactNode },
+) {
+  const { task, team, resultsComplete } = props;
+  const { forYou, handoffs, separate } = taskMaterials(task, team.results);
+  const done = task.status === 'done';
+  // A shared revision has one public link. Its processing events belong with the team.
+  const entries = [...handoffs, ...separate, ...forYou.flatMap((row) => row.receipts)];
+  const ordered = entries.sort((a, b) => Number(needsAttention(b)) - Number(needsAttention(a)));
+  return (
+    <>
+      {!!forYou.length && (
+        <ResultList {...props} section="forYou" rows={forYou.map((row) => row.result)}>
+          {(open) => (
+            <section className="forYou td-results">
+              <h3>{label(done ? 'finalResult' : 'forYou')}</h3>
+              {forYou.map(({ result }) => (
+                <button
+                  key={result.id}
+                  type="button"
+                  className="ti-title td-result"
+                  onClick={() => open(result)}
+                >
+                  <FileText size={19} aria-hidden />
+                  <span>
+                    <strong>{result.title}</strong>
+                    {result.readVersion < result.version && (
+                      <span className="ti-new">{label('new')}</span>
+                    )}
+                    {result.summary && result.summary !== result.title && (
+                      <span className="td-excerpt">{result.summary}</span>
+                    )}
+                  </span>
+                  <ChevronRight size={17} aria-hidden />
+                </button>
+              ))}
+            </section>
+          )}
+        </ResultList>
+      )}
+      {done && resultsComplete && !forYou.length && !task.evidence?.length && (
+        <p className="td-empty">{label('noResult')}</p>
+      )}
+      {(!!ordered.length || !!props.children) && (
+        <ResultList {...props} rows={handoffs.map((row) => row.result)} section="handoffs">
+          {(open) => (
+            <TaskSection
+              className="ti-inbox handoffs"
+              title={label('collaborationHistory')}
+              icon={History}
+            >
+              {props.children}
+              {ordered.map((entry) =>
+                'receipts' in entry ? (
+                  <Delivery
+                    key={'result:' + entry.result.id + ':' + entry.version}
+                    {...props}
+                    row={entry}
+                    open={() => open(entry.result, entry.version)}
+                  />
+                ) : (
+                  <section key={'request:' + entry.id} className="ti-entry">
+                    <p>{entry.text}</p>
+                    <Receipt item={entry} {...props} />
+                  </section>
+                ),
+              )}
+            </TaskSection>
+          )}
+        </ResultList>
+      )}
+    </>
   );
 }

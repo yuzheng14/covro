@@ -37,7 +37,7 @@ export function usePage<K extends keyof PageQuery>(kind: K, query: PageQuery[K],
 }
 
 export function resultCard(row: TeamResultPreview): TeamResult {
-  return { ...row, summary: '', history: [] };
+  return { ...row, summary: row.excerpt ?? '', history: [] };
 }
 
 export function PageEnd({

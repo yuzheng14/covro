@@ -147,7 +147,11 @@ export function fixturePages(snapshot: TeamsSnapshot, selected?: string) {
                 (query.filter === 'all' ||
                   (query.filter === 'unread') === r.version > r.readVersion),
             )
-            .map((r) => ({ ...r, path: path(r.taskId) })),
+            .map((r) => ({
+              ...r,
+              path: path(r.taskId),
+              excerpt: query.taskId && r.audience === 'user' ? r.summary : undefined,
+            })),
         );
       case 'result':
       case 'revision':

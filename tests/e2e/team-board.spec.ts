@@ -438,7 +438,7 @@ test('the last unread result keeps its focus target until closed groups are hidd
   const data = { ...team, tasks: [closed], results: [first, internal] };
   const { commands } = await mount(page, data);
   const card = page.locator('.tb-results > button');
-  const show = page.getByRole('button', { name: 'Show closed 1' });
+  const show = page.getByRole('button', { name: 'Closed tasks 1', expanded: false });
   await expect(show).toHaveCount(0);
   await card.press('Enter');
   await expect.poll(() => commands.map((c) => c.type)).toEqual(['markRead']);
@@ -448,7 +448,7 @@ test('the last unread result keeps its focus target until closed groups are hidd
   await expect(card).toBeAttached();
   await page.keyboard.press('Escape');
   await expect(card).toBeFocused();
-  await page.getByRole('button', { name: 'Hide closed 1' }).press('Space');
+  await page.getByRole('button', { name: 'Closed tasks 1', expanded: true }).press('Space');
   await expect(show).toBeFocused();
   await expect(page.getByText('All tasks are closed')).toBeVisible();
   await show.click();
@@ -481,8 +481,8 @@ test('only two personal deliveries surface among seven cards and handoffs never 
   await expect(inbox.getByText('Launch copy')).toBeVisible();
   await expect(page.getByText('Internal check 1', { exact: false })).not.toBeVisible();
   await page.locator('.tb-row').click();
-  await page.locator('.tb-handoffs[data-section=handoffs] summary').click();
-  await page.locator('.tb-handoffs button').filter({ hasText: 'Internal check 1' }).click();
+  await page.locator('.handoffs > button').click();
+  await page.locator('.ti-title').filter({ hasText: 'Internal check 1' }).click();
   const dialog = page.locator('.team-board-dialog');
   await expect(dialog.locator('.tb-summary')).toBeVisible();
   await expect(dialog.getByText('Read', { exact: true })).toHaveCount(0);
@@ -527,9 +527,10 @@ test('reading a public delivery never exposes internal revisions outside its tas
   await expect(dialog.locator('.tb-summary')).toHaveText(first.summary);
   await page.keyboard.press('Escape');
   await page.locator('.tb-row').click();
-  const personal = page.locator('[data-section=forYou]');
-  await personal.locator('summary').click();
-  await personal.getByRole('button').click();
+  const personal = page.locator('.forYou');
+  await expect(personal.locator('.td-excerpt')).toHaveText(first.summary);
+  await expect(personal).not.toContainText(old.summary);
+  await personal.locator('.ti-title').click();
   await dialog.getByRole('button', { name: 'Earlier versions' }).click();
   await chooseSelectOption(page, dialog.getByRole('combobox'), 'Version 1');
   await expect(dialog.locator('.tb-summary')).toHaveText(old.summary);
@@ -596,17 +597,184 @@ test.describe('leader activity in task details', () => {
     await expect(page.getByText('Internal request')).toHaveCount(0);
     await page.locator('.tb-row').tap();
     const inbox = page.locator('.ti-inbox');
-    await inbox.locator(':scope > summary').press('Enter');
+    const toggle = inbox.locator(':scope > button');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.press('Enter');
+    await expect(inbox.getByText('Internal request')).toBeVisible();
+    await toggle.press('Enter');
+    await expect(inbox.getByText('Internal request')).toBeHidden();
+    await toggle.press('Space');
+    await expect(inbox.getByText('Internal request')).toBeVisible();
     await expect(inbox).toContainText('Awaiting member details');
     await expect(inbox).toContainText('Material · v2');
-    await inbox.locator('.ti-history > summary').first().tap();
+    await expect(inbox.locator('.ti-note')).toContainText('lead');
+    await inbox.locator('.ti-history > button').first().tap();
+    await expect(inbox.locator('.ti-note')).toBeHidden();
     await expect(inbox.locator('li').first()).toContainText('Claimed');
     await expect(inbox.locator('li').first()).toContainText('lead');
     expect(await inbox.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-    await inbox.getByRole('button').first().tap();
+    await inbox.locator('.ti-origin').first().tap();
     await expect.poll(() => sources).toEqual([source]);
     await render(page, { ...data, members: [team.members[0]!] });
-    await expect(inbox.getByRole('button').first()).toBeDisabled();
+    await expect(inbox.locator('.ti-origin').first()).toBeDisabled();
     expect(commands).toEqual([]);
   });
+});
+
+test('one task delivery keeps its receipt, older draft and user read position separate', async ({
+  page,
+}) => {
+  const draft = { ...first, audience: 'leader' as const, summary: 'Private draft' };
+  const result = { ...first, version: 2, history: [draft] };
+  const actor = { kind: 'agent' as const, threadId: 'lead' };
+  const receipt = {
+    id: 'receipt',
+    version: 6,
+    state: 'forwarded' as const,
+    kind: 'result' as const,
+    text: first.title,
+    source: first.source,
+    resultId: first.id,
+    resultVersion: 2,
+    history: [
+      { actor, state: 'claimed' as const, resultVersion: 1 },
+      { actor, state: 'forwarded' as const, resultVersion: 2 },
+    ],
+  };
+  const task = { ...team.tasks[0]!, status: 'done' as const, inbox: [receipt] };
+  const data = { ...team, tasks: [task], results: [result] };
+  const { commands, sources } = await mount(page, data);
+  await expect(page.locator('.tv-overview')).not.toContainText('Private draft');
+  await page.locator('.tb-row').press('Enter');
+  const detail = page.locator('.tb-current');
+  await expect(detail.getByText(first.title, { exact: true })).toHaveCount(1);
+  await expect(detail.locator('.forYou h3')).toHaveText('Final result');
+  await expect(detail.locator('.td-excerpt')).toHaveText(first.summary);
+  await expect(detail.locator('.ti-title')).not.toContainText('v2');
+  await expect(detail.locator('.tb-next, .ti-state, .ti-origin')).toHaveCount(0);
+  await expect(detail.locator('.handoffs > button')).toHaveAttribute('aria-expanded', 'false');
+  await detail.locator('.handoffs > button').press('Enter');
+  await expect(detail.locator('.handoffs')).toContainText('v2');
+  await expect(detail.locator('.ti-state')).toHaveText('Shared with user');
+  const history = detail.locator('.ti-history > button');
+  await history.press('Space');
+  await expect(history).toHaveAttribute('aria-expanded', 'true');
+  await expect(detail.locator('li')).toHaveCount(2);
+  await expect(detail.locator('li').first()).toContainText('v1');
+  await detail.locator('.ti-origin').click();
+  await expect.poll(() => sources).toEqual([first.source]);
+  expect(commands).toEqual([]);
+  await detail.locator('.handoffs > button').press('Enter');
+  await render(page, {
+    ...data,
+    tasks: [{ ...task, inbox: [{ ...receipt, resultVersion: 1, state: 'kept' }] }],
+  });
+  await expect(detail.locator('.forYou .ti-state')).toHaveCount(0);
+  await detail.locator('.handoffs > button').press('Enter');
+  await expect(detail.locator('.handoffs .ti-new')).toHaveCount(0);
+  await detail.locator('.handoffs .ti-title').click();
+  await expect(page.locator('.tb-summary')).toHaveText('Private draft');
+  await page.keyboard.press('Escape');
+  expect(commands).toEqual([]);
+  await detail.locator('.forYou .ti-title').click();
+  await expect(page.locator('.tb-summary')).toHaveText(first.summary);
+  await expect
+    .poll(() => commands)
+    .toEqual([expect.objectContaining({ type: 'markRead', resultId: first.id, version: 2 })]);
+});
+
+test('progress keeps original links and keyboard navigation on a narrow completed parent', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  const copied: string[] = [];
+  await page.exposeFunction('copyProgressLink', (text: string) => copied.push(text));
+  await page.addInitScript(
+    "Object.defineProperty(navigator,'clipboard',{value:{writeText:window.copyProgressLink}})",
+  );
+  const pr = 'https://github.com/octo/releases/pull/123?check=build';
+  const comment = pr + '#issuecomment-10000';
+  const plain = 'https://example.org/' + 'z'.repeat(260);
+  const task = {
+    ...team.tasks[0]!,
+    title: 'Release' + 'x'.repeat(180),
+    status: 'done' as const,
+    nextStep: 'Finished ' + pr + '。\n' + comment + ' ' + plain,
+  };
+  const { commands } = await mount(page, {
+    ...team,
+    tasks: [task, { ...task, id: 'child', parentTaskId: task.id, title: 'Child' }],
+  });
+  await page.locator('.tv-closed').press('Enter');
+  const row = page.locator('.tb-row').first();
+  await row.press('Enter');
+  const detail = page.locator('.tb-current');
+  await expect(detail).toBeFocused();
+  await expect(detail.locator('.ti-inbox,.tf-task-decision,summary')).toHaveCount(0);
+  await expect(detail.locator('.td-empty')).toHaveText('No result shared yet');
+  await expect(detail.locator('.tb-next, .tb-metrics')).toHaveCount(0);
+  await detail.locator('.tb-info > button').press('Enter');
+  const link = detail.getByRole('link', { name: 'PR #123' });
+  await expect(link).toHaveAttribute('href', pr);
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(detail.locator('.tb-next')).toContainText(plain);
+  await expect(detail.getByRole('link', { name: 'Comment on #123' })).toHaveAttribute(
+    'href',
+    comment,
+  );
+  await detail.getByRole('button', { name: 'Copy link to Comment on #123' }).press('Enter');
+  await expect.poll(() => copied).toEqual([comment]);
+  expect(await detail.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(row).toBeFocused();
+  expect(commands).toEqual([]);
+});
+
+test('a result page replaces the standalone receipt without dropping same-title siblings', async ({
+  page,
+}) => {
+  const receipt = {
+    kind: 'result' as const,
+    id: 'note',
+    version: 2,
+    resultVersion: 1,
+    resultId: first.id,
+    text: first.title,
+    history: [
+      {
+        actor: { kind: 'agent' as const, threadId: author.threadId },
+        state: 'pending' as const,
+        note: 'Ready for review',
+      },
+    ],
+    state: 'pending' as const,
+    source: author,
+  };
+  const task = { ...team.tasks[0]!, status: 'in_progress' as const, inbox: [receipt] };
+  const data = { ...team, tasks: [task] };
+  const { commands } = await mount(page, data);
+  await page.locator('.tb-row').click();
+  const inbox = page.locator('.handoffs');
+  await expect(inbox.locator(':scope > button')).toHaveAttribute('aria-expanded', 'false');
+  await expect(inbox.getByText(first.title)).toBeHidden();
+  await expect(page.locator('.tb-next')).toHaveText(task.nextStep);
+  await inbox.locator(':scope > button').click();
+  await expect(inbox.getByText(first.title)).toBeVisible();
+  await expect(inbox.locator('.ti-title')).toHaveCount(0);
+  await expect(inbox.locator(':scope > button > span')).toHaveCount(0);
+  const row = { ...first, audience: 'leader' as const };
+  await render(page, { ...data, results: [row, { ...row, id: 'second', summary: 'Other' }] });
+  await expect(inbox.getByText(first.title, { exact: true })).toHaveCount(2);
+  await expect(inbox.locator('.ti-entry')).toHaveCount(2);
+  await expect(inbox.locator(':scope > button > span')).toHaveCount(0);
+  await expect(inbox.locator('.ti-entry').first()).toContainText('Awaiting leader');
+  await expect(inbox.locator('.ti-entry').last().locator('.ti-state')).toHaveCount(0);
+  await expect(inbox.locator('.ti-note')).toHaveText('Ready for review');
+  await inbox.locator('.ti-history > button').click();
+  await expect(inbox.locator('.ti-note')).toBeHidden();
+  await expect(inbox.locator('li')).toContainText('Ready for review');
+  expect(commands).toEqual([]);
+  await inbox.locator('.ti-title').last().click();
+  await expect(page.locator('.tb-summary')).toHaveText('Other');
+  expect(commands).toEqual([]);
 });

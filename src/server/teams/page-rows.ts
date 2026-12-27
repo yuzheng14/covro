@@ -148,7 +148,7 @@ export function taskDetail(tx: AppTransaction, teamId: string, taskId: string) {
   return { task, dependencies };
 }
 
-export function previews(tx: AppTransaction, ids: Iterable<string>) {
+export function previews(tx: AppTransaction, ids: Iterable<string>, taskExcerpts = false) {
   const cards = new Map<string, TeamResultPreview>();
   for (const row of tx
     .select({
@@ -158,13 +158,25 @@ export function previews(tx: AppTransaction, ids: Iterable<string>) {
       readVersion: r.readVersion,
       audience: v.audience,
       title: sql<string>`json_extract(${v.body},'$.title')`,
+      ...(taskExcerpts && {
+        excerpt: sql<string | null>`CASE WHEN ${v.audience}='user'
+          THEN substr(json_extract(${v.body},'$.summary'),1,161) END`,
+      }),
       source: sql<string>`json_extract(${v.body},'$.source')`.mapWith(t.source),
     })
     .from(r)
     .innerJoin(v, and(eq(r.id, v.resultId), eq(r.version, v.version)))
     .where(inArray(r.id, keys(ids)))
     .all()) {
-    cards.set(row.id, { ...row, audience: row.audience ?? undefined });
+    const { excerpt, ...card } = row;
+    const chars = Array.from(excerpt ?? '');
+    cards.set(row.id, {
+      ...card,
+      audience: row.audience ?? undefined,
+      ...(excerpt && {
+        excerpt: chars.length > 160 ? chars.slice(0, 160).join('') + '…' : excerpt,
+      }),
+    });
   }
   return cards;
 }

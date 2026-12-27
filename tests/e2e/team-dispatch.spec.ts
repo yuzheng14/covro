@@ -117,6 +117,9 @@ test('lost handoff receipts only trigger reads, and delivery never implies picku
   ];
   status.version++;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(row).toContainText('进行中');
+  await expect(row).not.toContainText('已接手');
+  await row.locator('.tb-info > button').click();
   await expect(row).toContainText('已接手');
   expect(commands).toEqual([
     {
