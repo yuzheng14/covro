@@ -1,7 +1,7 @@
 import { PageEnd, usePage } from './pages';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Check, ChevronRight, Copy, ExternalLink, Files } from 'lucide-react';
-import type { TeamResult, TeamResultRevision } from '../../shared/teams';
+import type { TeamFinalResult, TeamResult, TeamResultRevision } from '../../shared/teams';
 import {
   Select,
   SelectContent,
@@ -25,7 +25,7 @@ type Selection = {
 const OpenResult = createContext<(selection: Selection) => void>(() => {});
 
 type ResultContent = {
-  children?: (open: (row: TeamResult, version?: number) => void) => ReactNode;
+  children?: (open: (row: TeamResult | TeamFinalResult, version?: number) => void) => ReactNode;
 };
 
 export function Results(props: TeamBoardProps & ResultContent) {
@@ -42,18 +42,30 @@ export function ResultList({
 }: TeamBoardProps & ResultContent & { rows?: TeamResult[]; section?: 'handoffs' | 'forYou' }) {
   const show = useContext(OpenResult);
   if (!rows.length && !children) return null;
-  const open = (row: TeamResult, version = row.version) =>
-    show({ id: row.id, version, audience: row.audience, section });
+  const open = (row: TeamResult | TeamFinalResult, version = row.version) =>
+    show(
+      'resultId' in row
+        ? { id: row.resultId, version: row.version, audience: 'user' }
+        : { id: row.id, version, audience: row.audience, section },
+    );
   const entries =
     !children &&
-    rows.map((row) => (
-      <button type="button" key={row.id} data-result-id={row.id} onClick={() => open(row)}>
-        <strong>
-          {row.title} {row.version > row.readVersion && <span>{label('new')}</span>}{' '}
-          <ChevronRight size={15} />
-        </strong>
-      </button>
-    ));
+    rows
+      .filter((row) => row.version !== row.finalVersion)
+      .map((row) => (
+        <button
+          type="button"
+          key={row.id}
+          data-result-id={row.id}
+          data-result-version={row.version}
+          onClick={() => open(row)}
+        >
+          <strong>
+            {row.title} {row.version > row.readVersion && <span>{label('new')}</span>}{' '}
+            <ChevronRight size={15} />
+          </strong>
+        </button>
+      ));
   return (
     <>
       {children ? (
@@ -64,6 +76,25 @@ export function ResultList({
             <Files size={16} aria-hidden />
             {t('teams:viewResults')}
           </h3>
+          {rows.map(
+            (row) =>
+              row.finalVersion && (
+                <button
+                  type="button"
+                  key={'final:' + row.id}
+                  data-result-id={row.id}
+                  data-result-version={row.finalVersion}
+                  onClick={() => open(row, row.finalVersion)}
+                >
+                  <strong>
+                    {t('teamFollowups:finalVersion', { version: row.finalVersion })} ·{' '}
+                    {row.finalTitle}
+                    {row.finalVersion > row.readVersion && <span>{label('new')}</span>}
+                    <ChevronRight size={15} />
+                  </strong>
+                </button>
+              ),
+          )}
           {entries}
         </section>
       )}
@@ -80,6 +111,7 @@ export function ResultHost({
   children,
 }: TeamBoardProps & { children: ReactNode }) {
   const [selected, setSelected] = useState<Selection>();
+  const openedVersion = useRef<number>(undefined);
   const [pinnedVersion, pin] = useState<number>();
   const receipts = useRef(new Map<number, ReturnType<TeamBoardProps['onCommand']>>());
   // A refresh unmounts the body while its new audience is checked. Keep
@@ -100,7 +132,8 @@ export function ResultHost({
   const resultId = selected?.id ?? '';
   const latest = usePage('result', { resultId }, !!selected);
   const result = latest.data?.result;
-  const [expanded, expand] = useState(false);
+  const [showHistory, expand] = useState(false);
+  const expanded = showHistory || (!!selected && !!result && selected.version !== result.version);
   const older = usePage('history', { resultId, limit: 10 }, !!selected && expanded);
   const history = older.data?.items.filter((item) => section || item.audience === 'user') ?? [];
   const previous = selected?.version === result?.version ? pinnedVersion : selected?.version;
@@ -132,6 +165,7 @@ export function ResultHost({
   return (
     <OpenResult.Provider
       value={(selection) => {
+        openedVersion.current = selection.version;
         receipts.current.clear();
         pin(undefined);
         expand(false);
@@ -144,11 +178,15 @@ export function ResultHost({
           title={revision?.title ?? label('forYou')}
           onClose={() => {
             setSelected(undefined);
-            requestAnimationFrame(() =>
-              document
-                .querySelector<HTMLElement>('[data-result-id="' + CSS.escape(selected.id) + '"]')
-                ?.focus({ preventScroll: true }),
-            );
+            // A final link and the latest card can have the same id.
+            const target = '[data-result-id="' + CSS.escape(selected.id) + '"]';
+            const exact = target + '[data-result-version="' + openedVersion.current + '"]';
+            requestAnimationFrame(() => {
+              const opener =
+                document.querySelector<HTMLElement>(exact) ??
+                document.querySelector<HTMLElement>(target);
+              opener?.focus({ preventScroll: true });
+            });
           }}
         >
           <PageEnd page={latest} />
@@ -163,10 +201,11 @@ export function ResultHost({
                   </Button>
                 )}
                 <PageEnd page={older} />
-                {history.length > 0 && (
+                {expanded && history.length > 0 && (
                   <Select
                     value={String(revision.version)}
                     onValueChange={(value) => {
+                      expand(true);
                       if (old.data) pin(old.data.revision.version);
                       setSelected({ ...selected, version: Number(value) });
                     }}
@@ -188,6 +227,7 @@ export function ResultHost({
               </div>
               <Revision
                 key={revision.version}
+                taskVersion={latest.data?.taskVersion}
                 team={team}
                 result={result}
                 revision={revision}
@@ -206,12 +246,13 @@ export function ResultHost({
 }
 
 function Revision({
+  taskVersion,
   team,
   result,
   revision,
   onCommand,
   onOpenSource,
-}: TeamBoardProps & { result: TeamResult; revision: TeamResultRevision }) {
+}: TeamBoardProps & { taskVersion?: number; result: TeamResult; revision: TeamResultRevision }) {
   const { copy, feedback } = useCopyText();
   const { summary, source, version, url } = revision;
   const available = canOpen(team, source);
@@ -222,6 +263,7 @@ function Revision({
   const sent = useRef(false);
   const requestKey = useRef<string>(undefined);
   const personal = result.audience === 'user' && revision.audience === 'user';
+  const final = personal && result.finalVersion === version;
   const unread = personal && result.readVersion < version;
   const [changing, setChanging] = useState(false);
   const [changeFailed, setChangeFailed] = useState(false);
@@ -264,6 +306,9 @@ function Revision({
 
   return (
     <div className="tb-revision">
+      {final && (
+        <strong className="tb-final">{t('teamFollowups:finalVersion', { version })}</strong>
+      )}
       <div className="tb-summary">{summary}</div>
       <div className="tb-copy">
         <Button variant="secondary" onClick={() => void copy(summary)}>
@@ -281,6 +326,18 @@ function Revision({
           </span>
         )}
       </div>
+      {personal && taskVersion && (
+        <FinalChoice
+          key={taskVersion}
+          teamId={teamId}
+          taskId={result.taskId}
+          taskVersion={taskVersion}
+          resultId={resultId}
+          version={version}
+          selected={final}
+          onCommand={onCommand}
+        />
+      )}
       {version === result.version && (
         <div className="tb-routing">
           <Button
@@ -330,6 +387,54 @@ function Revision({
             : label('sourceUnavailable')}
         </Button>
       </div>
+    </div>
+  );
+}
+
+function FinalChoice({
+  teamId,
+  taskId,
+  taskVersion,
+  resultId,
+  version,
+  selected,
+  onCommand,
+}: Pick<TeamBoardProps, 'onCommand'> & {
+  teamId: string;
+  taskId: string;
+  taskVersion: number;
+  resultId: string;
+  version: number;
+  selected: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const requestKey = useRef<string>(undefined);
+  async function choose() {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    requestKey.current ??= crypto.randomUUID();
+    try {
+      await onCommand({
+        type: 'updateTask',
+        teamId,
+        taskId,
+        expectedVersion: taskVersion,
+        requestKey: requestKey.current,
+        finalResult: selected ? null : { resultId, version },
+      });
+    } catch {
+      setFailed(true);
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="tb-routing tb-final-choice">
+      <Button variant="secondary" size="sm" disabled={busy} onClick={() => void choose()}>
+        {t(selected ? 'teamFollowups:unpinResult' : 'teamFollowups:pinResult')}
+      </Button>
+      {failed && <span role="alert">{label('routeFailed')}</span>}
     </div>
   );
 }

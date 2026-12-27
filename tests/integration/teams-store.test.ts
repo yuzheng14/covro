@@ -656,3 +656,120 @@ it('rejects cross-team rerouting, stale publication and a demoted leader replay'
   });
   expect(() => run(lead, route)).toThrowError(expect.objectContaining({ code: 'TEAM_FORBIDDEN' }));
 });
+
+it('pins one public revision, independent of newer work, reads and closure, until withdrawn', () => {
+  const { teamId, taskId, run, store, filename, assign } = release();
+  const publish = {
+    type: 'publishResult',
+    teamId,
+    taskId,
+    expectedTaskVersion: 1,
+    audience: 'user',
+    title: 'Draft',
+    summary: 'Original',
+    requestKey: 'draft',
+  } as const;
+  const resultId = run(user, publish).resultId!;
+  run(owner, {
+    ...publish,
+    resultId,
+    expectedVersion: 1,
+    audience: 'leader',
+    title: 'INTERNAL',
+    requestKey: 'internal',
+  });
+  const select = {
+    type: 'updateTask',
+    teamId,
+    taskId,
+    expectedVersion: 1,
+    finalResult: { resultId, version: 1 },
+    requestKey: 'select',
+  } as const;
+  const invalid = expect.objectContaining({ code: 'TEAM_INVALID' });
+  expect(() => run(user, select)).toThrowError(invalid);
+  run(user, {
+    ...publish,
+    resultId,
+    expectedVersion: 2,
+    title: 'Revision',
+    requestKey: 'revision',
+  });
+  const pin = { ...select, finalResult: { resultId, version: 3 } };
+  expect(() => run(owner, pin)).toThrowError(expect.objectContaining({ code: 'TEAM_FORBIDDEN' }));
+  expect(() => run(lead, { ...pin, finalResult: { resultId, version: 2 } })).toThrowError(invalid);
+  const second = run(lead, { ...assign, requestKey: 'other-task' }).taskId!;
+  expect(() => run(lead, { ...pin, taskId: second })).toThrowError(invalid);
+  expect(() => run(lead, { ...pin, finalResult: { resultId, version: 4 } })).toThrowError(invalid);
+  const saved = run(lead, pin);
+  expect(run(lead, pin)).toEqual({ ...saved, replayed: true });
+  expect(store.status().unreadCount).toBe(1);
+  expect(store.read(user).teams[0]!.tasks[0]!.status).toBe('assigned');
+  expect(() => run(user, select)).toThrowError(
+    expect.objectContaining({ code: 'TEAM_VERSION_CONFLICT' }),
+  );
+  run(user, {
+    ...publish,
+    expectedTaskVersion: 2,
+    resultId,
+    expectedVersion: 3,
+    title: 'Follow-up',
+    requestKey: 'new-head',
+  });
+  run(lead, {
+    type: 'updateTask',
+    teamId,
+    taskId,
+    expectedVersion: 2,
+    requestKey: 'done',
+    status: 'done',
+  });
+  run(user, { ...publish, expectedTaskVersion: 3, title: 'Test report', requestKey: 'report' });
+  const other = openDatabase(filename);
+  cleanup.push(other.close);
+  const phone = new TeamsStore(other.database);
+  const view = () => phone.read(user).teams[0]!.tasks[0]!;
+  expect(view()).toMatchObject({
+    status: 'done',
+    version: 3,
+    finalResult: { resultId, title: 'Revision', version: 3 },
+  });
+  expect(phone.read(user, 'lead').teams[0]!.results[1]).toMatchObject({
+    version: 4,
+    finalVersion: 3,
+    finalTitle: 'Revision',
+    readVersion: 0,
+  });
+  expect(JSON.stringify(phone.read(user, 'lead'))).not.toContain('INTERNAL');
+  run(user, { type: 'markRead', teamId, resultId, version: 3, requestKey: 'read-final' });
+  expect(store.status().unreadCount).toBe(2);
+  expect(view().version).toBe(3);
+  const route = {
+    type: 'setResultAudience',
+    teamId,
+    resultId,
+    expectedVersion: 4,
+    audience: 'leader',
+    requestKey: 'withdraw',
+  } as const;
+  run(lead, route);
+  expect(view().finalResult).toBeUndefined();
+  expect(view().version).toBe(4);
+  expect(phone.read(user, 'lead').teams[0]!.results).toHaveLength(1);
+  run(lead, { ...route, expectedVersion: 5, audience: 'user', requestKey: 'return' });
+  expect(view().finalResult).toBeUndefined();
+  run(user, { ...select, expectedVersion: 4, requestKey: 'choose-draft' });
+  expect(view().finalResult).toEqual({ resultId, version: 1, title: 'Draft' });
+  run(user, { ...select, expectedVersion: 5, requestKey: 'clear', finalResult: null });
+  expect(view().finalResult).toBeUndefined();
+  run(user, { ...select, expectedVersion: 6, requestKey: 'again' });
+  run(owner, {
+    ...publish,
+    expectedTaskVersion: 7,
+    resultId,
+    expectedVersion: 6,
+    audience: 'leader',
+    requestKey: 'private-revision',
+  });
+  expect(view().finalResult).toBeUndefined();
+});

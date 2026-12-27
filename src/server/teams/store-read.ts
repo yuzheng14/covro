@@ -1,3 +1,4 @@
+import { attachFinalResults } from './final-results.js';
 import { legacyBrief } from './page-brief.js';
 import { type SQL, and, count, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { isUserWaiting } from '../../shared/teams.js';
@@ -189,6 +190,7 @@ export function snapshot(
       dependencies,
       evidence,
       decisionPending,
+      finalResult: _selection,
       dispatch,
       ...task
     },
@@ -298,5 +300,6 @@ export function snapshot(
       if (revision.audience === 'user' && card.readVersion < card.version) view.unreadCount++;
     }
   }
+  attachFinalResults(tx, tasks, results);
   return view;
 }

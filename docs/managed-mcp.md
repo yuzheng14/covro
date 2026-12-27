@@ -469,6 +469,8 @@ Only the current `user` version contributes to the user's unread count. Earlier
 unclassified results remain available by task and can be routed explicitly.
 Withdrawing an item cannot erase content already seen.
 
+In a task, open a shared result, select the revision and choose **Set as final result**. The leader can use `update_team_task` with the current task version and `final_result: {"result_id":"guide","version":3}` or `null` to clear. Both the selected revision and the current card must be shared with the user. A later public revision or report leaves the selection intact. Withdrawing the card clears the selection. Read `final_result` on the task to find the exact version. Selection leaves read state, verification and task status unchanged.
+
 ### Approvals and recovery
 
 In the leader's session, open **Team briefing** to see pending requests from
@@ -573,6 +575,8 @@ conversation history.
 `url` 可指向无凭证的 HTTP(S) 页面，`file_path` 可指向当前工作区可访问的文件。备份只保留文件引用。即使两个会话都未关联项目，也只有发布会话能通过 MCP 获取路径。失去访问权限时仍可保留结论并显示 `file_unavailable: true`。
 
 负责人可以用 `set_team_result_audience` 将已有成果转给用户或收回到团队内。传入 `team_id`、`result_id`、当前成果版本 `expected_version`、`audience` 和 `request_key`。变更交付对象会生成内容相同的新版本，保留已读水位。只有当前版本明确为 `user` 时才计入用户未读。旧版未分类成果仍可随任务查看和手动分流。收回不会抹去用户已看到的内容。
+
+在原任务打开已交付的成果，选择版本并点**设为最终成果**。负责人也可用 `update_team_task` 传入任务当前版本和 `final_result: {"result_id":"guide","version":3}`，传 `null` 可取消指定。所选版本和卡片当前版本都须明确交付给用户。后续公开修订或测试报告不会替换所选版本，收回该卡片会取消指定。在任务的 `final_result` 查看最终版本。指定版本不会改变已读、验收和任务状态。
 
 ### 审批和恢复
 

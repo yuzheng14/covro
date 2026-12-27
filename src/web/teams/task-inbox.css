@@ -169,3 +169,20 @@
   color: var(--text-secondary);
   margin: 8px 0 24px;
 }
+
+.td-final .td-result {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.td-final h3,
+.tb-final {
+  color: var(--accent);
+}
+.tb-final {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.tb-final-choice {
+  margin-bottom: 12px;
+}

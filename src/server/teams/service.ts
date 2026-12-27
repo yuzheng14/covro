@@ -449,7 +449,8 @@ export class TeamService {
         command.type === 'setWaitingAudience' ||
         command.type === 'decideTask' ||
         (command.type === 'publishResult' && command.audience === 'user') ||
-        (command.type === 'updateTask' && isUserWaiting(command.waiting));
+        (command.type === 'updateTask' &&
+          (isUserWaiting(command.waiting) || command.finalResult !== undefined));
       if (leaderOnly) {
         const team = this.store.read(actor).teams.find((t) => t.id === command.teamId);
         if (team?.leaderThreadId !== actor.threadId) forbidden();

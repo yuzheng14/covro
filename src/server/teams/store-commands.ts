@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { AppError } from '../../shared/errors.js';
+import { publicRevision, withdrawFinal } from './final-results.js';
 import { milestoneChange } from './review-ready.js';
 import { reviewPolicy, savePolicy } from './review-policy.js';
 import { terminal, validateTask } from './store-graph.js';
@@ -204,6 +205,7 @@ function patchTask(
   actor: TeamActor,
 ) {
   match(command.expectedVersion, task.version);
+  if (command.finalResult && !publicRevision(tx, task.id, command.finalResult)) invalid();
   const assigneeThreadId =
     command.assigneeThreadId === undefined ? task.assigneeThreadId : command.assigneeThreadId;
   const reassigned = assigneeThreadId !== task.assigneeThreadId;
@@ -246,6 +248,7 @@ function patchTask(
       ? task.deferredUntil
       : command.deferredUntil;
   return {
+    finalResult: command.finalResult === undefined ? task.finalResult : command.finalResult,
     parentTaskId: command.parentTaskId === undefined ? task.parentTaskId : command.parentTaskId,
     deliverable: command.deliverable === undefined ? task.deliverable : command.deliverable,
     evidence:
@@ -425,6 +428,7 @@ function publish(
         .get() ?? missing();
     match(command.expectedVersion!, card.version);
     version = card.version + 1;
+    if (command.audience !== 'user') withdrawFinal(tx, taskId, resultId);
     tx.update(teamResults).set({ version }).where(eq(teamResults.id, resultId)).run();
   } else {
     tx.insert(teamResults).values({ id: resultId, taskId, version }).run();
@@ -466,6 +470,7 @@ export function setAudience(tx: AppTransaction, command: Command<'setResultAudie
   const changed = audience !== revision.audience;
   const version = card.version + Number(changed);
   if (changed) {
+    if (audience !== 'user') withdrawFinal(tx, card.taskId, resultId);
     tx.insert(teamResultRevisions)
       .values({ resultId, version, audience, body: revision.body })
       .run();
@@ -682,6 +687,7 @@ export function authorize(
     (command.waiting?.audience === 'user' ||
       command.assigneeThreadId !== undefined ||
       command.title !== undefined ||
+      command.finalResult !== undefined ||
       command.parentTaskId !== undefined ||
       command.dependencies !== undefined ||
       command.deliverable !== undefined)

@@ -155,6 +155,81 @@ test('keeps the #648 device check separate from a decision across phone and desk
   ]);
 });
 
+test('opens the selected delivery in the task and briefing after later revisions and a report', async ({
+  page,
+}) => {
+  const { post, read, create, teamId } = await setup(page);
+  const task = await create('移动端键盘修订说明');
+  const draft = {
+    type: 'publishResult',
+    ...task,
+    expectedTaskVersion: 1,
+    audience: 'user',
+    title: '操作说明 · 草案',
+    summary: '草案内容',
+  };
+  const { resultId } = await post(draft);
+  const summary = '用中文输入并旋转屏幕，收起键盘后，最后一行仍完整可见。';
+  await post({ ...draft, resultId, expectedVersion: 1, title: '操作说明 · 修订版', summary });
+  await post({
+    ...draft,
+    resultId,
+    expectedVersion: 2,
+    title: '操作说明 · 补充材料',
+    summary: '其他设备的测试步骤。',
+  });
+  await page.reload();
+  await page.locator('.teams-entry:not(.leader-entry):visible').click();
+  await page.locator('.tb-row').filter({ hasText: '移动端键盘修订说明' }).click();
+  const detail = page.locator('.tb-current');
+  await expect(detail.locator('.td-final')).toHaveCount(0);
+  await detail.getByRole('button', { name: /操作说明 · 补充材料/ }).click();
+  const dialog = page.locator('.team-board-dialog').last();
+  await expect(dialog.locator('.tb-copy')).toContainText('已读');
+  await dialog.getByRole('button', { name: '历史版本' }).click();
+  await dialog.getByRole('combobox').click();
+  await page.getByRole('option', { name: '第 2 版' }).click();
+  await expect(dialog.locator('.tb-summary')).toHaveText(summary);
+  await capture(page, '03-select-desktop');
+  await dialog.getByRole('button', { name: '设为最终成果' }).click();
+  await expect(dialog.locator('.tb-final')).toHaveText('最终成果 · v2');
+  await page.keyboard.press('Escape');
+  await expect(detail.locator('.td-final')).toContainText('操作说明 · 修订版');
+  await expect(detail.getByRole('button', { name: /操作说明 · 补充材料/ })).toBeFocused();
+  await post({ type: 'updateTask', ...task, expectedVersion: 2, status: 'done' });
+  await post({
+    ...draft,
+    expectedTaskVersion: 3,
+    title: '测试报告',
+    summary: '已记录两组尺寸的验证结果。',
+  });
+  await page.reload();
+  await page.locator('.teams-entry:not(.leader-entry):visible').click();
+  await page.locator('.tb-row').filter({ hasText: '移动端键盘修订说明' }).click();
+  await expect(detail.locator('.td-final')).toContainText('最终成果 · v2');
+  await expect(detail.locator('.forYou')).toContainText('测试报告');
+  await expect(detail.locator('.forYou')).toContainText('操作说明 · 补充材料');
+  await capture(page, '03-final-desktop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, '03-final-phone');
+  await detail.locator('.td-final button').press('Enter');
+  await expect(dialog.locator('.tb-summary')).toHaveText(summary);
+  await capture(page, '03-revision-phone');
+  await page.keyboard.press('Escape');
+  await expect(detail.locator('.td-final button')).toBeFocused();
+  await page.reload();
+  await page.locator('.leader-entry').click();
+  await page
+    .locator('.leader-inbox')
+    .getByRole('button', { name: /最终成果 · v2/ })
+    .click();
+  await expect(dialog.locator('.tb-summary')).toHaveText(summary);
+  await expect(dialog.getByRole('button', { name: '取消指定' })).toHaveCount(0);
+  const team = (await read()).teams.find((t) => t.id === teamId)!;
+  expect(team.tasks[0]).toMatchObject({ status: 'done', finalResult: { resultId, version: 2 } });
+  expect(team.results.find((r) => r.title === '测试报告')!.readVersion).toBe(0);
+});
+
 test.describe('touch verification', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 680 } });
   test('routes an internal question to verification and keeps localized forms usable', async ({
