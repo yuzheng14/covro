@@ -59,8 +59,29 @@ function ThreadStatusIcon({
   );
 }
 
+function ThreadTitle({ title, query }: { title: string; query: string }) {
+  const start = query ? title.toLocaleLowerCase().indexOf(query) : -1;
+  if (start < 0)
+    return (
+      <span className="thread-title" dir="auto">
+        {title}
+      </span>
+    );
+  const end = start + query.length;
+  // The flex fragments preserve spaces around a match, but must stay on one line.
+  const line = title.replace(/[\r\n\u2028\u2029]/gu, ' ');
+  return (
+    <span className="thread-title thread-match" dir="auto">
+      <span>{line.slice(0, start)}</span>
+      <mark>{line.slice(start, end)}</mark>
+      <span>{line.slice(end)}</span>
+    </span>
+  );
+}
+
 export function ThreadLink({
   thread,
+  query,
   selected,
   unread: savedUnread,
   onSetPinned,
@@ -75,6 +96,7 @@ export function ThreadLink({
   forkActivity,
 }: {
   thread: ThreadSummary;
+  query: string;
   selected: boolean;
   unread: boolean;
   onSetPinned: (pinned: boolean) => Promise<void>;
@@ -133,6 +155,7 @@ export function ThreadLink({
   const trigger = useRef<HTMLButtonElement>(null);
   const title = thread.title || t('sidebar:untitled_session');
   const loopLabel = thread.hasActiveLoops && t('sidebar:active_scheduled_tasks');
+  const pinned = !thread.archived && thread.pinnedAt !== undefined;
   const actionsLabel = t('sidebar:session_actions_for', { v0: title });
   const lastResult = thread.lastTurnStatus;
   const status =
@@ -173,7 +196,7 @@ export function ThreadLink({
             asChild
             onContextMenu={() => link.current?.focus({ preventScroll: true })}
           >
-            <div className="thread-row" data-menu-open={menu}>
+            <div className="thread-row" data-menu-open={menu} data-unread={unread || undefined}>
               <ControlHint
                 asChild
                 content={
@@ -197,14 +220,14 @@ export function ThreadLink({
                   onClick={onSelect}
                   aria-current={selected ? 'page' : undefined}
                 >
-                  {thread.pinnedAt !== undefined && (
+                  {pinned && (
                     <span className="thread-pin" role="img" aria-label={t('sidebar:pinned')}>
                       <Pin size={14} aria-hidden />
                     </span>
                   )}
                   {thread.forkedFromId && <Icon name="fork" size={14} />}
                   <span className="thread-link-content">
-                    <span className="thread-title">{title}</span>
+                    <ThreadTitle title={title} query={query} />
                     {loopLabel && (
                       <span className="thread-loop-indicator" role="img" aria-label={loopLabel}>
                         <Clock aria-hidden="true" size={13} />

@@ -586,9 +586,22 @@ svg {
   border-radius: 8px;
   color: var(--nav-secondary);
 }
-.thread-selected {
+.thread-row[data-unread] .thread-link {
+  color: var(--nav-text);
+  font-weight: 600;
+}
+.thread-row .thread-selected {
   color: var(--accent);
   font-weight: 600;
+}
+.thread-selected::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 .thread-pin {
   position: absolute;
@@ -596,6 +609,11 @@ svg {
   display: flex;
   color: var(--nav-secondary);
   transform: rotate(32deg);
+}
+.thread-link:focus-visible,
+.thread-row .thread-details-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .thread-link-content {
   min-width: 0;
@@ -611,11 +629,37 @@ svg {
 }
 .thread-title {
   display: block;
-  font-size: 13.5px;
+  min-width: 0;
+  font-size: 14px;
   line-height: 19px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.thread-match {
+  display: flex;
+  white-space: pre;
+}
+.thread-match > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Keep a short suffix intact when the match sits at the end of a long title. */
+.thread-match > span:first-child:not(:empty) ~ span {
+  flex: none;
+  max-width: 40%;
+}
+.thread-match mark {
+  flex: none;
+  max-width: 100%;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+  border-radius: 3px;
+}
+.thread-selected .thread-match mark {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .sidebar-empty {
   color: var(--nav-secondary);
@@ -3568,7 +3612,7 @@ dd {
 .thread-row {
   position: relative;
   isolation: isolate;
-  margin: 2px 0;
+  margin: 1px 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
@@ -3576,6 +3620,9 @@ dd {
 }
 .workspace-navigation[data-overlay='true'] .thread-row {
   margin: 0;
+}
+.workspace-navigation[data-overlay='true'] .thread-row .thread-details-trigger {
+  width: var(--nav-row);
 }
 .thread-row::before {
   content: '';
@@ -3607,7 +3654,8 @@ dd {
     opacity: 0;
   }
   /* Keep the status under the pointer when the menu button appears. */
-  .thread-row:not(:hover, :focus-within) .thread-details-trigger[aria-expanded='false'] {
+  .thread-row:not(:hover, :focus-within, [data-menu-open])
+    .thread-details-trigger[aria-expanded='false'] {
     opacity: 0;
   }
 }
