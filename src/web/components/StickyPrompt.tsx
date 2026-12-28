@@ -27,14 +27,15 @@ export function StickyPrompt({ thread, onJump }: { thread?: ThreadView; onJump: 
     const prompts = scroll.querySelectorAll<HTMLElement>(
       '.conversation-content .user-message[data-prompt-id]',
     );
-    let id: string | undefined;
-    for (let index = prompts.length - 1; index >= 0; index--) {
-      if (prompts[index]!.getBoundingClientRect().top < top) {
-        id = prompts[index]!.dataset.promptId;
-        break;
-      }
+    // Prompts are in document order. A fast jump may cross hundreds in one frame.
+    let start = 0;
+    let end = prompts.length;
+    while (start < end) {
+      const middle = Math.floor((start + end) / 2);
+      if (prompts[middle]!.getBoundingClientRect().top < top) start = middle + 1;
+      else end = middle;
     }
-    setActiveId(id);
+    setActiveId(prompts[start - 1]?.dataset.promptId);
   }, []);
 
   useLayoutEffect(update, [thread, update]);
