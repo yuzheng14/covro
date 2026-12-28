@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
+import { useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 
 type Point = { x: number; y: number };
 type View = Point & { zoom: number };
@@ -24,6 +25,7 @@ function span(points: Map<number, Point>) {
 type Gesture = {
   points: Map<number, Point>;
   pinch?: { start: View; distance: number };
+  trackpad?: View;
   tap?: Tap;
   previous?: Tap;
 };
@@ -122,6 +124,60 @@ export function useImageViewport(src?: string) {
     });
   }
 
+  // Chromium and Firefox deliver trackpad pinches as Ctrl+wheel. Plain
+  // two-finger movement stays on the native scroller, including inertia.
+  const onWheel = useEffectEvent((event: WheelEvent) => {
+    if (!loaded || !event.ctrlKey || !event.cancelable) return;
+    event.preventDefault();
+    if (gesture.current.points.size || gesture.current.trackpad) return;
+    const unit =
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? bounds.height
+          : 1;
+    const point = offset({ x: event.clientX, y: event.clientY });
+    const next = clamp(view.zoom * Math.exp((-event.deltaY * unit) / 100));
+    if (next === view.zoom) return;
+    // Subsequent high-frequency events need the updated scroll geometry.
+    flushSync(() => zoomAt(anchor(point), next, point));
+  });
+
+  // WebKit reports cumulative scale from gesturestart. Direct touch
+  // already has pointer coordinates, so never apply both gesture streams.
+  const onGesture = useEffectEvent((event: Event) => {
+    if (!loaded) return;
+    event.preventDefault();
+    const state = gesture.current;
+    if (event.type === 'gestureend' || state.points.size) {
+      state.trackpad = undefined;
+      return;
+    }
+    const { clientX, clientY, scale } = event as Event & {
+      clientX: number;
+      clientY: number;
+      scale: number;
+    };
+    const point =
+      Number.isFinite(clientX) && Number.isFinite(clientY)
+        ? offset({ x: clientX, y: clientY })
+        : { x: 0, y: 0 };
+    if (event.type === 'gesturestart') state.trackpad = anchor(point);
+    else if (state.trackpad && Number.isFinite(scale) && scale > 0)
+      zoomAt(state.trackpad, state.trackpad.zoom * scale, point);
+  });
+
+  useLayoutEffect(() => {
+    const node = viewport.current!;
+    const types = ['gesturestart', 'gesturechange', 'gestureend'];
+    node.addEventListener('wheel', onWheel, { passive: false });
+    for (const type of types) node.addEventListener(type, onGesture, { passive: false });
+    return () => {
+      node.removeEventListener('wheel', onWheel);
+      for (const type of types) node.removeEventListener(type, onGesture);
+    };
+  }, []);
+
   function changeZoom(next: number) {
     cancel();
     setView(next === 1 ? fitView : { ...anchor(), zoom: clamp(next) });
@@ -144,6 +200,7 @@ export function useImageViewport(src?: string) {
       node.setPointerCapture(event.pointerId);
     const state = gesture.current;
     const point = position(event);
+    state.trackpad = undefined;
     state.points.set(event.pointerId, point);
     if (state.points.size === 1 && event.target instanceof HTMLImageElement) {
       state.tap = { ...point, time: event.timeStamp };
