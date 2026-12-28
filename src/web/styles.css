@@ -2502,6 +2502,7 @@ html.composer-resizing * {
 .message-images {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .image-disclosure {
@@ -2526,8 +2527,12 @@ html.composer-resizing * {
 .image-disclosure:hover {
   border-color: var(--accent);
 }
+.message-images .attachment-image-open {
+  /* Cap the flex item so the original image width cannot size the bubble. */
+  max-width: 260px;
+}
 .message-images img {
-  max-width: min(100%, 260px);
+  max-width: 100%;
   max-height: 200px;
   object-fit: contain;
   border-radius: 8px;
