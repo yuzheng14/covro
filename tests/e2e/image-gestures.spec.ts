@@ -206,6 +206,38 @@ test('interrupted contacts cannot resume panning or trigger a double tap', async
   await expect(viewer(page).locator('.image-preview-toolbar')).toHaveCSS('touch-action', 'auto');
 });
 
+test('an image-only bubble fits the thumbnail on send and after opening it from history', async ({
+  page,
+}) => {
+  await controlRuntime(page.request, { reset: true });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await createEmptyThread(page);
+  await page.locator('.composer-box input[type=file]').setInputFiles({
+    name: 'wide.png',
+    mimeType: 'image/png',
+    buffer: await png(page, 1280, 180),
+  });
+  await page.getByRole('button', { name: '发送任务', exact: true }).click();
+  await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+
+  const images = page.locator('.user-message .message-images');
+  const thumbnail = images.locator('img');
+  const checkFit = async () => {
+    await expect(thumbnail).toHaveJSProperty('naturalWidth', 1280);
+    await expect(thumbnail).toHaveCSS('width', '260px');
+    await expect(images).toHaveCSS('width', '260px');
+  };
+  await checkFit();
+  await page.reload();
+  await images.locator('.image-disclosure').tap();
+  await checkFit();
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(thumbnail).toBeInViewport({ ratio: 1 });
+  expect(await images.evaluate((el) => el.scrollWidth)).toBeLessThan(260);
+});
+
 test('draft and historical thumbnails share gestures without sending or leaking attachment bytes', async ({
   page,
 }) => {
