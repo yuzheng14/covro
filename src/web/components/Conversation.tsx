@@ -13,7 +13,7 @@ import {
 } from '../../shared/turn-errors';
 import { message, displayMessage } from '../i18n/messages';
 import { t, currentLocale } from '../i18n';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AsyncQuestionReply, ItemView, ThreadView, TurnView } from '../../shared/types';
 import { AsyncQuestionCard, type AsyncQuestionControls } from './AsyncQuestionCard';
 import { asyncQuestionId } from '../../shared/async-questions';
@@ -46,6 +46,9 @@ import { FilePath } from './FilePath';
 import { useDiffPreview } from './FilePreviewProvider';
 import { useTurnDetails } from '../hooks/useTurnDetails';
 import { useAgentMessageTitles } from '../hooks/useAgentMessageTitles';
+
+// Toggling the jump button during a scroll must not parse every previous reply again.
+const ReplyText = memo(TextContent);
 
 const activityStatusLabels: Record<string, string> = {
   get completed() {
@@ -300,7 +303,8 @@ function Item({
               onReply={questionControls?.onReply ?? (async () => false)}
             />
           ) : (
-            <TextContent
+            <ReplyText
+              key={currentLocale()}
               text={item.text ?? ''}
               streaming={streaming}
               assistantMessage={item.type === 'agentMessage'}

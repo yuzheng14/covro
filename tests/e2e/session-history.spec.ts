@@ -841,3 +841,42 @@ test.describe('Agent delivery on narrow touch screens', () => {
     }
   });
 });
+
+test('keeps tall tables readable during fast scrolling in both directions without paging', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1024, height: 810 });
+  const live = await mockHistory(page);
+  const view = historyPage(0, 1, null);
+  view.turns[0]!.items[1]!.text = [
+    '| 部件 | 设计方法 | 命令 |',
+    '| --- | --- | --- |',
+    ...Array.from(
+      { length: 350 },
+      (_, i) => '| 外壳 ' + (i + 1) + ' | 先观察整体轮廓，再检查边缘过渡 | Fillet、Chamfer |',
+    ),
+  ].join('\n');
+  live.update(view);
+  const table = page.locator('.markdown-table-scroll');
+  await expect(table.locator('tbody tr')).toHaveCount(350);
+  const frames = await page.locator('.conversation-scroll').evaluate(async (box) => {
+    const rect = box.getBoundingClientRect();
+    const samples = [];
+    for (const fraction of [0.12, 0.85, 0.2, 0.7, 0.32, 0.9, 0.45]) {
+      box.scrollTop = (box.scrollHeight - box.clientHeight) * fraction;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      samples.push(
+        [0.25, 0.5, 0.9].map(
+          (y) =>
+            !!document
+              .elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height * y)
+              ?.closest('tr'),
+        ),
+      );
+    }
+    return samples;
+  });
+  expect(frames.flat().every(Boolean)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('table-fast-scroll.png') });
+  await expect(table).toHaveCSS('mask-image', 'none');
+});

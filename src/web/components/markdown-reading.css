@@ -266,10 +266,11 @@
   display: block;
   width: max-content;
 }
-.formula-display,
-.formula-inline,
-.markdown-code-block pre,
-.markdown-table-scroll {
+/* Avoid compositing a full-height mask on long tables. Horizontal navigation
+   already has its own edge buttons. Only fade overflowing code and formulas. */
+.formula-display:is([data-left], [data-right]),
+.formula-inline:is([data-left], [data-right]),
+.markdown-code-block pre:is([data-left], [data-right]) {
   mask-image: linear-gradient(
     to right,
     var(--start, black),
@@ -280,14 +281,12 @@
 }
 .formula-display[data-left],
 .formula-inline[data-left],
-.markdown-code-block pre[data-left],
-.markdown-table[data-left] {
+.markdown-code-block pre[data-left] {
   --start: transparent;
 }
 .formula-display[data-right],
 .formula-inline[data-right],
-.markdown-code-block pre[data-right],
-.markdown-table[data-right] {
+.markdown-code-block pre[data-right] {
   --end: transparent;
 }
 .markdown-table > .button {
