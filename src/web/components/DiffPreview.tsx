@@ -16,6 +16,7 @@ export interface DiffPreviewTarget {
   source: 'turn' | 'item';
   selectedPath?: string;
   cursor?: string;
+  deferredTurnId?: string;
 }
 interface DiffSnapshot extends DiffPreviewTarget {
   text?: string;
@@ -57,34 +58,45 @@ export function DiffPreview({
     }, 35_000);
     setLoaded(undefined);
     setError(undefined);
-    const read = target.cursor
-      ? api.threadHistory(threadId, target.cursor, controller.signal)
-      : api.thread(threadId, controller.signal);
-    void read
-      .then((thread) => {
-        if (controller.signal.aborted) return;
-        if (target.source === 'turn') {
-          const turn = thread.turns.find((entry) => entry.id === target.id);
-          if (!turn) throw new Error(t('preview:changes_from_this_turn_are_no_longer_in'));
-          setLoaded({
-            ...target,
-            text: turn.diff,
-            changes:
-              turn.diff === undefined
-                ? turn.items.flatMap((entry) => entry.changes ?? [])
-                : undefined,
-            truncated:
-              thread.historyTruncated ||
-              turn.items.some((entry) => entry.type === 'fileChange' && entry.truncated),
-          });
-        } else {
-          const item = thread.turns
-            .flatMap((entry) => entry.items)
-            .find((entry) => entry.id === target.id);
-          if (!item) throw new Error(t('preview:changes_from_this_tool_are_no_longer_in'));
-          setLoaded({ ...target, changes: item.changes ?? [], truncated: item.truncated });
-        }
-      })
+    async function read() {
+      if (target.deferredTurnId) {
+        const snapshot = await api.threadChanges(
+          threadId,
+          target.deferredTurnId,
+          controller.signal,
+          target.source === 'item' ? target.id : undefined,
+        );
+        if (!controller.signal.aborted) setLoaded({ ...target, ...snapshot });
+        return;
+      }
+      // Older cached pages may still have embedded patches.
+      const thread = await (target.cursor
+        ? api.threadHistory(threadId, target.cursor, controller.signal)
+        : api.thread(threadId, controller.signal));
+      if (controller.signal.aborted) return;
+      if (target.source === 'turn') {
+        const turn = thread.turns.find((entry) => entry.id === target.id);
+        if (!turn) throw new Error(t('preview:changes_from_this_turn_are_no_longer_in'));
+        setLoaded({
+          ...target,
+          text: turn.diff,
+          changes:
+            turn.diff === undefined
+              ? turn.items.flatMap((entry) => entry.changes ?? [])
+              : undefined,
+          truncated:
+            thread.historyTruncated ||
+            turn.items.some((entry) => entry.type === 'fileChange' && entry.truncated),
+        });
+      } else {
+        const item = thread.turns
+          .flatMap((entry) => entry.items)
+          .find((entry) => entry.id === target.id);
+        if (!item) throw new Error(t('preview:changes_from_this_tool_are_no_longer_in'));
+        setLoaded({ ...target, changes: item.changes ?? [], truncated: item.truncated });
+      }
+    }
+    void read()
       .catch((failure: unknown) => {
         if (!controller.signal.aborted) setError(readableError(failure));
       })

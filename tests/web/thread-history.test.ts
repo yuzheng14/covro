@@ -114,9 +114,9 @@ it('restores matching image submissions without hiding deferred tool data or cro
   const compact = page(['c'], 'before-c');
   compact.history!.previousTurnId = 'b';
   const last = compact.turns[0]!;
-  last.items = [{ id: 'actual', type: 'userMessage', clientId: 'send', imageCount: 1 }];
-  last.detailsCursor = 'full';
-  last.detailsImagesOnly = true;
+  last.items = [
+    { id: 'actual', type: 'userMessage', clientId: 'send', imageCount: 1, deferredImages: 1 },
+  ];
   const offline = new HistoryWindow(initial);
   offline.update(compact, true);
   expect(offline.view.turns).toEqual(compact.turns);
@@ -127,17 +127,17 @@ it('restores matching image submissions without hiding deferred tool data or cro
   expect(window.cursor).toBeNull();
   expect(window.view.turns.map((t) => t.id)).toEqual(['a', 'b', 'c']);
   expect(window.view.turns.at(-1)?.items[0]?.images).toEqual(['image']);
-  expect(window.view.turns.at(-1)?.detailsCursor).toBeUndefined();
+  expect(window.view.turns.at(-1)?.items[0]?.deferredImages).toBeUndefined();
   expect(compact.turns[0]?.items[0]?.images).toBeUndefined();
-  window.update({ ...compact, turns: [{ ...last, detailsImagesOnly: undefined }] });
-  expect(window.view.turns.at(-1)?.detailsCursor).toBe('full');
+  window.update({ ...compact, turns: [{ ...last, diffDeferred: true }] });
+  expect(window.view.turns.at(-1)?.diffDeferred).toBe(true);
   expect(window.view.turns.at(-1)?.items[0]?.images).toEqual(['image']);
   window.update({ ...compact, projectId: 'another' });
   expect(window.view.turns).toEqual(compact.turns);
-  for (const patch of [{ clientId: 'different' }, { imageCount: 2 }]) {
+  for (const patch of [{ clientId: 'different' }, { imageCount: 2, deferredImages: 2 }]) {
     const fresh = new HistoryWindow(initial);
     fresh.update({ ...compact, turns: [{ ...last, items: [{ ...last.items[0]!, ...patch }] }] });
-    expect(fresh.view.turns.at(-1)?.detailsCursor).toBe('full');
+    expect(fresh.view.turns.at(-1)?.items[0]?.deferredImages).toBe(patch.deferredImages ?? 1);
     expect(fresh.view.turns.at(-1)?.items[0]?.images).toBeUndefined();
   }
 });

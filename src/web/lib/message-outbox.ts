@@ -148,6 +148,15 @@ export function nextAttempt(
 /** Separate keys keep a late update to A from rewriting B or another tab's queue. */
 export class MessageOutbox {
   private entries = new Map<string, Outgoing>();
+  // A new session can acknowledge the first send before its reader mounts.
+  // Hold only that handoff in memory, never restore an image from disk.
+  private firstImages?: PendingUserMessage;
+  takeFirstImages(thread: ThreadView) {
+    const pending = this.firstImages;
+    if (!pending || pending.threadId !== thread.id || !messageConfirmed(thread, pending)) return;
+    this.firstImages = undefined;
+    return pending;
+  }
   private volatile = new Set<string>();
   private storage?: Storage;
   private get namespace() {
@@ -294,7 +303,10 @@ export class MessageOutbox {
       if (entry.threadId) this.remove(entry.id);
       else {
         const threadId = (op.result as { threadId?: string } | undefined)?.threadId;
-        if (threadId) this.put({ ...entry, threadId, phase: 'ready' }, entry);
+        if (threadId) {
+          const bound = { ...entry, threadId, phase: 'ready' as const };
+          if (this.put(bound, entry) && entry.body.images?.length) this.firstImages = bubble(bound);
+        }
       }
     } else {
       const phase = op.status === 'failed' ? 'rejected' : 'gateway';

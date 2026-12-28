@@ -13,7 +13,16 @@ import {
 } from '../../shared/turn-errors';
 import { message, displayMessage } from '../i18n/messages';
 import { t, currentLocale } from '../i18n';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { AsyncQuestionReply, ItemView, ThreadView, TurnView } from '../../shared/types';
 import { AsyncQuestionCard, type AsyncQuestionControls } from './AsyncQuestionCard';
 import { asyncQuestionId } from '../../shared/async-questions';
@@ -44,7 +53,6 @@ import { AgentSessionMessage } from './AgentSessionMessage';
 import { StickyPrompt } from './StickyPrompt';
 import { FilePath } from './FilePath';
 import { useDiffPreview } from './FilePreviewProvider';
-import { useTurnDetails } from '../hooks/useTurnDetails';
 import { useAgentMessageTitles } from '../hooks/useAgentMessageTitles';
 
 // Toggling the jump button during a scroll must not parse every previous reply again.
@@ -108,11 +116,17 @@ function Activity({
         </>
       }
     >
-      {item.outputDeferred ? (
-        () => <DeferredActivityBody threadId={threadId} turnId={turnId} itemId={item.id} />
-      ) : (
-        <ActivityBody item={item} streaming={streaming} />
-      )}
+      {item.outputDeferred
+        ? () => (
+            <DeferredActivityBody
+              key={item.id}
+              revision={[item.status, item.outputLength, item.truncated].join(':')}
+              threadId={threadId}
+              turnId={turnId}
+              itemId={item.id}
+            />
+          )
+        : () => <ActivityBody turnId={turnId} item={item} streaming={streaming} />}
     </CollapsibleActivity>
   );
 }
@@ -121,34 +135,53 @@ function DeferredActivityBody({
   threadId,
   turnId,
   itemId,
+  revision,
 }: {
   threadId: string;
   turnId: string;
   itemId: string;
+  revision: string;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ item?: ItemView; error?: string }>();
+  const refresh = useRef<() => void>(undefined);
   useEffect(() => {
     const controller = new AbortController();
-    void api
-      .threadItem(
-        threadId,
-        turnId,
-        itemId,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
-      )
-      .then(
-        (item) => {
-          if (!controller.signal.aborted) setResult({ item });
-        },
-        (error) => {
-          if (!controller.signal.aborted) setResult({ error: readableError(error) });
-        },
-      );
-    return () => controller.abort();
-  }, [attempt, threadId, turnId, itemId]);
+    // Coalesce output deltas while an expanded card is reading. A fast
+    // stream must neither starve a slow response nor replace the copy button.
+    let reading = false;
+    let dirty = false;
+    let timer: number | undefined;
+    async function read() {
+      if (reading) {
+        dirty = true;
+        return;
+      }
+      reading = true;
+      dirty = false;
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]);
+        const item = await api.threadItem(threadId, turnId, itemId, signal);
+        if (!controller.signal.aborted) setResult({ item });
+      } catch (error) {
+        if (!controller.signal.aborted) setResult({ error: readableError(error) });
+      } finally {
+        if (!controller.signal.aborted)
+          timer = window.setTimeout(() => {
+            reading = false;
+            if (dirty) void read();
+          }, 250);
+      }
+    }
+    refresh.current = () => void read();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [threadId, turnId, itemId]);
+  useEffect(() => refresh.current?.(), [threadId, turnId, itemId, revision, attempt]);
 
-  if (result?.item) return <ActivityBody item={result.item} streaming={false} />;
+  if (result?.item) return <ActivityBody turnId={turnId} item={result.item} streaming={false} />;
   return (
     <div className="activity-body">
       {result?.error ? (
@@ -174,7 +207,15 @@ function DeferredActivityBody({
   );
 }
 
-function ActivityBody({ item, streaming }: { item: ItemView; streaming: boolean }) {
+function ActivityBody({
+  item,
+  streaming,
+  turnId,
+}: {
+  item: ItemView;
+  streaming: boolean;
+  turnId: string;
+}) {
   const openDiff = useDiffPreview();
   const duration = formatTurnDuration(item.durationMs);
   return (
@@ -215,8 +256,8 @@ function ActivityBody({ item, streaming }: { item: ItemView; streaming: boolean 
           {t('conversation:output_exceeds_the_display_limit_and_has_been')}
         </p>
       )}
-      {item.changes?.map((change, index) => (
-        <FilePath path={change.path} key={`${change.path}:${index}`}>
+      {(item.changePaths ?? item.changes?.map((change) => change.path))?.map((path, index) => (
+        <FilePath path={path} key={`${path}:${index}`}>
           <Button
             className="file-change-link"
             variant="ghost"
@@ -225,12 +266,13 @@ function ActivityBody({ item, streaming }: { item: ItemView; streaming: boolean 
                 id: item.id,
                 scope: message('conversation:file_changes_from_this_tool'),
                 source: 'item',
-                selectedPath: change.path,
+                selectedPath: path,
+                deferredTurnId: item.changePaths ? turnId : undefined,
               })
             }
           >
             <Icon name="code" size={15} />
-            <code>{change.path}</code>
+            <code>{path}</code>
             <span>{t('conversation:view_changes')}</span>
             <Icon name="chevron" size={14} />
           </Button>
@@ -270,7 +312,7 @@ function Item({
   if (item.agentNotification) return <AgentNotificationCard notice={item.agentNotification} />;
   if (item.sessionMessage) return <AgentSessionMessage item={item} peerTitle={agentMessageTitle} />;
   if (item.type === 'userMessage')
-    return <UserMessage item={item} status={item.submissionStatus} />;
+    return <UserMessage turnId={turnId} item={item} status={item.submissionStatus} />;
   if (item.type === 'autoApprovalReview' && item.autoReview) {
     return <AutoReviewCard review={item.autoReview} />;
   }
@@ -455,9 +497,8 @@ function ConversationContent({
   const lastScrollTop = useRef(0);
   const scrollingUp = useRef(false);
   const userScrolled = useRef(false);
-  const { view, expand, details } = useTurnDetails(thread);
-  const { turns, unbound } = view
-    ? submittedConversation(view)
+  const { turns, unbound } = thread
+    ? submittedConversation(thread)
     : {
         turns: [],
         unbound:
@@ -626,20 +667,30 @@ function ConversationContent({
     )
       history?.onLoadOlder();
   }, [thread, history]);
+  const detailResized = useEffectEvent(updateScrollPosition);
   useEffect(() => {
     const box = containerRef.current;
     if (!box) return;
+    // Opening a disclosure can precede its actual contents by a network round trip.
+    // Keep the reader at the header when the output makes the card taller.
+    const resize = new ResizeObserver((entries) => {
+      for (const entry of entries) if (!entry.target.isConnected) resize.unobserve(entry.target);
+      detailResized();
+    });
     const onToggle = (event: Event) => {
-      // Expanding a long card need not scroll, but should stop following new output.
-      if (
-        event.target instanceof HTMLDetailsElement &&
-        event.target.classList.contains('collapsible-activity')
-      )
-        updateScrollPosition();
+      const card = event.target;
+      if (!(card instanceof HTMLDetailsElement) || !card.classList.contains('collapsible-activity'))
+        return;
+      if (card.open && card.classList.contains('activity')) resize.observe(card);
+      else resize.unobserve(card);
+      detailResized();
     };
     box.addEventListener('toggle', onToggle, true);
-    return () => box.removeEventListener('toggle', onToggle, true);
-  }, [updateScrollPosition]);
+    return () => {
+      resize.disconnect();
+      box.removeEventListener('toggle', onToggle, true);
+    };
+  }, [thread?.id]);
   useEffect(() => {
     const box = containerRef.current;
     const end = endRef.current;
@@ -853,25 +904,6 @@ function ConversationContent({
                     <span>{t('conversation:turn', { v0: turnNumber(turn.id, index) })}</span>
                     <Status status={turn.status} offline={offline} />
                   </div>
-                  {turn.detailsCursor && (
-                    <div className="turn-details">
-                      {details?.cursor === turn.detailsCursor && details.error && (
-                        <span role="alert">{displayMessage(details.error)}</span>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={details?.cursor === turn.detailsCursor && !details.error}
-                        onClick={() => void expand(turn)}
-                      >
-                        {details?.cursor !== turn.detailsCursor
-                          ? t('conversation:load_full_turn')
-                          : details.error
-                            ? t('conversation:retry_loading')
-                            : t('common:loading')}
-                      </Button>
-                    </div>
-                  )}
                   {turn.id !== latestTurn?.id &&
                     turn.reconnect?.status === 'failed' &&
                     !isCapacityTurnError(turn) && (
@@ -932,7 +964,11 @@ function ConversationContent({
                         onResolve={() => {}}
                       />
                     ))}
-                  {(turn.diff !== undefined || turn.items.some((item) => item.changes?.length)) && (
+                  {(turn.diffDeferred ||
+                    turn.diff !== undefined ||
+                    turn.items.some(
+                      (item) => item.changePaths?.length || item.changes?.length,
+                    )) && (
                     <Button
                       className="turn-diff"
                       variant="ghost"
@@ -943,6 +979,10 @@ function ConversationContent({
                             v0: turnNumber(turn.id, index),
                           }),
                           source: 'turn',
+                          deferredTurnId:
+                            turn.diffDeferred || turn.items.some((item) => item.changePaths?.length)
+                              ? turn.id
+                              : undefined,
                         })
                       }
                     >

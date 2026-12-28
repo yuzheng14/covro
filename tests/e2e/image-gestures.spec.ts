@@ -253,6 +253,8 @@ test('draft and historical thumbnails share gestures without sending or leaking 
   await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
   await page.reload();
   const sent = page.locator('.message-images .attachment-image-open');
+  await expect(sent).toHaveCount(0);
+  await page.locator('.message-images .image-disclosure').tap();
   await expect(sent).toBeVisible();
   await composer.fill('新的草稿');
   await picker.setInputFiles(file);

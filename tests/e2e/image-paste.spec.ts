@@ -111,6 +111,7 @@ for (const viewport of [
     await expect(page.locator('.message-images img')).toHaveJSProperty('naturalWidth', 520);
     await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
     await page.reload();
+    await page.locator('.message-images .image-disclosure').click();
     await expect(page.locator('.message-images img')).toHaveJSProperty('naturalWidth', 520);
     await page.screenshot({
       path: join(tmpdir(), `paste-images-${viewport.name}-sent.png`),

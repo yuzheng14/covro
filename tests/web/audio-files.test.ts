@@ -45,7 +45,7 @@ it('preserves literal local audio attachment paths and the user text, including 
   const html = renderToStaticMarkup(
     createElement(FilePreviewProvider, {
       threadId: 'thread',
-      children: createElement(UserMessage, { item }),
+      children: createElement(UserMessage, { item, turnId: 'turn' }),
     }),
   );
   expect(html).toContain('href="/api/threads/thread/audio?path=C%3A%5Cwork%5Ctake+%231%2520.WAV"');

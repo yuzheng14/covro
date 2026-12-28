@@ -33,7 +33,7 @@ test('long history stays complete across live updates, reconnect, reload, and ap
   expect(snapshot.ok()).toBe(true);
   expect((await snapshot.body()).length).toBeLessThan(128 * 1024);
   const details = page.getByRole('button', { name: '加载本轮完整内容' });
-  await expect(details).toHaveCount(1);
+  await expect(details).toHaveCount(0);
   updates.length = 0;
   await page
     .getByRole('textbox', { name: '任务内容', exact: true })
@@ -57,13 +57,12 @@ test('long history stays complete across live updates, reconnect, reload, and ap
   await expect(ending).toHaveCount(1);
   await expect(page.getByText('模拟任务已完成。', { exact: true })).toBeVisible();
   await expect(page.locator('.conversation-content')).not.toContainText('内容已截断');
-  const restored = page.waitForResponse((response) => response.url().includes('/history?cursor='));
-  await details.click();
-  expect((await (await restored).body()).length).toBeGreaterThan(2 * 1024 * 1024);
   await expect(details).toHaveCount(0);
+  const restored = page.waitForResponse((response) => response.url().includes('/items/'));
   await page.locator('details.activity-group').first().locator('summary').first().click();
   const command = page.locator('details.activity').first();
   await command.locator('summary').first().click();
+  expect((await (await restored).body()).length).toBeLessThan(16 * 1024);
   await expect(command.locator('.tool-output')).toContainText('完整工具输出的末尾。');
   await ending.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('long-history.png') });
@@ -151,5 +150,17 @@ for (const width of [1280, 390]) {
     await expect(turns.locator('.user-message img')).toHaveCount(2);
     await expect(page.locator('.turn-details')).toHaveCount(0);
     expect(history).toEqual([]);
+    await page.reload();
+    await expect(turns).toHaveCount(6);
+    const chips = turns.locator('.user-message .image-disclosure');
+    await expect(chips).toHaveCount(2);
+    const loaded = page.waitForResponse((response) => response.url().endsWith('?image=0'));
+    await chips.last().click();
+    const image = await (await loaded).json();
+    expect(Object.keys(image).sort()).toEqual(['id', 'images', 'type']);
+    expect(image.images).toHaveLength(1);
+    await expect(turns.last().locator('.user-message img')).toHaveJSProperty('naturalWidth', 960);
+    await expect(chips).toHaveCount(1);
+    await page.screenshot({ path: testInfo.outputPath('individual-image.png') });
   });
 }

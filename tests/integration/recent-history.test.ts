@@ -49,11 +49,10 @@ it('preserves controls, pending questions and stream offsets while deferring lar
   expect(preview.items[2]).toEqual(turn.items[2]);
   expect(preview.items[3]).toEqual(turn.items[3]);
   expect(preview.items[0]?.images).toBeUndefined();
-  expect(preview.items[1]?.output).toBeUndefined();
+  expect(preview.items[1]?.output).toBe('');
   expect(turn.items[0]?.images?.[0]).toHaveLength(300000);
-  expect(retainedPosition(preview.detailsCursor!, 'one', 'epoch')).toEqual({ retainedTurnId: '0' });
-  expect(retainedPosition(preview.detailsCursor!, 'other', 'epoch')).toBeUndefined();
-  expect(retainedPosition(preview.detailsCursor!, 'one', 'new')).toBeUndefined();
+  expect(preview.items[1]?.outputDeferred).toBe(true);
+  expect(preview.items[0]?.deferredImages).toBe(1);
   expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(RECENT_HISTORY_BYTES);
 });
 
@@ -67,47 +66,46 @@ it('uses retained positions across a second cut on a legacy fallback', () => {
   });
 });
 
-it('keeps a readable tail of a single oversized answer', () => {
-  const source = fixture(1, '大'.repeat(100000) + '结论');
+it('never cuts the newest prompt or reply to meet a soft byte target', () => {
+  const source = fixture(2, '正文'.repeat(50000) + '结论');
+  source.turns[1]!.items.unshift({ type: 'userMessage', id: 'u', text: '题目'.repeat(30000) });
   const result = recentHistory(source, 'epoch');
-  expect(result.turns[0]?.items[0]?.text).toMatch(/结论$/);
-  expect(result.turns[0]?.detailsCursor).toBeTruthy();
-  expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(RECENT_HISTORY_BYTES);
+  expect(result.turns).toEqual(source.turns.slice(-1));
+  expect(result.history?.olderCursor).toBeTruthy();
 });
 
-it('keeps pending images outside the live history budget and identifies image-only previews', () => {
-  const source = fixture(3, 'previous');
-  const item = {
-    id: 'photo',
-    type: 'userMessage',
-    clientId: 'send',
-    text: 'question',
-    images: ['a'.repeat(200000)],
-  };
-  source.pendingMessages = [
-    { id: 'send', createdAt: 1, kind: 'start', status: 'submitting', threadId: source.id, item },
-  ];
-  const live = recentHistory(source, 'epoch', 'live');
-  expect(live.turns).toEqual(source.turns);
-  delete source.pendingMessages;
-  source.turns.push({
-    id: '3',
-    threadId: source.id,
-    status: 'running',
-    items: [item, { id: 'cmd', type: 'commandExecution', status: 'completed', output: 'OK' }],
-  });
-  const compact = recentHistory(source, 'epoch', 'live');
-  expect(compact.history?.previousTurnId).toBe('2');
-  expect(compact.turns).toHaveLength(1);
-  expect(compact.turns[0]?.detailsImagesOnly).toBe(true);
-  expect(compact.turns[0]?.items[0]?.imageCount).toBe(1);
-  expect(compact.turns[0]?.items[1]?.output).toBe('OK');
-  expect(retainedPosition(compact.turns[0]!.detailsCursor!, source.id, 'epoch')).toEqual({
-    retainedTurnId: '3',
-  });
-  expect(Buffer.byteLength(JSON.stringify(recentHistory(source, 'epoch')))).toBeLessThan(
-    RECENT_HISTORY_BYTES,
+it('keeps six turns after removing heavy fields, including tiny image and patch bodies', () => {
+  const source = fixture(7, '正文');
+  const turn = source.turns.at(-1)!;
+  turn.diff = 'large'.repeat(50000);
+  turn.items.push(
+    { id: 'photo', type: 'userMessage', images: ['a', 'b'], text: '提问' },
+    { id: 'cmd', type: 'commandExecution', output: 'OK' },
+    { id: 'change', type: 'fileChange', changes: [{ path: 'a', kind: 'update', diff: 'patch' }] },
+    {
+      id: 'tool',
+      type: 'mcpToolCall',
+      details: {
+        tool: 'read',
+        server: 'fixture',
+        arguments: { secret: 'private' },
+        result: 'x'.repeat(500000),
+      },
+    },
   );
-  source.turns[3]!.diff = 'large'.repeat(50000);
-  expect(recentHistory(source, 'epoch', 'live').turns[0]?.detailsImagesOnly).toBeUndefined();
+  const compact = recentHistory(source, 'epoch', 'live');
+  expect(compact.turns).toHaveLength(6);
+  const latest = compact.turns.at(-1)!;
+  expect(latest.diffDeferred).toBe(true);
+  expect(latest.diff).toBeUndefined();
+  expect(latest.items[1]).toMatchObject({ imageCount: 2, deferredImages: 2, text: '提问' });
+  expect(latest.items[2]).toMatchObject({ outputDeferred: true, output: '' });
+  expect(latest.items[3]?.changePaths).toEqual(['a']);
+  expect(latest.items[3]?.changes).toBeUndefined();
+  expect(latest.items[4]).toMatchObject({
+    outputDeferred: true,
+    details: { tool: 'read', server: 'fixture' },
+  });
+  expect(JSON.stringify(compact)).not.toContain('private');
+  expect(Buffer.byteLength(JSON.stringify(compact))).toBeLessThan(RECENT_HISTORY_BYTES);
 });

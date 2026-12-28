@@ -55,6 +55,7 @@ async function geometry(activity: Locator) {
 }
 
 async function scrollInside(activity: Locator) {
+  await expect(activity.locator('.tool-output')).toBeVisible();
   await activity.evaluate((element) => {
     const scroll = element.closest('.conversation-scroll')!;
     scroll.scrollTop +=
@@ -76,11 +77,11 @@ async function expectCollapseAnchor(activity: Locator) {
   await expect
     .poll(async () => {
       const box = await geometry(activity);
-      return box.headerTop - box.scrollTop;
+      // Wait for the animation-frame adjustment in both directions.
+      return Math.abs(box.headerTop - box.scrollTop - 8);
     })
-    .toBeGreaterThanOrEqual(0);
+    .toBeLessThanOrEqual(8);
   const box = await geometry(activity);
-  expect(box.headerTop - box.scrollTop).toBeLessThanOrEqual(16);
   expect(box.headerBottom).toBeLessThan(box.scrollBottom);
   await expect(header(activity)).toBeFocused();
 }
@@ -200,13 +201,15 @@ for (const viewport of [
 
     await header(command).click();
     await expect(command).not.toHaveAttribute('open');
-    await expect(command.locator('.tool-output')).toContainText('stream-update-2');
+    await expect(command.locator('.tool-output')).toHaveCount(0);
     await expect(command).not.toHaveAttribute('open');
     await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
     await expect(command).not.toHaveAttribute('open');
     await expect(activities(page)).toHaveCount(4);
     await header(command).scrollIntoViewIfNeeded();
     await screenshot(page, `activity-stream-closed-${viewport.name}`);
+    await header(command).click();
+    await expect(command.locator('.tool-output')).toContainText('stream-update-2');
   });
 
   test(`${viewport.name} keeps the reading position when a long activity is expanded before more output arrives`, async ({
