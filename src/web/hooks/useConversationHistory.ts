@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ThreadView } from '../../shared/types';
 import { api, HttpError } from '../lib/api';
 import { HistoryWindow } from '../lib/thread-history';
@@ -8,14 +8,21 @@ import { readableError } from '../lib/utils';
 export function useConversationHistory(
   thread: ThreadView | undefined,
   selectedId: string | undefined,
-  options: { projectId: string; scope?: string; forbidden?: boolean; locatingNotice?: boolean },
+  options: {
+    historyVisit: (id: string) => HistoryWindow | undefined;
+    projectId: string;
+    scope?: string;
+    forbidden?: boolean;
+    locatingNotice?: boolean;
+  },
 ) {
-  const { projectId, scope, forbidden } = options;
+  const { projectId, scope, forbidden, historyVisit } = options;
   // A notification link must not reveal unverified pages while waiting for authorization.
   const locatingNotice = useRef(options.locatingNotice);
   locatingNotice.current = options.locatingNotice;
   const cache = useMemo(() => (scope ? new HistoryCache(scope) : undefined), [scope]);
   const windowRef = useRef<HistoryWindow | undefined>(undefined);
+  const visit = useRef<HistoryWindow | undefined>(undefined);
   const pending = useRef<AbortController | undefined>(undefined);
   const latestCached = useRef(false);
   const unverified = useRef(new Set<string>());
@@ -46,7 +53,8 @@ export function useConversationHistory(
     },
     [scope],
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
+    visit.current = undefined;
     pending.current?.abort();
     pending.current = undefined;
     windowRef.current = undefined;
@@ -70,15 +78,26 @@ export function useConversationHistory(
       pending.current?.abort();
     };
   }, [selectedId, projectId, cache, scope, forbidden, publish]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!thread || thread.id !== selectedId || forbidden) return;
+    const live = historyVisit(thread.id);
+    if (live !== visit.current) {
+      if (!latestCached.current || live?.chunks.length) {
+        pending.current?.abort();
+        pending.current = undefined;
+        windowRef.current = live?.fork();
+        unverified.current.clear();
+        latestCached.current = false;
+      }
+      visit.current = live;
+    }
     if (windowRef.current?.latest.id === thread.id)
       windowRef.current.update(thread, latestCached.current);
     else windowRef.current = new HistoryWindow(thread);
     latestCached.current = false;
     if (!windowRef.current.chunks.length) unverified.current.clear();
     publish(Boolean(pending.current));
-  }, [thread, selectedId, scope, forbidden, publish]);
+  }, [thread, selectedId, projectId, scope, forbidden, publish, historyVisit]);
   useEffect(() => {
     if (!thread || forbidden || thread.id !== selectedId) return;
     // Avoid a write for every streamed token; history remains usable when storage fails.
@@ -115,6 +134,9 @@ export function useConversationHistory(
         const page = await api.threadHistory(window.latest.id, cursor, signal);
         if (controller.signal.aborted || windowRef.current !== window) return;
         window.replace(cursor, page);
+        // A background update can move the boundary while a page is in flight.
+        // Each window accepts only a page contiguous with its own cursor.
+        visit.current?.replace(cursor, page);
         unverified.current.delete(cursor);
         for (const key of unverified.current) {
           if (!window.chunks.some((chunk) => chunk.cursor === key)) unverified.current.delete(key);
@@ -131,6 +153,7 @@ export function useConversationHistory(
         errorRef.current = readableError(problem);
         if (problem instanceof HttpError && [401, 403, 404].includes(problem.status)) {
           void cache?.remove(projectId, window.latest.id);
+          if (visit.current) visit.current.clearHistory();
           windowRef.current = undefined;
           setState({
             id: window.latest.id,

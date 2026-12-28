@@ -360,6 +360,7 @@ export function App() {
     workspace.threadReadFailure,
   ]);
   const history = useConversationHistory(thread, workspace.selectedId, {
+    historyVisit: workspace.historyVisit,
     projectId: workspace.projectId,
     scope: workspace.cacheScope,
     forbidden: historyForbidden,
