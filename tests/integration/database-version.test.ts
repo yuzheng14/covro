@@ -184,6 +184,7 @@ it('upgrades populated schema 16 without inventing task history or invalidating 
     deferred_until: null,
     final_result: null,
   });
+  expect(db.prepare('SELECT * FROM team_task_progress').all()).toEqual([]);
   expect(db.prepare('SELECT * FROM team_decisions').all()).toEqual([]);
   expect(db.prepare('SELECT * FROM team_results').get()).toMatchObject({ read_version: 1 });
   expect(db.prepare('SELECT * FROM team_result_revisions').get()).toMatchObject({ version: 1 });

@@ -339,6 +339,20 @@ export const teamTasks = sqliteTable(
   ],
 );
 
+// Only explicit progress updates, never a copy of a task, wait or result body.
+export const teamTaskProgress = sqliteTable(
+  'team_task_progress',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => teamTasks.id),
+    version: integer('version').notNull(),
+    recordedAt: integer('recorded_at').notNull(),
+    note: text('note').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.version] })],
+);
+
 export const teamDecisions = sqliteTable(
   'team_decisions',
   {

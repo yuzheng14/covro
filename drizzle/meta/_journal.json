@@ -141,6 +141,13 @@
       "when": 1798362461044,
       "tag": "0019_team_final_result",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798453533706,
+      "tag": "0020_team_task_progress",
+      "breakpoints": true
     }
   ]
 }

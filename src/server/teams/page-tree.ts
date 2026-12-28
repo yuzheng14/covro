@@ -17,6 +17,7 @@ interface Fact {
   kind: string | null;
   publicWait: number;
   next: number;
+  progress: number;
   pending: number;
   latestUser: number;
   history: number;
@@ -31,6 +32,7 @@ function facts(tx: AppTransaction, teamId: string) {
  t.deferred_until deferred, json_extract(t.waiting,'$.kind') kind,
  json_extract(t.waiting,'$.audience')='user' publicWait,
  length(trim(t.next_step, char(9,10,11,12,13,32,160,12288)))>0 AS "next",
+ EXISTS(SELECT 1 FROM team_task_progress p WHERE p.task_id=t.id) progress,
  t.decision_pending pending,
  CASE WHEN t.decision_pending THEN
  (SELECT json_extract(d.body,'$.audience')='user' FROM team_decisions d WHERE d.task_id=t.id ORDER BY version DESC LIMIT 1) END latestUser,
@@ -100,6 +102,7 @@ export interface Node {
   due: boolean;
   missingResult: boolean;
   delivered: boolean;
+  hasProgress: boolean;
   unread: boolean;
   question?: string;
   blocker?: string;
@@ -119,6 +122,7 @@ function node(row: Fact): Node {
     due: false,
     missingResult: false,
     delivered: false,
+    hasProgress: !!row.progress,
     unread: false,
     start: 0,
     end: 0,
@@ -265,6 +269,7 @@ function teamTree(
     for (const c of n.children) {
       add(n.counts, c.counts);
       n.closed &&= c.closed;
+      n.hasProgress ||= c.hasProgress;
       n.question ??= c.question;
       if (c.latest && (!n.latest || c.latest.rank > n.latest.rank)) n.latest = c.latest;
       if (

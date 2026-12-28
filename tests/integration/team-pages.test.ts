@@ -69,6 +69,29 @@ async function setup() {
   return { ...ctx, records, db, app, request, page, overview };
 }
 
+it('loads progress only for the requested subtree with scoped cursors and deterministic ties', async () => {
+  const { db, page, request, overview, records } = await setup();
+  db.exec(`INSERT INTO team_task_progress(task_id,version,recorded_at,note) VALUES
+  ('root',1,2,'25% draft'),('leaf',1,2,'50% preview'),('outside',1,3,'PRIVATE_NOTE'),('second',1,4,'unrelated')`);
+  const top = await overview();
+  expect(top.roots.items[0].hasProgress).toBe(true);
+  expect(JSON.stringify(top)).not.toMatch(/25% draft|50% preview|PRIVATE_NOTE|unrelated/);
+  const q = { kind: 'progress', rootTaskId: 'root', limit: 1 };
+  const first = await page(q);
+  expect(first).toMatchObject({
+    total: 2,
+    items: [{ taskId: 'leaf', note: '50% preview', version: 1, recordedAt: 2 }],
+  });
+  const next = { ...base, ...q, cursor: first.nextCursor };
+  expect(await page(next)).toMatchObject({
+    total: 2,
+    items: [{ taskId: 'root', note: '25% draft' }],
+  });
+  expect((await request({ ...next, rootTaskId: 'second' })).status).toBe(409);
+  expect((await request({ ...base, ...q, rootTaskId: 'outside' })).status).toBe(404);
+  expect(JSON.stringify(records)).not.toMatch(/25% draft|50% preview|PRIVATE_NOTE/);
+});
+
 it('summarizes unseen descendants and batches siblings with scoped, expiring cursors', async () => {
   const { page, overview, db, request, records } = await setup();
   const top = await overview();

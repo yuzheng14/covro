@@ -1,0 +1,91 @@
+/* Keep the summary during fetches and when a child supplied the newest entry. */
+.tv-overview .tb-task:has(> .tb-progress-log [data-repeats-summary]) .tb-note,
+.tb-next:has(+ .tb-progress-log [data-repeats-summary]) {
+  display: none;
+}
+.tb-progress-log > button:focus-visible {
+  outline-offset: -2px;
+}
+.tb-progress-log > button:hover {
+  background: var(--surface-muted);
+}
+.tb-progress-log > button {
+  padding-inline: 6px 10px;
+  gap: 7px;
+}
+.tb-progress-log > button[aria-expanded='true'] {
+  color: var(--accent);
+}
+.tb-progress-log > button[aria-expanded='true'] svg:first-child {
+  transform: none;
+}
+.tb-progress-log ol {
+  list-style: none;
+  margin: 6px 8px 12px 14px;
+  padding: 0;
+  min-width: 0;
+}
+.tb-progress-log li {
+  position: relative;
+  padding: 0 0 18px 20px;
+  overflow-wrap: anywhere;
+}
+.tb-progress-log li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset: 10px auto -10px 0;
+  border-inline-start: 1px solid var(--control-border);
+}
+.tb-progress-log li::after {
+  content: '';
+  position: absolute;
+  inset: 6px auto auto -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--control-border);
+}
+.tb-progress-log li:first-child::after {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.tb-progress-log li > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.tb-progress-log li:last-child {
+  padding-bottom: 0;
+}
+.tb-progress-log li .tb-next {
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.tb-progress-log li:first-child time {
+  color: var(--accent);
+  font-weight: 550;
+}
+@media (min-width: 761px) {
+  .tv-overview .tb-progress-log li {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 1fr);
+    gap: 6px 14px;
+  }
+  .tv-overview .tb-progress-log li > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .tv-overview .tb-progress-log li .tb-next {
+    margin: 0;
+  }
+}

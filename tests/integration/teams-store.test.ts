@@ -76,6 +76,33 @@ function release() {
   return { ...harness, teamId, taskId, assign, patch, publish };
 }
 
+it('records progress once per changed note, independent of results or waiting states', () => {
+  const { sqlite, store, run, records, patch } = release();
+  const first = { ...patch, nextStep: '25% draft' };
+  run(owner, first);
+  expect(run(owner, first).replayed).toBe(true);
+  const half = { ...patch, expectedVersion: 2, nextStep: '50% preview', requestKey: 'half' };
+  run(owner, half);
+  run(owner, { ...half, expectedVersion: 3, requestKey: 'unchanged' });
+  const current = store.read(user).teams[0]!.tasks[0]!;
+  run(owner, {
+    ...patch,
+    requestKey: 'blocked',
+    expectedVersion: current.version,
+    status: 'blocked',
+    nextStep: 'ask QA',
+    waiting: { kind: 'other', target: 'QA', reason: 'verify' },
+  });
+  expect(
+    sqlite.prepare('SELECT version,note FROM team_task_progress ORDER BY version').all(),
+  ).toEqual([
+    { version: 2, note: '25% draft' },
+    { version: 3, note: '50% preview' },
+  ]);
+  expect(store.status().unreadCount).toBe(0);
+  expect(JSON.stringify(records)).not.toMatch(/25% draft|50% preview|ask QA/);
+});
+
 it('defaults off, gates reads and retries when disabled, and preserves data across restart', () => {
   const { store, run, filename } = setup();
   expect(store.read(user)).toEqual({
