@@ -375,3 +375,81 @@ test('server temporary image outputs outside the project support inline and link
     );
   }
 });
+
+test('trackpad zoom stays on the pointer and ordinary scrolling pans only the preview', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await send(page);
+  const open = page.getByRole('button', { name: '预览图片：项目进度图', exact: true });
+  await open.click();
+  const viewer = dialog(page);
+  const viewport = viewer.locator('.image-preview-viewport');
+  await expect(viewport).toHaveAttribute('data-loaded', /.*/);
+  const zoom = viewer.locator('output');
+  const outside = viewer.locator('.image-preview-toolbar');
+  const bounds = (await viewport.boundingBox())!;
+  const x = Math.round(bounds.x + bounds.width * 0.4);
+  const y = Math.round(bounds.y + bounds.height * 0.44);
+  const relativePoint = () =>
+    viewer.locator('img').evaluate(
+      (el, point) => {
+        const rect = el.getBoundingClientRect();
+        return [(point.x - rect.x) / rect.width, (point.y - rect.y) / rect.height];
+      },
+      { x, y },
+    );
+  const initial = await relativePoint();
+  const pinch = (deltaY: number, target = viewport) =>
+    target.evaluate(
+      (el, p) =>
+        el.dispatchEvent(
+          new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, ...p }),
+        ),
+      { clientX: x, clientY: y, deltaY },
+    );
+  const background = page.locator('.conversation-scroll');
+  const top = await background.evaluate((node) => node.scrollTop);
+  await page.screenshot({ path: info.outputPath('preview-fit.png') });
+  expect(await pinch(-100 * Math.log(2))).toBe(false);
+  await expect(zoom).toHaveText('200%');
+  const after = await relativePoint();
+  for (const i of [0, 1]) expect(after[i]).toBeCloseTo(initial[i]!, 2);
+  await page.mouse.move(x, y);
+  const scroll = () => viewport.evaluate((node) => ({ x: node.scrollLeft, y: node.scrollTop }));
+  const beforePan = await scroll();
+  await page.mouse.wheel(90, 56);
+  await expect.poll(scroll).toEqual({ x: beforePan.x + 90, y: beforePan.y + 56 });
+  await expect(zoom).toHaveText('200%');
+  await page.screenshot({ path: info.outputPath('preview-pan.png') });
+  expect(await pinch(-600)).toBe(false);
+  await expect(zoom).toHaveText('400%');
+  expect(await pinch(600)).toBe(false);
+  await expect(zoom).toHaveText('50%');
+  expect(await pinch(-100, outside)).toBe(true);
+  await expect(zoom).toHaveText('50%');
+  expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
+  await expect(background).toHaveJSProperty('scrollTop', top);
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  expect(await pinch(-100, background)).toBe(true);
+});
+
+test('WebKit cumulative scale is not compounded or applied twice with wheel events', async ({
+  page,
+}) => {
+  await send(page);
+  await page.getByRole('button', { name: '预览图片：项目进度图', exact: true }).click();
+  const viewport = dialog(page).locator('.image-preview-viewport');
+  await expect(viewport).toHaveAttribute('data-loaded', /.*/);
+  await viewport.evaluate((node) => {
+    const gesture = (type: string, scale: number) =>
+      node.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { scale }));
+    gesture('gesturestart', 1);
+    gesture('gesturechange', 1.5);
+    gesture('gesturechange', 2);
+    node.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, cancelable: true, deltaY: -100 }));
+    gesture('gestureend', 2);
+  });
+  await expect(dialog(page).locator('output')).toHaveText('200%');
+});
