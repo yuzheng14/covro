@@ -60,13 +60,24 @@ export class HistoryWindow {
   readonly chunks: HistoryChunk[] = [];
   private retained?: { turns: TurnView[]; cursor: string | null };
   constructor(public latest: ThreadView) {}
+  // The active reader can also display unverified disk pages. Never let those
+  // mutate the verified history owned by the live subscription.
+  fork() {
+    const copy = new HistoryWindow(this.latest);
+    copy.chunks.push(...this.chunks);
+    copy.retained = this.retained;
+    return copy;
+  }
+  clearHistory() {
+    this.chunks.length = 0;
+    this.retained = undefined;
+  }
   update(latest: ThreadView, previousCached = false) {
     const previous = this.latest;
     const same = previous.id === latest.id && previous.projectId === latest.projectId;
     this.latest = same && !previousCached ? restoreImages(previous, latest) : latest;
     if (!same || !latest.history?.olderCursor) {
-      this.chunks.length = 0;
-      this.retained = undefined;
+      this.clearHistory();
       return;
     }
     // Revalidate opened offline pages only when the server confirms their boundary.

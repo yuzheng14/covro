@@ -1945,6 +1945,7 @@ export function useWorkspace() {
         .map((e) => bubble(e, posting.has(e.id))),
     [outboxRevision, projectId, busy],
   );
+  const historyVisit = useCallback((id: string) => streamRef.current?.cache.get(id)?.visit, []);
   const visibleThread = useMemo(() => {
     if (!thread) return;
     const replacements = new Set<string>();
@@ -2172,6 +2173,7 @@ export function useWorkspace() {
     threads: projectThreads[projectId]?.data ?? [],
     nextCursor: projectThreads[projectId]?.nextCursor ?? null,
     thread: visibleThread,
+    historyVisit,
     selectedId,
     threadReadFailure,
     selectThread: (id: string, owningProjectId?: string) => {

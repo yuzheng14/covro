@@ -1,3 +1,4 @@
+import { HistoryWindow } from './thread-history';
 import { endSession } from './login-session';
 import { t } from '../i18n';
 import { api, HttpError, workspaceReadTimeout } from './api';
@@ -26,7 +27,22 @@ export interface Projection {
 
 /** The cache owns both projection and cursor; cursors are deliberately never written to storage. */
 export class ProjectionCache {
-  private readonly threads = new Map<string, Projection>();
+  private readonly threads = new Map<string, Projection & { visit: HistoryWindow }>();
+
+  // Advance the reading window even when the tab is displaying another thread.
+  // The wire data must stay separate: patch offsets refer to the compact suffix.
+  private store(data: ThreadView, cursor: Cursor) {
+    const previous = this.threads.get(data.id);
+    const visit =
+      previous?.cursor.serverEpoch === cursor.serverEpoch &&
+      previous.data.projectId === data.projectId &&
+      Boolean(previous.data.archived) === Boolean(data.archived)
+        ? previous.visit
+        : new HistoryWindow(data);
+    if (visit.latest !== data) visit.update(data);
+    this.threads.set(data.id, { data, cursor, visit });
+  }
+
   private readonly summaryCursors = new Map<string, Cursor>();
   private runtimeCursor: Cursor | undefined;
   private projectsCursor: Cursor | undefined;
@@ -70,7 +86,7 @@ export class ProjectionCache {
         previous.cursor.seq > message.cursor.seq
       )
         return false;
-      this.threads.set(message.threadId, { data: message.data, cursor: message.cursor });
+      this.store(message.data, message.cursor);
       return true;
     }
     if (message.kind === 'projects') {
@@ -108,13 +124,12 @@ export class ProjectionCache {
         throw new Error('Missing thread event');
       if (message.kind === 'thread' && !ownsThread(message.payload as ThreadView, message.threadId))
         throw new Error('Mismatched thread event');
-      this.threads.set(message.threadId, {
-        data:
-          message.kind === 'threadPatch'
-            ? applyThreadPatch(previous.data, message.payload as ThreadPatch)
-            : (message.payload as ThreadView),
-        cursor: message.cursor,
-      });
+      this.store(
+        message.kind === 'threadPatch'
+          ? applyThreadPatch(previous.data, message.payload as ThreadPatch)
+          : (message.payload as ThreadView),
+        message.cursor,
+      );
       return true;
     }
     if (

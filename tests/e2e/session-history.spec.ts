@@ -880,3 +880,30 @@ test('keeps tall tables readable during fast scrolling in both directions withou
   await page.screenshot({ path: testInfo.outputPath('table-fast-scroll.png') });
   await expect(table).toHaveCSS('mask-image', 'none');
 });
+
+test('switching back keeps verified pages and every turn received off screen', async ({
+  page,
+}, testInfo) => {
+  const live = await mockHistory(page);
+  const reads: string[] = [];
+  await page.route('**/api/threads/*/history?*', (route) => {
+    reads.push(new URL(route.request().url()).searchParams.get('cursor')!);
+    return route.fulfill({ json: historyPage(12, 24, null) });
+  });
+  await page.locator('.history-pagination button').click();
+  await expect(page.locator('.turn')).toHaveCount(24);
+  await page.locator('[data-turn-id="history-one-16"]').scrollIntoViewIfNeeded();
+  await expect(page.locator('.back-to-bottom')).toBeVisible();
+  await page.locator('[data-thread-id="history-two"]').click();
+  await expect(page.locator('[data-turn-id="history-two-35"]')).toBeVisible();
+  for (let i = 1; i <= 14; i++) live.update(historyPage(24 + i, 36 + i, String(24 + i)));
+  await page.locator('[data-thread-id="history-one"]').click();
+  await expect(page.locator('[data-turn-id="history-one-49"]')).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath('history-return.png') });
+  await expect(page.locator('[data-turn-id="history-one-16"]')).toBeInViewport();
+  await expect(page.locator('.turn')).toHaveCount(38);
+  expect(reads).toEqual(['24']);
+  await page.locator('.back-to-bottom').click();
+  await expect(page.locator('[data-turn-id="history-one-49"]')).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('history-latest.png') });
+});
