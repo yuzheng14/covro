@@ -1,3 +1,5 @@
+import { NativeAgentRows } from './NativeAgentRows';
+import type { NativeAgentProgress } from '../../shared/native-agent-progress';
 import { reviewSummary } from '../lib/auto-review-labels';
 import { t } from '../i18n';
 import type { ReactNode } from 'react';
@@ -8,6 +10,12 @@ import { Icon } from './Icon';
 import './activity-group.css';
 
 export const activityLabels: Record<string, string> = {
+  get collabAgentToolCall() {
+    return t('conversation:agent_call');
+  },
+  get subAgentActivity() {
+    return t('conversation:agent_event');
+  },
   get commandExecution() {
     return t('common:run_command');
   },
@@ -40,7 +48,18 @@ export const activityLabels: Record<string, string> = {
   },
 };
 
-export function ActivityGroup({ items, children }: { items: ItemView[]; children: ReactNode }) {
+export function ActivityGroup({
+  items,
+  agents,
+  children,
+}: {
+  items: ItemView[];
+  agents?: NativeAgentProgress[];
+  children: ReactNode;
+}) {
+  const nativeOnly =
+    agents &&
+    items.every((item) => item.type === 'collabAgentToolCall' || item.type === 'subAgentActivity');
   const status = summarizeActivities(items);
   const active = status.running
     ? items.findLast((item) => {
@@ -75,7 +94,7 @@ export function ActivityGroup({ items, children }: { items: ItemView[]; children
       label: t('common:result_unconfirmed'),
       className: 'activity-group-attention',
     },
-    { count: status.completed, label: t('common:completed'), className: '' },
+    { count: agents ? 0 : status.completed, label: t('common:completed'), className: '' },
   ].filter(({ count }) => count > 0);
   const stateLabel = states
     .map(({ label, count }) => t('conversation:activityState', { status: label, count }))
@@ -106,7 +125,11 @@ export function ActivityGroup({ items, children }: { items: ItemView[]; children
           )}
           <Icon
             name={
-              status.running ? 'refresh' : status.completed === status.total ? 'check' : 'terminal'
+              status.running
+                ? 'refresh'
+                : !agents && status.completed === status.total
+                  ? 'check'
+                  : 'terminal'
             }
             size={16}
           />
@@ -133,7 +156,20 @@ export function ActivityGroup({ items, children }: { items: ItemView[]; children
         </>
       }
     >
-      <div className="activity-group-items">{children}</div>
+      <div className="activity-group-items">
+        {agents && <NativeAgentRows agents={agents} />}
+        {nativeOnly ? (
+          <CollapsibleActivity
+            className="activity"
+            label={t('common:technical_details')}
+            summary={<span className="activity-description">{t('common:technical_details')}</span>}
+          >
+            {() => <div className="activity-group-items">{children}</div>}
+          </CollapsibleActivity>
+        ) : (
+          children
+        )}
+      </div>
     </CollapsibleActivity>
   );
 }

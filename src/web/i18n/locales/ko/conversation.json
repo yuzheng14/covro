@@ -1,4 +1,11 @@
 {
+  "native_agents": "하위 에이전트",
+  "agent_started": "시작됨",
+  "agent_pending": "초기화 중",
+  "agent_closed": "닫힘",
+  "agent_not_found": "찾을 수 없음",
+  "agent_call": "하위 에이전트 호출",
+  "agent_event": "하위 에이전트 이벤트",
   "agent_message_from": "다른 에이전트가 보냄",
   "agent_message_to": "다른 에이전트에게 보냄",
   "agent_message_target_title_unavailable": "세션 · {{v0}}",

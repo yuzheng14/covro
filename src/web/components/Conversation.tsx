@@ -39,7 +39,7 @@ import { CollapsibleActivity } from './CollapsibleActivity';
 import { CommandOutputCopyButton } from './CommandOutputCopyButton';
 import { ActivityGroup, activityLabels } from './ActivityGroup';
 import { formatTurnDuration } from '../lib/turn-timing';
-import { activityTarget, activityFailed, groupConversationItems } from '../lib/activity-groups';
+import { activityTarget, activityFailed, groupTurnItems } from '../lib/activity-groups';
 import { readingPosition, readingTarget, type ReadingPosition } from '../lib/reading-position';
 import { ContextCompaction } from './ContextCompaction';
 import { TurnCompletion } from './TurnCompletion';
@@ -909,7 +909,7 @@ function ConversationContent({
                     !isCapacityTurnError(turn) && (
                       <CodexReconnectNotice turn={turn} offline={offline} />
                     )}
-                  {groupConversationItems(turn.items).map((group) =>
+                  {groupTurnItems(turn).map((group) =>
                     group.kind === 'message' ? (
                       <Item
                         key={group.key}
@@ -936,7 +936,7 @@ function ConversationContent({
                         ]}
                       />
                     ) : (
-                      <ActivityGroup key={group.key} items={group.items}>
+                      <ActivityGroup key={group.key} items={group.items} agents={group.agents}>
                         {group.items.map((item) => (
                           <Item
                             key={item.id}

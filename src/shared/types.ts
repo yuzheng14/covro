@@ -255,6 +255,8 @@ export interface TurnErrorMetadata {
   errorDetails?: string;
 }
 export interface TurnView extends TurnErrorMetadata {
+  /** Latest verified child outcomes, derived before individual tool details are deferred. */
+  nativeAgents?: import('./native-agent-progress.js').NativeAgentProgress[];
   diffDeferred?: boolean;
   rootTurnId?: string;
   /** Original turn for a gateway capacity continuation; execution IDs remain native. */

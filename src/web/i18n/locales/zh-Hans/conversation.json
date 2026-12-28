@@ -1,4 +1,11 @@
 {
+  "native_agents": "子代理",
+  "agent_started": "已启动",
+  "agent_pending": "初始化中",
+  "agent_closed": "已关闭",
+  "agent_not_found": "未找到",
+  "agent_call": "子代理调用",
+  "agent_event": "子代理事件",
   "agent_message_from": "来自其他 Agent",
   "agent_message_to": "发给其他 Agent",
   "agent_message_target_title_unavailable": "会话 · {{v0}}",

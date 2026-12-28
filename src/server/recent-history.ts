@@ -1,4 +1,5 @@
 import { historyCursor, INITIAL_HISTORY_TURNS, retainedPosition } from '../codex/history-cursor.js';
+import { nativeAgentProgress, type NativeAgentProgress } from '../shared/native-agent-progress.js';
 import type { ItemView, ThreadView, TurnView } from '../shared/types.js';
 
 // At 16 KiB/s this leaves roughly two seconds of the ten-second read deadline
@@ -45,9 +46,24 @@ function readingItem(item: ItemView): ItemView {
   return item;
 }
 
+// A successful wait can report a failed agent. Keep the latest observation
+// and a short summary only, leaving full tool arguments and output on demand.
+function agentSummary(agent: NativeAgentProgress): NativeAgentProgress {
+  const preview = (text: string) =>
+    text.length <= 256 ? text : text.slice(0, 256).replace(/[\uD800-\uDBFF]$/, '') + '…';
+  return {
+    ...agent,
+    itemIds: agent.itemIds.slice(-1),
+    ...(agent.error && { error: preview(agent.error) }),
+    ...(agent.result && { result: preview(agent.result) }),
+  };
+}
+
 export function readingTurn(turn: TurnView): TurnView {
+  const agents = turn.nativeAgents ?? nativeAgentProgress(turn).map(agentSummary);
   return {
     ...turn,
+    ...(agents.length && { nativeAgents: agents }),
     ...(turn.diff !== undefined ? { diff: undefined, diffDeferred: true } : {}),
     items: turn.items.map(readingItem),
   };
