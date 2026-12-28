@@ -1,5 +1,8 @@
-import { CircleHelp, MoveDownLeft, MoveUpRight, TriangleAlert } from 'lucide-react';
+import { ArrowUpRight, CircleHelp, MoveDownLeft, MoveUpRight, TriangleAlert } from 'lucide-react';
 import { sessionMessagePeerId } from '../../shared/session-message';
+import { scopeKey } from '../../shared/workspace-scope';
+import type { AgentPeer } from '../hooks/useAgentMessagePeers';
+import { notificationURL } from '../lib/notification-navigation';
 import { useCopyText } from '../hooks/useCopyText';
 import { t } from '../i18n';
 import type { SubmittedItem } from '../lib/pending-user-messages';
@@ -35,10 +38,10 @@ function MessageDetails({ peer, text }: { peer: string; text: string }) {
 
 export function AgentSessionMessage({
   item,
-  peerTitle,
+  session,
 }: {
   item: SubmittedItem;
-  peerTitle?: string;
+  session?: AgentPeer;
 }) {
   const message = item.sessionMessage!;
   const incoming = message.direction === 'incoming';
@@ -48,7 +51,7 @@ export function AgentSessionMessage({
   );
   const peer = sessionMessagePeerId(message);
   // Untitled sessions can expose a whole opening prompt as their title.
-  const firstLine = peerTitle
+  const firstLine = session?.title
     ?.trim()
     .split(/[\r\n\u2028\u2029]/u, 1)[0]
     ?.trim();
@@ -58,7 +61,10 @@ export function AgentSessionMessage({
   const label = `${directionLabel} · ${name}`;
   const status = t(`conversation:agent_message_${message.status}`);
   const text = item.text ?? '';
-  const preview = excerpt(text.trim().replace(/\s+/gu, ' '));
+  const preview = incoming ? excerpt(text.trim().replace(/\s+/gu, ' ')) : '';
+  const canOpen =
+    session && !session.archived && (session.projectId === null || !!session.projectId);
+  const openLabel = [t('errors:recovery_open_thread'), name].join(' · ');
 
   return (
     <article
@@ -69,7 +75,7 @@ export function AgentSessionMessage({
     >
       <CollapsibleActivity
         className="session-message-card"
-        label={` ${label} · ${status} · ${preview}`}
+        label={` ${label} · ${status}${preview ? ' · ' + preview : ''}`}
         summary={
           <>
             <Direction
@@ -80,7 +86,7 @@ export function AgentSessionMessage({
             />
             <span className="session-message-line">
               <strong>{name}</strong>
-              <span className="session-message-preview">{preview}</span>
+              {preview && <span className="session-message-preview">{preview}</span>}
               <span className="session-message-status">
                 {message.status === 'failed' && <TriangleAlert size={14} aria-hidden />}
                 {message.status === 'unknown' && <CircleHelp size={14} aria-hidden />}
@@ -92,6 +98,16 @@ export function AgentSessionMessage({
       >
         {() => <MessageDetails peer={peer} text={text} />}
       </CollapsibleActivity>
+      {canOpen && (
+        <a
+          className="session-message-open"
+          href={notificationURL({ threadId: peer, projectId: scopeKey(session.projectId) })}
+          aria-label={openLabel}
+          title={openLabel}
+        >
+          <ArrowUpRight size={16} aria-hidden />
+        </a>
+      )}
     </article>
   );
 }

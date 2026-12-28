@@ -2000,17 +2000,33 @@ svg {
 }
 .session-message {
   container-type: inline-size;
-  margin-bottom: 10px;
+  margin-bottom: 4px;
+  align-items: start;
+  gap: 0;
   --message-ink: var(--accent);
-  --activity-surface: light-dark(#eff7f3, #22352f);
+  --peer-action: 36px;
+}
+.activity-group-items > .session-message {
+  margin-bottom: 0;
 }
 .session-message[data-direction='outgoing'] {
-  justify-content: flex-end;
   --message-ink: light-dark(#486194, #adbef7);
-  --activity-surface: light-dark(#f1f4fb, #282f43);
+}
+.session-message-open {
+  display: grid;
+  place-items: center;
+  width: var(--peer-action);
+  height: var(--peer-action);
+  flex: none;
+  color: var(--message-ink);
+  border-radius: 8px;
+}
+.session-message-open:hover {
+  background: var(--surface-muted);
 }
 .session-message-card {
-  width: 76%;
+  min-width: 0;
+  flex: 1;
   background: var(--activity-surface);
   border-radius: 9px;
   color: var(--text-secondary);
@@ -2064,7 +2080,9 @@ svg {
   margin-left: auto;
   white-space: nowrap;
 }
-.session-message[data-status='delivered'] details:not([open]) .session-message-status,
+.session-message[data-direction='incoming'][data-status='delivered']
+  details:not([open])
+  .session-message-status,
 .session-message-card[open] .session-message-preview {
   display: none;
 }
@@ -2098,8 +2116,9 @@ svg {
   color: var(--text);
 }
 @container (max-width: 540px) {
-  .session-message-card {
-    width: 88%;
+  .session-message-card,
+  .session-message-open {
+    --peer-action: 44px;
   }
   .session-message-card > summary {
     min-height: 44px;
@@ -2113,6 +2132,10 @@ svg {
   }
   .session-message-line strong {
     max-width: none;
+  }
+  .session-message-line:not(:has(.session-message-preview)) .session-message-status {
+    grid-column: 1/-1;
+    margin-left: 0;
   }
   .session-message-preview {
     grid-row: 2;

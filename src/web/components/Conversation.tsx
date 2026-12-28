@@ -19,11 +19,16 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
-import type { AsyncQuestionReply, ItemView, ThreadView, TurnView } from '../../shared/types';
+import type {
+  AsyncQuestionReply,
+  ItemView,
+  ThreadSummary,
+  ThreadView,
+  TurnView,
+} from '../../shared/types';
 import { AsyncQuestionCard, type AsyncQuestionControls } from './AsyncQuestionCard';
 import { asyncQuestionId } from '../../shared/async-questions';
 import {
@@ -53,7 +58,7 @@ import { AgentSessionMessage } from './AgentSessionMessage';
 import { StickyPrompt } from './StickyPrompt';
 import { FilePath } from './FilePath';
 import { useDiffPreview } from './FilePreviewProvider';
-import { useAgentMessageTitles } from '../hooks/useAgentMessageTitles';
+import { useAgentMessagePeers, type AgentPeer } from '../hooks/useAgentMessagePeers';
 
 // Toggling the jump button during a scroll must not parse every previous reply again.
 const ReplyText = memo(TextContent);
@@ -295,7 +300,7 @@ function Item({
   turnId,
   questionControls,
   replies,
-  agentMessageTitle,
+  agentMessagePeer,
   streaming = false,
 }: {
   item: SubmittedItem;
@@ -303,14 +308,14 @@ function Item({
   turnId: string;
   questionControls?: AsyncQuestionControls;
   replies?: AsyncQuestionReply[];
-  agentMessageTitle?: string;
+  agentMessagePeer?: AgentPeer;
   streaming?: boolean;
 }) {
   if (item.type === 'contextCompaction') {
     return item.status === 'inProgress' ? null : <ContextCompaction item={item} />;
   }
   if (item.agentNotification) return <AgentNotificationCard notice={item.agentNotification} />;
-  if (item.sessionMessage) return <AgentSessionMessage item={item} peerTitle={agentMessageTitle} />;
+  if (item.sessionMessage) return <AgentSessionMessage item={item} session={agentMessagePeer} />;
   if (item.type === 'userMessage')
     return <UserMessage turnId={turnId} item={item} status={item.submissionStatus} />;
   if (item.type === 'autoApprovalReview' && item.autoReview) {
@@ -434,7 +439,7 @@ function TurnErrorNotice({ turn, offline }: { turn: TurnView; offline: boolean }
 }
 
 interface ConversationProps {
-  knownPeers?: Pick<ThreadView, 'id' | 'title'>[];
+  knownPeers?: ThreadSummary[];
   thread?: ThreadView;
   locatedQuestion?: QuestionLocation;
   offline: boolean;
@@ -534,13 +539,7 @@ function ConversationContent({
       ? located
       : undefined;
   const displayTurns = detached ? [detached, ...turns] : turns;
-  const fetchedTitles = useAgentMessageTitles(displayTurns, offline);
-  const agentMessageTitles = useMemo(() => {
-    // A rename in the live sidebar supersedes a previously fetched title.
-    const titles = new Map(fetchedTitles);
-    for (const peer of knownPeers ?? []) if (peer.title?.trim()) titles.set(peer.id, peer.title);
-    return titles;
-  }, [fetchedTitles, knownPeers]);
+  const agentMessagePeers = useAgentMessagePeers(displayTurns, offline, knownPeers);
   const turnOffset = Math.max(
     0,
     (thread?.pendingQuestions?.turnCount ?? turns.length) - turns.length,
@@ -601,7 +600,7 @@ function ConversationContent({
         );
     }
   }, []);
-  useLayoutEffect(maintainPosition, [maintainPosition, thread, locale, agentMessageTitles]);
+  useLayoutEffect(maintainPosition, [maintainPosition, thread, locale, agentMessagePeers]);
   useEffect(() => {
     const box = containerRef.current;
     if (!box) return;
@@ -914,13 +913,6 @@ function ConversationContent({
                       <Item
                         key={group.key}
                         item={group.item}
-                        agentMessageTitle={
-                          group.item.sessionMessage
-                            ? agentMessageTitles.get(
-                                sessionMessagePeerId(group.item.sessionMessage),
-                              )
-                            : undefined
-                        }
                         threadId={turn.threadId}
                         turnId={turn.id}
                         streaming={isActive(turn.status)}
@@ -941,6 +933,11 @@ function ConversationContent({
                           <Item
                             key={item.id}
                             item={item}
+                            agentMessagePeer={
+                              item.sessionMessage
+                                ? agentMessagePeers.get(sessionMessagePeerId(item.sessionMessage))
+                                : undefined
+                            }
                             threadId={turn.threadId}
                             turnId={turn.id}
                             streaming={isActive(turn.status)}
