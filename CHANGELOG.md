@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.34.0](https://github.com/yuzheng14/covro/compare/v0.33.0...v0.34.0) (2026-12-28)
+
+
+### Features
+
+* **conversation:** isolate recoverable message requests from operation metadata ([#705](https://github.com/yuzheng14/covro/pull/705)) ([81210dc](https://github.com/yuzheng14/covro/commit/81210dcfd75ab2905482e33ec6b69ff70a76519f)), refs [#701](https://github.com/yuzheng14/covro/issues/701)
+* **conversation:** recover failed sends inline without blocking the next message ([#715](https://github.com/yuzheng14/covro/pull/715)) ([3642413](https://github.com/yuzheng14/covro/commit/36424135574725a33760815c6c14ce2bfa69d2ce)), refs [#701](https://github.com/yuzheng14/covro/issues/701)
+* **preview:** open draft and message images in the shared viewer ([#714](https://github.com/yuzheng14/covro/pull/714)) ([342a192](https://github.com/yuzheng14/covro/commit/342a192d446a893c664016c329cec781aa6f8f04)), refs [#646](https://github.com/yuzheng14/covro/issues/646)
+* **preview:** support pinch, pan and double tap in the image viewer ([#708](https://github.com/yuzheng14/covro/pull/708)) ([7e05a56](https://github.com/yuzheng14/covro/commit/7e05a561a38a02a721f9fdda35a7afdba69d7f21)), refs [#646](https://github.com/yuzheng14/covro/issues/646)
+* **teams:** batch prerequisite notices with bounded automatic reviews ([#716](https://github.com/yuzheng14/covro/pull/716)) ([0314c0b](https://github.com/yuzheng14/covro/commit/0314c0b6beb12da0f6f89659798c186b8362fea7)), refs [#703](https://github.com/yuzheng14/covro/issues/703)
+* **teams:** control automatic reviews and inspect recent activity ([#717](https://github.com/yuzheng14/covro/pull/717)) ([089939b](https://github.com/yuzheng14/covro/commit/089939b76b8d55f964fcec197579a204a951a472)), refs [#703](https://github.com/yuzheng14/covro/issues/703)
+
+
+### Bug Fixes
+
+* **conversation:** fit image bubbles to their thumbnails ([#762](https://github.com/yuzheng14/covro/pull/762)) ([ee7b503](https://github.com/yuzheng14/covro/commit/ee7b503105a89fca2bec47d0895cbd3aebd4a3ad)), refs [#730](https://github.com/yuzheng14/covro/issues/730)
+* **conversation:** refresh rejected turns and confirm a changed retry target ([#718](https://github.com/yuzheng14/covro/pull/718)) ([af441cf](https://github.com/yuzheng14/covro/commit/af441cf04864e1b3070eb90ecc8d7c98656be7d4)), refs [#701](https://github.com/yuzheng14/covro/issues/701)
+* **conversation:** reopen rejected answers on the original question ([#721](https://github.com/yuzheng14/covro/pull/721)) ([97005a3](https://github.com/yuzheng14/covro/commit/97005a3a5385f15143014957a228cb92cc14708c)), refs [#701](https://github.com/yuzheng14/covro/issues/701)
+* **history:** keep replies readable and fetch media and tool details on demand ([#759](https://github.com/yuzheng14/covro/pull/759)) ([54b92eb](https://github.com/yuzheng14/covro/commit/54b92eb2801c33edf463bb59f1feb5dcc7d3c503)), refs [#730](https://github.com/yuzheng14/covro/issues/730)
+* **history:** keep verified pages across live session switches ([#758](https://github.com/yuzheng14/covro/pull/758)) ([0c7793b](https://github.com/yuzheng14/covro/commit/0c7793b24d0b9b28c9b7db6b7c72d8880acd64c1)), refs [#730](https://github.com/yuzheng14/covro/issues/730)
+* **history:** keep visible turns and previews when sending images ([#739](https://github.com/yuzheng14/covro/pull/739)) ([d3efb03](https://github.com/yuzheng14/covro/commit/d3efb0322fae6833cea3190795a0ccc8b6a290c8)), refs [#730](https://github.com/yuzheng14/covro/issues/730)
+* **markdown:** render CJK labels in inline and display math ([#733](https://github.com/yuzheng14/covro/pull/733)) ([ebb21d6](https://github.com/yuzheng14/covro/commit/ebb21d6135118832c82f7953cf84adfc89fa660c)), refs [#726](https://github.com/yuzheng14/covro/issues/726)
+* **markdown:** render Unicode micro units in formula text ([#756](https://github.com/yuzheng14/covro/pull/756)) ([5d42ab4](https://github.com/yuzheng14/covro/commit/5d42ab46661dc3d966db051e9c9371e40b59128a)), refs [#577](https://github.com/yuzheng14/covro/issues/577)
+* **preview:** keep close controls and return focus consistent ([#737](https://github.com/yuzheng14/covro/pull/737)) ([aac0ba0](https://github.com/yuzheng14/covro/commit/aac0ba0f4781305f69b7390a0707cd211ff2cdd2)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+* **preview:** support trackpad pinch zoom around the pointer ([#760](https://github.com/yuzheng14/covro/pull/760)) ([0aa1b42](https://github.com/yuzheng14/covro/commit/0aa1b4243604e731b815a146ead77f4deb26583e)), refs [#646](https://github.com/yuzheng14/covro/issues/646)
+* **teams:** restrict both briefing reads to user-visible records ([#711](https://github.com/yuzheng14/covro/pull/711)) ([a07d9d7](https://github.com/yuzheng14/covro/commit/a07d9d7473252cdeec7b4457111cfe7585e01de0)), refs [#698](https://github.com/yuzheng14/covro/issues/698)
+* **web:** reduce repaint work when scrolling long replies ([#757](https://github.com/yuzheng14/covro/pull/757)) ([2a4f119](https://github.com/yuzheng14/covro/commit/2a4f119f7081a25f7dd35d301267d64027deabee)), refs [#730](https://github.com/yuzheng14/covro/issues/730)
+
+
+### Performance Improvements
+
+* **history:** bound initial snapshots and restore oversized turns on demand ([#734](https://github.com/yuzheng14/covro/pull/734)) ([6d84fe8](https://github.com/yuzheng14/covro/commit/6d84fe874de289b7591f4d1197b11fde753f8802)), refs [#730](https://github.com/yuzheng14/covro/issues/730)
+* **mcp:** page authorized Teams tasks and inbox entries in SQLite ([#710](https://github.com/yuzheng14/covro/pull/710)) ([91bae3e](https://github.com/yuzheng14/covro/commit/91bae3e7eac3f054b2c3027764ba0010e331e056)), refs [#698](https://github.com/yuzheng14/covro/issues/698)
+* **teams:** batch sibling reads and retain failed page cursors ([#713](https://github.com/yuzheng14/covro/pull/713)) ([968da63](https://github.com/yuzheng14/covro/commit/968da63719b10fa54b0271249834fa88ae01c2d2)), refs [#698](https://github.com/yuzheng14/covro/issues/698)
+* **teams:** page the board, task branches and leader briefing on demand ([#719](https://github.com/yuzheng14/covro/pull/719)) ([9e455f9](https://github.com/yuzheng14/covro/commit/9e455f9d021cc5f9c20f6deaf4b382151d568794)), refs [#698](https://github.com/yuzheng14/covro/issues/698)
+* **teams:** reuse tree counts across authorized page reads ([#712](https://github.com/yuzheng14/covro/pull/712)) ([d8bbada](https://github.com/yuzheng14/covro/commit/d8bbadad4b388af4146ebf31644ee10bd045c533)), refs [#698](https://github.com/yuzheng14/covro/issues/698)
+* **teams:** serve versioned board summaries and scoped detail pages ([#709](https://github.com/yuzheng14/covro/pull/709)) ([dd4042c](https://github.com/yuzheng14/covro/commit/dd4042cacef7f651b34c53cd3e80c23db478ae3f)), refs [#698](https://github.com/yuzheng14/covro/issues/698)
+
 ## [0.33.0](https://github.com/yuzheng14/covro/compare/v0.32.0...v0.33.0) (2026-12-25)
 
 
