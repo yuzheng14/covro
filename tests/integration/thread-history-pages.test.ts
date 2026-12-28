@@ -225,18 +225,19 @@ it.each([true, false])(
     last.items.push({ id: 'answer', type: 'agentMessage', text: '这是最后的回复' });
     service.projection.thread({ ...cold.data, managed: true, turns: full.turns });
     const { data } = await service.getThreadSnapshot(source.id);
-    expect(data.turns).toHaveLength(1);
+    expect(data.turns).toHaveLength(6);
     expect(Buffer.byteLength(JSON.stringify(data))).toBeLessThan(128 * 1024);
-    const preview = data.turns[0]!;
+    const preview = data.turns.at(-1)!;
     expect(preview.diff).toBeUndefined();
     expect(preview.items.at(-1)?.text).toBe('这是最后的回复');
-    const detail = await service.getThreadHistory(source.id, preview.detailsCursor);
-    expect(detail.turns).toHaveLength(1);
-    expect(detail.turns[0]?.diff).toBe(last.diff);
+    expect(preview.diffDeferred).toBe(true);
+    const changes = await service.getThreadChanges(source.id, preview.id);
+    expect(changes.text).toBe(last.diff);
+    expect(changes).not.toHaveProperty('items');
     expect(service.projection.get(source.id)?.turns.at(-1)?.diff).toBe(last.diff);
     expect(
       (await service.getThreadHistory(source.id, data.history!.olderCursor!)).turns.at(-1)?.id,
-    ).toBe(full.turns.at(-2)?.id);
+    ).toBe(full.turns.at(-7)?.id);
   },
 );
 

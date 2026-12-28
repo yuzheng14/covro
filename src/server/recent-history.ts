@@ -1,74 +1,56 @@
 import { historyCursor, INITIAL_HISTORY_TURNS, retainedPosition } from '../codex/history-cursor.js';
 import type { ItemView, ThreadView, TurnView } from '../shared/types.js';
-import { isActive } from './projection.js';
 
 // At 16 KiB/s this leaves roughly two seconds of the ten-second read deadline
 // for upstream reads, round trips and parsing. Never discard actionable state to fit.
 export const RECENT_HISTORY_BYTES = 128 * 1024;
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 
-function previewItem(item: ItemView, active: boolean): ItemView {
-  if (item.questions?.length || item.questionReplies?.length || item.autoReview) return item;
-  const preview = { ...item };
-  delete preview.images;
-  delete preview.attachments;
-  delete preview.changes;
-  if (!active || item.status === 'completed') {
-    delete preview.details;
-    delete preview.output;
+function readingItem(item: ItemView): ItemView {
+  if (item.type === 'userMessage' && item.images?.length)
+    return {
+      ...item,
+      images: undefined,
+      imageCount: item.imageCount ?? item.images.length,
+      deferredImages: item.images.length,
+    };
+  if (item.changes?.length)
+    return { ...item, changes: undefined, changePaths: item.changes.map((change) => change.path) };
+  if (
+    item.questions?.length ||
+    item.questionReplies?.length ||
+    item.autoReview ||
+    item.agentNotification ||
+    item.sessionMessage
+  )
+    return item;
+  if (item.type === 'commandExecution' && item.output)
+    return { ...item, output: '', outputDeferred: true, outputLength: item.output.length };
+  if (item.details !== undefined) {
+    // The collapsed activity needs its label and failure flags, never arguments or results.
+    const detail = item.details as Record<string, unknown> | null;
+    return {
+      ...item,
+      outputDeferred: true,
+      details: {
+        server: typeof detail?.server === 'string' ? detail.server : undefined,
+        namespace: typeof detail?.namespace === 'string' ? detail.namespace : undefined,
+        tool: typeof detail?.tool === 'string' ? detail.tool : undefined,
+        error: detail?.error != null ? true : undefined,
+        success: typeof detail?.success === 'boolean' ? detail.success : undefined,
+        failure: detail?.failure != null ? true : undefined,
+      },
+    };
   }
-  return preview;
+  return item;
 }
 
-function previewTurn(turn: TurnView, cursor: string, budget: number): TurnView {
-  // Keep the rest of an ordinary turn intact when only its inline images are large.
-  // A client without the matching submission still needs the normal expansion cursor.
-  if (turn.items.some((item) => item.type === 'userMessage' && item.images?.length)) {
-    const withoutImages = {
-      ...turn,
-      detailsCursor: cursor,
-      detailsImagesOnly: true,
-      items: turn.items.map((item) =>
-        item.type === 'userMessage' && item.images?.length
-          ? { ...item, imageCount: item.imageCount ?? item.images.length, images: undefined }
-          : item,
-      ),
-    };
-    if (bytes(withoutImages) <= budget) return withoutImages;
-  }
-  const active = isActive(turn.status);
-  const preview = {
+export function readingTurn(turn: TurnView): TurnView {
+  return {
     ...turn,
-    detailsCursor: cursor,
-    diff: undefined,
-    items: turn.items.map((item) => previewItem(item, active)),
+    ...(turn.diff !== undefined ? { diff: undefined, diffDeferred: true } : {}),
+    items: turn.items.map(readingItem),
   };
-  if (bytes(preview) <= budget) return preview;
-  // Preserve the tail of a very long reply. Live append offsets and pending
-  // decisions must stay intact even when they exceed the soft byte limit.
-  let remaining = budget - bytes({ ...preview, items: [] });
-  for (let i = preview.items.length - 1; i >= 0; i--) {
-    const item = preview.items[i]!;
-    if (
-      bytes(item) > remaining &&
-      item.text &&
-      !item.questions &&
-      !item.questionReplies &&
-      (!active || item.status === 'completed' || item.type === 'userMessage')
-    ) {
-      preview.items[i] = {
-        ...item,
-        text:
-          '…' +
-          item.text
-            .slice(-Math.max(256, Math.floor(remaining / 6)))
-            .replace(/^[\uDC00-\uDFFF]/, ''),
-        truncated: true,
-      };
-    }
-    remaining -= bytes(preview.items[i]) + 1;
-  }
-  return preview;
 }
 
 export function precedingHistory(thread: ThreadView, epoch: string, first: string) {
@@ -94,7 +76,7 @@ export function recentHistory(
   epoch: string,
   mode: 'snapshot' | 'live' = 'snapshot',
 ): ThreadView {
-  const turns = thread.turns;
+  const turns = thread.turns.map(readingTurn);
   if (!turns.length) return thread;
   // A live patch already carries pending submissions separately. Their transient
   // payload must not turn the preceding reply into a preview while a send settles.
@@ -114,20 +96,12 @@ export function recentHistory(
         : thread.history;
     const cost = bytes(turn) + (start < turns.length ? 1 : 0);
     const available = RECENT_HISTORY_BYTES - used - (next ? bytes({ history: next }) : 0);
-    if (cost > available) {
-      // Keep an oversized reply readable when the next turn starts. This also
-      // prevents an approval from evicting the context the reader just saw.
-      if (start === turns.length || cost > RECENT_HISTORY_BYTES) {
-        const cursor = historyCursor(thread.id, epoch, { retainedTurnId: turn.id });
-        const preview = previewTurn(turn, cursor, available);
-        if (start === turns.length || bytes(preview) + 1 <= available)
-          return { ...thread, history: next, turns: [preview, ...turns.slice(start)] };
-      }
-      break;
-    }
+    // Page at a turn boundary, never inside a prompt or reply. The newest
+    // turn is always readable even if its text alone exceeds the soft budget.
+    if (cost > available && start !== turns.length) break;
     history = next;
     used += cost;
     start--;
   }
-  return start ? { ...thread, history, turns: turns.slice(start) } : thread;
+  return { ...thread, history, turns: turns.slice(start) };
 }

@@ -13,6 +13,10 @@ async function send(page: Page, text = '[local-images] 请展示项目进度图'
   await page.getByRole('textbox', { name: '任务内容', exact: true }).fill(text);
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  const chips = page.locator('.conversation-content .image-disclosure');
+  if (text.startsWith('[local-')) await expect(chips.first()).toBeVisible();
+  for (const chip of (await chips.all()).reverse()) await chip.press('Enter');
+  await expect(chips).toHaveCount(0);
 }
 
 async function screenshot(page: Page, name: string) {
@@ -128,6 +132,7 @@ test('local Markdown images and file links load from the gateway and survive rel
     'https://example.com/docs',
   );
   await page.reload();
+  await page.locator('.conversation-content .image-disclosure').first().click();
   await expect(thumbnail(page)).toHaveJSProperty('naturalWidth', 960);
   await context.setOffline(true);
   await expect(page.locator('.connection-badge')).toHaveText('连接已断开');
@@ -212,6 +217,7 @@ test('previews reuse fresh images immediately and revalidate stale images in the
     uploadThroughput: -1,
   });
   await page.reload();
+  await page.locator('.conversation-content .image-disclosure').first().click();
   await expect(thumbnail(page)).toHaveJSProperty('naturalWidth', 960);
   await expect.poll(() => statuses).toEqual([200, 304, 304]);
 
@@ -361,6 +367,7 @@ test('server temporary image outputs outside the project support inline and link
       posixImage ? page.getByRole('link', { name: '标准 tmp 图片', exact: true }) : systemLink,
     ).toBeFocused();
     await page.reload();
+    await page.locator('.conversation-content .image-disclosure').first().click();
     await expect(thumbnail(page)).toHaveJSProperty('naturalWidth', 960);
   } finally {
     await Promise.all(

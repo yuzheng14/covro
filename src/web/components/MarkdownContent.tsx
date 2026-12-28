@@ -1,6 +1,13 @@
 import { t } from '../i18n';
-import { Children, createContext, isValidElement, useContext, type ReactNode } from 'react';
-import { File, Globe } from 'lucide-react';
+import {
+  Children,
+  createContext,
+  isValidElement,
+  useContext,
+  useState,
+  type ReactNode,
+} from 'react';
+import { File, Globe, Image as ImageIcon } from 'lucide-react';
 import Markdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { remarkAssistantReferences } from '../lib/markdown-assistant-references';
@@ -39,7 +46,18 @@ const transformUrl: UrlTransform = (url, key) =>
 
 const BaseFileContext = createContext<string | undefined>(undefined);
 const ImageLinkContext = createContext(false);
-const SourceContext = createContext({ text: '', streaming: false });
+const SourceContext = createContext({ text: '', streaming: false, assistantMessage: false });
+
+function ReplyImageDisclosure({ label, children }: { label?: string; children: ReactNode }) {
+  const [visible, setVisible] = useState(false);
+  if (visible) return children;
+  return (
+    <button className="image-disclosure" type="button" onClick={() => setVisible(true)}>
+      <ImageIcon size={16} aria-hidden="true" />
+      <span>{label || t('common:image')}</span>
+    </button>
+  );
+}
 
 function browserCompletionTitle(source: string) {
   const quotedTitle =
@@ -154,7 +172,23 @@ const markdownComponents: Components = {
       />
     );
   },
-  a: function FileLink({ children, href, title }) {
+  a: function FileLink({ children, href, title, node }) {
+    const { assistantMessage } = useContext(SourceContext);
+    // A linked thumbnail must never put a disclosure button inside a link.
+    const thumbnail = node?.children.find(
+      (child) => child.type === 'element' && child.tagName === 'img',
+    );
+    const wrap = (content: ReactNode) =>
+      assistantMessage && thumbnail?.type === 'element' ? (
+        <ReplyImageDisclosure
+          key={String(thumbnail.properties.src)}
+          label={String(thumbnail.properties.alt || '')}
+        >
+          {content}
+        </ReplyImageDisclosure>
+      ) : (
+        content
+      );
     const { threadId } = useImagePreview();
     const baseFile = useContext(BaseFileContext);
     const preview = useFilePreview();
@@ -165,25 +199,34 @@ const markdownComponents: Components = {
         typeof children === 'string' && (children === filePath || children === href)
           ? filePath.split('/').filter(Boolean).at(-1) || children
           : children;
-      return (
+      return wrap(
         <ImageLinkContext value={true}>
           <LocalFileLink key={path} path={path} label={label} title={title} />
-        </ImageLinkContext>
+        </ImageLinkContext>,
       );
     }
-    return (
+    return wrap(
       <ImageLinkContext value={true}>
         <ControlHint asChild content={title}>
           <a href={href && defaultUrlTransform(href)} target="_blank" rel="noopener noreferrer">
             {children}
           </a>
         </ControlHint>
-      </ImageLinkContext>
+      </ImageLinkContext>,
     );
   },
   img: function MarkdownImage({ src, alt, title }) {
     const linked = useContext(ImageLinkContext);
     const baseFile = useContext(BaseFileContext);
+    const { assistantMessage } = useContext(SourceContext);
+    const wrap = (content: ReactNode) =>
+      assistantMessage && !linked && src ? (
+        <ReplyImageDisclosure key={String(src)} label={alt}>
+          {content}
+        </ReplyImageDisclosure>
+      ) : (
+        content
+      );
     const imagePath = typeof src === 'string' ? localImagePath(src, true) : undefined;
     const path = imagePath ? relativeToFile(imagePath, baseFile) : undefined;
     if (path) {
@@ -200,22 +243,22 @@ const markdownComponents: Components = {
       const image = (
         <LocalImage key={path} path={path} alt={alt} title={title} interactive={!linked} />
       );
-      return linked ? (
-        image
-      ) : (
-        <FilePath key={path} path={path}>
-          {image}
-        </FilePath>
-      );
+      return linked
+        ? image
+        : wrap(
+            <FilePath key={path} path={path}>
+              {image}
+            </FilePath>,
+          );
     }
-    return (
+    return wrap(
       <RemoteImage
         key={String(src)}
         src={typeof src === 'string' ? src : ''}
         alt={alt}
         title={title}
         interactive={!linked}
-      />
+      />,
     );
   },
   table: ({ children }) => <MarkdownTable>{children}</MarkdownTable>,
@@ -267,7 +310,7 @@ export function MarkdownContent({
 }) {
   return (
     <BaseFileContext value={baseFile}>
-      <SourceContext value={{ text, streaming }}>
+      <SourceContext value={{ text, streaming, assistantMessage }}>
         <div className="markdown">
           <Markdown
             skipHtml

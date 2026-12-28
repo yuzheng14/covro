@@ -1,3 +1,4 @@
+import { restoreImages } from '../lib/thread-history';
 import { t } from '../i18n';
 import { isActive } from '../components/Status';
 import { UNASSIGNED_SCOPE, scopeKey, scopeApi } from '../../shared/workspace-scope';
@@ -504,6 +505,8 @@ export function useWorkspace() {
         !projectsRef.current.some((project) => project.id === next.projectId)
       )
         return;
+      const first = box.current.takeFirstImages(next);
+      if (first) next = restoreImages({ turns: [], pendingMessages: [first] }, next);
       box.current.observe(next);
       // A matching pending row or native item can arrive before the HTTP request
       // finishes. A later transport error must not re-lock this thread.

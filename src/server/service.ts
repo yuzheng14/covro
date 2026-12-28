@@ -128,7 +128,7 @@ import {
   INITIAL_HISTORY_TURNS,
   retainedPosition,
 } from '../codex/history-cursor.js';
-import { precedingHistory, recentHistory } from './recent-history.js';
+import { precedingHistory, readingTurn, recentHistory } from './recent-history.js';
 import { PreviewAccess } from './preview-access.js';
 import { readLocalImage } from './images.js';
 import { temporaryFileRoots, type FileScope } from './local-files.js';
@@ -2058,8 +2058,10 @@ export class GatewayService {
         !detail && start
           ? precedingHistory(source, this.codex.epoch, turns[0]!.id)
           : { olderCursor: null };
+      const view = this.threadView({ ...source, turns, history }, true, false);
       return {
-        ...this.threadView({ ...source, turns, history }, true, false),
+        ...view,
+        turns: detail ? view.turns : view.turns.map(readingTurn),
         pendingQuestions: undefined,
       };
     }
@@ -2074,26 +2076,76 @@ export class GatewayService {
       const root = links.get(turn.id);
       if (root) turn.retryOf = root;
     }
-    return { ...this.threadView(page, true, false), pendingQuestions: undefined };
+    const view = this.threadView(page, true, false);
+    return { ...view, turns: view.turns.map(readingTurn), pendingQuestions: undefined };
   }
 
-  async getThreadItem(threadId: string, turnId: string, itemId: string): Promise<ItemView> {
+  private async readTurnContent(threadId: string, turnId: string, itemId?: string) {
     this.ensureReady();
     const epoch = this.codex.epoch;
-    const metadata = await this.codex.readThreadMetadata(threadId);
-    if (metadata.id !== threadId || this.codex.epoch !== epoch)
-      throw new AppError('THREAD_ITEM_NOT_FOUND', '工具输出不可用。', 404);
-    const thread = this.normalize(metadata);
-    this.workspaces.assertOwnership(thread.projectId, thread.cwd, threadId);
-    if (thread.historyMode !== 'paginated' || !this.codex.readThreadItem)
-      throw new AppError('HISTORY_UNAVAILABLE', '当前 Codex 不支持按条读取历史。', 409);
-    const item = await this.codex.readThreadItem(threadId, turnId, itemId);
-    this.workspaces.assertOwnership(thread.projectId, thread.cwd, threadId);
-    if (this.codex.epoch !== epoch)
-      throw new AppError('HISTORY_CURSOR_EXPIRED', '读取期间 Codex 已重启，请重新打开会话。', 409);
-    if (item.id !== itemId || !['commandExecution', 'mcpToolCall'].includes(item.type))
-      throw new AppError('THREAD_ITEM_NOT_FOUND', '工具输出不可用。', 404);
-    return this.projection.limit(item);
+    const authorize = async () => {
+      const metadata = this.normalize(await this.codex.readThreadMetadata(threadId));
+      if (metadata.id !== threadId || this.codex.epoch !== epoch)
+        throw new AppError('HISTORY_CURSOR_EXPIRED', '读取期间会话已变更，请重新打开会话。', 409);
+      this.workspaces.assertOwnership(metadata.projectId, metadata.cwd, threadId);
+      return metadata;
+    };
+    const metadata = await authorize();
+    const source = this.projection.get(threadId);
+    const retained =
+      source?.projectId === metadata.projectId && source.cwd === metadata.cwd
+        ? source.turns.find((turn) => turn.id === turnId && turn.threadId === threadId)
+        : undefined;
+    const known = retained?.items.find((item) => item.id === itemId);
+    if (retained && (!itemId || (known && !known.outputDeferred))) return retained;
+    const missing = () => new AppError('THREAD_ITEM_NOT_FOUND', '本条内容不可用。', 404);
+    if (metadata.historyMode !== 'paginated') throw missing();
+    let items: ItemView[];
+    if (itemId && this.codex.readThreadItem && this.codex.canReadDeferredOutput?.())
+      items = [await this.codex.readThreadItem(threadId, turnId, itemId)];
+    else if (this.codex.readThreadTurnItems)
+      items = await this.codex.readThreadTurnItems(threadId, turnId);
+    else throw missing();
+    const current = await authorize();
+    if (current.cwd !== metadata.cwd || current.projectId !== metadata.projectId) throw missing();
+    return { items, diff: undefined };
+  }
+
+  async getThreadItem(
+    threadId: string,
+    turnId: string,
+    itemId: string,
+    image?: number,
+  ): Promise<ItemView> {
+    const turn = await this.readTurnContent(threadId, turnId, itemId);
+    const item = turn.items.find((entry) => entry.id === itemId);
+    if (image !== undefined) {
+      const data = item?.type === 'userMessage' && this.projection.limit(item).images?.[image];
+      if (data) return { id: itemId, type: 'userMessage', images: [data] };
+    } else if (
+      item &&
+      !item.outputDeferred &&
+      (item.type === 'commandExecution' || item.details !== undefined)
+    )
+      return this.projection.limit(item);
+    throw new AppError('THREAD_ITEM_NOT_FOUND', '本条内容不可用。', 404);
+  }
+
+  async getThreadChanges(threadId: string, turnId: string, itemId?: string) {
+    const turn = await this.readTurnContent(threadId, turnId, itemId);
+    const items = turn.items
+      .filter((item) => item.type === 'fileChange' && (!itemId || item.id === itemId))
+      .map((item) => this.projection.limit(item));
+    if (itemId && !items.length)
+      throw new AppError('THREAD_ITEM_NOT_FOUND', '本条内容不可用。', 404);
+    const text = itemId ? undefined : turn.diff;
+    return {
+      text,
+      changes: text === undefined ? items.flatMap((item) => item.changes ?? []) : undefined,
+      truncated: Boolean(
+        this.projection.get(threadId)?.historyTruncated || items.some((item) => item.truncated),
+      ),
+    };
   }
 
   async exportThread(threadId: string) {
@@ -4974,8 +5026,6 @@ export class GatewayService {
     ThreadView,
     Pick<ThreadView, 'history'> & {
       latestId?: string;
-      detailsCursor?: string;
-      detailsImagesOnly?: boolean;
     }
   >();
 
@@ -4993,25 +5043,13 @@ export class GatewayService {
     const boundary = streamed && this.recentBoundaries.get(thread);
     if (boundary && boundary.latestId === streamed.turnId) {
       view.history = boundary.history;
-      if (boundary.detailsCursor)
-        view.turns = view.turns.map((turn) =>
-          turn.id === streamed.turnId
-            ? {
-                ...turn,
-                detailsCursor: boundary.detailsCursor,
-                detailsImagesOnly: boundary.detailsImagesOnly,
-                diff: boundary.detailsImagesOnly ? turn.diff : undefined,
-              }
-            : turn,
-        );
+      view.turns = view.turns.map(readingTurn);
       return view;
     }
     const recent = recentHistory(view, this.codex.epoch, mode);
     this.recentBoundaries.set(thread, {
       history: recent.history,
       latestId: recent.turns.at(-1)?.id,
-      detailsCursor: recent.turns.at(-1)?.detailsCursor,
-      detailsImagesOnly: recent.turns.at(-1)?.detailsImagesOnly,
     });
     return recent;
   }

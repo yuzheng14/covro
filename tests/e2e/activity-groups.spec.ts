@@ -130,7 +130,7 @@ for (const viewport of [
     await expect(group).not.toHaveAttribute('open');
     await expectNeutral();
     await expect(summary.locator('.activity-current')).toContainText('pnpm test');
-    await expect(summary.locator('.activity-current')).toContainText('Retrying test service');
+    await expect(summary.locator('.activity-current')).not.toContainText('Retrying test service');
     await screenshot(page, `neutral-retry-running-${viewport.name}`);
 
     await expect(page.locator('.turn-heading .status')).toHaveText('已完成');

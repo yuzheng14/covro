@@ -2504,6 +2504,28 @@ html.composer-resizing * {
   flex-wrap: wrap;
   gap: 8px;
 }
+.image-disclosure {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  gap: 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 14px;
+  cursor: pointer;
+}
+.image-disclosure > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.image-disclosure:hover {
+  border-color: var(--accent);
+}
 .message-images img {
   max-width: min(100%, 260px);
   max-height: 200px;
@@ -4077,18 +4099,6 @@ dd {
   opacity: 1;
 }
 
-.turn-details {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-block: 10px;
-  color: var(--warning);
-  font-size: 13px;
-}
-.turn-details button {
-  min-height: 40px;
-}
 .history-pagination {
   display: flex;
   align-items: center;
@@ -4138,9 +4148,7 @@ dd {
   font-size: 13px;
 }
 @media (pointer: coarse) {
-  .conversation-area
-    :is(.history-opening, .history-pagination, .history-cache-notice, .turn-details)
-    button {
+  .conversation-area :is(.history-opening, .history-pagination, .history-cache-notice) button {
     min-height: 44px;
   }
 }

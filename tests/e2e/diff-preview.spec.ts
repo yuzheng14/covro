@@ -140,9 +140,9 @@ for (const width of [1600, 390, 320]) {
 
 test('volume folding and upstream truncation remain distinct', async ({ page }) => {
   await send(page, '[diff-preview-volume]');
-  await page.route('**/api/threads/*', async (route) => {
+  await page.route('**/api/threads/*/turns/*/changes', async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ json: { ...(await response.json()), historyTruncated: true } });
+    await route.fulfill({ json: { ...(await response.json()), truncated: true } });
   });
   await trigger(page).click();
   await expect(preview(page).getByText('补丁已被截断，以下仅展示收到的部分内容。')).toBeVisible();
@@ -198,7 +198,7 @@ test('empty and unsupported patches have explicit feedback', async ({ page }) =>
 
 test('read failures can be retried and closing cancels a pending read', async ({ page }) => {
   await send(page);
-  const path = '**/api/threads/*';
+  const path = '**/api/threads/*/turns/*/changes';
   await page.route(path, (route) =>
     route.fulfill({
       status: 503,

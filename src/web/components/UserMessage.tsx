@@ -1,10 +1,12 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Image as ImageIcon } from 'lucide-react';
+import { api } from '../lib/api';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import type { ItemView, PendingUserMessage } from '../../shared/types';
 import { isImagePath } from '../lib/local-images';
-import { AttachmentImage } from './ImagePreview';
+import { AttachmentImage, useImagePreview } from './ImagePreview';
 import { LocalFileLink, MarkdownContent } from './MarkdownContent';
 import { AnswerActions } from './AnswerActions';
 import { FailedMessageActions } from './FailedMessageActions';
@@ -90,10 +92,12 @@ function UserMessageText({ text }: { text?: string }) {
 }
 
 export function UserMessage({
+  turnId,
   item,
   status,
 }: {
   item: ItemView;
+  turnId: string;
   status?: PendingUserMessage['status'];
 }) {
   return (
@@ -107,16 +111,16 @@ export function UserMessage({
       <div className="message-content">
         {item.questionReplies?.length && status && status !== 'submitting' ? (
           <>
-            <MessageBody item={item} pending />
+            <MessageBody turnId={turnId} item={item} pending />
             <AnswerActions item={item} status={status} />
           </>
         ) : status === 'failed' || status === 'unknown' ? (
           <FailedMessageActions item={item} unknown={status === 'unknown'}>
-            <MessageBody item={item} pending />
+            <MessageBody turnId={turnId} item={item} pending />
           </FailedMessageActions>
         ) : (
           <>
-            <MessageBody item={item} pending={!!status && status !== 'submitted'} />
+            <MessageBody turnId={turnId} item={item} pending={!!status && status !== 'submitted'} />
             {status && (
               <p className="submission-status" role="status">
                 {t(`conversation:submission_${status}`)}
@@ -129,10 +133,75 @@ export function UserMessage({
   );
 }
 
-function MessageBody({ item, pending }: { item: ItemView; pending: boolean }) {
+function DeferredImage({
+  turnId,
+  itemId,
+  index,
+}: {
+  turnId: string;
+  itemId: string;
+  index: number;
+}) {
+  const { threadId } = useImagePreview();
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [data, setData] = useState<string>();
+  const label = t('common:image_number', { v0: index + 1 });
+  useEffect(() => {
+    if (!threadId || !attempt) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(35000)]);
+    void api.threadItem(threadId, turnId, itemId, signal, index).then(
+      (item) => {
+        if (controller.signal.aborted) return;
+        if (item.id === itemId && item.type === 'userMessage' && item.images?.[0])
+          setData(item.images[0]);
+        else setFailed(true);
+      },
+      () => {
+        if (!controller.signal.aborted) setFailed(true);
+      },
+    );
+    return () => controller.abort();
+  }, [attempt, threadId, turnId, itemId, index]);
+  if (data) return <AttachmentImage dataUrl={data} label={label} />;
+  const loading = attempt > 0 && !failed;
+  return (
+    <button
+      type="button"
+      className="image-disclosure"
+      disabled={loading}
+      aria-busy={loading}
+      onClick={() => {
+        setFailed(false);
+        setAttempt((n) => n + 1);
+      }}
+    >
+      <ImageIcon size={16} aria-hidden="true" />
+      <span>
+        {label}
+        {failed
+          ? ' · ' + t('preview:retry_loading_image')
+          : loading
+            ? ' · ' + t('common:loading_2')
+            : ''}
+      </span>
+    </button>
+  );
+}
+
+function MessageBody({
+  item,
+  pending,
+  turnId,
+}: {
+  item: ItemView;
+  pending: boolean;
+  turnId: string;
+}) {
   const unavailableImages =
     (item.imageCount ?? 0) -
-    (item.images?.length ?? 0) -
+    (item.images?.length ?? item.deferredImages ?? 0) -
     (item.localAttachmentPaths?.filter(isImagePath).length ?? 0);
   return (
     <>
@@ -158,6 +227,18 @@ function MessageBody({ item, pending }: { item: ItemView; pending: boolean }) {
           {isImagePath(path) ? <LocalFileLink path={path} /> : <LocalAttachment path={path} />}
         </div>
       ))}
+      {!!item.deferredImages && !item.images?.length && (
+        <div className="message-images">
+          {Array.from({ length: item.deferredImages }, (_, index) => (
+            <DeferredImage
+              key={turnId + ':' + item.id + ':' + index}
+              turnId={turnId}
+              itemId={item.id}
+              index={index}
+            />
+          ))}
+        </div>
+      )}
       {item.images && (
         <div className="message-images">
           {item.images.map((image, index) => (

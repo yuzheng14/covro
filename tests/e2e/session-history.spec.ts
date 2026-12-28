@@ -147,68 +147,51 @@ test.beforeEach(async ({ request }) => {
   await controlRuntime(request, { reset: true });
 });
 
-for (const width of [390, 1440]) {
-  test(`expands only the requested turn and retries inline at ${width}px`, async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    const live = await mockHistory(page);
-    const preview = historyPage(35, 36, '35');
-    const turn = preview.turns[0]!;
-    turn.detailsCursor = 'detail-35';
-    turn.items[1]!.truncated = true;
-    turn.items[1]!.text = '最近的回复已经可以阅读。';
-    const requests: string[] = [];
-    await page.route('**/api/threads/*/history?*', async (route) => {
-      requests.push(new URL(route.request().url()).searchParams.get('cursor')!);
-      if (requests.length === 1)
+for (const width of [390, 1440])
+  test(
+    'shows full text and only requests the clicked image at ' + width + 'px',
+    async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 844 });
+      const live = await mockHistory(page);
+      const view = historyPage(35, 36, '35');
+      Object.assign(view.turns[0]!.items[0]!, {
+        imageCount: 2,
+        deferredImages: 2,
+        text: '请比较这两张图的区别。',
+      });
+      view.turns[0]!.items[1]!.text = '第一张展示整体布局，第二张展示局部细节。';
+      const reads: string[] = [];
+      await page.route('**/api/threads/*/turns/*/items/*', (route) => {
+        reads.push(route.request().url());
+        if (reads.length === 1)
+          return route.fulfill({
+            status: 503,
+            json: { error: { code: 'UNAVAILABLE', message: 'unavailable' } },
+          });
         return route.fulfill({
-          status: 503,
-          json: { error: { code: 'UNAVAILABLE', message: 'unavailable' } },
+          json: {
+            id: 'user-35',
+            type: 'userMessage',
+            images: [
+              'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2NkYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==',
+            ],
+          },
         });
-      const page = historyPage(35, 36, null);
-      page.turns[0]!.items[1]!.text = '已读取本轮的完整回复。';
-      return route.fulfill({ json: page });
-    });
-    live.update(preview);
-    const load = page.getByRole('button', { name: '加载本轮完整内容' });
-    await expect(load).toBeVisible();
-    await expect(page.locator('.history-pagination')).toHaveText('加载更早的消息');
-    expect(requests).toEqual([]);
-    await page.screenshot({ path: testInfo.outputPath('compact.png') });
-    await load.click();
-    await expect(page.locator('.turn-details [role="alert"]')).toBeVisible();
-    const target = page.locator('[data-turn-id="history-one-35"]');
-    await expect(page.locator('.turn')).toHaveCount(12);
-    await expect(target).toContainText('最近的回复已经可以阅读。');
-    await page.locator('.turn-details button').click();
-    await expect(target).toContainText('已读取本轮的完整回复。');
-    await expect(page.locator('.turn')).toHaveCount(12);
-    await expect(page.locator('.turn-details')).toHaveCount(0);
-    expect(requests).toEqual(['detail-35', 'detail-35']);
-    await page.screenshot({ path: testInfo.outputPath('expanded.png') });
-  });
-}
-
-test('expands a preview even when the retained answer was already truncated upstream', async ({
-  page,
-}) => {
-  const live = await mockHistory(page);
-  const preview = historyPage(35, 36, null);
-  const turn = preview.turns[0]!;
-  turn.detailsCursor = 'detail-35';
-  Object.assign(turn.items[1]!, { text: '…尾部', truncated: true });
-  const retained = historyPage(35, 36, null);
-  Object.assign(retained.turns[0]!.items[1]!, {
-    text: '已保留的正文及尾部 [输出已截断]',
-    truncated: true,
-  });
-  await page.route('**/api/threads/*/history?*', (route) => route.fulfill({ json: retained }));
-  live.update(preview);
-  await page.getByRole('button', { name: '加载本轮完整内容' }).click();
-  await expect(page.locator('.turn')).toContainText('已保留的正文及尾部 [输出已截断]');
-  await expect(page.locator('.turn-details')).toHaveCount(0);
-});
+      });
+      live.update(view);
+      await expect(page.getByText('第一张展示整体布局，第二张展示局部细节。')).toBeVisible();
+      const images = page.locator('.message-images');
+      await expect(images.locator('button')).toHaveCount(2);
+      await expect(page.locator('.turn-details')).toHaveCount(0);
+      expect(reads).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath('lazy-images.png') });
+      await images.getByRole('button', { name: '图片 2' }).click();
+      await images.getByRole('button', { name: /重试/ }).click();
+      await expect(images.locator('img')).toHaveJSProperty('naturalWidth', 1);
+      expect(reads.map((url) => new URL(url).search)).toEqual(['?image=1', '?image=1']);
+      await expect(images.getByRole('button', { name: '图片 1' })).toBeVisible();
+    },
+  );
 
 test('prefetches one page at a time, preserves the visible turn and stops at the end', async ({
   page,

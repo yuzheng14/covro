@@ -17,14 +17,16 @@ export interface HistoryChunk {
 }
 
 /** Only hydrate previews from a matching submission in this open conversation. */
-function restoreImages(previous: ThreadView, latest: ThreadView): ThreadView {
-  if (!latest.turns.some((turn) => turn.detailsCursor)) return latest;
+export function restoreImages(
+  previous: Pick<ThreadView, 'turns' | 'pendingMessages'>,
+  latest: ThreadView,
+): ThreadView {
+  if (!latest.turns.some((turn) => turn.items.some((item) => item.deferredImages))) return latest;
   const turns = latest.turns.map((turn) => {
-    if (!turn.detailsCursor) return turn;
     const prior = previous.turns.find((entry) => entry.id === turn.id);
     let restored = false;
     const items = turn.items.map((item) => {
-      if (item.type !== 'userMessage' || item.images?.length || !item.imageCount) return item;
+      if (item.type !== 'userMessage' || item.images?.length || !item.deferredImages) return item;
       const images =
         prior?.items.find(
           (old) => old.type === item.type && old.id === item.id && old.clientId === item.clientId,
@@ -35,22 +37,12 @@ function restoreImages(previous: ThreadView, latest: ThreadView): ThreadView {
             m.threadId === latest.id &&
             (!m.turnId || m.turnId === turn.id),
         )?.item.images;
-      if (images?.length !== item.imageCount) return item;
+      if (images?.length !== item.deferredImages) return item;
       restored = true;
-      return { ...item, images };
+      return { ...item, images, deferredImages: undefined };
     });
     if (!restored) return turn;
-    const complete =
-      turn.detailsImagesOnly &&
-      items.every(
-        (item) =>
-          item.type !== 'userMessage' ||
-          !item.imageCount ||
-          item.images?.length === item.imageCount,
-      );
-    return complete
-      ? { ...turn, items, detailsCursor: undefined, detailsImagesOnly: undefined }
-      : { ...turn, items };
+    return { ...turn, items };
   });
   return { ...latest, turns };
 }

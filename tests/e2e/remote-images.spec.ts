@@ -45,6 +45,11 @@ async function send(page: Page, prompt = '[remote-images] 请展示远程图片'
   await page.getByRole('textbox', { name: '任务内容', exact: true }).fill(prompt);
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
   await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  const chips = page.locator('.conversation-content .image-disclosure');
+  await expect(chips).toHaveCount(prompt.includes('errors') ? 4 : 3);
+  await expect(reply(page).locator('img')).toHaveCount(0);
+  for (const chip of (await chips.all()).reverse()) await chip.press('Enter');
+  await expect(chips).toHaveCount(0);
 }
 
 async function screenshot(page: Page, name: string) {
@@ -123,6 +128,7 @@ test('gateway CSP permits extensionless HTTPS images, queries and cross-origin r
   await expect(linked).toHaveAttribute('href', 'https://example.com/docs');
   await expect(linked.locator('button, a')).toHaveCount(0);
   await page.reload();
+  await reply(page).getByRole('button', { name: '桌面复制效果', exact: true }).click();
   await expect(thumbnail(page, '桌面复制效果')).toHaveJSProperty('naturalWidth', 960);
 });
 

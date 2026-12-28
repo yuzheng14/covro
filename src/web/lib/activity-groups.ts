@@ -69,7 +69,7 @@ export function activityFailed(item: ItemView) {
 /** Only identify the tool here. Arguments and results stay behind the disclosure. */
 export function activityTarget(item: ItemView) {
   if (item.command) return item.command;
-  if (item.type === 'fileChange') return item.changes?.[0]?.path;
+  if (item.type === 'fileChange') return item.changePaths?.[0] ?? item.changes?.[0]?.path;
   if (item.type !== 'mcpToolCall' && item.type !== 'dynamicToolCall') return undefined;
   const details = toolDetails(item);
   const server = details?.server ?? details?.namespace;

@@ -602,6 +602,22 @@ export function createApp({
         id(c.req.param('threadId')),
         id(c.req.param('turnId')),
         id(c.req.param('itemId')),
+        z
+          .string()
+          .regex(/^(0|[1-9]\d*)$/)
+          .transform(Number)
+          .pipe(z.int().nonnegative())
+          .optional()
+          .parse(c.req.query('image')),
+      ),
+    ),
+  );
+  app.get('/api/threads/:threadId/turns/:turnId/changes', async (c) =>
+    c.json(
+      await service.getThreadChanges(
+        id(c.req.param('threadId')),
+        id(c.req.param('turnId')),
+        c.req.query('itemId') === undefined ? undefined : id(c.req.query('itemId')!),
       ),
     ),
   );

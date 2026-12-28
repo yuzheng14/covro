@@ -71,7 +71,7 @@ for (const viewport of [
     await expect(copy(first)).toBeFocused();
     await expect(feedback(first)).toHaveText('已复制');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(stdout);
-    await expect(feedback(failed)).toBeEmpty();
+    await expect(feedback(failed)).toHaveCount(0);
     await screenshot(page, `${viewport.name}-success`);
     await header(first).click();
     await expect(copy(first)).toBeHidden();
@@ -167,11 +167,7 @@ test('truncated output warns in the output area and copies only the loaded porti
   await start(page, '[command-output-truncated]');
   await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
   // A snapshot omits the large output. Copy must only become available after its read.
-  const load = page.getByRole('button', { name: '加载本轮完整内容' });
-  await expect(load).toBeVisible();
   await expect(copy(commands(page).first())).toHaveCount(0);
-  await load.click();
-  await expect(load).toHaveCount(0);
   const card = commands(page).first();
   await header(card).click();
   await expect(feedback(card)).toHaveText('输出已截断，仅可复制已加载部分。');

@@ -194,6 +194,8 @@ export interface ItemView {
   text?: string;
   images?: string[];
   imageCount?: number;
+  /** Retrievable inline images, excluding unavailable and local file references. */
+  deferredImages?: number;
   attachments?: import('./attachments.js').MediaAttachment[];
   /** Original bound draft, before file references are rendered as native paths. */
   submittedFileInput?: { text: string; files: import('./file-references.js').FileReference[] };
@@ -209,6 +211,9 @@ export interface ItemView {
   output?: string;
   /** The persisted tool output is available from the item endpoint. */
   outputDeferred?: boolean;
+  /** Signals new command output to a reader that already opened the activity. */
+  outputLength?: number;
+  changePaths?: string[];
   changes?: FileChange[];
   details?: unknown;
   truncated?: boolean;
@@ -250,10 +255,7 @@ export interface TurnErrorMetadata {
   errorDetails?: string;
 }
 export interface TurnView extends TurnErrorMetadata {
-  /** Read the retained turn on demand after a compact initial snapshot. */
-  detailsCursor?: string;
-  /** Only submitted user images were omitted. The sender can restore them locally. */
-  detailsImagesOnly?: boolean;
+  diffDeferred?: boolean;
   rootTurnId?: string;
   /** Original turn for a gateway capacity continuation; execution IDs remain native. */
   retryOf?: string;

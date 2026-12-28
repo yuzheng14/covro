@@ -223,9 +223,25 @@ export const api = {
       undefined,
       signal,
     ),
-  threadItem: (threadId: string, turnId: string, itemId: string, signal: AbortSignal) =>
+  threadItem: (
+    threadId: string,
+    turnId: string,
+    itemId: string,
+    signal: AbortSignal,
+    image?: number,
+  ) =>
     request<ItemView>(
-      `/api/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/items/${encodeURIComponent(itemId)}`,
+      `/api/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/items/${encodeURIComponent(itemId)}${image === undefined ? '' : '?image=' + image}`,
+      undefined,
+      signal,
+    ),
+  threadChanges: (threadId: string, turnId: string, signal: AbortSignal, itemId?: string) =>
+    request<{
+      text?: string;
+      changes?: import('../../shared/types').FileChange[];
+      truncated: boolean;
+    }>(
+      `/api/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/changes${itemId ? '?' + new URLSearchParams({ itemId }) : ''}`,
       undefined,
       signal,
     ),
