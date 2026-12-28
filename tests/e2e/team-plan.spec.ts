@@ -552,7 +552,7 @@ test('a narrow tree keeps the entire path and returns to the selected row withou
   expect(commands).toEqual([]);
 });
 
-test('other waits fold below fresh results, while tree navigation never opens or reads them', async ({
+test('other waits fold alongside the current result, while tree navigation never opens or reads them', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -598,26 +598,18 @@ test('other waits fold below fresh results, while tree navigation never opens or
   await expect(page.locator('.team-board')).not.toContainText('内部笔记');
   await expect(page.locator('.tv-blocker:visible')).toContainText('暂缺样机');
   const issues = page.getByRole('button', { name: '更多异常 1', exact: true });
-  const read = page.getByRole('button', { name: '已读成果 1', exact: true });
+  await expect(page.getByText('已读成果')).toHaveCount(0);
   await expect(issues).toHaveAttribute('aria-expanded', 'false');
   await issues.press('Enter');
   await expect(issues).toBeFocused();
   await expect(issues).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('.tv-blocker:visible')).toHaveCount(2);
   await expect(page.locator('.tv-overview')).not.toContainText('仅供内部评审');
-  await page.keyboard.press('Tab');
-  await expect(read).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(read).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByText('已读文档')).toBeVisible();
-  await expect(page.locator('.tv-blocker:visible')).toHaveCount(2);
-  await page.keyboard.press('Shift+Tab');
-  await expect(issues).toBeFocused();
-  await page.keyboard.press('Space');
+  await issues.press('Space');
   await expect(issues).toBeFocused();
   await expect(page.locator('.tv-blocker:visible')).toHaveCount(1);
-  await expect(page.getByText('已读文档')).toBeVisible();
-  await page.locator('.tv-seen .tv-locate').last().click();
+  await expect(page.getByText('已读文档')).toBeHidden();
+  await page.locator('.tv-delivery .tv-locate').click();
   await expect(page.locator('.tv-task:focus')).toContainText('接口');
   await page.getByRole('button', { name: '只看异常' }).click();
   await expect(page.locator('.tv-task')).toHaveCount(3);

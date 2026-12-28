@@ -1,6 +1,8 @@
 import { attachFinalResults } from './final-results.js';
+import { keys } from './page-rows.js';
+import { currentUnread } from './current-results.js';
 import { legacyBrief } from './page-brief.js';
-import { type SQL, and, count, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
+import { type SQL, and, count, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { isUserWaiting } from '../../shared/teams.js';
 import { AppError } from '../../shared/errors.js';
 import type {
@@ -51,25 +53,13 @@ function countFor(tx: AppTransaction, threadId?: string) {
         tx.select({ id: teams.id }).from(teams).where(eq(teams.leaderThreadId, threadId)),
       )
     : undefined;
-  const unreadCount = tx
-    .select({ n: count() })
-    .from(teamResults)
-    .innerJoin(teamTasks, eq(teamTasks.id, teamResults.taskId))
-    .innerJoin(
-      teamResultRevisions,
-      and(
-        eq(teamResultRevisions.resultId, teamResults.id),
-        eq(teamResultRevisions.version, teamResults.version),
-      ),
-    )
-    .where(
-      and(
-        scope,
-        eq(teamResultRevisions.audience, 'user'),
-        gt(teamResults.version, teamResults.readVersion),
-      ),
-    )
-    .get()!.n;
+  const unreadCount = tx.get<{ n: number }>(
+    currentUnread(
+      threadId
+        ? sql`t.team_id IN (SELECT id FROM teams WHERE leader_thread_id=${threadId})`
+        : undefined,
+    ),
+  )!.n;
   const waitingCount = tx
     .select({ n: count() })
     .from(teamTasks)
@@ -297,9 +287,11 @@ export function snapshot(
       const result: TeamResult = { ...body, ...card, history: [] };
       results.set(card.id, result);
       byId.get(teamId)!.results.push(result);
-      if (revision.audience === 'user' && card.readVersion < card.version) view.unreadCount++;
     }
   }
+  view.unreadCount = tx.get<{ n: number }>(
+    currentUnread(agent ? sql`t.id IN ${keys(tasks.keys())}` : undefined),
+  )!.n;
   attachFinalResults(tx, tasks, results);
   return view;
 }

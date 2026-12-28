@@ -31,6 +31,7 @@
   "stale": "タスクが更新されました。最新版を開き直してください。",
   "reload": "最新版を開く",
   "failed": "保存を確認できませんでした。タスクを確認するか、もう一度お試しください。",
+  "latestResult": "最新の成果",
   "newResults": "新しい成果",
   "read": "既読",
   "results": "成果",
@@ -133,7 +134,6 @@
   "noIssues": "問題のあるタスクはありません",
   "issueCount": "問題 {{count}} 件",
   "leafProgress": "完了したサブタスク {{done}} / {{total}}",
-  "readResults": "既読の成果",
   "reviewDue": "要確認",
   "expandAll": "すべて展開",
   "collapseAll": "すべて折りたたむ",
@@ -143,7 +143,6 @@
   "tracking": "{{name}} が対応",
   "loadMore": "さらに読み込む",
   "moreQuestions": "その他の確認事項",
-  "moreFresh": "その他の新着成果",
   "olderVersions": "以前のバージョン",
   "pagesUpdated": "チームの変更に伴い、一覧を更新しました。"
 }

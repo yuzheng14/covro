@@ -205,6 +205,9 @@ test('opens the selected delivery in the task and briefing after later revisions
   });
   await page.reload();
   await page.locator('.teams-entry:not(.leader-entry):visible').click();
+  await detail.locator('.tb-back').click();
+  await page.locator('.tv-closed').click();
+  await expect(page.locator('.tv-delivery')).toContainText('操作说明 · 修订版');
   await page.locator('.tb-row').filter({ hasText: '移动端键盘修订说明' }).click();
   await expect(detail.locator('.td-final')).toContainText('最终成果 · v2');
   await expect(detail.locator('.forYou')).toContainText('测试报告');
@@ -284,4 +287,63 @@ test.describe('touch verification', () => {
       decisions: [{ outcome: 'passed' }],
     });
   });
+});
+
+test('shows only the latest public snapshot and closes finished work without read receipts', async ({
+  page,
+}) => {
+  const { post, read, create, teamId } = await setup(page);
+  const finished = await create('0.34.0 · 移动端预览');
+  const live = await create('0.35.0 · 团队工作台');
+  const review = await create('发布计划');
+  for (const task of [finished, live]) {
+    for (const [index, nextStep] of [
+      '完成 25% · 整理交互流程',
+      '完成 50% · 接通数据，正在验证手机布局',
+    ].entries()) {
+      await post({
+        type: 'updateTask',
+        ...task,
+        expectedVersion: index + 1,
+        status: 'in_progress',
+        nextStep,
+      });
+      await post({
+        type: 'publishResult',
+        ...task,
+        expectedTaskVersion: index + 2,
+        audience: 'user',
+        title: index ? '手机布局预览' : '第一版草图',
+        summary: nextStep,
+      });
+    }
+  }
+  await post({ type: 'updateTask', ...finished, expectedVersion: 3, status: 'done' });
+  await post({
+    type: 'updateTask',
+    ...review,
+    expectedVersion: 1,
+    status: 'blocked',
+    waiting: {
+      kind: 'user',
+      audience: 'user',
+      reason: '本周先发布预览版吗？',
+      options: ['先发预览版', '等正式版'],
+    },
+  });
+  await page.reload();
+  await page.locator('.teams-entry:not(.leader-entry):visible').click();
+  const overview = page.locator('.tv-overview');
+  await expect(overview).toContainText('团队工作台');
+  await capture(page, 'snapshot-desktop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, 'snapshot-phone');
+  await expect(overview).not.toContainText('0.34.0');
+  await expect(overview).not.toContainText('第一版草图');
+  await expect(overview).toContainText('手机布局预览');
+  await expect(overview).toContainText('本周先发布预览版吗');
+  await page.locator('.tv-closed').click();
+  await expect(overview).toContainText('0.34.0');
+  const data = (await read()).teams.find((t) => t.id === teamId)!;
+  expect(data.results.map((row) => row.readVersion)).toEqual([0, 0, 0, 0]);
 });

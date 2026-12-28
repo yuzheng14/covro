@@ -247,8 +247,9 @@ it('keeps schema 16 results unclassified and preserves their read watermark duri
       audience: 'user',
     });
     expect(view().history.map((r) => r.audience)).toEqual([undefined, undefined]);
-    expect(teams.status().unreadCount).toBe(1);
-    expect(teams.read(user).unreadCount).toBe(1);
+    // Forwarding a legacy result cannot put a completed task back in the inbox.
+    expect(teams.status().unreadCount).toBe(0);
+    expect(teams.read(user).unreadCount).toBe(0);
   } finally {
     db.close();
   }

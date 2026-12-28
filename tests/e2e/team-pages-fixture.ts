@@ -33,6 +33,7 @@ export function fixturePages(snapshot: TeamsSnapshot, selected?: string) {
   const data = followups(team, Date.now());
   const forest = taskForest(team, data.tasks);
   const view = boardView(forest, data);
+  for (const header of teams) if (header.id === team.id) header.unreadCount = view.unread.size;
   const counts = {
     all: team.tasks.length,
     closedRoots: view.groups.filter((g) => g.closed).length,
@@ -60,7 +61,7 @@ export function fixturePages(snapshot: TeamsSnapshot, selected?: string) {
     const subtree = { ...counts };
     if (bucket) {
       for (const [key, list] of Object.entries(bucket.group.groups))
-        if (key !== 'deliveries') subtree[key as keyof TeamCounts] = list.length;
+        subtree[key as keyof TeamCounts] = list.length;
       Object.assign(subtree, {
         blockers: bucket.blockers.length,
         unread: bucket.fresh.length,
@@ -86,7 +87,7 @@ export function fixturePages(snapshot: TeamsSnapshot, selected?: string) {
       blocker: bucket?.blockers[0]
         ? { task: bucket.blockers[0].task, issue: bucket.blockers[0].reason }
         : undefined,
-      fresh: bucket?.fresh[0],
+      latest: bucket?.latest,
       path: path(task.id),
     });
   }

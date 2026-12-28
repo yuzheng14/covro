@@ -204,9 +204,6 @@ export function TaskInbox(
                   <FileText size={19} aria-hidden />
                   <span>
                     <strong>{result.title}</strong>
-                    {result.readVersion < result.version && (
-                      <span className="ti-new">{label('new')}</span>
-                    )}
                     {result.summary && result.summary !== result.title && (
                       <span className="td-excerpt">{result.summary}</span>
                     )}

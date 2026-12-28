@@ -734,7 +734,8 @@ it('pins one public revision, independent of newer work, reads and closure, unti
     version: 3,
     finalResult: { resultId, title: 'Revision', version: 3 },
   });
-  expect(phone.read(user, 'lead').teams[0]!.results[1]).toMatchObject({
+  expect(phone.read(user, 'lead').teams[0]!.results).toHaveLength(1);
+  expect(phone.read(user, 'lead').teams[0]!.results[0]).toMatchObject({
     version: 4,
     finalVersion: 3,
     finalTitle: 'Revision',
@@ -742,7 +743,7 @@ it('pins one public revision, independent of newer work, reads and closure, unti
   });
   expect(JSON.stringify(phone.read(user, 'lead'))).not.toContain('INTERNAL');
   run(user, { type: 'markRead', teamId, resultId, version: 3, requestKey: 'read-final' });
-  expect(store.status().unreadCount).toBe(2);
+  expect(store.status().unreadCount).toBe(0);
   expect(view().version).toBe(3);
   const route = {
     type: 'setResultAudience',
@@ -755,7 +756,7 @@ it('pins one public revision, independent of newer work, reads and closure, unti
   run(lead, route);
   expect(view().finalResult).toBeUndefined();
   expect(view().version).toBe(4);
-  expect(phone.read(user, 'lead').teams[0]!.results).toHaveLength(1);
+  expect(phone.read(user, 'lead').teams[0]!.results).toHaveLength(0);
   run(lead, { ...route, expectedVersion: 5, audience: 'user', requestKey: 'return' });
   expect(view().finalResult).toBeUndefined();
   run(user, { ...select, expectedVersion: 4, requestKey: 'choose-draft' });

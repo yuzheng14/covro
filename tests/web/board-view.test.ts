@@ -116,7 +116,8 @@ it('separates read, new and internal work without changing the parent stage', ()
     { ...result, id: 'legacy', audience: undefined },
     { ...result, id: 'elsewhere', taskId: 'd' },
   ]).groups;
-  expect(root!.fresh.map((r) => r.id)).toEqual(['new']);
+  expect(root!.fresh).toEqual([]);
+  expect(root!.latest?.id).toBe('new');
   expect(root!.seen.map((r) => r.id)).toEqual(['old']);
   expect(other!.fresh.map((r) => r.id)).toEqual(['elsewhere']);
   expect(root!.group.total).toBe(1);

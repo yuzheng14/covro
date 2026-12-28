@@ -46,6 +46,7 @@ export type TeamCounts = Record<TeamFilter, number> & {
   total: number;
   unread: number;
   seen: number;
+  deliveries: number;
   closedRoots: number;
   openRoots: number;
 };
@@ -85,7 +86,7 @@ export interface TeamNode extends TeamPreview {
   /** First highlights in this subtree, only for overview pages. */
   question?: TeamPreview;
   blocker?: TeamPreview;
-  fresh?: TeamResultPreview;
+  latest?: TeamResultPreview;
 }
 export type TeamNodePage = TeamPage<TeamNode>;
 // GET /api/teams/overview?teamId=&today=YYYY-MM-DD&limit= (omit teamId to pick first)

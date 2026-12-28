@@ -87,7 +87,7 @@ it('summarizes unseen descendants and batches siblings with scoped, expiring cur
           counts: { total: 3, done: 1 },
           question: { task: { id: 'last' } },
           blocker: { task: { id: 'blocked' } },
-          fresh: { id: 'result' },
+          latest: { id: 'result' },
         },
       ],
     },
@@ -325,7 +325,7 @@ it('reuses a scalar index only within one team version, directory and due interv
   expect(reads()).toBe(4);
 });
 
-it('retains a finished subtree with an unmet milestone or unread delivery and counts checks independently', async () => {
+it('retains an unmet milestone but folds an unread finished child and counts checks independently', async () => {
   const { db, overview, page } = await setup();
   db.exec(`
  UPDATE team_tasks SET dependencies='[{"taskId":"root","milestone":"merged"}]' WHERE id='closed';
@@ -333,7 +333,7 @@ it('retains a finished subtree with an unmet milestone or unread delivery and co
  UPDATE team_tasks SET deferred_until='2031-05-01' WHERE id='second';
  `);
   const top = await overview();
-  expect(top.counts).toMatchObject({ closedRoots: 0, openRoots: 3, done: 2, unread: 1 });
+  expect(top.counts).toMatchObject({ closedRoots: 0, openRoots: 3, done: 2, unread: 0 });
   const checks = await page({ kind: 'flat', filter: 'checks', today: '2031-04-30' });
   expect(checks.items[0]).toMatchObject({
     task: { id: 'closed' },
@@ -345,14 +345,14 @@ it('retains a finished subtree with an unmet milestone or unread delivery and co
   const children = await page({
     kind: 'children',
     branches: [
-      { filter: 'open', parentTaskId: 'root' },
+      { filter: 'closed', parentTaskId: 'root' },
       { filter: 'issues', parentTaskId: 'root' },
     ],
   });
   expect(children.pages[0].items[0]).toMatchObject({
     task: { id: 'leaf' },
-    closed: false,
-    unread: true,
+    closed: true,
+    unread: false,
     missingResult: false,
   });
   expect(children.pages[1].total).toBe(2);
@@ -383,7 +383,7 @@ it('bounds first-page content for a wide branch and reads a batch with one task 
   expect(large.roots.items[0]).toMatchObject({
     question: { task: { id: 'last' } },
     blocker: { task: { id: 'blocked' } },
-    fresh: { id: 'result' },
+    latest: { id: 'result' },
     counts: { done: 10000 },
   });
   expect(JSON.stringify(large)).not.toMatch(/PRIVATE_ARCHIVE|PRIVATE_INBOX|PRIVATE_REV|USER_BODY/);
@@ -440,14 +440,9 @@ it('projects the exact public final revision into overview, closed tasks, detail
   expect((await page({ kind: 'detail', taskId: 'last' })).task.finalResult).toBeUndefined();
 
   const open = await overview();
-  const rest = await page({
-    kind: 'children',
-    branches: [{ filter: 'overview', cursor: open.roots.nextCursor }],
-  });
-  expect(
-    [...open.roots.items, ...rest.pages[0].items].find((item) => item.task.id === 'closed')?.task
-      .finalResult,
-  ).toEqual(finalResult);
+  expect(open.counts).toMatchObject({ closedRoots: 1, unread: 0 });
+  const ended = await page({ kind: 'children', branches: [{ filter: 'closed' }] });
+  expect(ended.pages[0].items[0].task.finalResult).toEqual(finalResult);
   const brief = async () => (await request({ kind: 'brief', leaderThreadId: 'thread-1' })).json();
   expect((await brief()).teams[0].results[0]).toMatchObject({
     version: 4,
@@ -475,7 +470,7 @@ it('projects the exact public final revision into overview, closed tasks, detail
   db.exec(
     "UPDATE team_tasks SET final_result=json_set(final_result,'$.version',2); UPDATE teams_state SET version=9",
   );
-  expect((await brief()).teams[0].results[0].finalVersion).toBeUndefined();
+  expect((await brief()).teams[0].results).toEqual([]);
   expect(
     (await page({ kind: 'detail', taskId: 'closed', version: 9 })).task.finalResult,
   ).toBeUndefined();
@@ -483,4 +478,40 @@ it('projects the exact public final revision into overview, closed tasks, detail
     "UPDATE team_result_revisions SET audience='leader' WHERE version=4; UPDATE teams_state SET version=10",
   );
   expect((await brief()).teams[0].results).toEqual([]);
+});
+
+it('selects the last public publication per task even after reading or revising a different card', async () => {
+  const { db, overview, page, request, service } = await setup();
+  db.exec(`
+    INSERT INTO team_results VALUES('half','last',1,0),('private','last',1,0);
+    INSERT INTO team_result_revisions(result_id,version,body,audience) VALUES
+    ('half',1,'{"title":"50%","summary":"progress","source":{}}','user'),
+    ('private',1,'{"title":"PRIVATE","summary":"private","source":{}}','leader');
+  `);
+  const brief = async () => (await request({ kind: 'brief', leaderThreadId: 'thread-1' })).json();
+  expect((await overview()).roots.items[0].latest.title).toBe('50%');
+  expect((await brief()).teams[0].results.map((r: { title: string }) => r.title)).toEqual(['50%']);
+  expect(service.teams.status().unreadCount).toBe(1);
+  expect(
+    (await page({ kind: 'results', filter: 'unread' })).items.map((r: { id: string }) => r.id),
+  ).toEqual(['half']);
+  db.exec(
+    "UPDATE team_results SET read_version=1 WHERE id='half'; UPDATE teams_state SET version=8",
+  );
+  const read = await overview();
+  expect(read.unreadCount).toBe(0);
+  expect(read.roots.items[0].latest.title).toBe('50%');
+  expect(service.teams.status().unreadCount).toBe(0);
+  db.exec(`
+    INSERT INTO team_result_revisions(result_id,version,body,audience)
+      VALUES ('result',5,'{"title":"75%","summary":"updated","source":{}}','user');
+    UPDATE team_results SET version=5 WHERE id='result';
+    UPDATE teams_state SET version=9;
+  `);
+  expect((await overview()).roots.items[0].latest.title).toBe('75%');
+  expect((await brief()).teams[0].results.map((r: { title: string }) => r.title)).toEqual(['75%']);
+  expect(service.teams.status().unreadCount).toBe(1);
+  expect((await page({ kind: 'results', filter: 'all', taskId: 'last', version: 9 })).total).toBe(
+    3,
+  );
 });

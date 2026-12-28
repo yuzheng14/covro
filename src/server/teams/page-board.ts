@@ -13,6 +13,7 @@ import type { AppTransaction } from '../db/index.js';
 import { teamTasks as t } from '../db/schema.js';
 import type { BoardIndex, Node } from './page-tree.js';
 import { keys, taskRows, decisions, previews } from './page-rows.js';
+import { currentResults } from './current-results.js';
 import { pageWindow } from './page-window.js';
 
 type BoardRequest = TeamPageRequest<'children' | 'flat' | 'results' | 'path'>;
@@ -65,7 +66,8 @@ export function boardPage(
       if (input.taskId && input.filter === 'all') return true;
       return (
         c.audience === 'user' &&
-        (input.filter === 'all' || !!c.fresh === (input.filter === 'unread'))
+        (input.filter === 'all' ||
+          (input.filter === 'seen' ? !!c.seen : c.position === 1 && !!c.active && !!c.unread))
       );
     });
     // Surface personal results before internal material, even when a task spans pages.
@@ -98,7 +100,7 @@ export function boardPage(
                 ? n.closed
                 : !n.closed,
           );
-    const priority = (n: Node) => (n.question ? 0 : n.fresh ? 1 : 2);
+    const priority = (n: Node) => (n.question ? 0 : n.blocker ? 1 : 2);
     if (b.filter === 'overview') rows.sort((a, b) => priority(a) - priority(b));
     return {
       ...take(rows, b, ['children', b.parentTaskId, b.filter]),
@@ -129,7 +131,7 @@ export function boardPage(
       if (!highlights) continue;
       if (n.question) ids.add(n.question);
       if (n.blocker) ids.add(n.blocker);
-      if (n.fresh) resultIds.add(n.fresh.id);
+      if (n.latest) resultIds.add(n.latest.id);
     }
   const filter = input.kind === 'flat' ? input.filter : undefined;
   const tasks = taskRows(tx, ids, filter === 'all' ? 'edit' : 'preview');
@@ -179,7 +181,7 @@ export function boardPage(
       missingResult: n.missingResult,
       question: highlights && n.question ? preview(n.question) : undefined,
       blocker: highlights && n.blocker ? preview(n.blocker) : undefined,
-      fresh: highlights && n.fresh ? cards.get(n.fresh.id) : undefined,
+      latest: highlights && n.latest ? cards.get(n.latest.id) : undefined,
     })),
   }));
   return {
@@ -206,8 +208,6 @@ export function headerCounts(tx: AppTransaction, teams: TeamHeader[]) {
   for (const row of tx.all<{
     id: string;
     n: number;
-  }>(sql`SELECT t.team_id id,count(*) n FROM team_tasks t
- JOIN team_results r ON r.task_id=t.id JOIN team_result_revisions v ON v.result_id=r.id AND v.version=r.version
- WHERE v.audience='user' AND r.version>r.read_version GROUP BY t.team_id`))
+  }>(sql`SELECT teamId id,count(*) n FROM (${currentResults()}) WHERE fresh GROUP BY teamId`))
     byId.get(row.id)!.unreadCount = row.n;
 }
