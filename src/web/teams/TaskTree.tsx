@@ -191,7 +191,11 @@ export function TaskRow({
     !(task.waiting?.kind === 'user' && !isUserWaiting(task.waiting)) &&
     task.nextStep.trim();
   return (
-    <article className="tb-task" aria-label={task.title} data-finished={finished || undefined}>
+    <article
+      className={depth ? 'tb-task' : 'tb-task ui-card'}
+      aria-label={task.title}
+      data-finished={finished || undefined}
+    >
       <button
         type="button"
         className="tb-row"

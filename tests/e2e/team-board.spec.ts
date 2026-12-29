@@ -251,43 +251,6 @@ const first = {
   url: 'https://example.org/release',
   filePath: 'demo/release.txt',
 };
-test('overview rows have equal insets and concentric corners on desktop and mobile', async ({
-  page,
-}) => {
-  await mount(page, { ...team, results: [first] });
-  const card = page.locator('.tv-overview .tb-task');
-  for (const width of [1440, 390, 320]) {
-    await page.setViewportSize({ width, height: 840 });
-    await card.locator('.tb-row').hover();
-    const { insets, radii, outer, overflow } = await card.evaluate((task) => {
-      const box = task.getBoundingClientRect();
-      const header = task.querySelector('.tb-row')!;
-      const result = task.querySelector('.tv-delivery')!;
-      const top = header.getBoundingClientRect();
-      const bottom = result.getBoundingClientRect();
-      const radius = (el: Element) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
-      return {
-        insets: [
-          top.top - box.top,
-          top.left - box.left,
-          box.right - top.right,
-          bottom.left - box.left,
-          box.right - bottom.right,
-          box.bottom - bottom.bottom,
-        ],
-        radii: [radius(header), radius(result)],
-        outer: radius(task),
-        overflow: task.scrollWidth - task.clientWidth,
-      };
-    });
-    const inset = insets[0]!;
-    expect(inset).toBeGreaterThan(0);
-    for (const edge of insets) expect(edge).toBeCloseTo(inset, 1);
-    for (const radius of radii) expect(radius + inset).toBeCloseTo(outer, 1);
-    expect(overflow).toBe(0);
-  }
-});
-
 const published: Team = {
   ...team,
   tasks: [
@@ -299,6 +262,90 @@ const published: Team = {
   ],
   results: [first],
 };
+
+test('overview rows have equal insets and concentric corners on desktop and mobile', async ({
+  page,
+}) => {
+  const long = 'ReleaseNotes'.repeat(18);
+  await mount(page, {
+    ...published,
+    tasks: [
+      { ...published.tasks[0]!, title: long },
+      { ...team.tasks[0]!, id: 'other' },
+    ],
+    results: [{ ...first, title: long }],
+  });
+  const card = page.locator('.tv-overview .tb-task').filter({ has: page.locator('.tv-delivery') });
+  await expect(card.locator(':scope > *')).toHaveCount(3);
+  await card.locator('.tb-row').focus();
+  await page.keyboard.press('Tab');
+  await expect(card.locator('.tv-copy button')).toBeFocused();
+  await expect(card.locator('.tv-copy button')).toHaveCSS('outline-style', 'solid');
+
+  async function check(border: number, padding: number, outer: number) {
+    const layout = await card.evaluate((task) => {
+      const box = task.getBoundingClientRect();
+      const corners = (element: Element) => {
+        const css = getComputedStyle(element);
+        return [
+          css.borderTopLeftRadius,
+          css.borderTopRightRadius,
+          css.borderBottomRightRadius,
+          css.borderBottomLeftRadius,
+        ].map(parseFloat);
+      };
+      const rows = Array.from(task.children);
+      const rects = rows.map((row) => row.getBoundingClientRect());
+      return {
+        edges: [
+          rects[0]!.top - box.top,
+          box.bottom - rects.at(-1)!.bottom,
+          ...rects.flatMap((row) => [row.left - box.left, box.right - row.right]),
+        ],
+        gaps: rects.slice(1).map((row, i) => row.top - rects[i]!.bottom),
+        outer: corners(task),
+        inner: rows.flatMap(corners),
+        overflow: [task, ...rows].map((el) => el.scrollWidth - el.clientWidth),
+      };
+    });
+    for (const edge of layout.edges) expect(edge).toBeCloseTo(border + padding, 1);
+    for (const gap of layout.gaps) expect(gap).toBeCloseTo(padding, 1);
+    for (const radius of layout.outer) expect(radius).toBe(outer);
+    for (const radius of layout.inner) expect(radius).toBe(Math.max(0, outer - border - padding));
+    expect(Math.max(...layout.overflow)).toBe(0);
+  }
+
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    await card.locator('.tb-row').hover();
+    await check(1, 6, 16);
+    if (width <= 390) {
+      const clearance = await card.locator('.tv-copy button').evaluate((source) => {
+        const css = getComputedStyle(source);
+        const action = source.closest('.tv-line')!.querySelector('.button')!;
+        return (
+          source.getBoundingClientRect().top -
+          parseFloat(css.outlineWidth) -
+          parseFloat(css.outlineOffset) -
+          action.getBoundingClientRect().bottom
+        );
+      });
+      expect(clearance).toBeGreaterThanOrEqual(0);
+      for (const button of await card.getByRole('button').all()) {
+        const rect = await button.boundingBox();
+        expect(Math.min(rect!.width, rect!.height)).toBeGreaterThanOrEqual(44);
+      }
+    }
+  }
+  // A different border or inset must not leave a hard-coded inner radius behind.
+  await card.evaluate((el) => {
+    el.style.setProperty('--border-width', '2px');
+    el.style.setProperty('--card-inset', '8px');
+  });
+  await check(2, 8, 16);
+  await card.evaluate((el) => el.style.setProperty('--card-radius', '8px'));
+  await check(2, 8, 8);
+});
 
 test('a live revision never moves the reader, acknowledges a successor or resolves a wait', async ({
   page,
