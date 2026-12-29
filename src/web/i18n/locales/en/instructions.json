@@ -23,5 +23,13 @@
   "updated": "Session instructions changed elsewhere. Reload before editing.",
   "team": "Team rules · {{name}}",
   "role": "{{name}} · Role · {{role}}",
-  "default": "Default"
+  "default": "Default",
+  "rules": "Collaboration rules",
+  "rulesHint": "Saved separately for all members of this team. Personal instructions and other teams stay unchanged.",
+  "restore": "Restore defaults",
+  "defaults": "Default rules",
+  "roleHint": "Roles and responsibilities apply only to this team and are removed when a member leaves.",
+  "before": "Before this change",
+  "after": "After saving",
+  "noRole": "No role"
 }

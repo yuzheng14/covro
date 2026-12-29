@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Crown, X } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Crown, X } from 'lucide-react';
 import type { Team, TeamMember, TeamSource } from '../../shared/teams';
 import type { Project } from '../../shared/types';
 import { Button } from '../components/ui/button';
@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { HttpError } from '../lib/api';
 import { defaultReviewPolicy } from '../../shared/team-reviews';
 import { ReviewSettings } from './ReviewSettings';
+import { InstructionEditor } from '../instructions/InstructionEditor';
 import { MemberRole, missingRole } from './MemberRole';
 import { SessionName, SessionPicker } from './SessionPicker';
 import type { TeamsClient } from './client';
@@ -43,6 +44,7 @@ export function TeamEditor({
     policy.ready !== initialPolicy.ready ||
     policy.paused !== initialPolicy.paused ||
     policy.limit !== initialPolicy.limit;
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [roles, setRoles] = useState(initial?.memberRoles ?? []);
   const incompleteRole = roles.some(missingRole);
   const [saving, setSaving] = useState(false);
@@ -159,6 +161,17 @@ export function TeamEditor({
               }}
             />
           </label>
+          {initial && !stale && (
+            <Button
+              className="ui-row teams-rules"
+              aria-haspopup="dialog"
+              variant="ghost"
+              onClick={() => setRulesOpen(true)}
+            >
+              <strong>{t('instructions:rules')}</strong>
+              <ChevronRight size={16} aria-hidden />
+            </Button>
+          )}
           {!stale && (
             <ReviewSettings
               teamId={initial?.id}
@@ -174,6 +187,7 @@ export function TeamEditor({
           <div className="teams-columns">
             <div className="teams-roster">
               <h3>{t('teams:roster')}</h3>
+              <p>{t('instructions:roleHint')}</p>
               {!leader && <p>{t(roster.length ? 'teams:pickLeader' : 'teams:firstLeader')}</p>}
               {roster.map((member) => {
                 const { threadId, projectId } = member;
@@ -232,6 +246,7 @@ export function TeamEditor({
                     </div>
                     {member.available && (
                       <MemberRole
+                        previous={initial?.memberRoles?.find((r) => r.threadId === threadId)}
                         value={roles.find((r) => r.threadId === threadId) ?? { threadId, role: '' }}
                         onChange={(next) => {
                           setRoles([...roles.filter((r) => r.threadId !== threadId), next]);
@@ -272,6 +287,15 @@ export function TeamEditor({
           </Button>
         </footer>
       </form>
+      {rulesOpen && initial && (
+        <InstructionEditor
+          scope="team"
+          name={initial.name}
+          teamId={initial.id}
+          offline={false}
+          onClose={() => setRulesOpen(false)}
+        />
+      )}
     </dialog>
   );
 }
