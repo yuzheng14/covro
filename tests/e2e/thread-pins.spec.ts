@@ -175,3 +175,82 @@ test('pins an older page from the original menu and synchronizes a fresh phone w
     await phone.close();
   }
 });
+
+test('pins unassigned sessions in their own group and syncs the phone menu without changing the selection', async ({
+  page,
+  request,
+  browser,
+}, info) => {
+  await controlRuntime(request, { reset: true });
+  await page.setViewportSize({ width: 1200, height: 820 });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  await page.evaluate(() => localStorage.setItem('covro.theme', 'dark'));
+  await page.goto('about:blank');
+  const save = async (name: string) => {
+    const post = async (path: string, data: object = {}) => {
+      const response = await request.post(path, {
+        headers: { Origin: testOrigin },
+        data: { clientOperationId: randomUUID(), ...data },
+      });
+      const operation = await response.json();
+      expect(operation.status).toBe('acknowledged');
+      return operation.result as { threadId: string };
+    };
+    const { threadId } = await post('/api/unassigned/threads');
+    const path = '/api/threads/' + threadId;
+    await post(path + '/rename', { name });
+    await post(path + '/turns', { text: '整理本周计划' });
+    await expect
+      .poll(async () => (await (await request.get(path)).json()).turns.at(-1)?.status)
+      .toBe('completed');
+    return threadId;
+  };
+  const older = await save('日常协调');
+  const current = await save('周末安排');
+  const group = (target: Page) => projectGroup(target, '未关联项目');
+  const row = (target: Page, id: string) => group(target).locator(`[data-thread-id="${id}"]`);
+  const trigger = (target: Page) =>
+    row(target, older).locator('..').locator('.thread-details-trigger');
+  const icon = (target: Page) => row(target, older).getByRole('img', { name: '已置顶' });
+  await page.goto('/');
+  await expect(group(page).locator('.thread-link').first()).toHaveAttribute(
+    'data-thread-id',
+    current,
+  );
+  await row(page, current).click();
+  await trigger(page).click();
+  await expect(item(page, '复制 Thread ID')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('menu.png'), animations: 'disabled' });
+  await item(page, '置顶').click();
+  await expect(icon(page)).toBeVisible();
+  await expect(row(page, current)).toHaveAttribute('aria-current', 'page');
+  await expect(group(page).locator('.thread-link').first()).toHaveAttribute(
+    'data-thread-id',
+    older,
+  );
+  await page.screenshot({ path: info.outputPath('pinned.png'), animations: 'disabled' });
+  const phone = await browser.newPage({
+    locale: 'zh-CN',
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    await phone.goto(testOrigin);
+    await openNavigationDrawer(phone);
+    await expect(icon(phone)).toBeVisible();
+    await trigger(phone).tap();
+    await expect(item(phone, '取消置顶')).toBeInViewport();
+    await phone.screenshot({ path: info.outputPath('unpin.png'), animations: 'disabled' });
+    await item(phone, '取消置顶').tap();
+    await expect(icon(page)).toHaveCount(0);
+    await expect(group(page).locator('.thread-link').first()).toHaveAttribute(
+      'data-thread-id',
+      current,
+    );
+    await expect(row(page, current)).toHaveAttribute('aria-current', 'page');
+  } finally {
+    await phone.close();
+  }
+});

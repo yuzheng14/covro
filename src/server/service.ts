@@ -1378,14 +1378,23 @@ export class GatewayService {
     };
   }
 
-  private async indexedProjectThreads(projectId: string, ids: string[]) {
-    const cwd = this.projects.get(projectId).canonicalRoot;
+  private async indexedThreads(projectId: string | null, ids: string[]) {
     const rows = new Map<string, ThreadView>();
     // The native ID filter accepts up to 100 IDs. Never walk history to fill index misses.
     for (let offset = 0; offset < ids.length; offset += 100) {
       const batch = ids.slice(offset, offset + 100);
+      // Unassigned sessions have individual working directories. Limit the lookup to
+      // the linked directories in this batch and verify each returned owner below.
+      const cwd =
+        projectId === null
+          ? batch.flatMap((id) => {
+              const link = this.store.getThreadLink(id);
+              return link?.projectId === null ? [link.cwd] : [];
+            })
+          : this.projects.get(projectId).canonicalRoot;
+      if (!cwd.length) continue;
       const page = await this.codex.listThreads(cwd, undefined, false, undefined, batch);
-      this.projects.get(projectId);
+      if (projectId !== null) this.projects.get(projectId);
       for (const row of page.data) {
         // Older servers may ignore includedThreadIds.
         if (!batch.includes(row.id) || row.archived) continue;
@@ -1406,13 +1415,11 @@ export class GatewayService {
     // The list can race with live updates. Browsers retain updates newer than this boundary.
     const boundary = this.events.cursor();
     const pins =
-      projectId !== null && !archived && cursor === undefined
-        ? [...this.threadPins.forProject(projectId).keys()]
-        : [];
+      !archived && cursor === undefined ? [...this.threadPins.forGroup(projectId).keys()] : [];
     const [page, indexed] = await Promise.all([
       this.listThreads(projectId, cursor, archived),
-      projectId !== null && pins.length
-        ? this.indexedProjectThreads(projectId, pins).catch((error) => {
+      pins.length
+        ? this.indexedThreads(projectId, pins).catch((error) => {
             this.logger.warn('thread.pin_lookup_failed', {
               count: pins.length,
               ...errorFields(error),
@@ -1422,10 +1429,10 @@ export class GatewayService {
         : undefined,
     ]);
     const rows = new Map(page.data.map((thread) => [thread.id, this.threadSummary(thread)]));
-    if (projectId !== null && indexed) {
-      this.projects.get(projectId);
+    if (indexed) {
+      if (projectId !== null) this.projects.get(projectId);
       for (const [id, row] of indexed) {
-        if (rows.has(id) || !this.threadPins.forProject(projectId).has(id)) continue;
+        if (rows.has(id) || !this.threadPins.forGroup(projectId).has(id)) continue;
         const live = this.projection.get(id);
         const thread: ThreadView = live ?? this.normalize(row, projectId);
         if (!live) thread.hasMessages ??= true;
@@ -1445,12 +1452,11 @@ export class GatewayService {
 
   async setThreadPinned(threadId: string, pinned: boolean): Promise<ThreadMutationResult> {
     const { projectId } = this.sessionWorkspace(threadId);
-    if (projectId === null) throw new AppError('PROJECT_REQUIRED', 'Choose a project session', 400);
     // A cold sidebar row needs only its indexed header. Never acquire a writer or load turns.
     const archiveRevision = this.archiveRevisions.get(threadId);
     const indexed = this.projection.get(threadId)
       ? undefined
-      : (await this.indexedProjectThreads(projectId, [threadId])).get(threadId);
+      : (await this.indexedThreads(projectId, [threadId])).get(threadId);
     if (!this.accepting) throw new AppError('GATEWAY_STOPPING', 'Gateway is stopping', 503);
     if (this.isInMaintenance()) throw this.maintenanceError();
     if (archiveRevision !== this.archiveRevisions.get(threadId))
@@ -1472,7 +1478,12 @@ export class GatewayService {
     return { threadId, summary, cursor: this.events.cursor() };
   }
 
-  private saveThreadPin(projectId: string, threadId: string, pinned: boolean, reason?: 'archived') {
+  private saveThreadPin(
+    projectId: string | null,
+    threadId: string,
+    pinned: boolean,
+    reason?: 'archived',
+  ) {
     try {
       if (!this.threadPins.set(projectId, threadId, pinned)) return false;
     } catch (error) {
@@ -1766,7 +1777,7 @@ export class GatewayService {
     if (archived) {
       this.pauseArchivedLoops(threadId);
       const projectId = thread ? thread.projectId : this.store.getThreadLink(threadId)?.projectId;
-      if (projectId != null) this.saveThreadPin(projectId, threadId, false, 'archived');
+      if (projectId !== undefined) this.saveThreadPin(projectId, threadId, false, 'archived');
     }
     if (!thread || Boolean(thread.archived) === archived) return;
     if (archived) this.capacityRetries.clear(threadId);
@@ -5268,8 +5279,8 @@ export class GatewayService {
         ? { ...view, turns: view.turns.slice(-HISTORY_PAGE_SIZE) }
         : view,
     );
-    if (view.projectId !== null && !view.archived) {
-      const at = this.threadPins.forProject(view.projectId).get(view.id);
+    if (!view.archived) {
+      const at = this.threadPins.forGroup(view.projectId).get(view.id);
       if (at !== undefined) summary.pinnedAt = at;
     }
     summary.hasActiveLoops = this.loops.hasActive(view.id);

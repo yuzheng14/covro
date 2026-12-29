@@ -1,17 +1,18 @@
 import { eq } from 'drizzle-orm';
 import type { AppDatabase } from './index.js';
+import { scopeKey } from '../../shared/workspace-scope.js';
 import { preferences } from './schema.js';
 
-const keyFor = (projectId: string) => 'thread.pins:' + projectId;
+const keyFor = (projectId: string | null) => 'thread.pins:' + scopeKey(projectId);
 
-/** The gateway is the sole preference writer. Load only the requested project's pins. */
+/** The gateway is the sole preference writer. Each group has its own pin order. */
 export class ThreadPins {
-  private readonly projects = new Map<string, Map<string, number>>();
+  private readonly groups = new Map<string | null, Map<string, number>>();
 
   constructor(private readonly database: AppDatabase) {}
 
-  forProject(projectId: string): ReadonlyMap<string, number> {
-    const cached = this.projects.get(projectId);
+  forGroup(projectId: string | null): ReadonlyMap<string, number> {
+    const cached = this.groups.get(projectId);
     if (cached) return cached;
     const saved = this.database
       .select()
@@ -23,12 +24,12 @@ export class ThreadPins {
       for (const entry of saved)
         if (Array.isArray(entry) && typeof entry[0] === 'string' && Number.isSafeInteger(entry[1]))
           pins.set(entry[0], entry[1]);
-    this.projects.set(projectId, pins);
+    this.groups.set(projectId, pins);
     return pins;
   }
 
-  set(projectId: string, threadId: string, pinned: boolean) {
-    const current = this.forProject(projectId);
+  set(projectId: string | null, threadId: string, pinned: boolean) {
+    const current = this.forGroup(projectId);
     if (current.has(threadId) === pinned) return false;
     const next = new Map(current);
     if (pinned) {
@@ -46,7 +47,7 @@ export class ThreadPins {
         .onConflictDoUpdate({ target: preferences.key, set: { value } })
         .run();
     else this.database.delete(preferences).where(eq(preferences.key, key)).run();
-    this.projects.set(projectId, next);
+    this.groups.set(projectId, next);
     return true;
   }
 }
