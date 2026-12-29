@@ -44,6 +44,8 @@
   "copyFailed": "本文を選択して手動でコピーしてください。",
   "unsynced": "既読を確認できませんでした。",
   "retry": "再試行",
+  "taskLoading": "タスクの詳細を読み込み中",
+  "taskReadFailed": "タスクの詳細を読み込めませんでした",
   "linkUnavailable": "リンクを利用できません",
   "original": "元のメッセージ · {{name}}",
   "fileUnavailable": "ファイルがないか、アクセス権がありません。",

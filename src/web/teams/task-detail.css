@@ -2,6 +2,51 @@
   overflow-wrap: anywhere;
 }
 
+.td-pending .tb-back {
+  min-height: 42px;
+}
+.td-placeholder {
+  display: grid;
+  gap: 12px;
+  padding-block: 14px;
+}
+.td-placeholder span {
+  height: 12px;
+  width: min(88%, 560px);
+  background: var(--border);
+  border-radius: 6px;
+}
+.td-placeholder span:first-child {
+  width: min(55%, 270px);
+  height: 19px;
+  margin-bottom: 8px;
+}
+.td-placeholder span:last-child {
+  width: min(62%, 340px);
+}
+.td-read-error,
+.td-read-error > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.td-read-error {
+  margin-top: 8px;
+  padding: 12px 16px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.td-read-error > span svg {
+  flex: none;
+  color: var(--warning);
+}
+.td-read-error .button {
+  min-height: 42px;
+}
+
 .td-link,
 .td-link a,
 .td-link button {
