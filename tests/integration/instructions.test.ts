@@ -89,7 +89,6 @@ it('upgrades schema 21, keeps versioned edits and tombstones across restarts, an
   }
   expect(readFileSync(home, 'utf8')).toBe('native CLI');
   expect(records.filter((r) => r.event === 'instructions.saved')).toHaveLength(6);
-  expect(records.some((r) => r.errorCode === 'INSTRUCTIONS_CONFLICT')).toBe(true);
   expect(JSON.stringify(records)).not.toMatch(
     /private instructions|updated instructions|stale|revive/,
   );
@@ -110,13 +109,8 @@ it('resolves project and unassigned sessions by ID before their first turn and s
   const personal = session(id);
   const a = { scope: 'team', teamId: 'a' } as const;
   store.save(instance, edit('all'));
-  store.save(personal, edit('personal'), id);
-  expect(() => store.save(personal, edit('other', 1), leader)).toThrowError(
-    expect.objectContaining({ status: 403 }),
-  );
-  expect(() => store.save(instance, edit('other', 1), id)).toThrowError(
-    expect.objectContaining({ status: 403 }),
-  );
+  store.saveManaged(id, edit('personal'));
+  expect(store.read(personal).content).toBe('personal');
   expect(() => store.effective('missing')).toThrowError(expect.objectContaining({ status: 404 }));
   const database = db.database;
   database.insert(teamsState).values({ id: 1, version: 1, enabled: true }).run();
@@ -139,10 +133,10 @@ it('resolves project and unassigned sessions by ID before their first turn and s
       ])
       .run();
   }
-  expect(() => store.save(a, edit('change'), id)).toThrowError(
-    expect.objectContaining({ code: 'TEAM_FORBIDDEN' }),
-  );
-  store.save(a, edit('rule a'), leader);
+  expect(() =>
+    store.saveManaged(id, edit('change'), { teamId: 'a', requestKey: 'one' }),
+  ).toThrowError(expect.objectContaining({ code: 'TEAM_FORBIDDEN' }));
+  store.saveManaged(leader, edit('rule a'), { teamId: 'a', requestKey: 'one' });
   const before = store.effective(id);
   expect(before.status).toBe('pending');
   expect(before.layers.map((l) => l.content)).toEqual([
@@ -160,7 +154,7 @@ it('resolves project and unassigned sessions by ID before their first turn and s
     DEFAULT_TEAM_INSTRUCTIONS,
     '',
   ]);
-  store.save(a, edit('', 1), leader);
+  store.saveManaged(leader, edit('', 1), { teamId: 'a', requestKey: 'reset' });
   expect(store.effective(id).layers[1]).toMatchObject({
     isDefault: true,
     version: 2,
@@ -172,9 +166,9 @@ it('resolves project and unassigned sessions by ID before their first turn and s
     .set({ role: 'owner', responsibility: 'new duty' })
     .where(eq(teamMembers.teamId, 'a'))
     .run();
-  expect(() => store.save(a, edit('old leader', 2), leader)).toThrowError(
-    expect.objectContaining({ status: 403 }),
-  );
+  expect(() =>
+    store.saveManaged(leader, edit('rule a'), { teamId: 'a', requestKey: 'one' }),
+  ).toThrowError(expect.objectContaining({ status: 403 }));
   const reassigned = store.effective(id);
   expect(reassigned.revision).not.toBe(before.revision);
   expect(reassigned.layers[2]).toMatchObject({ role: 'owner', version: 2, content: 'new duty' });

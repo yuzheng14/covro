@@ -1,3 +1,4 @@
+import { registerInstructionTools } from './instruction-tools.js';
 import { nullLogger, type Logger } from '../../logging/logger.js';
 import { errorFields } from '../../logging/fields.js';
 import { withLogContext } from '../../logging/context.js';
@@ -209,6 +210,7 @@ function protocolServer(
       },
       (input, extra) => loops.invoke({ tool: 'update_loop', input }, extra._meta, extra.signal),
     );
+    registerInstructionTools(server, service, logger);
     registerTeamTools(server, service, logger);
   }
   return server;

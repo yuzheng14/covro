@@ -1,3 +1,4 @@
+import { instructionRoutes } from './instruction-routes.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LoginGateway } from './login/gateway.js';
@@ -306,6 +307,7 @@ export function createApp({
   });
   const status = (op: Operation) =>
     op.status === 'dispatching' || op.status === 'accepted' ? (202 as const) : (200 as const);
+  app.route('/api', instructionRoutes(service.instructions));
   app.route(
     '/api/teams',
     teamRoutes(service.teams, (members) => service.approvalReferences(members)),
