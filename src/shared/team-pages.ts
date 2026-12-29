@@ -20,8 +20,7 @@ export type TeamIssue =
   | 'deliveryFailed'
   | 'unknown'
   | 'reviewDue'
-  | 'unavailable'
-  | 'unassigned';
+  | 'unavailable';
 export type TeamFilter =
   | 'all'
   | 'questions'

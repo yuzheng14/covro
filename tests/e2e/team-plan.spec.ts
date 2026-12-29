@@ -89,6 +89,47 @@ async function openBoard(page: Page, tasks = team.tasks) {
   return { commands, snapshot };
 }
 
+test('shows a planned release as not started and keeps assignment separate from exceptions', async ({
+  page,
+}) => {
+  const planned: TeamTask = {
+    ...root,
+    title: '0.36.0',
+    status: 'unassigned',
+    assigneeThreadId: null,
+    nextStep: '先验证指令持久化，再接通组队和任务分工。',
+  };
+  const groups = ['Teams', 'Workspace', 'UI 重构'].map((title, i) => ({
+    ...planned,
+    id: 'area-' + i,
+    title,
+    parentTaskId: planned.id,
+  }));
+  const items = Array.from({ length: 17 }, (_, i) => ({
+    ...planned,
+    id: 'item-' + i,
+    title: '计划项 ' + (i + 1),
+    parentTaskId: groups[i % groups.length]!.id,
+    nextStep: '',
+  }));
+  const { commands } = await openBoard(page, [planned, ...groups, ...items]);
+  const row = page.getByRole('article', { name: planned.title });
+  await expect(row).toBeVisible();
+  await expect(row.locator('.tb-state')).toHaveText('未开始');
+  await expect(row).toContainText(planned.nextStep);
+  await expect(row).not.toContainText(/等待中|更多异常|未分配/);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('任务树').click();
+  await button('只看异常').click();
+  await expect(page.getByText('当前没有异常任务')).toBeVisible();
+  await button('总览').click();
+  await button(planned.title).click();
+  await expect(page.locator('.td-title .tb-state')).toHaveText('未开始');
+  await button('任务信息').click();
+  await expect(page.locator('.tb-info')).toContainText('未分配');
+  expect(commands).toEqual([]);
+});
+
 test('records a cross-project prerequisite on a child, checking for mixed cycles and duplicate edges', async ({
   page,
 }) => {

@@ -56,12 +56,13 @@ export function followups(team: Team, now: number) {
       due ||
       (active &&
         !deferred &&
-        (!ownerAvailable ||
-          task.status === 'assigned' ||
-          !!task.waiting ||
-          !task.nextStep.trim() ||
-          !!task.openChildCount ||
-          missing.length > 0));
+        (!!task.waiting ||
+          missing.length > 0 ||
+          (task.status !== 'unassigned' &&
+            (!ownerAvailable ||
+              task.status === 'assigned' ||
+              !task.nextStep.trim() ||
+              !!task.openChildCount))));
     return {
       task,
       active,

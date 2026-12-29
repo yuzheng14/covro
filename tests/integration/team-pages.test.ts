@@ -69,6 +69,36 @@ async function setup() {
   return { ...ctx, records, db, app, request, page, overview };
 }
 
+it('keeps unassigned plans visible without flagging them or hiding genuine blockers', async () => {
+  const { db, page } = await setup();
+  db.exec(`
+    INSERT INTO team_tasks(id,team_id,title,status,version,next_step,source,parent_task_id) VALUES
+    ('plan','A','Next release','unassigned',1,'Plan','{}',null),
+    ('area','A','Workspace','unassigned',1,'','{}','plan'),
+    ('item','A','Download','unassigned',1,'','{}','area');
+  `);
+  const flat = (filter: string, version = base.version) =>
+    page({ kind: 'flat', rootTaskId: 'plan', filter, version });
+  const planned = await flat('all');
+  expect(planned.total).toBe(3);
+  expect(planned.items[0]).toMatchObject({
+    closed: false,
+    counts: { total: 1, unassigned: 1, active: 3, issues: 0, blockers: 0, checks: 0, ready: 0 },
+  });
+  expect((await flat('unassigned')).items[0].task.id).toBe('item');
+  expect((await flat('blockers')).total).toBe(0);
+  expect((await flat('checks')).total).toBe(0);
+  db.exec(`
+    UPDATE team_tasks SET parent_task_id='area' WHERE id='blocked';
+    UPDATE teams_state SET version=8;
+  `);
+  expect(await flat('blockers', 8)).toMatchObject({
+    total: 1,
+    items: [{ task: { id: 'blocked' }, issue: 'blocked' }],
+  });
+  expect((await flat('all', 8)).items[0].counts).toMatchObject({ issues: 1, blockers: 1 });
+});
+
 it('loads progress only for the requested subtree with scoped cursors and deterministic ties', async () => {
   const { db, page, request, overview, records } = await setup();
   db.exec(`INSERT INTO team_task_progress(task_id,version,recorded_at,note) VALUES

@@ -27,7 +27,7 @@ export function label(
 }
 
 export function memberName(team: Team, id: string | null) {
-  if (!id) return label('unassigned');
+  if (!id) return label('noAssignee');
   const member = team.members.find((m) => m.threadId === id);
   if (!member?.available) return label('unavailable');
   // A title can be shared even by sessions in the same project.
