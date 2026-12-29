@@ -110,6 +110,7 @@ export function ResultHost({
   onCommand,
   children,
 }: TeamBoardProps & { children: ReactNode }) {
+  const origin = useRef<{ button: HTMLElement; top: number }>(undefined);
   const [selected, setSelected] = useState<Selection>();
   const openedVersion = useRef<number>(undefined);
   const [pinnedVersion, pin] = useState<number>();
@@ -143,6 +144,7 @@ export function ResultHost({
     { resultId, resultVersion: previous ?? 0 },
     !!result && !!previous && result.version !== previous && !known,
   );
+  const finalVersion = result?.finalVersion;
   const revision = result?.version === selected?.version ? result : (known ?? old.data?.revision);
   if (
     old.data &&
@@ -166,6 +168,8 @@ export function ResultHost({
     <OpenResult.Provider
       value={(selection) => {
         openedVersion.current = selection.version;
+        const button = document.activeElement?.closest<HTMLElement>('[data-result-id]');
+        origin.current = button ? { button, top: button.getBoundingClientRect().top } : undefined;
         receipts.current.clear();
         pin(undefined);
         expand(false);
@@ -178,14 +182,24 @@ export function ResultHost({
           title={revision?.title ?? label('forYou')}
           onClose={() => {
             setSelected(undefined);
-            // A final link and the latest card can have the same id.
-            const target = '[data-result-id="' + CSS.escape(selected.id) + '"]';
-            const exact = target + '[data-result-version="' + openedVersion.current + '"]';
+            // Marking a result read can reorder the overview or move it to a closed root.
+            const from = origin.current;
             requestAnimationFrame(() => {
-              const opener =
-                document.querySelector<HTMLElement>(exact) ??
-                document.querySelector<HTMLElement>(target);
-              opener?.focus({ preventScroll: true });
+              const selector = '[data-result-id="' + CSS.escape(selected.id) + '"]';
+              const version = openedVersion.current ?? selected.version;
+              const button =
+                from?.button.isConnected &&
+                from.button.matches(selector) &&
+                (!from.button.dataset.resultVersion ||
+                  from.button.dataset.resultVersion === String(version))
+                  ? from.button
+                  : (document.querySelector<HTMLElement>(
+                      selector + '[data-result-version="' + version + '"]',
+                    ) ?? document.querySelector<HTMLElement>(selector));
+              if (!button) return;
+              const panel = button.closest('dialog');
+              if (panel && from) panel.scrollTop += button.getBoundingClientRect().top - from.top;
+              button.focus({ preventScroll: true });
             });
           }}
         >
@@ -194,8 +208,15 @@ export function ResultHost({
           {result && revision && (
             <>
               <div className="tb-version">
-                <span>{team.tasks.find((task) => task.id === result.taskId)?.title}</span>
-                {!expanded && !!latest.data?.historyCount && (
+                {!history.length && (
+                  <span>
+                    {revision.version === finalVersion && (
+                      <strong>{label('finalResult')} · </strong>
+                    )}
+                    v{revision.version}
+                  </span>
+                )}
+                {!expanded && (latest.data?.historyCount ?? 0) > history.length && (
                   <Button size="sm" variant="ghost" onClick={() => expand(true)}>
                     {label('olderVersions')}
                   </Button>
@@ -216,6 +237,7 @@ export function ResultHost({
                     <SelectContent>
                       {[result, ...history].map((item) => (
                         <SelectItem key={item.version} value={String(item.version)}>
+                          {item.version === finalVersion && label('finalResult') + ' · '}
                           {label(item.version === result.version ? 'latest' : 'revision', {
                             version: item.version,
                           })}
@@ -338,6 +360,24 @@ function Revision({
           onCommand={onCommand}
         />
       )}
+      <div className="tb-sources">
+        {safeLink && (
+          <a href={link.href} target="_blank" rel="noopener noreferrer">
+            <ExternalLink size={15} /> {link.host}
+            {link.pathname === '/' ? '' : link.pathname}
+          </a>
+        )}
+        {url && !safeLink && <span>{label('linkUnavailable')}</span>}
+        <ResultAttachment revision={revision} available={available} />
+        <Button variant="ghost" disabled={!available} onClick={() => onOpenSource(source)}>
+          <ArrowUpRight size={16} />
+          {available
+            ? label(source.itemId || source.turnId ? 'original' : 'fromSession', {
+                name: memberName(team, source.threadId),
+              })
+            : label('sourceUnavailable')}
+        </Button>
+      </div>
       {version === result.version && (
         <div className="tb-routing">
           <Button
@@ -369,24 +409,6 @@ function Revision({
           {changeFailed && <span role="alert">{label('routeFailed')}</span>}
         </div>
       )}
-      <div className="tb-sources">
-        {safeLink && (
-          <a href={link.href} target="_blank" rel="noopener noreferrer">
-            <ExternalLink size={15} /> {link.host}
-            {link.pathname === '/' ? '' : link.pathname}
-          </a>
-        )}
-        {url && !safeLink && <span>{label('linkUnavailable')}</span>}
-        <ResultAttachment revision={revision} available={available} />
-        <Button variant="ghost" disabled={!available} onClick={() => onOpenSource(source)}>
-          <ArrowUpRight size={16} />
-          {available
-            ? label(source.itemId || source.turnId ? 'original' : 'fromSession', {
-                name: memberName(team, source.threadId),
-              })
-            : label('sourceUnavailable')}
-        </Button>
-      </div>
     </div>
   );
 }

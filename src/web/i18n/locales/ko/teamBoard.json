@@ -105,6 +105,8 @@
   "checkAgain": "다시 확인",
   "progress": "{{total}}개 중 {{done}}개 완료",
   "waitingTasks": "대기 중",
+  "acceptanceReview": "검수 대기",
+  "giveFeedback": "결과 보내기",
   "questions": "결정 필요",
   "deliveries": "내게 온 결과물",
   "resetFilter": "개요로 돌아가기",

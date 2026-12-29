@@ -170,9 +170,11 @@ export function TaskRow({
   register,
   progress,
   deferred,
+  highlighted,
   children: signals,
 }: {
   progress?: string;
+  highlighted?: boolean;
   deferred?: boolean;
   children?: ReactNode;
   row: { task: TeamTask; depth: number; childCount: number };
@@ -185,6 +187,7 @@ export function TaskRow({
   const summary =
     !depth &&
     !finished &&
+    !highlighted &&
     !(task.waiting?.kind === 'user' && !isUserWaiting(task.waiting)) &&
     task.nextStep.trim();
   return (
@@ -202,7 +205,11 @@ export function TaskRow({
           <span className="tb-heading">
             <strong>{task.title}</strong>
             <span id={description} className="tb-row-meta">
-              {!!depth && task.status === 'done' ? (
+              {highlighted ? (
+                <span className="sr-only">
+                  <TaskState task={task} />
+                </span>
+              ) : !!depth && task.status === 'done' ? (
                 <span className="sr-only">{label('done')}</span>
               ) : deferred ? (
                 <span className="tb-state">{label('deferDate', { date: task.deferredUntil })}</span>

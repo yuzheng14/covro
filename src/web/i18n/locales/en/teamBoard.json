@@ -105,6 +105,8 @@
   "checkAgain": "Check again",
   "progress": "{{done}} of {{total}} done",
   "waitingTasks": "Waiting",
+  "acceptanceReview": "Needs testing",
+  "giveFeedback": "Give feedback",
   "questions": "Needs your decision",
   "deliveries": "Results for you",
   "resetFilter": "Back to summary",

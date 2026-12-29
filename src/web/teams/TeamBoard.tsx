@@ -72,7 +72,7 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
   const [showClosed, setShowClosed] = useState(false);
   const count = counts.closedRoots;
   const [recent, setRecent] = useState<{
-    row: import('../../shared/teams').TeamResult;
+    row: { id: string; version: number };
     rootId: string;
   }>();
   const expanded =
@@ -164,10 +164,9 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
                     <FullTree nav={nav} />
                   ) : (
                     <>
-                      {counts.openRoots > 0 &&
-                        (counts.openRoots > 1 || counts.issues > 0 || counts.unread > 0) && (
-                          <Attention counts={counts} nav={nav} />
-                        )}
+                      {overview.roots.nextCursor && (counts.issues > 0 || counts.unread > 0) && (
+                        <Attention counts={counts} nav={nav} />
+                      )}
                       {!counts.openRoots && !showClosed && !recent && !counts.unread && (
                         <p role="status" className="tb-empty">
                           {label('allClosed')}
