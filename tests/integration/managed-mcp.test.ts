@@ -465,6 +465,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
     'list_loops',
     'create_loop',
     'update_loop',
+    'covro_instruction_hint',
     'get_effective_instructions',
     'set_instance_instructions',
     'set_session_instructions',

@@ -60,6 +60,44 @@ and [direct messages](#direct-agent-messages). Queued or delivered messages give
 no evidence of task completion. A session status snapshot can refer to a later
 turn. Check the matching turn and result before reporting completion.
 
+## Scoped instructions
+
+Call `get_effective_instructions` with `{}` from the active managed turn. The result
+identifies the caller, the combined revision and each layer's source, version,
+enabled state and effective content. Instance rules also apply to unassigned
+sessions. Each current team contributes its own rules and any assigned role.
+Personal instructions belong to the thread ID, so renaming a session preserves
+them and forking starts a separate assignment history. Team membership and
+roles always come from the current roster. Neither grants approval.
+
+Use the layer's `version` as `expected_version` and supply `enabled` and the full
+`content` (up to 8,000 UTF-16 code units). Read again after a conflict. Disabling
+retains the saved text privately. Clearing keeps the version checkpoint.
+
+- `set_instance_instructions` returns a proposal. Review the difference with the
+  user. Only a manual save in this instance's settings changes the database.
+- `set_session_instructions` edits the calling session's personal layer only.
+- `set_team_instructions` requires the current leader, `team_id` and a unique
+  `request_key`. Reuse the same arguments to check the receipt. Empty content
+  with `enabled` set to true restores direct collaboration by responsibility.
+  Escalate unresolved disagreements to the leader. Automatic inbox reviews
+  cannot change personal or team rules.
+
+The managed Codex process receives [lifecycle hooks](https://developers.openai.com/codex/hooks/)
+for startup, resume, fork, compaction and prompt submission. They can supply a
+fixed read rule and a version hint. Codex hook trust and MCP availability still
+apply. Covro leaves shared configuration, developer instructions and project
+files unchanged. A skipped hook cannot guarantee an immediate refresh during
+an automatic continuation.
+
+Before dispatch, Covro checks the latest revision and can supply a separate
+tool result with the current sources while a read is pending. If the revision
+changes during delivery, refresh and retry. An offline managed MCP connection
+can block work until it recovers. Only a matching completed tool read confirms
+a revision. This does not establish that the model followed it. Delivered text
+may remain in Codex history even after clearing, disabling or leaving a team.
+Do not put secrets in these instructions.
+
 ## Looking up models
 
 From an active managed session call `list_models({ "project_id": "project-id" })`

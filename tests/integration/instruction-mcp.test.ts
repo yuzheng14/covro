@@ -130,3 +130,36 @@ it('checks the current team leader even on replay and reads team versions indepe
   expect(records.filter((r) => r.event === 'instructions.saved')).toHaveLength(2);
   expect(JSON.stringify(records)).not.toContain('private');
 });
+
+it('separates a served MCP result from its Codex completion and ignores history after a restart', async () => {
+  const { session, service, call, mcp, codex } = await setupManaged();
+  const { threadId, turnId } = session;
+  const { instructions } = service;
+  const status = () => instructions.effective(threadId).status;
+  const callId = operationId();
+  const response = await call('get_effective_instructions', {}, session, callId);
+  const content = response.content as { type: string; text: string }[];
+  expect(JSON.parse(content[0]!.text)).toEqual(response.structuredContent);
+  expect(status()).toBe('pending');
+  const receipt = {
+    type: 'mcpToolCall' as const,
+    tool: 'get_effective_instructions',
+    server: mcp.name,
+    id: callId,
+    arguments: {},
+    environmentId: null,
+    appContext: null,
+    mcpAppUi: null,
+    pluginId: null,
+    readOnlyHint: true,
+    error: null,
+    durationMs: null,
+    status: 'completed' as const,
+    result: { content, structuredContent: null, _meta: null },
+  };
+  instructions.hooks.completeRead(threadId, turnId, receipt);
+  expect(status()).toBe('verified');
+  codex.reset();
+  instructions.hooks.completeRead(threadId, turnId, receipt);
+  expect(status()).toBe('pending');
+});
