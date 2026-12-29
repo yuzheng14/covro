@@ -71,14 +71,6 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
   const { attempts, send } = useTaskDispatch(team, onCommand);
   const [showClosed, setShowClosed] = useState(false);
   const count = counts.closedRoots;
-  const [recent, setRecent] = useState<{
-    row: { id: string; version: number };
-    rootId: string;
-  }>();
-  const expanded =
-    showClosed ||
-    (!!recent && count === 1 && !overview.roots.items.some((n) => n.task.id === recent.rootId));
-  if (recent && (!home || nav.tree)) setRecent(undefined);
   return (
     <ResultHost team={team} onOpenSource={onOpenSource} onCommand={onCommand}>
       <div
@@ -147,11 +139,8 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
                       <Button
                         variant="ghost"
                         className="tv-closed"
-                        aria-expanded={expanded}
-                        onClick={() => {
-                          if (expanded) setRecent(undefined);
-                          setShowClosed(!expanded);
-                        }}
+                        aria-expanded={showClosed}
+                        onClick={() => setShowClosed(!showClosed)}
                       >
                         {label('closedTasks')}
                         <span>{count}</span> <ChevronDown size={15} aria-hidden />
@@ -164,10 +153,10 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
                     <FullTree nav={nav} />
                   ) : (
                     <>
-                      {overview.roots.nextCursor && (counts.issues > 0 || counts.unread > 0) && (
+                      {overview.roots.nextCursor && counts.issues > 0 && (
                         <Attention counts={counts} nav={nav} />
                       )}
-                      {!counts.openRoots && !showClosed && !recent && !counts.unread && (
+                      {!counts.openRoots && !showClosed && (
                         <p role="status" className="tb-empty">
                           {label('allClosed')}
                         </p>
@@ -177,8 +166,6 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
                         onCommand={onCommand}
                         onOpenSource={onOpenSource}
                         showClosed={showClosed}
-                        recent={recent}
-                        onRead={(row, rootId) => setRecent({ row, rootId })}
                         answer={answer}
                         nav={nav}
                       />

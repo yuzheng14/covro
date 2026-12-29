@@ -54,13 +54,23 @@ export function boardView(forest: TaskGroup[], data: ReturnType<typeof followups
         counts.set(task.parentTaskId, (counts.get(task.parentTaskId) ?? 0) + count);
     }
     const results = group.groups.deliveries.flatMap(({ result }) => result ?? []);
-    const fresh = results.filter((r) => r.version > r.readVersion);
+    const latest = results[0];
+    const current = new Map(results.toReversed().map((row) => [row.taskId, row]));
+    const fresh = [...current.values()].filter((r) => {
+      const task = data.tasks.get(r.taskId)!;
+      return (
+        task.status !== 'done' &&
+        task.status !== 'cancelled' &&
+        (r.finalVersion ?? r.version) > r.readVersion
+      );
+    });
     const seen = results.filter((r) => r.version <= r.readVersion);
     for (const r of fresh) unread.add(r.taskId);
-    const priority = questions.length ? 0 : fresh.length ? 1 : 2;
+    const priority = questions.length ? 0 : blockers.length ? 1 : 2;
     return {
       group,
-      closed: closed && !fresh.length,
+      closed,
+      latest,
       questions: questions.reverse(),
       blockers: blockers
         .reverse()
@@ -75,15 +85,10 @@ export function boardView(forest: TaskGroup[], data: ReturnType<typeof followups
 
 export type BoardView = ReturnType<typeof boardView>;
 
-export function overviewGroups(view: BoardView, showClosed: boolean, recent?: string) {
-  const groups = showClosed
-    ? view.groups
-    : view.groups.filter(({ closed, seen }) => !closed || seen.some((r) => r.id === recent));
-  const hidden = view.groups.length - groups.length;
-  // A newly read result may be the only closed group still on screen.
-  // Count what the next click will reveal or hide, including it only on hide.
-  const count = hidden || view.groups.filter((g) => g.closed).length;
-  return { groups, count, expanded: !hidden };
+export function overviewGroups(view: BoardView, showClosed: boolean) {
+  const groups = showClosed ? view.groups : view.groups.filter(({ closed }) => !closed);
+  const count = view.groups.filter((g) => g.closed).length;
+  return { groups, count, expanded: showClosed };
 }
 
 export function treeRows(

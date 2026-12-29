@@ -158,13 +158,23 @@ test('does not offer dispatch for a deferral, missing evidence, an unavailable o
   page,
 }) => {
   const { commands } = await board(page, [
-    { ...task, deferredUntil: '2031-01-01' },
-    { ...task, id: 'proof', dependencies: [{ taskId: 'release', milestone: 'merged' }] },
-    { ...task, id: 'unavailable', assigneeThreadId: 'lost' },
-    { ...task, id: 'queued', dispatch: { ...delivery, status: 'queued' } },
+    { ...task, title: '暂缓发布', deferredUntil: '2031-01-01' },
+    {
+      ...task,
+      title: '发布指南',
+      id: 'proof',
+      dependencies: [{ taskId: 'release', milestone: 'merged' }],
+    },
+    { ...task, title: '准备示例', id: 'unavailable', assigneeThreadId: 'lost' },
+    { ...task, title: '检查链接', id: 'queued', dispatch: { ...delivery, status: 'queued' } },
   ]);
-  for (const [index, reason] of ['解除暂缓', '前置条件未满足', '会话不可用', '已排队'].entries()) {
-    await page.locator('.tb-row').nth(index).click();
+  for (const [title, reason] of [
+    ['暂缓发布', '解除暂缓'],
+    ['发布指南', '前置条件未满足'],
+    ['准备示例', '会话不可用'],
+    ['检查链接', '已排队'],
+  ] as const) {
+    await button(page, title).click();
     await expect(button(page, '交办')).toHaveCount(0);
     await expect(page.locator('.tb-current')).toContainText(reason);
     await page.locator('.tb-back').click();

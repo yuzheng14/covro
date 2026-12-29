@@ -243,7 +243,7 @@ export function RootSummary({
   const [filter, setFilter] = useState<Category>();
   const { counts } = group;
   const { total, done } = counts;
-  const deliveries = counts.unread + counts.seen;
+  const deliveries = counts.deliveries;
   const selected = filter;
   const rootTaskId = group.task.id;
   const tasks = usePage(

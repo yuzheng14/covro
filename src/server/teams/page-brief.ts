@@ -11,14 +11,16 @@ import type { ApprovalReference } from '../../shared/types.js';
 import type { AppTransaction } from '../db/index.js';
 import { teamTasks as t, teamResults as r, teamResultRevisions as v } from '../db/schema.js';
 import { pageWindow, missing } from './page-window.js';
+import { currentResults, currentUnread } from './current-results.js';
 import { attachFinalResults } from './final-results.js';
 import { previews, keys, decisions } from './page-rows.js';
 
 const publicWait = sql`t.status='blocked' AND json_extract(t.waiting,'$.kind')='user' AND json_extract(t.waiting,'$.audience')='user'`;
 const pending = sql`t.status='assigned' AND t.decision_pending AND
  (SELECT json_extract(d.body,'$.audience')='user' FROM team_decisions d WHERE d.task_id=t.id ORDER BY version DESC LIMIT 1)`;
-const publicCard = sql`SELECT r.id,r.task_id,r.version>r.read_version fresh,r.rowid rank FROM team_results r
- JOIN team_result_revisions v ON v.result_id=r.id AND v.version=r.version WHERE v.audience='user'`;
+function publicCard(ids: string[]) {
+  return sql`SELECT * FROM (${currentResults(sql`t.team_id IN ${keys(ids)}`)}) WHERE active OR designated IS NOT NULL`;
+}
 
 // Only a unique delivery on a task already visible to this brief can
 // supply a label. Never pull an internal wait, task plan or prior answer.
@@ -31,7 +33,7 @@ function matching(tx: AppTransaction, teamIds: string[], refs: ApprovalReference
  AND json_extract(t.dispatch,'$.assigneeThreadId')=t.assignee_thread_id
  AND (t.assignee_thread_id,json_extract(t.dispatch,'$.turnId')) IN
  (SELECT json_extract(value,'$.threadId'), json_extract(value,'$.turnId') FROM json_each(${JSON.stringify(refs)}))
- AND ((${publicWait}) OR (${pending}) OR t.id IN (SELECT task_id FROM (${publicCard})))
+ AND ((${publicWait}) OR (${pending}) OR t.id IN (SELECT taskId FROM (${publicCard(teamIds)})))
  GROUP BY t.assignee_thread_id,json_extract(t.dispatch,'$.turnId') HAVING count(*)=1`,
     )
     .map((row) => row.id);
@@ -105,7 +107,7 @@ export function legacyBrief(tx: AppTransaction, byId: Map<string, Team>, view: T
       and(
         inArray(t.teamId, scope),
         eq(v.audience, 'user'),
-        sql`${r.id} IN (SELECT id FROM (${publicCard}))`,
+        sql`${r.id} IN (SELECT id FROM (${publicCard([...byId.keys()])}))`,
       ),
     )
     .orderBy(desc(sql`${r}.rowid`), desc(v.version))
@@ -119,7 +121,7 @@ export function legacyBrief(tx: AppTransaction, byId: Map<string, Team>, view: T
     const result: TeamResult = { ...body, ...card, history: [] };
     cards.set(card.id, result);
     byId.get(teamId)!.results.push(result);
-    if (card.readVersion < card.version) view.unreadCount++;
+
     labels.add(card.taskId);
   }
   const questions = new Set<string>();
@@ -130,6 +132,7 @@ export function legacyBrief(tx: AppTransaction, byId: Map<string, Team>, view: T
     labels.add(id);
   }
   attachFinalResults(tx, undefined, cards);
+  view.unreadCount = tx.get<{ n: number }>(currentUnread(sql`t.team_id IN ${scope}`))!.n;
   view.waitingCount = questions.size;
   briefTasks(tx, byId, questions, answers, labels);
 }
@@ -149,8 +152,8 @@ export function briefPage(
  SELECT t.id,t.team_id teamId,CASE WHEN t.status='blocked' THEN 0 ELSE 1 END priority,t.rowid rank
  FROM team_tasks t WHERE t.team_id IN ${scope} AND ((${publicWait}) OR (${pending}))
  UNION ALL
- SELECT c.id,t.team_id,CASE WHEN c.fresh THEN 2 ELSE 3 END,-c.rank
- FROM (${publicCard}) c JOIN team_tasks t ON t.id=c.task_id WHERE t.team_id IN ${scope}`;
+ SELECT c.id,c.teamId,CASE WHEN c.fresh THEN 2 ELSE 3 END,-c.rank
+ FROM (${publicCard(ids)}) c`;
   const total = tx.get<{ n: number }>(sql`SELECT count(*) n FROM (${entries})`)!.n;
   const page = tx.all<{ id: string; teamId: string; priority: number }>(
     sql`SELECT * FROM (${entries}) ORDER BY priority, rank LIMIT ${limit} OFFSET ${offset}`,

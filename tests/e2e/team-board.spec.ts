@@ -388,8 +388,7 @@ test('wraps long content and keeps the conclusion when copy and attachment previ
     ...team,
     results: [{ ...first, title: line, summary: line, filePath: 'release.bin', readVersion: 1 }],
   });
-  await expect(page.locator('.tb-results>button')).toBeHidden();
-  await page.getByRole('button', { name: 'Read results 1', exact: true }).click();
+  await expect(page.locator('.tb-results>button')).toContainText('Latest result');
   await page.locator('.tb-results>button').click();
   const dialog = page.locator('.team-board-dialog');
   await dialog.getByText('Copy summary').click();
@@ -412,27 +411,25 @@ test('an emptied overview section resets without moving focus or closing its nei
   const data = { ...team, tasks: [blocked, extra], results: [{ ...first, readVersion: 1 }] };
   const { commands } = await mount(page, data);
   const issues = page.getByRole('button', { name: 'More issues 1', exact: true });
-  const read = page.getByRole('button', { name: 'Read results 1', exact: true });
+  const delivery = page.locator('.tv-delivery .tb-results>button');
   await issues.click();
-  await read.press('Enter');
+  await delivery.focus();
   await render(page, { ...data, tasks: [blocked] });
   await expect(issues).toHaveCount(0);
   await render(page, { ...data, tasks: [blocked, { ...extra, id: 'next' }] });
   await expect(issues).toHaveAttribute('aria-expanded', 'false');
-  await expect(read).toBeFocused();
-  await expect(read).toHaveAttribute('aria-expanded', 'true');
-
+  await expect(delivery).toBeFocused();
   await issues.press('Space');
   await render(page, { ...data, results: [] });
-  await expect(read).toHaveCount(0);
+  await expect(delivery).toHaveCount(0);
   await render(page, data);
-  await expect(read).toHaveAttribute('aria-expanded', 'false');
+  await expect(delivery).toBeVisible();
   await expect(issues).toBeFocused();
   await expect(issues).toHaveAttribute('aria-expanded', 'true');
   expect(commands).toEqual([]);
 });
 
-test('the last unread result keeps its focus target until closed groups are hidden', async ({
+test('closed tasks with unread results stay folded until opened and restore focus after reading', async ({
   page,
 }) => {
   const closed = { ...team.tasks[0]!, status: 'done' as const };
@@ -441,7 +438,9 @@ test('the last unread result keeps its focus target until closed groups are hidd
   const { commands } = await mount(page, data);
   const card = page.locator('.tb-results > button');
   const show = page.getByRole('button', { name: 'Closed tasks 1', expanded: false });
-  await expect(show).toHaveCount(0);
+  await expect(show).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await show.click();
   await card.press('Enter');
   await expect.poll(() => commands.map((c) => c.type)).toEqual(['markRead']);
   const read = { ...data, results: [{ ...first, readVersion: 1 }, internal] };
@@ -460,12 +459,12 @@ test('the last unread result keeps its focus target until closed groups are hidd
   await expect(show).toBeVisible();
   await expect(page.locator('.tb-row')).toHaveCount(0);
   await render(page, { ...read, id: 'other', results: [{ ...first, taskId: 'missing' }] });
-  await expect(card).toContainText(first.title);
-  await expect(page.getByText('All tasks are closed')).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText('All tasks are closed')).toBeVisible();
   expect(commands).toHaveLength(1);
 });
 
-test('only two personal deliveries surface among seven cards and handoffs never send a read receipt', async ({
+test('one public snapshot surfaces among seven cards and handoffs never send a read receipt', async ({
   page,
 }) => {
   const notes = Array.from({ length: 5 }, (_, i) => ({
@@ -477,9 +476,8 @@ test('only two personal deliveries surface among seven cards and handoffs never 
   const articles = [...notes, first, { ...first, id: 'roles', title: 'Role guide' }];
   const { commands } = await mount(page, { ...team, results: articles });
   const inbox = page.locator('.tb-results');
-  await page.getByRole('button', { name: 'More new results 1' }).click();
-  await expect(inbox.getByRole('button')).toHaveCount(2);
-  await expect(inbox.getByText('Role guide')).toBeVisible();
+  await expect(inbox.getByRole('button')).toHaveCount(1);
+  await expect(inbox.getByText('Role guide')).toHaveCount(0);
   await expect(inbox.getByText('Launch copy')).toBeVisible();
   await expect(page.getByText('Internal check 1', { exact: false })).not.toBeVisible();
   await page.locator('.tb-row').click();
@@ -509,8 +507,8 @@ test('only two personal deliveries surface among seven cards and handoffs never 
   });
   await expect(dialog).toHaveCount(0);
   await page.locator('.tb-back').click();
-  await page.getByRole('button', { name: 'More new results 2' }).click();
-  await expect(inbox.getByRole('button')).toHaveCount(3);
+  await expect(inbox.getByRole('button')).toHaveCount(1);
+  await expect(inbox).toContainText('Internal check 1');
   expect(commands).toHaveLength(1);
 });
 
@@ -646,6 +644,7 @@ test('one task delivery keeps its receipt, older draft and user read position se
   const task = { ...team.tasks[0]!, status: 'done' as const, inbox: [receipt] };
   const data = { ...team, tasks: [task], results: [result] };
   const { commands, sources } = await mount(page, data);
+  await page.locator('.tv-closed').click();
   await expect(page.locator('.tv-overview')).not.toContainText('Private draft');
   await page.locator('.tb-row').press('Enter');
   const detail = page.locator('.tb-current');
@@ -819,7 +818,7 @@ test('overview shows both kinds of requests above deliveries and keeps team wait
     results: [{ ...first, taskId: done.id }],
   });
   const board = page.locator('.tv-overview');
-  await expect(board.locator('.tb-row strong')).toHaveText(['Notes', 'Guide', 'Other work']);
+  await expect(board.locator('.tb-row strong')).toHaveText(['Notes', 'Other work']);
   await expect(board.locator('.tf-question')).toHaveCount(2);
   const notes = board.getByRole('article', { name: 'Notes', exact: true });
   await expect(notes.locator('.tf-question')).toHaveCount(2);
@@ -863,10 +862,10 @@ test('a phone opens the designated public revision and restores its exact row', 
     results: [result],
   });
   const final = page.locator('.tv-delivery button[data-result-version="1"]');
+  await expect(final).toHaveCount(0);
+  await page.locator('.tv-closed').click();
   await expect(final).toContainText('Final result');
-  await expect(page.locator('.tv-delivery button[data-result-version="2"]')).toContainText(
-    'Later report',
-  );
+  await expect(page.locator('.tv-delivery button[data-result-version="2"]')).toHaveCount(0);
   await expect(page.locator('[data-finished] .tb-count')).toHaveCount(0);
   await final.scrollIntoViewIfNeeded();
   const top = (await final.boundingBox())!.y;

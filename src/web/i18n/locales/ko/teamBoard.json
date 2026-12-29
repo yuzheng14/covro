@@ -31,6 +31,7 @@
   "stale": "작업이 변경되었습니다. 최신 버전을 다시 열어 주세요.",
   "reload": "최신 버전 열기",
   "failed": "저장을 확인할 수 없습니다. 작업을 확인하거나 다시 시도하세요.",
+  "latestResult": "최근 결과",
   "newResults": "새 결과물",
   "read": "읽음",
   "results": "결과물",
@@ -133,7 +134,6 @@
   "noIssues": "문제가 있는 작업이 없습니다",
   "issueCount": "문제 {{count}}개",
   "leafProgress": "하위 작업 완료 {{done}} / {{total}}",
-  "readResults": "읽은 결과",
   "reviewDue": "검토 기한 도래",
   "expandAll": "모두 펼치기",
   "collapseAll": "모두 접기",
@@ -143,7 +143,6 @@
   "tracking": "{{name}} 담당",
   "loadMore": "더 불러오기",
   "moreQuestions": "추가 결정 사항",
-  "moreFresh": "새 결과 더 보기",
   "olderVersions": "이전 버전",
   "pagesUpdated": "팀 데이터가 변경되어 목록을 새로 고쳤습니다."
 }

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { TeamCounts, TeamFilter, TeamHeader, TeamIssue } from '../../shared/team-pages.js';
 import type { TeamTaskStatus, TeamDispatch } from '../../shared/teams.js';
 import type { AppTransaction } from '../db/index.js';
+import { resultHeads } from './current-results.js';
 import { terminal } from './store-graph.js';
 import { changed, missing } from './page-window.js';
 
@@ -66,6 +67,7 @@ export function emptyCounts(): TeamCounts {
     total: 0,
     unread: 0,
     seen: 0,
+    deliveries: 0,
     closedRoots: 0,
     openRoots: 0,
   };
@@ -79,7 +81,11 @@ export interface CardKey {
   id: string;
   taskId: string;
   audience: string | null;
-  fresh: number;
+  position: number;
+  seen: number;
+  unread: number;
+  active: number;
+  designated: number | null;
   rank: number;
 }
 export interface Node {
@@ -97,7 +103,7 @@ export interface Node {
   unread: boolean;
   question?: string;
   blocker?: string;
-  fresh?: CardKey;
+  latest?: CardKey;
   start: number;
   end: number;
 }
@@ -160,7 +166,7 @@ function classify(n: Node, available: Set<string>, today: string, now: number) {
     if (!owner) return t.owner ? 'unavailable' : 'unassigned';
   }
   n.issue = issue();
-  n.closed = !(active || n.issue || n.unread || t.publicWait);
+  n.closed = !(active || n.issue || t.publicWait);
   const match = n.matches;
   match.add('all');
   if (n.issue) {
@@ -219,19 +225,21 @@ function teamTree(
     parent.children.push(n);
     if (!terminal(n.row.status)) parent.openChildCount++;
   }
-  const cards =
-    tx.all<CardKey>(sql`SELECT r.id,r.task_id taskId,v.audience,r.version>r.read_version fresh,r.rowid rank
- FROM team_tasks t JOIN team_results r ON r.task_id=t.id JOIN team_result_revisions v ON v.result_id=r.id AND v.version=r.version
- WHERE t.team_id=${teamId} ORDER BY r.rowid DESC`);
+  const cards = tx.all<CardKey>(
+    sql`SELECT * FROM (${resultHeads(sql`t.team_id=${teamId}`)}) ORDER BY rank DESC`,
+  );
   for (const card of cards) {
     const n = get(card.taskId);
     n.delivered = true;
     if (card.audience !== 'user') continue;
-    if (card.fresh) {
+    n.counts.deliveries++;
+    if (card.seen) n.counts.seen++;
+    if (card.position !== 1) continue;
+    n.latest = card;
+    if (card.active && card.unread) {
       n.unread = true;
-      n.fresh ??= card;
       n.counts.unread++;
-    } else n.counts.seen++;
+    }
   }
   // Preorder gives every subtree a contiguous range even after a task
   // moves under a newer parent. Fold in reverse to avoid recursive walks.
@@ -258,7 +266,7 @@ function teamTree(
       add(n.counts, c.counts);
       n.closed &&= c.closed;
       n.question ??= c.question;
-      if (c.fresh && (!n.fresh || c.fresh.rank > n.fresh.rank)) n.fresh = c.fresh;
+      if (c.latest && (!n.latest || c.latest.rank > n.latest.rank)) n.latest = c.latest;
       if (
         c.blocker &&
         (!n.blocker || (get(n.blocker).issue !== 'blocked' && get(c.blocker).issue === 'blocked'))

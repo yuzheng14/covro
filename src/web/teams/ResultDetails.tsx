@@ -30,9 +30,7 @@ type ResultContent = {
 
 export function Results(props: TeamBoardProps & ResultContent) {
   const cards = props.team.results.filter((row) => row.audience === 'user');
-  const unread = cards.filter((row) => row.readVersion < row.version);
-  const seen = cards.filter((row) => row.readVersion >= row.version);
-  return <ResultList {...props} rows={[...unread, ...seen]} />;
+  return <ResultList {...props} rows={cards} />;
 }
 
 export function ResultList({
@@ -51,7 +49,7 @@ export function ResultList({
   const entries =
     !children &&
     rows
-      .filter((row) => row.version !== row.finalVersion)
+      .filter((row) => !row.finalVersion)
       .map((row) => (
         <button
           type="button"
@@ -61,7 +59,7 @@ export function ResultList({
           onClick={() => open(row)}
         >
           <strong>
-            {row.title} {row.version > row.readVersion && <span>{label('new')}</span>}{' '}
+            {row.title}
             <ChevronRight size={15} />
           </strong>
         </button>
@@ -89,7 +87,6 @@ export function ResultList({
                   <strong>
                     {t('teamFollowups:finalVersion', { version: row.finalVersion })} ·{' '}
                     {row.finalTitle}
-                    {row.finalVersion > row.readVersion && <span>{label('new')}</span>}
                     <ChevronRight size={15} />
                   </strong>
                 </button>
