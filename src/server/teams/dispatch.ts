@@ -49,7 +49,7 @@ export function assignmentMessage(teamId: string, task: TeamTask): string {
   const required = [
     'Covro Teams · ' + task.title,
     'Check your current assignment with list_team_tasks before acting. Use update_team_task with in_progress to accept it.',
-    'Members should ask the team leader first about task questions. Use update_team_task with status=blocked and waiting.kind=user. Include the context, question, impact, options and recommendation in waiting.reason. Do not send routine questions directly to the user.',
+    'Find peers by responsibility in list_team_members. Ask via send_session_message with team scope. Record agreement in update_team_task after a reply. Escalate sustained silence, conflict or disagreement once via submit_team_request with impact and recommendation. Do not send routine questions directly to the user.',
     'Use the normal channels for permissions, secrets and approvals. A leader’s answer never grants user authorization.',
     'team_id: ' + teamId,
     'task_id: ' + task.id,

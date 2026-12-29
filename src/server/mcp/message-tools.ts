@@ -18,6 +18,12 @@ export const sendSessionMessageInput = z
       .string()
       .max(SESSION_MESSAGE_MAX_LENGTH)
       .refine((value) => Boolean(value.trim()), 'Message is required'),
+    team: z
+      .strictObject({ team_id: idSchema, task_id: idSchema, reply_to: z.uuid().optional() })
+      .optional()
+      .describe(
+        'For a task question include team_id and task_id. To reply repeat that scope with reply_to set to the question operation_id. Delivery alone is not an answer.',
+      ),
     request_key: z
       .string()
       .uuid()
@@ -51,7 +57,17 @@ export async function sendSessionMessage(
     const receipt = await withLogContext({ threadId: caller.threadId, turnId: caller.turnId }, () =>
       service.sendSessionMessage(
         input.target_thread_id,
-        { clientOperationId: id, message: input.message },
+        {
+          clientOperationId: id,
+          message: input.message,
+          ...(input.team && {
+            contact: {
+              teamId: input.team.team_id,
+              taskId: input.team.task_id,
+              replyTo: input.team.reply_to,
+            },
+          }),
+        },
         caller,
       ),
     );
@@ -60,6 +76,7 @@ export async function sendSessionMessage(
         request_key: requestKey,
         operation_id: operationId,
         status: receipt.status,
+        ...('answered' in receipt && { answered: receipt.answered }),
         target_thread_id: receipt.targetThreadId,
         ...('turnId' in receipt && receipt.turnId ? { turn_id: receipt.turnId } : {}),
         ...('error' in receipt && receipt.error ? { error: receipt.error } : {}),

@@ -172,7 +172,14 @@ export interface InboxEvent {
   acceptance?: TeamAcceptance;
   brief?: TeamDecisionBrief;
 }
+export const teamEscalationSchema = z.strictObject({
+  questionId: z.uuid(),
+  reason: z.enum(['no_response', 'conflict', 'disagreement']),
+  impact: text(1000),
+  recommendation: text(1000),
+});
 export interface TeamInboxItem {
+  escalation?: z.infer<typeof teamEscalationSchema> & { peerThreadId: string };
   id: string;
   version: number;
   kind: 'question' | 'collaboration' | 'result';
@@ -341,12 +348,14 @@ export const submitRequestSchema = z
     taskId: id,
     expectedTaskVersion: version,
     kind: z.enum(['question', 'collaboration']),
+    escalation: teamEscalationSchema.optional(),
     text: text(2000),
     options: teamWaitingSchema.shape.options,
     itemId: id.optional(),
     expectedVersion: version.optional(),
   })
-  .refine((c) => !!c.itemId === !!c.expectedVersion);
+  .refine((c) => !!c.itemId === !!c.expectedVersion)
+  .refine((c) => !c.escalation || (c.kind === 'collaboration' && !c.itemId));
 export const handleInboxSchema = z.strictObject({
   type: z.literal('handleInbox'),
   ...taskCommand,
@@ -426,12 +435,14 @@ export const teamCommandSchema = z.discriminatedUnion('type', [
       assigneeThreadId: id.nullable().optional(),
       status: teamTaskStatusSchema.optional(),
       decisionVersion: version.optional(),
+      agreement: z.strictObject({ questionId: z.uuid(), conclusion: text(1400) }).optional(),
       finalResult: finalResultSchema.nullish(),
       nextStep: nextStep.optional(),
       waiting: teamWaitingSchema.nullable().optional(),
     })
     .refine((c) =>
       [
+        c.agreement,
         c.title,
         c.assigneeThreadId,
         c.status,

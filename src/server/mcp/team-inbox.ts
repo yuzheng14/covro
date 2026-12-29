@@ -34,6 +34,12 @@ function describe(item: TeamInboxItem, detail: boolean, task: TeamTask) {
     kind: item.kind,
     state: item.state,
     text: item.text,
+    escalation: item.escalation && {
+      peer_thread_id: item.escalation.peerThreadId,
+      reason: item.escalation.reason,
+      impact: item.escalation.impact,
+      recommendation: item.escalation.recommendation,
+    },
     options: item.options ?? undefined,
     current_wait: item.current,
     source_thread_id: source.threadId,

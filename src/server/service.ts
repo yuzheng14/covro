@@ -1,4 +1,5 @@
 import { InstructionService } from './instructions.js';
+import { assertContact, conversation, type TeamContact } from './teams/contact.js';
 import { TeamReviews, reviewTurn, type ReviewBatch } from './teams/auto-review.js';
 import { reviewOperation } from './teams/review-store.js';
 import { TeamService } from './teams/service.js';
@@ -3344,12 +3345,14 @@ export class GatewayService {
 
   async sendSessionMessage(
     targetThreadId: string,
-    input: OperationInput & { message: string },
+    input: OperationInput & { message: string; contact?: TeamContact },
     caller: ManagedSessionCaller,
   ) {
+    const { contact } = input;
     const assertCaller = () => {
       caller.assertCurrent(caller.threadId);
       this.sessionWorkspace(caller.threadId);
+      if (contact) assertContact(this.store.database, caller.threadId, targetThreadId, contact);
     };
     assertCaller();
     const operationId = input.clientOperationId;
@@ -3401,7 +3404,16 @@ export class GatewayService {
           },
           assertCaller,
         );
-        const text = sessionMessageInput(caller.threadId, input.message);
+        const text = sessionMessageInput(
+          caller.threadId,
+          input.message,
+          contact && {
+            team_id: contact.teamId,
+            task_id: contact.taskId,
+            operation_id: operationId,
+            reply_to: contact.replyTo,
+          },
+        );
         if (!busy)
           this.turnBaselines.set(operationId, new Set(thread.turns.map((turn) => turn.id)));
         this.publishThread(targetThreadId);
@@ -3415,7 +3427,9 @@ export class GatewayService {
           );
           if (result.turnId !== activeTurnId)
             throw new Error('Codex acknowledged a different turn');
-          return { result: { delivery: 'steer', turnId: activeTurnId } };
+          return {
+            result: { delivery: 'steer', turnId: activeTurnId, ...(contact && { contact }) },
+          };
         }
         const revision = this.projection.revision(targetThreadId);
         const turn = await this.codex.startTurn(
@@ -3439,7 +3453,10 @@ export class GatewayService {
           ?.turns.find((entry) => entry.id === turn.id);
         if (projected && isTerminal(projected.status))
           this.store.finishTurn(targetThreadId, turn.id, this.codex.epoch);
-        return { result: { delivery: 'start', turnId: turn.id }, turnId: turn.id };
+        return {
+          result: { delivery: 'start', turnId: turn.id, ...(contact && { contact }) },
+          turnId: turn.id,
+        };
       },
       { returnFailure: true },
     );
@@ -3475,6 +3492,12 @@ export class GatewayService {
     const latest = this.sessionMessages.receipt(operationId) ?? receipt;
     return {
       ...latest,
+      ...(contact &&
+        !contact.replyTo && {
+          answered:
+            conversation(this.store.database, caller.threadId, contact, operationId)?.answered ??
+            false,
+        }),
       ...(latest.status === 'unknown' && !latest.error
         ? {
             error: {
