@@ -243,7 +243,7 @@ test('the header keeps global approvals, directory and copy feedback reachable a
   for (const width of [1440, 761, 760, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(approvals).toBeInViewport();
-    await expect(approvals).toHaveAccessibleName('待审批（全部项目 0）');
+    await expect(approvals).toHaveAccessibleName('待处理（全部项目 0）');
     await expect(more(page)).toBeInViewport();
     await more(page).press('Enter');
     const directory = toolbar(page).locator('.workspace-directory');

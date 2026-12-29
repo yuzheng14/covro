@@ -247,7 +247,7 @@ export function App() {
   const approvalButton = (
     <ApprovalsButton
       open={approvalsOpen}
-      total={approvals.snapshot?.total}
+      total={approvals.badgeTotal}
       disabled={workspace.authRequired}
       onOpen={() => approvals.setView('current')}
     />
@@ -1256,6 +1256,12 @@ export function App() {
         {!workspace.authRequired && <AgentNotifications notifications={workspace.notifications} />}
         {approvalsOpen && (
           <ApprovalsDialog
+            key={workspace.selectedId}
+            source={thread?.id === workspace.selectedId ? thread?.id : undefined}
+            onOpenDelegation={({ threadId, projectId }) => {
+              approvals.setView('counts');
+              void workspace.selectThread(threadId, scopeKey(projectId));
+            }}
             approvals={approvals}
             projects={workspace.projects}
             scope={workspace.projectId}

@@ -1,13 +1,16 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Shield, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Inbox } from 'lucide-react';
 import type { ActionResolution, ApprovalEntry, Project } from '../../shared/types';
-import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
+import { scopeKey, UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
 import type { useApprovals } from '../hooks/useApprovals';
 import type { useWorkspace } from '../hooks/useWorkspace';
 import { t } from '../i18n';
 import { HttpError } from '../lib/api';
 import { blocksTarget, type SavedOperation } from '../lib/operations';
-import { ActionCard } from './ActionCard';
+import { ApprovalSource, DelegatedRequests } from './DelegatedRequests';
+import { useDelegation } from '../hooks/useDelegation';
+import type { DelegatedSession } from '../../shared/delegations';
+import { SourceAction } from './SourceAction';
 import { CommandDialog } from './CommandDialog';
 import { ControlHint } from './ControlHint';
 import { Icon } from './Icon';
@@ -26,7 +29,6 @@ export function ApprovalsButton({
   disabled: boolean;
   onOpen: () => void;
 }) {
-  const ShieldIcon = total === undefined ? Shield : total ? ShieldAlert : ShieldCheck;
   const label = t('approvals:entry_count', { total: total ?? '–' });
   return (
     <ControlHint asChild content={label} side="bottom" suppressed={open}>
@@ -40,7 +42,7 @@ export function ApprovalsButton({
         onClick={onOpen}
         disabled={disabled}
       >
-        <ShieldIcon size={17} strokeWidth={1.7} aria-hidden="true" />
+        <Inbox size={18} strokeWidth={1.8} aria-hidden="true" />
         <span className="approvals-count" data-pending={Boolean(total)}>
           {total ?? '–'}
         </span>
@@ -61,7 +63,11 @@ export function ApprovalsDialog({
   onResolve,
   onRecover,
   onOpenThread,
+  source,
+  onOpenDelegation,
 }: {
+  source?: string;
+  onOpenDelegation: (session: DelegatedSession) => void;
   approvals: ReturnType<typeof useApprovals>;
   projects: Project[];
   scope: string;
@@ -74,17 +80,44 @@ export function ApprovalsDialog({
   onRecover: (entry: SavedOperation) => void;
   onOpenThread: (entry: ApprovalEntry) => void;
 }) {
-  const { view, setView, snapshot, failed } = approvals;
+  const { view, setView, snapshot, failed, setDialogExtra } = approvals;
   const target = typeof view === 'string' ? undefined : view.reference;
-  // Bind the confirmation to the native request, never to its position in the list.
-  const [cancelId, setCancelId] = useState<string>();
+  const [refresh, setRefresh] = useState(0);
+  const parent = target ? undefined : source;
+  const delegation = useDelegation(parent, connected, refresh);
+  const loading = parent && connected && !delegation.inbox && !delegation.failed;
+  const sessions = parent
+    ? (delegation.inbox?.sessions ?? []).filter(
+        (s) => s.projectId === null || projects.some((p) => p.id === s.projectId && p.available),
+      )
+    : [];
+  const here = (s: DelegatedSession) => scopeKey(s.projectId) === scope;
+  const visible = sessions.filter((s) => view === 'all' || here(s));
+  const entries = snapshot?.entries ?? [];
+  const related = new Set(visible.map((s) => s.threadId));
+  const native = entries.filter((entry) => !related.has(entry.threadId));
+  const additional = (filter: 'current' | 'all') =>
+    sessions.reduce((n, s) => n + (filter === 'all' || here(s) ? (s.additionalCount ?? 0) : 0), 0);
+  const extra = additional('all');
+  useLayoutEffect(() => {
+    setDialogExtra(extra);
+  }, [extra, setDialogExtra]);
+  const count = (filter: 'current' | 'all') => {
+    const n = filter === 'current' ? snapshot?.current : snapshot?.total;
+    return n === undefined ? '–' : n + additional(filter);
+  };
+  const waiting = visible.filter(
+    (s) =>
+      s.additionalCount ||
+      s.unverified ||
+      entries.some((e) => e.threadId === s.threadId) ||
+      (delegation.feedback && delegation.inbox?.selected?.creationId === s.creationId),
+  );
   const [feedback, setFeedback] = useState<string>();
   const [retired, setRetired] = useState<string[]>([]);
   const list = useRef<HTMLDivElement>(null);
   const focused = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (cancelId && !snapshot?.entries.some((entry) => entry.action.actionId === cancelId))
-      setCancelId(undefined);
     // Never move focus onto the next decision when a row vanishes under the keyboard.
     if (
       focused.current &&
@@ -123,7 +156,7 @@ export function ApprovalsDialog({
   };
   const warning = !connected
     ? t('approvals:disconnected')
-    : failed
+    : failed || (parent && delegation.failed)
       ? t('approvals:load_failed')
       : !canOperate
         ? t('workspace:confirm_compatibility_with_the_current_codex_version_first')
@@ -134,7 +167,7 @@ export function ApprovalsDialog({
     <CommandDialog
       portal
       open
-      title={t('approvals:pending')}
+      title={t(target ? 'approvals:pending' : 'approvals:inbox')}
       className="approvals-dialog"
       onClose={() => setView('counts')}
     >
@@ -166,7 +199,7 @@ export function ApprovalsDialog({
               }}
             >
               {filter === 'current' ? current : t('approvals:all_projects')}
-              <span>{(filter === 'current' ? snapshot?.current : snapshot?.total) ?? '–'}</span>
+              <span>{count(filter)}</span>
             </Button>
           ))
         )}
@@ -177,6 +210,7 @@ export function ApprovalsDialog({
           disabled={!connected}
           onClick={() => {
             setFeedback(undefined);
+            setRefresh((n) => n + 1);
             onRefresh();
           }}
         >
@@ -188,6 +222,12 @@ export function ApprovalsDialog({
           {warning}
         </p>
       )}
+      {renderApprovals()}
+    </CommandDialog>
+  );
+
+  function renderApprovals() {
+    return (
       <div
         className="approval-list"
         tabIndex={-1}
@@ -196,115 +236,83 @@ export function ApprovalsDialog({
           focused.current = event.target;
         }}
       >
-        {connected && !failed && !snapshot && <p role="status">{t('common:loading_2')}</p>}
-        {snapshot?.entries.length === 0 && (
-          <p role="status">{t(target ? 'approvals:retired' : 'approvals:empty')}</p>
+        {connected && !failed && (!snapshot || loading) && (
+          <p role="status">{t('common:loading_2')}</p>
         )}
-        {snapshot?.entries.map((entry) => {
-          const { threadId, projectId, title, action } = entry;
-          const project = projects.find((item) => item.id === projectId);
-          if (projectId !== null && !project?.available) return null;
-          const name = title || t('workspace:new_session');
-          const projectName = project?.name ?? t('common:unassigned');
-          const id = action.actionId;
-          const posting = busy.includes('resolve:' + id);
-          const blocked = operations.find((operation) => blocksTarget(operation, id));
-          const disabled =
-            !connected ||
-            !canOperate ||
-            posting ||
-            Boolean(blocked) ||
-            retired.includes(id) ||
-            action.status !== 'pending';
-          return (
-            <article key={id} className="approval-entry">
-              <button
-                type="button"
-                className="approval-source"
-                onClick={() => onOpenThread(entry)}
-                title={threadId}
-                aria-label={t('approvals:open_source', {
-                  title: name,
-                  project: projectName,
-                  id: threadId,
-                })}
-              >
-                <span>{projectName}</span>
-                <strong dir="auto">{name}</strong>
-                <code>{target ? '#' + id.slice(-8) : threadId.slice(-8)}</code>
-                <ArrowUpRight size={15} aria-hidden="true" />
-              </button>
-              <ActionCard
-                action={action}
-                sourceSession={name}
-                disabled={disabled}
-                onResolve={(resolution) => {
-                  if (
-                    'decision' in resolution &&
-                    resolution.decision === 'cancel' &&
-                    ['command', 'network', 'file'].includes(action.kind)
-                  ) {
-                    setCancelId(id);
-                  } else void decide(entry, resolution);
-                }}
-              />
-              {cancelId === id && (
-                <CommandDialog
-                  open
-                  portal
-                  title={t('approvals:cancel_source_task')}
-                  className="approval-cancel"
-                  onClose={() => setCancelId(undefined)}
-                >
-                  <p>
-                    {t('approvals:confirm_source_cancel', { project: projectName, title: name })}
-                  </p>
-                  <code>{threadId}</code>
-                  <div className="project-dialog-actions">
+        {snapshot &&
+          !loading &&
+          !waiting.length &&
+          !native.length &&
+          !delegation.feedback &&
+          !delegation.failed && (
+            <p role="status">{t(target ? 'approvals:retired' : 'approvals:empty')}</p>
+          )}
+        {parent && connected && (
+          <DelegatedRequests
+            sessions={waiting}
+            state={delegation}
+            projects={projects}
+            disabled={!canOperate}
+            entries={entries}
+            onOpen={onOpenDelegation}
+            onRefresh={approvals.refresh}
+          />
+        )}
+        {!loading &&
+          native.map((entry) => {
+            const { threadId, projectId, title, action } = entry;
+            const project = projects.find((item) => item.id === projectId);
+            if (projectId !== null && !project?.available) return null;
+            const name = title || t('workspace:new_session');
+            const projectName = project?.name ?? t('common:unassigned');
+            const id = action.actionId;
+            const posting = busy.includes('resolve:' + id);
+            const blocked = operations.find((operation) => blocksTarget(operation, id));
+            const disabled =
+              !connected ||
+              !canOperate ||
+              (delegation.failed && delegation.blocked) ||
+              posting ||
+              Boolean(blocked) ||
+              retired.includes(id) ||
+              action.status !== 'pending';
+            return (
+              <article key={id} className="approval-entry">
+                <ApprovalSource
+                  name={name}
+                  project={projectName}
+                  threadId={threadId}
+                  requestId={target ? id : undefined}
+                  onOpen={() => onOpenThread(entry)}
+                />
+                <SourceAction
+                  action={action}
+                  projectName={projectName}
+                  name={name}
+                  threadId={threadId}
+                  disabled={disabled}
+                  onResolve={(resolution) => void decide(entry, resolution)}
+                />
+                {blocked && !posting && (
+                  <div className="pending-notice" role="status">
+                    <span>{operationReason(blocked)}</span>
                     <Button
-                      variant="secondary"
+                      variant="ghost"
+                      size="sm"
                       onClick={(event) => {
+                        // Restore the approvals trigger before diagnostics captures its return focus.
                         event.currentTarget.closest('dialog')?.close();
-                        setCancelId(undefined);
+                        onRecover(blocked);
                       }}
                     >
-                      {t('approvals:keep_running')}
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      disabled={
-                        disabled || !action.options.some((option) => option.id === 'cancel')
-                      }
-                      onClick={() => {
-                        setCancelId(undefined);
-                        void decide(entry, { decision: 'cancel' });
-                      }}
-                    >
-                      {t('approvals:cancel_source_task')}
+                      {t('errors:recovery_handle_submission')}
                     </Button>
                   </div>
-                </CommandDialog>
-              )}
-              {blocked && !posting && (
-                <div className="pending-notice" role="status">
-                  <span>{operationReason(blocked)}</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={(event) => {
-                      // Restore the approvals trigger before diagnostics captures its return focus.
-                      event.currentTarget.closest('dialog')?.close();
-                      onRecover(blocked);
-                    }}
-                  >
-                    {t('errors:recovery_handle_submission')}
-                  </Button>
-                </div>
-              )}
-            </article>
-          );
-        })}
+                )}
+              </article>
+            );
+          })}
       </div>
-    </CommandDialog>
-  );
+    );
+  }
 }

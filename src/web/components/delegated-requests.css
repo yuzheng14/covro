@@ -1,0 +1,18 @@
+.approval-source.delegation-select {
+  width: 100%;
+  cursor: pointer;
+}
+.delegation-select b {
+  margin-inline-start: auto;
+  font-weight: var(--weight-label);
+}
+.approval-entry .guardian-denial {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.approval-entry .action-cwd > span {
+  white-space: nowrap;
+}
+.approval-list > .delegation-receipt {
+  color: var(--accent);
+}

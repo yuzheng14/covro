@@ -2,10 +2,12 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { asyncQuestionId, encodeQuestionReplies } from '../shared/async-questions.js';
 import { AppError } from '../shared/errors.js';
+import { isApprovalAction } from '../shared/thread-attention.js';
 import { indexQuestionReplies } from '../shared/pending-questions.js';
 import { operationSchema, resolveActionSchema } from '../shared/validation.js';
 import type {
   DelegatedRequest,
+  DelegatedSession,
   DelegationInbox,
   SubmitDelegatedDecision,
 } from '../shared/delegations.js';
@@ -131,7 +133,12 @@ export class DelegatedRequests {
   }
 
   /** Return request payloads for just one selected child, never for the entire roster. */
-  read(source: string, creationId?: string, submitting?: { claimed: boolean }): DelegationInbox {
+  read(
+    source: string,
+    creationId?: string,
+    options?: { claimed?: boolean; countsOnly?: boolean },
+  ): DelegationInbox {
+    const submitting = options?.claimed !== undefined;
     const inbox: DelegationInbox = { sessions: [], requests: [], unverified: false };
     const relationships = delegationsFor(this.store, source, submitting ? creationId : undefined);
     for (const relation of relationships) {
@@ -140,21 +147,34 @@ export class DelegatedRequests {
         if (!parent) throw staleDelegation();
         this.assertManaged(parent);
         const { current, owner } = this.thread(relation.threadId, relation.targetScope);
-        const session = {
+        const session: DelegatedSession = {
           creationId: relation.id,
           threadId: relation.threadId,
           projectId: owner.projectId,
           title: current?.title ?? '',
         };
+        if (current) this.assertManaged(current);
         inbox.sessions.push(session);
-        if (creationId ? creationId !== relation.id : inbox.selected) continue;
-        inbox.selected = session;
-        if (!current) throw staleDelegation();
-        this.assertManaged(current);
-        this.collect(inbox, relation, current, submitting?.claimed ?? false);
+        // Siblings contribute counts only. Never return their prompts or operations.
+        const candidate: DelegationInbox = { sessions: [], requests: [], unverified: false };
+        const selectable =
+          !options?.countsOnly &&
+          (creationId ? creationId === relation.id : !inbox.requests.length);
+        if (current) {
+          this.collect(candidate, relation, current, options?.claimed ?? false, !selectable);
+          session.additionalCount = candidate.requests.filter(
+            (row) => row.kind !== 'action' || !isApprovalAction(row.action),
+          ).length;
+          if (candidate.unverified) session.unverified = true;
+        } else candidate.unverified = true;
+        if (selectable && (!inbox.selected || creationId || candidate.requests.length)) {
+          inbox.selected = session;
+          inbox.requests = candidate.requests;
+          inbox.unverified = candidate.unverified;
+        }
       } catch (error) {
         if (!(error instanceof AppError)) throw error;
-        if (inbox.selected?.creationId === relation.id) inbox.unverified = true;
+        if (creationId === relation.id) inbox.unverified = true;
       }
     }
     if (!inbox.selected) inbox.unverified = true;
@@ -166,6 +186,7 @@ export class DelegatedRequests {
     relation: Relationship,
     thread: ThreadView,
     submitting: boolean,
+    countOnly: boolean,
   ) {
     const turn = thread.turns.at(-1);
     const marker = this.store.activeForThread(thread.id);
@@ -182,7 +203,7 @@ export class DelegatedRequests {
     )
       throw staleDelegation();
     const version = (payload: unknown) =>
-      requestDigest({ relation, epoch, turnId: turn.id, active, payload });
+      countOnly ? '' : requestDigest({ relation, epoch, turnId: turn.id, active, payload });
     for (const action of thread.actions) {
       if (action.status === 'responding') inbox.unverified = true;
       if (action.status !== 'pending') continue;
@@ -200,7 +221,7 @@ export class DelegatedRequests {
         kind: 'action',
         version: version(action),
         turnId: turn.id,
-        action: structuredClone(action),
+        action: countOnly ? action : structuredClone(action),
       });
     }
     const tracking = this.tracking.states(thread.id);

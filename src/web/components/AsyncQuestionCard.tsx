@@ -34,6 +34,7 @@ export interface AsyncQuestionControls {
 }
 
 export function AsyncQuestionCard({
+  destination,
   itemId,
   turnId,
   review,
@@ -47,6 +48,7 @@ export function AsyncQuestionCard({
   skips,
   onDismiss,
 }: AsyncQuestionControls & {
+  destination?: string;
   itemId: string;
   turnId: string;
   questions: AsyncQuestion[];
@@ -59,8 +61,10 @@ export function AsyncQuestionCard({
   const shortcut = binding && shortcutLabel(binding, mac);
   const composingRef = useRef(false);
   const compositionEndedAtRef = useRef(-Infinity);
+  // -1 selects free text. A delegated answer needs an explicit choice before it can leave this session.
+  const unselected = -2;
   const [choices, setChoices] = useState<number[]>(() =>
-    questions.map((q) => (q.options?.length ? 0 : -1)),
+    questions.map((q) => (q.options?.length ? (destination ? unselected : 0) : -1)),
   );
   const [texts, setTexts] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
@@ -375,7 +379,7 @@ export function AsyncQuestionCard({
                     )
                   : keptDraft
                     ? t('workspace:answer_kept_draft')
-                    : t('workspace:your_answer_will_be_sent_to_this_session')}
+                    : (destination ?? t('workspace:your_answer_will_be_sent_to_this_session'))}
             </span>
             <div className="async-question-actions">
               {onDismiss && available.length > 1 && (

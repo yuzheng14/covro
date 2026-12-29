@@ -10,7 +10,7 @@ import {
 } from './helpers';
 
 const button = (page: Page) => page.locator('.approvals-trigger');
-const panel = (page: Page) => page.getByRole('dialog', { name: '待审批' });
+const panel = (page: Page) => page.getByRole('dialog', { name: '待处理' });
 const cards = (page: Page) => panel(page).locator('.approval-entry');
 const draft = (page: Page) => page.getByRole('textbox', { name: '任务内容', exact: true });
 const selected = (page: Page) =>
@@ -139,7 +139,7 @@ test('reviews only native approvals, preserving the coordinator, draft and scrol
     .click();
   await expect(cards(page)).toHaveCount(1);
   await decide(0, '允许本次', 'accept');
-  await expect(panel(page)).toContainText('暂无待审批请求');
+  await expect(panel(page)).toContainText('暂无待处理事项');
   await screenshot(page, info, 'desktop-processed');
   await page.keyboard.press('Escape');
   await expect(button(page)).toBeFocused();
@@ -389,7 +389,7 @@ test('drops details on failed or unauthorized reads and retries only the list', 
     }),
   );
   await refresh.click();
-  await expect(panel(page)).toContainText('暂时无法读取待审批请求');
+  await expect(panel(page)).toContainText('暂时无法读取待处理事项');
   await expect(panel(page)).not.toContainText('private backend detail');
   await expect(cards(page)).toHaveCount(0);
   await screenshot(page, info, 'desktop-load-failed');

@@ -13,6 +13,7 @@ export function useApprovals(
   scope: string,
   epoch: string | undefined,
   report: (error: unknown) => void,
+  source?: string,
 ) {
   const [view, setView] = useState<
     ApprovalView | { reference: ApprovalReference; leader: string; scope: string }
@@ -22,7 +23,8 @@ export function useApprovals(
     snapshot?: ApprovalSnapshot;
     failed?: boolean;
   }>();
-  const key = JSON.stringify([scope, epoch, view]);
+  const key = JSON.stringify([scope, epoch, view, source]);
+  const [dialogExtra, setDialogExtra] = useState(0);
   const invalidate = useRef<(summary?: ThreadSummary) => void>(undefined);
   const refresh = useCallback((summary?: ThreadSummary) => invalidate.current?.(summary), []);
   useEffect(() => {
@@ -46,6 +48,7 @@ export function useApprovals(
           typeof view === 'string' ? view : 'all',
           AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
           typeof view === 'string' ? undefined : view.reference.actionId,
+          view === 'counts' ? source : undefined,
         );
         if (controller.signal.aborted) return;
         if (typeof view !== 'string') {
@@ -71,7 +74,16 @@ export function useApprovals(
       }
     };
     invalidate.current = (summary) => {
-      if (summary && !summary.pendingApprovalCount && total === 0 && !reading) return;
+      if (summary && !summary.pendingApprovalCount && total === 0 && !reading) {
+        if (!source || view !== 'counts') return;
+        // A single-retry request can appear when a turn is interrupted.
+        if (
+          !summary.pendingActionCount &&
+          !summary.pendingQuestionCount &&
+          !['completed', 'failed', 'interrupted'].includes(summary.status)
+        )
+          return;
+      }
       void read();
     };
     void read();
@@ -80,13 +92,17 @@ export function useApprovals(
       clearTimeout(timer);
       invalidate.current = undefined;
     };
-  }, [scope, epoch, view, key, report]);
+  }, [scope, epoch, view, key, report, source]);
 
+  const snapshot = state?.key === key ? state.snapshot : undefined;
   return {
     view,
     setView,
     refresh,
-    snapshot: state?.key === key ? state.snapshot : undefined,
+    snapshot,
+    setDialogExtra,
+    badgeTotal:
+      snapshot && snapshot.total + (view === 'current' || view === 'all' ? dialogExtra : 0),
     failed: state?.key === key && state.failed,
   };
 }

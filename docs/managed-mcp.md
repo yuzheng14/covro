@@ -60,6 +60,39 @@ and [direct messages](#direct-agent-messages). Queued or delivered messages give
 no evidence of task completion. A session status snapshot can refer to a later
 turn. Check the matching turn and result before reporting completion.
 
+## Review a delegated session
+
+Open **Pending requests** in the session that called `create_session`.
+The inbox count matches **All projects**. It includes approvals across sessions
+and verified questions and retry requests from this session’s delegates.
+Each approval appears once. Choose **Current project** to narrow the list.
+Only one delegated session’s details are shown at a time. Teams can stay off.
+
+- A phase answer goes only to the original questions. An asynchronous reply
+  continues the same active turn or starts a new turn in the delegated session.
+  Recheck the question if another turn has since started.
+- Pending native questions and approvals use the original request and choices.
+  A forwarded Agent message, even one quoting your answer, grants no authority.
+- For an eligible Guardian denial, **Authorize once** records permission for
+  one retry. It keeps the denial in history, starts no task and leaves the
+  original approval policy in force.
+
+The gateway needs a verified managed creation receipt and current access to both
+sessions. Older delegations and calls without verified origin data cannot be
+linked by title. If the scope is unclear, pick the source session link or open
+the original conversation from the sidebar. If a receipt is missing, refresh
+the panel to check it. Covro never resends the decision automatically.
+
+## 处理委派会话的请求
+
+在发起 `create_session` 的主会话打开**待处理**，无需启用 Teams。入口数字与「全部项目」一致，包含跨会话审批以及当前会话委派的、可核验的待答问题和重试请求。选择「当前项目」可缩小范围。每项审批只显示一次。多个执行会话同时有请求时，选择来源查看详情，每次只打开一个执行会话。
+
+- 阶段决定只回答原问题。异步回答会追加到原活动轮次，或在执行会话开始新一轮。期间如果轮次改变，请重新核对问题。
+- 挂起的原生提问和审批沿用原请求和选项。Agent 转述不会授予权限，即使逐字引用了你的回答。
+- 对可核验的 Guardian 拒绝记录，**单次授权**只允许重试原操作一次。拒绝记录保留，不会自动执行，原审批策略继续生效。
+
+网关需要可核验的受管创建回执，以及两个会话的当前访问权限。早期委派和来源不明的请求无法按标题关联。若无法核实范围，点击来源会话链接或从侧栏打开原会话。若回执丢失，刷新面板核对状态，Covro 不会自动重发决定。
+
 ## Scoped instructions
 
 Call `get_effective_instructions` with `{}` from the active managed turn. The result

@@ -16,10 +16,11 @@
   font-variant-numeric: tabular-nums;
 }
 .topbar .approvals-trigger:has([data-pending='true']) {
-  color: var(--warning);
+  color: var(--accent);
 }
 .topbar .approvals-trigger [data-pending='true'] {
-  background: var(--warning-soft);
+  background: var(--accent-soft);
+  font-weight: var(--weight-label);
 }
 .topbar[data-compact]:not([data-measuring]) .approvals-trigger {
   min-height: 44px;

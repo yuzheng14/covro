@@ -6,6 +6,9 @@ export interface DelegatedSession {
   threadId: string;
   projectId: string | null;
   title: string;
+  /** Additional questions and retry decisions, excluding native approvals. */
+  additionalCount?: number;
+  unverified?: boolean;
 }
 
 export type DelegatedRequest = { version: string; turnId: string } & (
