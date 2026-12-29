@@ -624,6 +624,9 @@ export interface ModelInfo {
   name: string;
   description: string;
   reasoningEfforts: string[];
+  reasoningEffortsKnown?: boolean;
+  isDefault?: boolean;
+  defaultServiceTier?: string | null;
   defaultReasoningEffort?: string;
   serviceTiers?: string[];
 }

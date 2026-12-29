@@ -454,6 +454,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
     'list_projects',
     'create_session',
     'get_instance_info',
+    'list_models',
     'list_sessions',
     'send_session_message',
     'notify_user',

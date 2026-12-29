@@ -60,6 +60,27 @@ and [direct messages](#direct-agent-messages). Queued or delivered messages give
 no evidence of task completion. A session status snapshot can refer to a later
 turn. Check the matching turn and result before reporting completion.
 
+## Looking up models
+
+From an active managed session call `list_models({ "project_id": "project-id" })`
+after checking `list_projects`. Use `list_models({ "project_id": null })` for an
+unassigned session. Both forms are read-only and work with Teams disabled.
+Omitted IDs, paths and extra options are rejected.
+
+- `scope` is `project`, `unassigned_root` (existing root) or `global` (no root yet).
+  Both unassigned results are `provisional`. No directory is created for discovery.
+- `configured` reports the target configuration. A null model or effort is
+  unspecified. A null tier means standard only when `service_tier_known` is true.
+- Each visible entry in `models` contains the selectable `model` identifier,
+  `display_name`, `reasoning_efforts` and optional speed choices in `service_tiers`
+  (Covro supports `fast`, called `priority` upstream). `is_default`,
+  `default_reasoning_effort` and `default_service_tier` come from the catalog.
+  Null catalog fields are unreported. An empty list means no advertised choices.
+- Choose an ID and options from the same entry or omit overrides to keep defaults.
+  Discovery does not reserve a model. Recheck after provider or access changes.
+  `MODEL_CATALOG_UNAVAILABLE` indicates a failed or inconsistent read.
+  `MODEL_CATALOG_UNSUPPORTED` requires a verified Codex version.
+
 ## Running instance
 
 Call `get_instance_info` with `{}` in a managed session to identify a tested build
@@ -556,7 +577,7 @@ entry. Neither global nor project Codex/MCP configuration is written. Independen
 app-server processes do not automatically obtain this entry, including when they
 resume a conversation created in Covro.
 
-The Teams, reload, loop, session discovery, archive, messaging and notification tools are advertised only when the
+The Teams, reload, loop, model discovery, session discovery, archive, messaging and notification tools are advertised only when the
 request carries the bearer credential injected into the managed app-server process
 environment. Before each operation,
 Covro matches the request's thread ID and call ID, tool name, and arguments to a
