@@ -25,6 +25,15 @@ it.each(Object.keys(readmes))(
   },
 );
 
+it.each(Object.keys(readmes))('%s links the MITNC-1.0 badge to its frozen version', (file) => {
+  const text = readFileSync(file, 'utf8');
+  expect(text).toContain(
+    '<a href="https://github.com/the-shop/mitnc/blob/v1.0/LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg"',
+  );
+  expect(text).toMatch(/\[MIT \+ NO CLAUDE[^\]]*MITNC-1\.0[^\]]*\]\(LICENSE\)/);
+  expect(text).toContain('[NOTICE](NOTICE)');
+});
+
 it('keeps npm first and the same shell commands in every translation', () => {
   const commands = (file: string) => readFileSync(file, 'utf8').match(/```sh\n[\s\S]*?```/g);
   const english = commands('README.md');

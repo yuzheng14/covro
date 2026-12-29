@@ -15,6 +15,10 @@
 <h1 align="center">Codex の作業を、スマホでも。</h1>
 
 <p align="center">
+  <a href="https://github.com/the-shop/mitnc/blob/v1.0/LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt="License: MITNC-1.0" /></a>
+</p>
+
+<p align="center">
   <strong>Covro は、自分でホストできる Codex CLI 用の Web UI です。</strong><br />
   パソコンでテストを始めたら、外出先ではスマホで結果を確認。コマンドの実行許可や修正の依頼もできます。
 </p>

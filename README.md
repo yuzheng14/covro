@@ -15,6 +15,10 @@
 <h1 align="center">Take Codex CLI with you.</h1>
 
 <p align="center">
+  <a href="https://github.com/the-shop/mitnc/blob/v1.0/LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt="License: MITNC-1.0" /></a>
+</p>
+
+<p align="center">
   <strong>Covro is a self-hosted web UI for Codex CLI.</strong><br />
   Start a test run at your desk. Check the results, approve a command, and ask for a fix from your phone.
 </p>

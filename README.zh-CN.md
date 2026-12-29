@@ -15,6 +15,10 @@
 <h1 align="center">电脑上跑 Codex，手机上接着用。</h1>
 
 <p align="center">
+  <a href="https://github.com/the-shop/mitnc/blob/v1.0/LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt="License: MITNC-1.0" /></a>
+</p>
+
+<p align="center">
   <strong>Covro 是一款可自行部署的 Codex CLI 网页客户端。</strong><br />
   出门前让 Codex 跑测试，路上用手机看结果、处理审批，再让它修复失败的用例。
 </p>
