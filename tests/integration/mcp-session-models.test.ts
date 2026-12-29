@@ -2,6 +2,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { CodexAdapter } from '../../src/codex/adapter.js';
+import { CODEX_COMPATIBILITY } from '../../src/codex/compatibility.js';
 import type { CodexClient } from '../../src/codex/types.js';
 import { CodexError } from '../../src/codex/transport.js';
 import { AppError } from '../../src/shared/errors.js';
@@ -84,7 +85,7 @@ async function setupAdapter() {
       '--options',
       JSON.stringify({
         logPath,
-        codexVersion: '0.179.0',
+        codexVersion: CODEX_COMPATIBILITY.recommended,
         configModel: 'base',
         modelProvider: 'target',
         modelPageSize: 1,

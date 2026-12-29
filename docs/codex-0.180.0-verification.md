@@ -1,6 +1,14 @@
 # Codex 0.180.0 升级验证
 
-2026-12-23（Asia/Shanghai）。Covro 将推荐和唯一已验证的 Codex CLI 更新至 0.180.0，DB Schema 为 19。使用官方 macOS arm64 发布包并核对其 SHA-256。 [正式发布](https://github.com/openai/codex/releases/tag/rust-v0.180.0) · [上游差异](https://github.com/openai/codex/compare/rust-v0.179.0...rust-v0.180.0)
+Covro 将推荐和唯一已验证的 Codex CLI 更新至 0.180.0。2026-12-23 首次验证使用 DB Schema 19 和官方 macOS arm64 发布包，已核对发布包的 SHA-256。 [正式发布](https://github.com/openai/codex/releases/tag/rust-v0.180.0) · [上游差异](https://github.com/openai/codex/compare/rust-v0.179.0...rust-v0.180.0)
+
+## 合入前复验（2026-12-29）
+
+基线为 [主线 29208ad0](https://github.com/yuzheng14/covro/commit/29208ad01573bcb13502d519107aaf556bf73f06)，DB Schema 21。使用本机 Codex CLI 0.180.0、临时工作目录和本地模型替身。
+
+- 复跑原生升级、历史与权限、提供商、实时设置和 MCP 等七组验证，以及四种 MCP 热重载场景，均通过。跨提供商历史验证同时启动生产构建的网关和网页。
+- 新合入的 MCP 选模测试原先固定模拟 0.179.0，触发未验证版本拦截。夹具现读取仓库的推荐版本，11 项选模测试通过，实际版本检查逻辑保持不变。
+- 26 项 Chromium 测试通过，覆盖兼容性提示、开发预览、模型列表、默认值和会话设置。数据库契约、四语兼容性声明、生产构建、打包和受管升级验证均通过。
 
 ## 协议和行为
 
@@ -12,7 +20,7 @@
 
 - TUI 固定命令仍是 68 项，名称、别名和参数补全定义未变。`/new`、带目标的 `/resume` 及若干配置命令可以在任务进行时使用，完整 `/resume` 选择器仍有运行限制。`/usage` 跟随活动账户和提供商，`/export` 补齐尚未载入的历史。Covro 仍有 17 个入口，沿用自身的会话与导出逻辑。 [会话切换与设置](https://github.com/openai/codex/pull/68939) · [用量](https://github.com/openai/codex/pull/69005) · [导出](https://github.com/openai/codex/pull/68976) · [支持矩阵](https://github.com/yuzheng14/covro/issues/69)
 
-## 验证
+## 首次验证（2026-12-23）
 
 - 七组原生探针共 104 项通过，覆盖分页和单条历史回读、跨提供商历史、实时设置、权限审批、Bedrock/Vertex AI 和 MCP。另验证插件、普通 MCP 服务、恢复及无用户配置四种热重载场景。
 - 163 项单元与集成检查、33 项 Chromium 端到端检查通过。构建、类型、数据库契约、四语兼容性声明、打包及受管升级检查通过。
