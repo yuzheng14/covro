@@ -175,7 +175,7 @@ export function TaskEditor({
               })
             }
           >
-            <SelectItem value="unassigned">{label('unassigned')}</SelectItem>
+            <SelectItem value="unassigned">{label('noAssignee')}</SelectItem>
             {unavailable && (
               <SelectItem disabled value={sessionPrefix + assigned}>
                 {label('unavailable')}

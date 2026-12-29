@@ -149,7 +149,7 @@ function Root({ node, nav, answer, ...props }: OverviewProps & { node: TeamNode 
                     <small>
                       {[
                         task.id !== rootTaskId && task.title,
-                        reason !== 'unassigned' && reason !== 'unavailable' && tracking,
+                        reason !== 'unavailable' && id && tracking,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -291,8 +291,7 @@ function Branch({ nav, parent, depth }: { nav: Navigation; parent?: TeamTask; de
         const closed = !nav.expanded(node);
         const Arrow = closed ? ChevronRight : ChevronDown;
         const descendants = node.counts.issues - Number(!!reason);
-        const special =
-          reason && !['blocked', 'questions', 'awaitLeader', 'unassigned'].includes(reason);
+        const special = reason && !['blocked', 'questions', 'awaitLeader'].includes(reason);
         return (
           <Fragment key={task.id}>
             <div

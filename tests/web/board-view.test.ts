@@ -40,6 +40,27 @@ function snapshot(tasks: TeamTask[], results: Team['results'] = [], now = Date.U
   };
 }
 
+it('ignores empty assignments but keeps due plans, unmet prerequisites and unavailable owners', () => {
+  const plan = { status: 'unassigned' as const, assigneeThreadId: null, nextStep: '' };
+  const view = snapshot([
+    task('release', undefined, plan),
+    task('planned', 'release', plan),
+    task('due', 'release', { ...plan, deferredUntil: '2025-12-01' }),
+    task('waiting', 'release', {
+      ...plan,
+      dependencies: [{ taskId: 'planned', milestone: 'merged' }],
+    }),
+    task('lost', 'release', { status: 'assigned', assigneeThreadId: 'removed' }),
+  ]);
+  expect([...view.issues]).toEqual([
+    ['due', 'reviewDue'],
+    ['waiting', 'dependencies'],
+    ['lost', 'unavailable'],
+  ]);
+  expect(view.counts.get('release')).toBe(3);
+  expect(view.filtered()).toEqual(['release', 'due', 'waiting', 'lost']);
+});
+
 it('follows only parent edges for exceptions and keeps every affected ancestor exactly once', () => {
   const view = snapshot([
     task('root'),

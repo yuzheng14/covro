@@ -15,7 +15,7 @@ function issue(row: Followup) {
     if (task.dispatch.status === 'unknown') return 'unknown';
   }
   if (row.due) return 'reviewDue';
-  if (!ownerAvailable) return task.assigneeThreadId ? 'unavailable' : 'unassigned';
+  if (task.assigneeThreadId && !ownerAvailable) return 'unavailable';
 }
 
 export type Issue = NonNullable<ReturnType<typeof issue>>;

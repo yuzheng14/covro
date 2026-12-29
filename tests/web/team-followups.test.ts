@@ -52,7 +52,7 @@ describe('task follow-ups', () => {
       { decisionPending: true },
     );
     expect(ids(data.ready)).toEqual(['0', '6']);
-    expect(ids(data.checks)).toEqual(['0', '2', '3', '4', '5', '6']);
+    expect(ids(data.checks)).toEqual(['0', '2', '4', '5', '6']);
   });
   it('checks missing results on leaves without evidence, not on grouping tasks or merged work', () => {
     const done = { status: 'done' as const };

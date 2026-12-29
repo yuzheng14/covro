@@ -135,7 +135,7 @@ function classify(n: Node, available: Set<string>, today: string, now: number) {
   const t = n.row;
   const active = !terminal(t.status);
   const internal = t.kind === 'user' && !t.publicWait;
-  const owner = !!t.owner && available.has(t.owner);
+  const ownerAvailable = !!t.owner && available.has(t.owner);
   const deferred = active && !!t.deferred;
   const due = (n.due = !!(
     deferred &&
@@ -156,7 +156,10 @@ function classify(n: Node, available: Set<string>, today: string, now: number) {
     due ||
     (active &&
       !deferred &&
-      (!owner || t.status === 'assigned' || t.kind || !t.next || n.openChildCount || t.missing));
+      (t.kind ||
+        t.missing ||
+        (t.status !== 'unassigned' &&
+          (!ownerAvailable || t.status === 'assigned' || !t.next || n.openChildCount))));
   function issue(): TeamIssue | undefined {
     if (!active) return review ? 'needsReview' : undefined;
     if (deferred && !due) return;
@@ -167,7 +170,8 @@ function classify(n: Node, available: Set<string>, today: string, now: number) {
     if (!t.accepted && t.delivery === 'failed') return 'deliveryFailed';
     if (!t.accepted && t.delivery === 'unknown') return 'unknown';
     if (due) return 'reviewDue';
-    if (!owner) return t.owner ? 'unavailable' : 'unassigned';
+    // A plan may have no assignee. Only a selected, unavailable session needs attention.
+    if (t.owner && !ownerAvailable) return 'unavailable';
   }
   n.issue = issue();
   n.closed = !(active || n.issue || t.publicWait);
@@ -191,7 +195,14 @@ function classify(n: Node, available: Set<string>, today: string, now: number) {
   }
   if (t.history) match.add('history');
   if (t.status === 'assigned' && !t.kind && t.pending && t.latestUser) match.add('pendingChanges');
-  if (t.status === 'assigned' && owner && !deferred && !t.kind && !t.missing && !t.accepted)
+  if (
+    t.status === 'assigned' &&
+    ownerAvailable &&
+    !deferred &&
+    !t.kind &&
+    !t.missing &&
+    !t.accepted
+  )
     match.add('ready');
   if (!n.children.length) {
     n.counts.total = Number(t.status !== 'cancelled');
