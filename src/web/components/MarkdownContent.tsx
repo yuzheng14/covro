@@ -46,13 +46,48 @@ const transformUrl: UrlTransform = (url, key) =>
 
 const BaseFileContext = createContext<string | undefined>(undefined);
 const ImageLinkContext = createContext(false);
-const SourceContext = createContext({ text: '', streaming: false, assistantMessage: false });
+const SourceContext = createContext({
+  text: '',
+  streaming: false,
+  assistantMessage: false,
+  messageKey: '',
+});
 
-function ReplyImageDisclosure({ label, children }: { label?: string; children: ReactNode }) {
-  const [visible, setVisible] = useState(false);
+// Only cross-origin HTTPS thumbnails bypass the gateway disclosure. Keep
+// relative paths, local files and same-origin endpoints behind a click.
+function externalImage(src: unknown) {
+  if (typeof src !== 'string' || !/^(?:https:)?\/\//i.test(src)) return false;
+  try {
+    const url = new URL(src, window.location.href);
+    return url.protocol === 'https:' && url.origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function ReplyImageDisclosure({
+  src,
+  label,
+  children,
+}: {
+  src: string;
+  label?: string;
+  children: ReactNode;
+}) {
+  const { cache } = useImagePreview();
+  const { messageKey } = useContext(SourceContext);
+  const id = JSON.stringify(['reply', messageKey, src]);
+  const [visible, setVisible] = useState(() => cache?.wasRevealed(id) ?? false);
   if (visible) return children;
   return (
-    <button className="image-disclosure" type="button" onClick={() => setVisible(true)}>
+    <button
+      className="image-disclosure"
+      type="button"
+      onClick={() => {
+        cache?.reveal(id);
+        setVisible(true);
+      }}
+    >
       <ImageIcon size={16} aria-hidden="true" />
       <span>{label || t('common:image')}</span>
     </button>
@@ -176,12 +211,14 @@ const markdownComponents: Components = {
     const { assistantMessage } = useContext(SourceContext);
     // A linked thumbnail must never put a disclosure button inside a link.
     const thumbnail = node?.children.find(
-      (child) => child.type === 'element' && child.tagName === 'img',
+      (child) =>
+        child.type === 'element' && child.tagName === 'img' && !externalImage(child.properties.src),
     );
     const wrap = (content: ReactNode) =>
       assistantMessage && thumbnail?.type === 'element' ? (
         <ReplyImageDisclosure
           key={String(thumbnail.properties.src)}
+          src={String(thumbnail.properties.src)}
           label={String(thumbnail.properties.alt || '')}
         >
           {content}
@@ -220,8 +257,8 @@ const markdownComponents: Components = {
     const baseFile = useContext(BaseFileContext);
     const { assistantMessage } = useContext(SourceContext);
     const wrap = (content: ReactNode) =>
-      assistantMessage && !linked && src ? (
-        <ReplyImageDisclosure key={String(src)} label={alt}>
+      assistantMessage && !linked && src && !externalImage(src) ? (
+        <ReplyImageDisclosure key={String(src)} src={String(src)} label={alt}>
           {content}
         </ReplyImageDisclosure>
       ) : (
@@ -300,17 +337,19 @@ export function MarkdownContent({
   baseFile,
   streaming = false,
   assistantMessage = false,
+  messageKey = '',
   externalBaseUrl,
 }: {
   text: string;
   baseFile?: string;
   streaming?: boolean;
   assistantMessage?: boolean;
+  messageKey?: string;
   externalBaseUrl?: string;
 }) {
   return (
     <BaseFileContext value={baseFile}>
-      <SourceContext value={{ text, streaming, assistantMessage }}>
+      <SourceContext value={{ text, streaming, assistantMessage, messageKey }}>
         <div className="markdown">
           <Markdown
             skipHtml

@@ -17,18 +17,68 @@ type Entry = {
   pending?: PendingImage;
 };
 
-/** Owned by one preview provider; never shared across conversations or persisted. */
-export class LocalImageCache {
-  private readonly entries = new Map<string, Entry>();
+/** In-memory only. A conversation switch closes the viewer but keeps the
+ * reader's choices. All threads share a single idle byte and entry budget. */
+export class ImageMemory {
+  readonly entries = new Map<string, Entry>();
+  readonly revealed = new Set<string>();
 
-  constructor(private readonly threadId: string) {}
+  clear() {
+    this.revealed.clear();
+    const entries = [...this.entries.values()];
+    this.entries.clear();
+    for (const entry of entries) {
+      entry.pending?.controller.abort();
+      release(entry.state.src);
+      entry.state = emptyImageState;
+      for (const listener of entry.listeners) listener();
+    }
+  }
+}
+
+function release(src?: string) {
+  if (src?.startsWith('blob:')) URL.revokeObjectURL(src);
+}
+
+export class LocalImageCache {
+  constructor(
+    private readonly threadId: string,
+    private readonly memory = new ImageMemory(),
+  ) {}
+
+  private get entries() {
+    return this.memory.entries;
+  }
+
+  private key(path: string) {
+    return JSON.stringify([this.threadId, path]);
+  }
+
+  wasRevealed(id: string) {
+    return this.memory.revealed.has(this.key(id));
+  }
+
+  reveal(id: string) {
+    this.memory.revealed.add(this.key(id));
+  }
+
+  attachment(id: string) {
+    return this.entries.get(JSON.stringify([this.threadId, 'attachment', id]))?.state.src;
+  }
+
+  saveAttachment(id: string, data: string) {
+    const entry = this.entry(JSON.stringify([this.threadId, 'attachment', id]));
+    entry.state = { src: data };
+    entry.bytes = data.length;
+    this.trim();
+  }
 
   snapshot(path: string): ImageState {
-    return this.entries.get(path)?.state ?? emptyImageState;
+    return this.entries.get(this.key(path))?.state ?? emptyImageState;
   }
 
   subscribe(path: string, listener: () => void) {
-    const entry = this.entry(path);
+    const entry = this.entry(this.key(path));
     entry.listeners.add(listener);
     return () => {
       entry.listeners.delete(listener);
@@ -37,7 +87,7 @@ export class LocalImageCache {
   }
 
   load(path: string, force = false): Promise<void> {
-    const entry = this.entry(path);
+    const entry = this.entry(this.key(path));
     if (entry.pending) return entry.pending.promise;
     if (!force && entry.state.src && Date.now() - entry.checkedAt < LOCAL_IMAGE_FRESH_MS)
       return Promise.resolve();
@@ -47,7 +97,7 @@ export class LocalImageCache {
     const controller = new AbortController();
     const pending: PendingImage = { controller, promise: Promise.resolve() };
     entry.pending = pending;
-    const current = () => this.entries.get(path) === entry && entry.pending === pending;
+    const current = () => this.entries.get(this.key(path)) === entry && entry.pending === pending;
     const timeout = setTimeout(
       () => controller.abort(new Error(message('preview:image_loading_timed_out_please_retry'))),
       35_000,
@@ -75,31 +125,25 @@ export class LocalImageCache {
   }
 
   fail(path: string, src: string | undefined, error: string) {
-    const entry = this.entries.get(path);
+    const entry = this.entries.get(this.key(path));
     // An old <img> can report a decoding failure after a replacement has arrived.
     if (entry && entry.state.src === src) this.reject(entry, error);
   }
 
   clear() {
-    const entries = [...this.entries.values()];
-    this.entries.clear();
-    for (const entry of entries) {
-      entry.pending?.controller.abort();
-      if (entry.state.src) URL.revokeObjectURL(entry.state.src);
-      this.publish(entry, emptyImageState);
-    }
+    this.memory.clear();
   }
 
-  private entry(path: string): Entry {
-    const entry = this.entries.get(path) ?? {
+  private entry(key: string): Entry {
+    const entry = this.entries.get(key) ?? {
       state: emptyImageState,
       checkedAt: 0,
       bytes: 0,
       listeners: new Set(),
     };
     // Map insertion order supplies LRU order without retaining another index.
-    this.entries.delete(path);
-    this.entries.set(path, entry);
+    this.entries.delete(key);
+    this.entries.set(key, entry);
     return entry;
   }
 
@@ -126,7 +170,7 @@ export class LocalImageCache {
       if (count <= MAX_IDLE_IMAGES && bytes <= MAX_IDLE_BYTES) break;
       this.entries.delete(path);
       entry.pending?.controller.abort();
-      if (entry.state.src) URL.revokeObjectURL(entry.state.src);
+      release(entry.state.src);
       count--;
       bytes -= entry.bytes;
     }

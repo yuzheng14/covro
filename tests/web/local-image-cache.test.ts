@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HttpError } from '../../src/web/lib/api';
-import { LocalImageCache, LOCAL_IMAGE_FRESH_MS } from '../../src/web/lib/local-image-cache';
+import {
+  ImageMemory,
+  LocalImageCache,
+  LOCAL_IMAGE_FRESH_MS,
+} from '../../src/web/lib/local-image-cache';
 import { fetchLocalImage } from '../../src/web/lib/local-images';
 
 vi.mock('../../src/web/lib/local-images', () => ({ fetchLocalImage: vi.fn() }));
@@ -143,4 +147,37 @@ it('isolates the same path between conversation providers', async () => {
   expect(other.snapshot('image.png')).toEqual({ src: 'blob:image-2' });
   other.clear();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:image-2');
+});
+
+it('shares bytes and disclosure choices on return without exposing them to other threads', async () => {
+  const memory = new ImageMemory();
+  const first = new LocalImageCache('first', memory);
+  first.reveal('attachment-1');
+  first.saveAttachment('attachment-1', 'data:image/png;base64,AAAA');
+  await first.load('a.png');
+  const other = new LocalImageCache('other', memory);
+  expect(other.wasRevealed('attachment-1')).toBe(false);
+  expect(other.attachment('attachment-1')).toBeUndefined();
+  expect(other.snapshot('a.png')).toEqual({});
+  const back = new LocalImageCache('first', memory);
+  expect(back.wasRevealed('attachment-1')).toBe(true);
+  expect(back.attachment('attachment-1')).toBe('data:image/png;base64,AAAA');
+  expect(back.snapshot('a.png').src).toBe('blob:image-1');
+  memory.clear();
+  expect(back.wasRevealed('attachment-1')).toBe(false);
+  expect(back.attachment('attachment-1')).toBeUndefined();
+  expect(back.snapshot('a.png')).toEqual({});
+  expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:image-1');
+});
+
+it('bounds idle bytes across threads but remembers which evicted attachments were opened', async () => {
+  const memory = new ImageMemory();
+  const first = new LocalImageCache('first', memory);
+  const other = new LocalImageCache('other', memory);
+  first.reveal('attachment-1');
+  first.saveAttachment('attachment-1', 'data:image/png;base64,AAAA');
+  for (let i = 0; i < 32; i++) await other.load(`${i}.png`);
+  expect(first.attachment('attachment-1')).toBeUndefined();
+  expect(first.wasRevealed('attachment-1')).toBe(true);
+  memory.clear();
 });

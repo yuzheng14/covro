@@ -142,28 +142,30 @@ function DeferredImage({
   itemId: string;
   index: number;
 }) {
-  const { threadId } = useImagePreview();
-  const [attempt, setAttempt] = useState(0);
+  const { threadId, cache } = useImagePreview();
+  const id = JSON.stringify([turnId, itemId, index]);
+  const [data, setData] = useState(() => cache?.attachment(id));
+  const [attempt, setAttempt] = useState(() => (!data && cache?.wasRevealed(id) ? 1 : 0));
   const [failed, setFailed] = useState(false);
-  const [data, setData] = useState<string>();
   const label = t('common:image_number', { v0: index + 1 });
   useEffect(() => {
-    if (!threadId || !attempt) return;
+    if (!threadId || !attempt || data) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(35000)]);
     void api.threadItem(threadId, turnId, itemId, signal, index).then(
       (item) => {
         if (controller.signal.aborted) return;
-        if (item.id === itemId && item.type === 'userMessage' && item.images?.[0])
+        if (item.id === itemId && item.type === 'userMessage' && item.images?.[0]) {
+          cache?.saveAttachment(id, item.images[0]);
           setData(item.images[0]);
-        else setFailed(true);
+        } else setFailed(true);
       },
       () => {
         if (!controller.signal.aborted) setFailed(true);
       },
     );
     return () => controller.abort();
-  }, [attempt, threadId, turnId, itemId, index]);
+  }, [attempt, threadId, turnId, itemId, index, cache, id, data]);
   if (data) return <AttachmentImage dataUrl={data} label={label} />;
   const loading = attempt > 0 && !failed;
   return (
@@ -173,6 +175,7 @@ function DeferredImage({
       disabled={loading}
       aria-busy={loading}
       onClick={() => {
+        cache?.reveal(id);
         setFailed(false);
         setAttempt((n) => n + 1);
       }}

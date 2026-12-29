@@ -3,7 +3,7 @@ import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import type { ThreadView } from '../../src/shared/types';
-import { confirmCompatibility, createThreadButton } from './helpers';
+import { confirmCompatibility, createEmptyThread, createThreadButton } from './helpers';
 
 const evidence = '/tmp/codex-local-images-evidence';
 const dialog = (page: Page) => page.getByRole('dialog', { name: '图片预览', exact: true });
@@ -131,6 +131,17 @@ test('local Markdown images and file links load from the gateway and survive rel
     'href',
     'https://example.com/docs',
   );
+  const first = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+  const loaded = requests.length;
+  await createEmptyThread(page);
+  await expect(thumbnail(page)).toHaveCount(0);
+  await page.locator(`[data-thread-id="${first}"]`).click();
+  await expect(thumbnail(page)).toHaveJSProperty('naturalWidth', 960);
+  await expect(dialog(page)).not.toBeVisible();
+  expect(requests).toHaveLength(loaded);
+  await thumbnail(page).scrollIntoViewIfNeeded();
+  await screenshot(page, 'desktop-return');
+
   await page.reload();
   await page.locator('.conversation-content .image-disclosure').first().click();
   await expect(thumbnail(page)).toHaveJSProperty('naturalWidth', 960);
