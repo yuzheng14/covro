@@ -11,7 +11,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ArrowLeft, ChevronRight, Menu, Pencil, WifiOff } from 'lucide-react';
+import { InstructionEditor } from './instructions/InstructionEditor';
+import { ArrowLeft, ChevronRight, FileText, Menu, Pencil, WifiOff } from 'lucide-react';
 import type { Settings, ThreadSummary, ReviewTarget, PendingUserMessage } from '../shared/types';
 import { useCommandPrompt } from './hooks/useCommandPrompt';
 import { ReviewTargetDialog } from './components/ReviewTargetDialog';
@@ -175,6 +176,8 @@ export function App() {
   const shellTrigger = useRef<HTMLButtonElement>(null);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [skillsRequest, setSkillsRequest] = useState(0);
+  const [instructionThread, setInstructionThread] = useState<string>();
+  useEffect(() => setInstructionThread(undefined), [workspace.selectedId]);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>();
   const settingsOpen = Boolean(settingsPage);
   const notificationSettingsOpen = settingsPage?.category === 'general';
@@ -1173,6 +1176,16 @@ export function App() {
                 thread && !historyForbidden ? (
                   <>
                     {questionAction}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      data-compact-action=""
+                      aria-haspopup="dialog"
+                      onClick={() => setInstructionThread(thread.id)}
+                    >
+                      <FileText size={16} aria-hidden />
+                      {t('instructions:session')}
+                    </Button>
                     {thread.historyVisible && (
                       <SessionNotifications
                         key={thread.id}
@@ -2041,6 +2054,16 @@ export function App() {
             if (source.turnId || source.itemId) setTeamSource(source);
             void workspace.selectThread(source.threadId, scopeKey(source.projectId));
           }}
+        />
+      )}
+      {thread && instructionThread === thread.id && !historyForbidden && (
+        <InstructionEditor
+          key={thread.id}
+          scope="session"
+          threadId={thread.id}
+          name={thread.title || t('sidebar:untitled_session')}
+          offline={offline}
+          onClose={() => setInstructionThread(undefined)}
         />
       )}
       <SettingsDialog
