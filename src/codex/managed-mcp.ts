@@ -17,6 +17,10 @@ export const managedSessionToolNames = [
   'rename_session',
   'reload_mcp_config',
   'schedule_restart',
+  'get_effective_instructions',
+  'set_instance_instructions',
+  'set_session_instructions',
+  'set_team_instructions',
   'list_team_tasks',
   'create_team_task',
   'update_team_task',
@@ -64,7 +68,9 @@ export class ManagedMcpCalls {
         ? 512 * 1024
         : item.tool === 'publish_team_result'
           ? 256 * 1024
-          : 32_768;
+          : item.tool.endsWith('_instructions')
+            ? 64 * 1024
+            : 32_768;
     if (JSON.stringify(args).length > limit) return;
     if (this.calls.size >= 256) this.calls.delete(this.calls.keys().next().value!);
     this.calls.set(key, { threadId, turnId, tool: item.tool, arguments: args });
