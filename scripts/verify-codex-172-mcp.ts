@@ -32,6 +32,7 @@ assert(
     '0.177.4',
     '0.178.0',
     '0.179.0',
+    '0.180.0',
   ].includes(expectedVersion),
   'Pass an exact supported version',
 );
@@ -246,6 +247,7 @@ try {
       '0.177.4',
       '0.178.0',
       '0.179.0',
+      '0.180.0',
     ].includes(expectedVersion)
   ) {
     const catalog = async (connectorId?: string | null) => {
@@ -305,6 +307,7 @@ try {
       '0.177.4',
       '0.178.0',
       '0.179.0',
+      '0.180.0',
     ].includes(expectedVersion)
   ) {
     const openWithProtocol = (mode: 'initialize-first' | 'modern', log: string) =>
