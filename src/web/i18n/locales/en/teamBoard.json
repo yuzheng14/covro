@@ -44,6 +44,8 @@
   "copyFailed": "Select the text to copy it manually.",
   "unsynced": "Read status not confirmed.",
   "retry": "Retry",
+  "taskLoading": "Loading task details",
+  "taskReadFailed": "Couldn’t load task details",
   "linkUnavailable": "Link unavailable",
   "original": "Open message · {{name}}",
   "fileUnavailable": "File missing or access revoked.",

@@ -44,6 +44,8 @@
   "copyFailed": "본문을 선택해 직접 복사해 주세요.",
   "unsynced": "읽음 상태를 확인할 수 없습니다.",
   "retry": "다시 시도",
+  "taskLoading": "작업 세부 정보 불러오는 중",
+  "taskReadFailed": "작업 세부 정보를 불러올 수 없습니다",
   "linkUnavailable": "링크를 사용할 수 없음",
   "original": "원본 메시지 열기 · {{name}}",
   "fileUnavailable": "파일이 없거나 접근 권한이 없습니다.",

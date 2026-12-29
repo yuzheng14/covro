@@ -159,7 +159,7 @@ export function TeamsDialog({
               <PageContext.Provider value={reader}>
                 <TeamBoard
                   overview={overview}
-                  refreshed={teams.refreshed}
+                  refreshed={teams.refreshed && !readFailed}
                   team={current}
                   onCommand={client.command}
                   onOpenSource={openSource}
@@ -167,7 +167,7 @@ export function TeamsDialog({
                 />
               </PageContext.Provider>
             ) : (
-              <p role="status">{t('common:loading_2')}</p>
+              !readFailed && <p role="status">{t('common:loading_2')}</p>
             )}
           </>
         ) : (

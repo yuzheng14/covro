@@ -201,3 +201,85 @@ test('the leader can page decisions and revisions without requesting private not
   expect(reads.every((r) => r.leaderThreadId === leaderThreadId)).toBe(true);
   expect(writes).toEqual(['markRead']);
 });
+
+test('one task placeholder and retry cover failing reads without reloading successful data', async ({
+  page,
+  request,
+}) => {
+  const { leaderThreadId, post } = await setup(page, request);
+  const { teamId } = await post({
+    type: 'createTeam',
+    leaderThreadId,
+    memberThreadIds: [],
+    name: '发布',
+  });
+  await post({ type: 'createTask', teamId, assigneeThreadId: leaderThreadId, title: '发布说明' });
+  await page.reload();
+  await page.locator('.teams-entry:not(.leader-entry):visible').click();
+  const counts = { path: 0, detail: 0, results: 0 };
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/teams/page', async (route) => {
+    const kind: string = route.request().postDataJSON().kind;
+    if (kind === 'results') counts.results++;
+    if (kind === 'path' || kind === 'detail') {
+      const attempt = ++counts[kind];
+      await pending;
+      if (attempt === 1 || (kind === 'detail' && attempt === 2))
+        return route.fulfill({ status: 503, json: {} });
+    }
+    await route.continue();
+  });
+  const row = page.locator('.tb-row').filter({ hasText: '发布说明' });
+  await row.press('Enter');
+  const board = page.locator('.team-board');
+  const retry = board.getByRole('button', { name: '重试', exact: true });
+  await expect.poll(() => ({ ...counts })).toEqual({ path: 1, detail: 1, results: 1 });
+  await expect(board.getByRole('status')).toHaveText('正在加载任务详情');
+  await expect(board.locator('.tb-back')).toBeFocused();
+  release();
+  await expect(board.getByRole('alert')).toHaveText('无法加载任务详情');
+  await expect(retry).toHaveCount(1);
+  await retry.press('Enter');
+  await expect.poll(() => counts.detail).toBe(2);
+  await expect(retry).toBeVisible();
+  await expect(board.locator('.tb-back')).toBeFocused();
+  await retry.press('Enter');
+  await expect(board.locator('.tb-current')).toBeFocused();
+  await expect(board.getByRole('alert')).toHaveCount(0);
+  expect(counts).toEqual({ path: 2, detail: 3, results: 1 });
+});
+
+test('a refreshed list does not announce success over a failed task', async ({ page, request }) => {
+  const { leaderThreadId, post } = await setup(page, request);
+  const { teamId } = await post({
+    type: 'createTeam',
+    leaderThreadId,
+    memberThreadIds: [],
+    name: '更新',
+  });
+  await post({ type: 'createTask', teamId, assigneeThreadId: leaderThreadId, title: '更新清单' });
+  await page.reload();
+  await page.locator('.teams-entry:not(.leader-entry):visible').click();
+  let reads = 0;
+  await page.route('**/api/teams/page', (route) => {
+    if (route.request().postDataJSON().kind !== 'detail') return route.continue();
+    if (++reads === 1)
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: 'TEAM_VERSION_CONFLICT', message: 'refresh' } },
+      });
+    return route.fulfill({ status: 503, json: {} });
+  });
+  const row = page.locator('.tb-row').filter({ hasText: '更新清单' });
+  await row.click();
+  await expect.poll(() => reads).toBeGreaterThan(1);
+  await expect(page.getByRole('alert')).toHaveText('无法加载任务详情');
+  const notice = page.getByText('团队数据有变化，已刷新列表。');
+  await expect(notice).toHaveCount(0);
+  await page.locator('.tb-back').click();
+  await expect(row).toBeVisible();
+  await expect(notice).toBeVisible();
+});

@@ -44,6 +44,8 @@
   "copyFailed": "复制失败，请选中正文手动复制。",
   "unsynced": "未能确认已读状态。",
   "retry": "重试",
+  "taskLoading": "正在加载任务详情",
+  "taskReadFailed": "无法加载任务详情",
   "linkUnavailable": "链接不可用",
   "original": "查看原消息 · {{name}}",
   "fileUnavailable": "文件已丢失或无权访问。",

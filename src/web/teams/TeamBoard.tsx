@@ -1,6 +1,6 @@
 import { ResultHost } from './ResultDetails';
-import { useState } from 'react';
-import { ArrowLeft, ChevronDown, Plus, ListTree } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowLeft, ChevronDown, CircleAlert, ListTree, Plus, RotateCw } from 'lucide-react';
 import type { TeamTask } from '../../shared/teams';
 import { Button } from '../components/ui/button';
 import { label, type TeamBoardProps } from './board';
@@ -33,6 +33,8 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
   const task = detail.data?.task;
   const branch = !!current?.childCount;
   const results = usePage('results', { taskId, filter: 'all' }, !!id);
+  const pendingBack = useRef<HTMLButtonElement>(null);
+  const taskReadFailed = !detail.loading && !nav.path.loading && (detail.failed || nav.path.failed);
   const choices = usePage('flat', { filter: 'all', limit: 50 }, !!editor);
   const children = usePage(
     'branch',
@@ -45,6 +47,13 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
     { parentTaskId: id, filter: 'closed' },
     branch && history.has(taskId),
   );
+  function retryTask() {
+    // Keep focus in the task while the retry button is replaced by the placeholder.
+    pendingBack.current?.focus({ preventScroll: true });
+    for (const page of [detail, nav.path, results]) {
+      if (page.failed) void page.load();
+    }
+  }
   function childRows(items: TeamNode[] = [], ended = false) {
     const pin = nav.returnChild;
     const rows =
@@ -90,16 +99,43 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
           }
         }}
       >
-        {refreshed && <p role="status">{label('pagesUpdated')}</p>}
+        {home && refreshed && <p role="status">{label('pagesUpdated')}</p>}
         {!home && (!task || !current) && (
-          <>
-            <Button variant="ghost" autoFocus className="tb-back" onClick={() => back(true)}>
-              <ArrowLeft size={16} />
-              {label('tasks')}
-            </Button>
-            <PageEnd page={detail} />
-            <PageEnd page={nav.path} />
-          </>
+          <div className="td-pending">
+            <div className="tb-bar tb-nav">
+              <Button
+                ref={pendingBack}
+                variant="ghost"
+                autoFocus
+                className="tb-back"
+                onClick={() => back(true)}
+              >
+                <ArrowLeft size={16} aria-hidden />
+                {label(nav.tree ? 'tree' : 'tasks')}
+              </Button>
+            </div>
+            {taskReadFailed ? (
+              <div className="td-read-error">
+                <span role="alert">
+                  <CircleAlert size={18} aria-hidden />
+                  {label('taskReadFailed')}
+                </span>
+                <Button variant="secondary" onClick={retryTask}>
+                  <RotateCw size={15} aria-hidden />
+                  {label('retry')}
+                </Button>
+              </div>
+            ) : (
+              <div role="status">
+                <span className="sr-only">{label('taskLoading')}</span>
+                <div className="td-placeholder" aria-hidden>
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              </div>
+            )}
+          </div>
         )}
         {home && (
           <TeamFollowups
