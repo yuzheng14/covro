@@ -151,6 +151,7 @@ export interface TeamMember {
   projectId: string | null;
   title: string;
   available: boolean;
+  readiness?: import('./team-setup.js').TeamReadiness;
 }
 export const inboxStateSchema = z.enum([
   'pending',
@@ -354,9 +355,38 @@ export const handleInboxSchema = z.strictObject({
   expectedTaskVersion: version,
   resolution: inboxActionSchema,
 });
+export const managedTeamCreation = z.strictObject({
+  type: z.literal('createManagedTeam'),
+  requestKey,
+  name: text(100),
+  projectId: id,
+  role: teamMemberRoleSchema.shape.role,
+  responsibility: text(2000),
+});
+const memberChange = z
+  .strictObject({
+    type: z.literal('changeMember'),
+    teamId: id,
+    threadId: id,
+    requestKey,
+    action: z.enum(['add', 'remove', 'set_role']),
+    role: teamMemberRoleSchema.shape.role.optional(),
+    responsibility: text(2000).optional(),
+    expectedVersion: version.optional(),
+  })
+  .refine(
+    (c) =>
+      (c.action === 'add' || !!c.expectedVersion) &&
+      (c.action === 'remove'
+        ? c.role === undefined && c.responsibility === undefined
+        : !!c.role && !!c.responsibility),
+  );
+
 export const teamCommandSchema = z.discriminatedUnion('type', [
   submitRequestSchema,
   handleInboxSchema,
+  managedTeamCreation,
+  memberChange,
   z.strictObject({
     type: z.literal('setEnabled'),
     requestKey,

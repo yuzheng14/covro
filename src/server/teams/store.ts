@@ -21,7 +21,7 @@ import {
   type Mutation,
   type TeamReportAnchor,
 } from './store-commands.js';
-import { disabled, snapshot, state, status } from './store-read.js';
+import { disabled, memberships, snapshot, state, status } from './store-read.js';
 import type {
   TeamActor,
   TeamCommand,
@@ -59,6 +59,8 @@ export interface TeamDispatchRepository {
 }
 
 export interface TeamRepository extends TeamDispatchRepository {
+  memberships(agent: string, teamId?: string): TeamsSnapshot;
+  setup(threadId: string): TeamsSnapshot;
   managedPage(agent: string, q: ManagedQuery): ManagedPage;
   readonly pages: TeamPages;
   version(): number;
@@ -98,6 +100,12 @@ function actorKey(actor: TeamActor) {
 export class TeamsStore implements TeamRepository {
   private readonly logger: Logger;
   readonly pages: TeamPages;
+  memberships(agent: string, teamId?: string) {
+    return this.db.transaction((tx) => memberships(tx, agent, teamId));
+  }
+  setup(threadId: string) {
+    return this.db.transaction((tx) => snapshot(tx, { kind: 'user' }, threadId, true));
+  }
   managedPage(agent: string, q: ManagedQuery) {
     return this.db.transaction((tx) => managedPage(tx, agent, q));
   }

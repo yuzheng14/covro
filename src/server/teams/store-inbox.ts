@@ -332,7 +332,7 @@ export function syncInbox(
 ) {
   const { teamId, taskId, resultId } = mutation.receipt;
   if (!teamId) return;
-  if (command.type === 'updateTeam' || mutation.reassigned) {
+  if (command.type === 'updateTeam' || command.type === 'changeMember' || mutation.reassigned) {
     const rows = tx
       .select({ row: teamInbox, owner: teamTasks.assigneeThreadId })
       .from(teamInbox)

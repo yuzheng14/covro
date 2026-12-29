@@ -10,6 +10,7 @@ it('preloads the Teams catalog only on the managed transport and rejects forged 
   const { managed, client, service, session, other, observe, records } = await setupManaged();
   const tools = (await managed.listTools()).tools.filter((tool) => tool.name.includes('_team_'));
   expect(tools.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name)).toEqual([
+    'list_team_members',
     'list_team_tasks',
     'list_team_inbox',
   ]);

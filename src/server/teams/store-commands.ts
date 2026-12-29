@@ -39,6 +39,7 @@ type Roster = Map<string, Member>;
 export interface TeamReportAnchor {
   turnId: string;
   itemId?: string;
+  authorization?: import('../../shared/team-setup.js').TeamAuthorization | null;
 }
 
 export function invalid(): never {
@@ -68,6 +69,24 @@ function verified(directory: readonly TeamMember[], threadId: string, roster?: R
   )
     forbidden();
   return { threadId, projectId: member.projectId };
+}
+
+function releaseMembers(tx: AppTransaction, teamId: string, removed: string[]) {
+  // Release ownership before deleting members. Preserve completed work and its provenance.
+  tx.update(teamTasks)
+    .set({
+      assigneeThreadId: null,
+      version: sql`${teamTasks.version} + 1`,
+      waiting: null,
+      decisionPending: false,
+      dispatch: null,
+      status: sql`CASE WHEN ${teamTasks.status} IN ('done','cancelled') THEN ${teamTasks.status} ELSE 'unassigned' END`,
+    })
+    .where(and(eq(teamTasks.teamId, teamId), inArray(teamTasks.assigneeThreadId, removed)))
+    .run();
+  tx.delete(teamMembers)
+    .where(and(eq(teamMembers.teamId, teamId), inArray(teamMembers.threadId, removed)))
+    .run();
 }
 
 function saveTeam(
@@ -133,23 +152,7 @@ function saveTeam(
       .set({ name, leaderThreadId, version, autoReview })
       .where(eq(teams.id, teamId))
       .run();
-    if (removed.length) {
-      // Release ownership before deleting members. Preserve completed work and its provenance.
-      tx.update(teamTasks)
-        .set({
-          assigneeThreadId: null,
-          version: sql`${teamTasks.version} + 1`,
-          waiting: null,
-          decisionPending: false,
-          dispatch: null,
-          status: sql`CASE WHEN ${teamTasks.status} IN ('done','cancelled') THEN ${teamTasks.status} ELSE 'unassigned' END`,
-        })
-        .where(and(eq(teamTasks.teamId, teamId), inArray(teamTasks.assigneeThreadId, removed)))
-        .run();
-      tx.delete(teamMembers)
-        .where(and(eq(teamMembers.teamId, teamId), inArray(teamMembers.threadId, removed)))
-        .run();
-    }
+    if (removed.length) releaseMembers(tx, teamId, removed);
   }
   if (command.reviewPolicy) savePolicy(tx, teamId, command.reviewPolicy);
   tx.insert(teamMembers)
@@ -549,6 +552,64 @@ export function dispatchTarget(
   return { ...task, assigneeThreadId: task.assigneeThreadId };
 }
 
+// Apply only the selected delta to the latest roster inside the receipt
+// transaction. Concurrent additions cannot drop another member. An offline
+// sibling neither blocks this change nor acquires any new access.
+function changeMember(
+  tx: AppTransaction,
+  actor: TeamActor,
+  command: Command<'changeMember'>,
+  directory: readonly TeamMember[],
+) {
+  const { teamId, threadId, action, expectedVersion, role, responsibility } = command;
+  const { manager, agent, leaderThreadId, roster, teamVersion } = accessTeam(
+    tx,
+    teamId,
+    actor,
+    directory,
+  );
+  if (!manager || !agent?.projectId || (threadId === leaderThreadId && action !== 'set_role'))
+    forbidden();
+  const previous = roster.get(threadId);
+  if (previous && previous.projectId !== agent.projectId) forbidden();
+  if (action !== 'remove' && verified(directory, threadId).projectId !== agent.projectId)
+    forbidden();
+  return () => {
+    if (expectedVersion !== undefined) match(expectedVersion, teamVersion);
+    if (action === 'add' ? !!previous : !previous)
+      throw new AppError('TEAM_MEMBER_CONFLICT', 'Check the current team roster.', 409);
+    if (action === 'add' && roster.size >= 101) invalid();
+    if (action === 'remove') releaseMembers(tx, teamId, [threadId]);
+    else {
+      if (!role || !responsibility) invalid();
+      if (previous?.role === role && previous.responsibility === responsibility)
+        return { receipt: { teamId, version: teamVersion }, changed: false };
+      tx.insert(teamMembers)
+        .values({ teamId, threadId, projectId: agent.projectId, role, responsibility })
+        .onConflictDoUpdate({
+          target: [teamMembers.teamId, teamMembers.threadId],
+          set: { role, responsibility },
+        })
+        .run();
+    }
+    const version = teamVersion + 1;
+    tx.update(teams).set({ version }).where(eq(teams.id, teamId)).run();
+    return { receipt: { teamId, version }, changed: true };
+  };
+}
+
+// An active native call proves identity only. Reject turns started or steered by
+// peers, including unobserved steers whose pending row still carries the turn ID.
+function userTurn(tx: AppTransaction, threadId: string, turnId: string) {
+  return !!tx.get(sql`SELECT 1 FROM execution_markers e JOIN operations o ON o.client_operation_id=e.operation_id
+    WHERE e.thread_id=${threadId} AND e.turn_id=${turnId} AND e.ended_at IS NULL AND e.state='active'
+      AND o.kind='turn.start'
+      AND NOT EXISTS (SELECT 1 FROM session_messages s JOIN operations m ON m.client_operation_id=s.operation_id
+        LEFT JOIN pending_user_messages p ON p.id=s.operation_id
+        WHERE s.target_thread_id=e.thread_id AND m.state!='failed'
+        AND (s.observed_turn_id=e.turn_id OR p.turn_id=e.turn_id OR json_extract(m.result,'$.turnId')=e.turn_id))`);
+}
+
 /** Authorize even retries against live ownership, but compare versions only on first execution. */
 export function authorize(
   tx: AppTransaction,
@@ -571,6 +632,64 @@ export function authorize(
         const changed = current.enabled !== command.enabled;
         return { receipt: { version: current.version + Number(changed) }, changed };
       };
+    case 'changeMember':
+      return changeMember(tx, actor, command, directory);
+    case 'createManagedTeam': {
+      if (actor.kind !== 'agent') forbidden();
+      const { projectId, name, requestKey, role, responsibility } = command;
+      const { threadId } = actor;
+      if (verified(directory, threadId).projectId !== projectId) forbidden();
+      if (prior) {
+        if (!prior.teamId || !accessTeam(tx, prior.teamId, actor, directory).manager) forbidden();
+      }
+      return () => {
+        const grant = anchor?.authorization;
+        if (
+          !grant ||
+          grant.expiresAt <= Date.now() ||
+          grant.name !== name ||
+          grant.projectId !== projectId ||
+          !userTurn(tx, threadId, anchor.turnId)
+        )
+          throw new AppError(
+            'TEAM_AUTHORIZATION_REQUIRED',
+            'Authorize this team from the project session.',
+            403,
+          );
+        const existing = tx
+          .select({ name: teams.name })
+          .from(teams)
+          .innerJoin(
+            teamMembers,
+            and(eq(teams.id, teamMembers.teamId), eq(teams.leaderThreadId, teamMembers.threadId)),
+          )
+          .where(eq(teamMembers.projectId, projectId))
+          .all();
+        if (
+          existing.some(
+            (row) =>
+              row.name.trim().normalize().toLowerCase() === name.trim().normalize().toLowerCase(),
+          )
+        )
+          throw new AppError(
+            'TEAM_NAME_CONFLICT',
+            'This project already has a team with that name.',
+            409,
+          );
+        return saveTeam(
+          tx,
+          {
+            type: 'createTeam',
+            name,
+            requestKey,
+            leaderThreadId: threadId,
+            memberThreadIds: [],
+            memberRoles: [{ threadId, role, responsibility }],
+          },
+          directory,
+        );
+      };
+    }
     case 'createTeam':
     case 'updateTeam':
       if (actor.kind !== 'user') forbidden();
