@@ -1,3 +1,4 @@
+import { InstructionService } from './instructions.js';
 import { TeamReviews, reviewTurn, type ReviewBatch } from './teams/auto-review.js';
 import { reviewOperation } from './teams/review-store.js';
 import { TeamService } from './teams/service.js';
@@ -230,6 +231,7 @@ export class GatewayService {
       throw new AppError('ATTACHMENT_STORAGE', 'Attachments are unavailable.', 503);
     return this.attachmentStore;
   }
+  readonly instructions: InstructionService;
   readonly teams: TeamService;
   private readonly teamReviews: TeamReviews;
   readonly previewAccess: PreviewAccess;
@@ -324,6 +326,18 @@ export class GatewayService {
       new BackgroundTasks(this.store.database, 'git-clone'),
     );
     this.codex = options.codex;
+    this.instructions = new InstructionService(
+      this.store.database,
+      {
+        project: (threadId) => this.sessionWorkspace(threadId).projectId,
+        assertWritable: () => {
+          if (!this.accepting) throw new AppError('GATEWAY_STOPPING', 'Gateway is stopping', 503);
+          if (this.isInMaintenance()) throw this.maintenanceError();
+        },
+        ready: () => this.codex.ready,
+      },
+      this.logger.child({ component: 'instructions' }),
+    );
     const sessions = new TeamSessions({
       codex: this.codex,
       store: this.store,
