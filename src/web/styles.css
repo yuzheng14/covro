@@ -1,38 +1,9 @@
+@import './components/ui/tokens.css';
+@import './components/ui/controls.css';
+
 /* The native color scheme also follows an explicit appearance override. */
 :root {
   color-scheme: light;
-  --dark-sidebar: #151918;
-  --dark-surface: #1c201f;
-  --dark-surface-raised: #262c29;
-  --dark-surface-hover: #303934;
-  --dark-border: #333c38;
-  --dark-text: #edf2ef;
-  --dark-text-secondary: #c2ccc6;
-  --dark-text-muted: #a1aea7;
-  --dark-accent: #8fd7b5;
-  --dark-accent-surface: #243f32;
-  --dark-danger: #ffaea5;
-  --dark-danger-surface: #462b2a;
-  --dark-warning: #f4c183;
-  --dark-warning-surface: #402f1c;
-  --surface: light-dark(#fff, var(--dark-surface));
-  --surface-muted: light-dark(#f3f5f4, var(--dark-surface-raised));
-  --surface-hover: light-dark(#e9eeeb, var(--dark-surface-hover));
-  --sidebar: light-dark(#f5f7f6, var(--dark-sidebar));
-  --border: light-dark(#e4e9e6, var(--dark-border));
-  --control-border: light-dark(#d4dcd7, #46524a);
-  --text: light-dark(#202823, var(--dark-text));
-  --text-secondary: light-dark(#55635d, var(--dark-text-secondary));
-  --muted: light-dark(#66736e, var(--dark-text-muted));
-  --accent: light-dark(#13765d, var(--dark-accent));
-  --accent-soft: light-dark(#e2f1e9, var(--dark-accent-surface));
-  --primary: light-dark(#243d34, #a4dfbe);
-  --on-primary: light-dark(#fff, #112b20);
-  --warning: light-dark(#965013, var(--dark-warning));
-  --warning-soft: light-dark(#fff4df, var(--dark-warning-surface));
-  --destructive: light-dark(#b13b32, var(--dark-danger));
-  --destructive-soft: light-dark(#fff1ef, var(--dark-danger-surface));
-  --bubble: light-dark(#eff4f1, #293a32);
   --workspace-bar-height: 64px;
   --workspace-max-width: 792px;
   --workspace-gutter: clamp(20px, 2.8vw, 54px);

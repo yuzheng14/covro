@@ -1,0 +1,16 @@
+/* Resolve on each card so local changes to border, radius or inset stay concentric. */
+.ui-card {
+  --card-inner-radius: max(0px, var(--card-radius) - var(--border-width) - var(--card-inset));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--card-inset);
+  padding: var(--card-inset);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-body);
+  line-height: var(--line-body);
+  overflow-wrap: anywhere;
+}
