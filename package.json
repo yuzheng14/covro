@@ -111,7 +111,7 @@
     "unsupported": []
   },
   "covroDatabase": {
-    "schemaVersion": 21,
+    "schemaVersion": 22,
     "minRestorableSchemaVersion": 1,
     "backupFormatVersion": 1
   }

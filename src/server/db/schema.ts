@@ -433,3 +433,24 @@ export const teamInbox = sqliteTable(
   },
   (t) => [index('team_inbox_task_idx').on(t.taskId)],
 );
+
+/** Instance isolation comes from app.sqlite. Role assignments stay in team_members. */
+export const instructions = sqliteTable(
+  'instructions',
+  {
+    scope: text('scope', { enum: ['instance', 'team', 'session'] }).notNull(),
+    target: text('target').notNull(),
+    content: text('content').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+    version: integer('version').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.scope, t.target] }),
+    check(
+      'instruction_scope',
+      sql`(${t.scope} = 'instance' AND ${t.target} = '') OR (${t.scope} IN ('team', 'session') AND length(${t.target}) > 0)`,
+    ),
+    check('instruction_state', sql`${t.enabled} IN (0, 1) AND ${t.version} > 0`),
+  ],
+);
