@@ -104,7 +104,7 @@
   "IMAGE_OUTSIDE_PROJECT": "画像のパスがプレビュー可能なフォルダーの範囲外です。",
   "IMAGE_NOT_FOUND": "画像ファイルが存在しないか削除されました。",
   "IMAGE_UNREADABLE": "画像ファイルを読み取れません。",
-  "UNSUPPORTED_IMAGE_TYPE": "PNG、JPEG、WebP、GIF の画像のみ対応しています。",
+  "UNSUPPORTED_IMAGE_TYPE": "プレビューするには画像を PNG または JPEG に変換してください。",
   "UNAVAILABLE": "サービスを一時的に利用できません。後でもう一度お試しください。",
   "READ_FAILED": "現在セッション履歴を読み取れません。再試行してください。",
   "EXPORT_FAILED": "履歴全体を読み取れないため、ダウンロードは行いません。後で再試行してください。",

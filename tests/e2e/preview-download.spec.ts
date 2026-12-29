@@ -12,6 +12,7 @@ const title = '实施 方案.md';
 const nested = '检查 #1.v2.md';
 const generated = '生成图.png';
 const photo = '发布 原图.v2.png';
+const diagram = '尺寸图.svg';
 const audio = '录音 #1.v2.mp3';
 const video = '演示 录屏.v2.mp4';
 const text = '清单.txt';
@@ -24,7 +25,7 @@ const original =
   '\uFEFF# 初稿\r\n\r\n[下一页](检查%20%231.v2.md)\r\n\r\n' + '正文\r\n\r\n'.repeat(60);
 const child =
   '# 终稿\n\n[生成图.png](~/.codex/generated_images/生成图.png)\n\n' +
-  [photo, audio, video, text, json]
+  [photo, diagram, audio, video, text, json]
     .map((name) => `[${name}](${encodeURIComponent(name)})`)
     .join('\n\n');
 const button = (panel: Locator) => panel.getByRole('button', { name: '下载原文件', exact: true });
@@ -44,6 +45,7 @@ async function open(page: Page) {
     [title]: Buffer.from(original),
     [nested]: Buffer.from(child),
     [photo]: png,
+    [diagram]: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><title>尺寸</title></svg>'),
     [audio]: await readFile('tests/fixtures/audio/sample.mp3'),
     [video]: await readFile('tests/fixtures/video/sample.mp4'),
     [text]: Buffer.from('原始\t内容\r\n'),
@@ -102,7 +104,7 @@ test('downloads linked originals from the path without opening another reader', 
   await next.click();
   await expect(panel.locator('.markdown h1')).toHaveText('终稿');
   await page.setViewportSize({ width: 320, height: 790 });
-  for (const name of [photo, audio, video, text, json]) {
+  for (const name of [photo, diagram, audio, video, text, json]) {
     const link = panel.getByRole('link', { name, exact: true });
     await link.hover();
     await expect(button(popup)).toBeVisible();

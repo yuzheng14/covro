@@ -104,7 +104,7 @@
   "IMAGE_OUTSIDE_PROJECT": "The image path is outside the folders available for preview.",
   "IMAGE_NOT_FOUND": "The image file does not exist or was deleted.",
   "IMAGE_UNREADABLE": "The image file cannot be read.",
-  "UNSUPPORTED_IMAGE_TYPE": "Only PNG, JPEG, WebP and GIF images are supported.",
+  "UNSUPPORTED_IMAGE_TYPE": "To preview this image, convert it to PNG or JPEG.",
   "UNAVAILABLE": "The service is temporarily unavailable. Please retry later.",
   "READ_FAILED": "Session history cannot be read right now. Please retry.",
   "EXPORT_FAILED": "Could not read the complete history. No file was downloaded. Please retry later.",

@@ -8,11 +8,26 @@ import { confirmCompatibility, createEmptyThread, createThreadButton } from './h
 const evidence = '/tmp/codex-local-images-evidence';
 const dialog = (page: Page) => page.getByRole('dialog', { name: '图片预览', exact: true });
 const thumbnail = (page: Page) => page.locator('img.local-image-thumbnail');
+const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg width="720" height="400" viewBox="0 0 720 400" xmlns="http://www.w3.org/2000/svg">
+  <rect width="720" height="400" rx="18" fill="#f1f6f5"/>
+  <g stroke="#226259" stroke-width="3" fill="none">
+    <circle cx="360" cy="177" r="132" fill="#d3eae2"/>
+    <circle cx="360" cy="80" r="13" fill="#f1f6f5"/>
+    <path d="M254 211l68-73 63 74 37-39 44 46M270 237h180M304 256h112"/>
+    <circle cx="401" cy="136" r="17" fill="#ffcd7b" stroke="none"/>
+    <path d="M228 240v121m264 0V240M228 350h77m110 0h77" stroke-width="2"/>
+  </g>
+  <text x="360" y="358" font-family="sans-serif" text-anchor="middle" font-size="27" fill="#164239">30 mm</text>
+</svg>`;
 
 async function send(page: Page, text = '[local-images] 请展示项目进度图') {
   await page.getByRole('textbox', { name: '任务内容', exact: true }).fill(text);
+  // The previous turn can still be the last completed turn just after a click.
+  const turns = page.locator('.turn-heading .status');
+  const next = await turns.count();
   await page.getByRole('button', { name: '发送任务', exact: true }).click();
-  await expect(page.locator('.turn-heading .status').last()).toHaveText('已完成');
+  await expect(turns.nth(next)).toHaveText('已完成');
   const chips = page.locator('.conversation-content .image-disclosure');
   if (text.startsWith('[local-')) await expect(chips.first()).toBeVisible();
   for (const chip of (await chips.all()).reverse()) await chip.press('Enter');
@@ -83,7 +98,8 @@ test.beforeEach(async ({ page, request, baseURL }) => {
     join(assets, 'preview.gif'),
     Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
   );
-  await writeFile(join(assets, 'diagram.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  await writeFile(join(assets, 'diagram.tiff'), 'II');
+
   await writeFile(join(assets, 'broken.png'), 'This is not a PNG image');
   await writeFile(join(assets, 'undecodable.png'), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
 });
@@ -275,6 +291,77 @@ test('previews reuse fresh images immediately and revalidate stale images in the
   await network.detach();
 });
 
+// Solid-color samples encoded once with FFmpeg. No external decoders are needed in CI.
+const localSamples = [
+  [
+    'avif',
+    64,
+    'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAiAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAABAAAAAQAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAqbWRhdAoLAgAABRV//Er5AEAyExAArAIFFCCBAAADJRh4IYQOIDw=',
+  ],
+  [
+    'bmp',
+    2,
+    'Qk1GAAAAAAAAADYAAAAoAAAAAgAAAAIAAAABABgAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAYG8hYG8hAABgbyFgbyEAAA==',
+  ],
+  [
+    'ico',
+    16,
+    'AAABAAEAEBAAAAEAIABrAAAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAAQAAAAEAgGAAAAH/P/YQAAAAlwSFlzAAAAAQAAAAEATyXE1gAAAB1JREFUeJxjVCpI/M9AAWChRPOoAaMGjBowmAwAAGN3AjDpzGY7AAAAAElFTkSuQmCC',
+  ],
+  [
+    'apng',
+    2,
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAABAAAAAQBPJcTWAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAACAAAAAgAAAAAAAAAAAAEAGQAA9jTBKQAAABJJREFUeJxjVMxPYGBgYGEAAwALOQD2ikkOYQAAABpmY1RMAAAAAQAAAAEAAAABAAAAAAAAAAAAAQAZAADfbMctAAAAEGZkQVQAAAACeJxjVMxPAAABqQDybEM31QAAAABJRU5ErkJggg==',
+  ],
+] as const;
+
+test('the browser decodes local AVIF, BMP, ICO, APNG and JFIF files', async ({ page }) => {
+  const threadId = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+  const thread = (await (await page.request.get(`/api/threads/${threadId}`)).json()) as ThreadView;
+  const assets = join(thread.cwd, 'assets');
+  for (const [extension, , bytes] of localSamples)
+    await writeFile(join(assets, 'preview.' + extension), Buffer.from(bytes, 'base64'));
+  await writeFile(join(assets, 'preview.jfif'), await readFile(join(assets, 'preview.jpg')));
+  await send(page, '[image-formats] 检查本地图片');
+  for (const [extension, width] of [...localSamples, ['jfif', 960] as const]) {
+    await page.getByRole('link', { name: extension, exact: true }).click();
+    await expect(dialog(page).locator('img')).toHaveJSProperty('naturalWidth', width);
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('local SVG thumbnails and links share the viewer and download the original bytes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const threadId = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+  const thread = (await (await page.request.get(`/api/threads/${threadId}`)).json()) as ThreadView;
+  await writeFile(join(thread.cwd, 'assets/挂件 30mm.svg'), svg);
+  await send(page, '[local-svg] 查看挂件尺寸图');
+  await expect(thumbnail(page)).toHaveJSProperty('naturalWidth', 720);
+  await expect(thumbnail(page)).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/);
+  await page.locator('.conversation-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(page.locator('.back-to-bottom')).toHaveCount(0);
+  await screenshot(page, 'svg-inline');
+  await thumbnail(page).click();
+  await expect(dialog(page).locator('img')).toHaveJSProperty('naturalHeight', 400);
+  await expect(dialog(page).getByRole('button', { name: '下载原文件' })).toBeVisible();
+  await screenshot(page, 'svg-viewer');
+  await page.getByRole('button', { name: '放大图片', exact: true }).click();
+  await expect(dialog(page)).toContainText('125%');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.getByRole('link', { name: '查看矢量原图' }).click();
+  await expect(dialog(page).locator('img')).toHaveJSProperty('naturalWidth', 720);
+  await expect(dialog(page).getByRole('button', { name: '下载原文件' })).toBeVisible();
+  await screenshot(page, 'svg-desktop');
+  const download = page.waitForEvent('download');
+  await dialog(page).getByRole('button', { name: '下载原文件' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('挂件 30mm.svg');
+  expect(await readFile(await file.path(), 'utf8')).toBe(svg);
+});
+
 test('missing, unsupported and invalid images explain failures and preserve paths', async ({
   page,
 }) => {
@@ -283,7 +370,7 @@ test('missing, unsupported and invalid images explain failures and preserve path
   const reply = page.getByRole('article', { name: 'Codex 的回复' }).last();
   await expect(reply.getByRole('alert')).toHaveCount(4);
   await expect(reply).toContainText('assets/不存在 截图.png');
-  await expect(reply).toContainText('assets/diagram.svg');
+  await expect(reply).toContainText('assets/diagram.tiff');
   await expect(reply).toContainText('assets/broken.png');
   await expect(reply).toContainText('图片无法解码');
   await reply.scrollIntoViewIfNeeded();

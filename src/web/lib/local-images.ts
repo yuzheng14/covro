@@ -1,3 +1,4 @@
+import { localImageType } from '../../shared/images';
 import { checkSessionResponse } from './login-session';
 import { message } from '../i18n/messages';
 import { localFilePath, localLinkPath } from './local-files';
@@ -5,9 +6,8 @@ import { HttpError } from './api';
 
 // Include recognizable but unsupported image formats so their links receive an
 // explanatory preview error instead of navigating to a nonexistent web route.
-const imageExtension = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|ico|tiff?|heic|heif)$/i;
 export function isImagePath(path: string) {
-  return imageExtension.test(path);
+  return !!localImageType(path) || /\.(?:tiff?|heic|heif)$/i.test(path);
 }
 
 export function localImagePath(destination: string, imageSource = false): string | undefined {
@@ -24,9 +24,10 @@ export async function fetchLocalImage(
   path: string,
   signal: AbortSignal,
 ): Promise<Blob & { etag?: string }> {
+  const expected = localImageType(path);
   const response = await fetch(localImageUrl(threadId, path), {
     credentials: 'same-origin',
-    headers: { Accept: 'image/png, image/jpeg, image/gif, image/webp, application/json' },
+    headers: { Accept: expected ? expected + ', application/json' : 'application/json' },
     signal,
   });
   checkSessionResponse(response.status);
@@ -53,7 +54,7 @@ export async function fetchLocalImage(
         : message('preview:image_loading_failed_please_retry', { v0: response.status }),
     );
   }
-  if (!type || !['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(type))
+  if (!type || type !== expected)
     throw new Error(
       type === 'text/html'
         ? message('preview:your_login_may_have_expired_log_in_again')

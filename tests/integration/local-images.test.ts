@@ -82,6 +82,53 @@ it('serves actual image bytes for absolute/relative paths, Chinese, spaces and l
   }
 });
 
+it('serves an SVG as a sandboxed attachment and revalidates the original bytes', async () => {
+  const { app, project, url } = await setup();
+  const name = '图表 30mm.SVG';
+  const svg = [
+    '\uFEFF<?xml version="1.0" encoding="UTF-8"?>',
+    '<!-- exporter metadata -->',
+    '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">',
+    "<svg width='30mm'\n xmlns='http://www.w3.org/2000/svg'><title>图表</title></svg>",
+  ].join('\n');
+  writeFileSync(join(project, name), svg);
+  const image = await app.request(url(name));
+  expect(image.status).toBe(200);
+  expect(image.headers.get('Content-Type')).toBe('image/svg+xml');
+  expect(image.headers.get('Content-Disposition')).toBe('attachment');
+  expect(image.headers.get('Content-Security-Policy')).toContain('sandbox');
+  expect(image.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  expect(Buffer.from(await image.arrayBuffer())).toEqual(Buffer.from(svg));
+  const etag = image.headers.get('ETag')!;
+  expect((await app.request(url(name), { headers: { 'If-None-Match': etag } })).status).toBe(304);
+  writeFileSync(join(project, name), '<html><svg xmlns="http://www.w3.org/2000/svg"/></html>');
+  await expectError(
+    await app.request(url(name), { headers: { 'If-None-Match': etag } }),
+    415,
+    'INVALID_IMAGE_CONTENT',
+  );
+});
+
+it('checks the AVIF major or compatible brand inside the file type box', async () => {
+  const { app, project, url } = await setup();
+  const file = join(project, 'frame.avif');
+  for (const value of [
+    '\x00\x00\x00\x14ftypmif1\x00\x00\x00\x00avif',
+    '\x00\x00\x00\x10ftypavis\x00\x00\x00\x00',
+  ]) {
+    writeFileSync(file, value);
+    expect((await app.request(url('frame.avif'))).headers.get('Content-Type')).toBe('image/avif');
+  }
+  for (const value of [
+    '\x00\x00\x00\x10ftypheicavifavif',
+    '\x00\x00\x00\x30ftypavif\x00\x00\x00\x00',
+    'ftypavif',
+  ]) {
+    writeFileSync(file, value);
+    await expectError(await app.request(url('frame.avif')), 415, 'INVALID_IMAGE_CONTENT');
+  }
+});
+
 it('revalidates matching strong, weak, listed and wildcard tags without an image body', async () => {
   const { app, project, url } = await setup();
   writeFileSync(join(project, 'cached.png'), png);
@@ -371,6 +418,9 @@ it('reports missing files, directories, unsupported types, mismatched signatures
   const { app, project, url } = await setup();
   mkdirSync(join(project, 'directory.png'));
   writeFileSync(join(project, 'active.svg'), '<svg onload="alert(1)"/>');
+  writeFileSync(join(project, 'wrong.ico'), png);
+  writeFileSync(join(project, 'wrong.bmp'), 'BM');
+  writeFileSync(join(project, 'unsupported.tiff'), 'II');
   writeFileSync(join(project, 'pretend.png'), '<html>not an image</html>');
   writeFileSync(join(project, 'wrong.jpeg'), png);
   writeFileSync(
@@ -383,7 +433,10 @@ it('reports missing files, directories, unsupported types, mismatched signatures
   for (const [path, status, code] of [
     ['missing.png', 404, 'IMAGE_NOT_FOUND'],
     ['directory.png', 415, 'IMAGE_NOT_FILE'],
-    ['active.svg', 415, 'UNSUPPORTED_IMAGE_TYPE'],
+    ['active.svg', 415, 'INVALID_IMAGE_CONTENT'],
+    ['wrong.ico', 415, 'INVALID_IMAGE_CONTENT'],
+    ['wrong.bmp', 415, 'INVALID_IMAGE_CONTENT'],
+    ['unsupported.tiff', 415, 'UNSUPPORTED_IMAGE_TYPE'],
     ['pretend.png', 415, 'INVALID_IMAGE_CONTENT'],
     ['wrong.jpeg', 415, 'INVALID_IMAGE_CONTENT'],
     ['wrong.gif', 415, 'INVALID_IMAGE_CONTENT'],

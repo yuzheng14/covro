@@ -1,5 +1,26 @@
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
+// Local previews are decoded by the browser. They are not Codex image inputs.
+export const SVG_TYPE = 'image/svg+xml';
+const localTypes: Record<string, string | undefined> = {
+  '.png': 'image/png',
+  '.apng': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.jfif': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': SVG_TYPE,
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
+};
+
+export function localImageType(path: string) {
+  const dot = path.lastIndexOf('.');
+  return dot < 0 ? undefined : localTypes[path.slice(dot).toLowerCase()];
+}
+
 /** Accept only inline raster images; never fetch URLs or read server paths. */
 export function imageDataBytes(value: string): number | undefined {
   const comma = value.indexOf(',');

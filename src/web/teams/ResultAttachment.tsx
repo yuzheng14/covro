@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Paperclip } from 'lucide-react';
 import { filePreviewFormat } from '../../shared/file-preview';
+import { localImageType } from '../../shared/images';
 import type { TeamResultRevision } from '../../shared/teams';
 import { FilePreviewProvider, useFilePreview } from '../components/FilePreviewProvider';
 import { ImagePreviewProvider, useImagePreview } from '../components/ImagePreview';
@@ -19,7 +20,7 @@ export function ResultAttachment({
   const [epoch] = useState(() => crypto.randomUUID?.() ?? String(Date.now()));
   if (fileUnavailable || (filePath && !available)) return <span>{label('fileUnavailable')}</span>;
   if (!filePath) return null;
-  const image = /\.(?:png|jpe?g|gif|webp)$/i.test(filePath);
+  const image = !!localImageType(filePath);
   if (!image && !filePreviewFormat(filePath)) return <span>{label('unsupported')}</span>;
   return (
     <FilePreviewProvider

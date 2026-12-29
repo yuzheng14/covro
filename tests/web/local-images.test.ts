@@ -130,7 +130,7 @@ describe('local image HTTP responses', () => {
   it.each([
     [404, 'IMAGE_NOT_FOUND', '图片文件不存在或已被删除'],
     [403, 'IMAGE_UNREADABLE', '图片文件不可读取'],
-    [415, 'UNSUPPORTED_IMAGE_TYPE', '仅支持 PNG、JPEG、WebP 和 GIF 图片'],
+    [415, 'UNSUPPORTED_IMAGE_TYPE', '暂不支持这种图片格式，请转为 PNG 或 JPEG 后预览'],
   ])('preserves actionable API errors (%s)', async (status, code, message) => {
     vi.stubGlobal(
       'fetch',

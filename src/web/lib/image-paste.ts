@@ -26,7 +26,7 @@ export function imagePasteError(files: File[]): string | undefined {
     return t('composer:the_image_is_empty_copy_and_paste_it');
 }
 
-export function readImage(file: File): Promise<string> {
+export function readImage(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
