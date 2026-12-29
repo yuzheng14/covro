@@ -83,15 +83,24 @@
   margin-top: 14px;
 }
 .tv-overview .tb-task {
-  --inset: clamp(8px, 1.6vw, 16px);
-  padding: 6px var(--inset);
+  --inset: 6px;
+  --row-radius: 9px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--inset);
+  padding: var(--inset);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: calc(var(--row-radius) + var(--inset) + 1px);
   background: var(--surface);
 }
 .tv-overview .tb-row {
-  padding: 8px 4px;
+  border-radius: var(--row-radius);
+  padding: 10px 12px;
   min-height: 44px;
+}
+.tv-overview .tv-seen > button {
+  border-radius: var(--row-radius);
+  padding-inline: 12px;
 }
 .tb-forest.tv-overview .tb-row .tb-heading strong {
   font-size: 16px;
@@ -112,8 +121,11 @@
 }
 .tv-overview .tv-line {
   background: var(--surface-muted);
-  margin: 2px 0 8px;
-  padding: 4px 6px;
+  border-radius: var(--row-radius);
+  padding: 4px;
+}
+.tv-seen .tv-line {
+  margin-block-start: var(--inset);
 }
 .tv-overview .tv-line .button {
   border-radius: 9px;
@@ -149,7 +161,6 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  border-radius: 10px;
 }
 .tv-line svg {
   flex: none;

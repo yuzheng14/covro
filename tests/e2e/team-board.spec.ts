@@ -251,6 +251,43 @@ const first = {
   url: 'https://example.org/release',
   filePath: 'demo/release.txt',
 };
+test('overview rows have equal insets and concentric corners on desktop and mobile', async ({
+  page,
+}) => {
+  await mount(page, { ...team, results: [first] });
+  const card = page.locator('.tv-overview .tb-task');
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    await card.locator('.tb-row').hover();
+    const { insets, radii, outer, overflow } = await card.evaluate((task) => {
+      const box = task.getBoundingClientRect();
+      const header = task.querySelector('.tb-row')!;
+      const result = task.querySelector('.tv-delivery')!;
+      const top = header.getBoundingClientRect();
+      const bottom = result.getBoundingClientRect();
+      const radius = (el: Element) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
+      return {
+        insets: [
+          top.top - box.top,
+          top.left - box.left,
+          box.right - top.right,
+          bottom.left - box.left,
+          box.right - bottom.right,
+          box.bottom - bottom.bottom,
+        ],
+        radii: [radius(header), radius(result)],
+        outer: radius(task),
+        overflow: task.scrollWidth - task.clientWidth,
+      };
+    });
+    const inset = insets[0]!;
+    expect(inset).toBeGreaterThan(0);
+    for (const edge of insets) expect(edge).toBeCloseTo(inset, 1);
+    for (const radius of radii) expect(radius + inset).toBeCloseTo(outer, 1);
+    expect(overflow).toBe(0);
+  }
+});
+
 const published: Team = {
   ...team,
   tasks: [
