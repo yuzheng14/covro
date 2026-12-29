@@ -64,3 +64,24 @@
     font-size: 16px;
   }
 }
+.teams-rules.button {
+  margin-top: var(--space-12);
+  padding-inline: 0;
+  justify-content: space-between;
+}
+.teams-role-changes.ui-card {
+  margin: var(--space-10) 0;
+  --card-inset: var(--space-10);
+  font-size: var(--font-label);
+  background: var(--surface-muted);
+}
+.teams-role-changes dt {
+  color: var(--text-secondary);
+}
+.teams-role-changes dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.teams-role-changes dd:last-child {
+  color: var(--accent);
+}

@@ -14,15 +14,20 @@ import { HttpError, request, workspaceReadTimeout } from '../lib/api';
 import { EffectiveLayers } from './EffectiveLayers';
 import './instructions.css';
 
-type Scope = { scope: 'instance' } | { scope: 'session'; threadId: string; name: string };
-type Draft = Pick<InstructionRecord, 'content' | 'enabled'>;
+type Scope =
+  | { scope: 'instance' }
+  | { scope: 'team'; teamId: string; name: string }
+  | { scope: 'session'; threadId: string; name: string };
+type Draft = Pick<InstructionRecord, 'content' | 'enabled'> & { restore?: boolean };
 
 export function InstructionEditor(props: Scope & { offline: boolean; onClose: () => void }) {
   const { scope, offline, onClose } = props;
   const path =
     props.scope === 'instance'
       ? '/api/instructions/instance'
-      : '/api/threads/' + encodeURIComponent(props.threadId) + '/instructions';
+      : props.scope === 'team'
+        ? '/api/teams/' + encodeURIComponent(props.teamId) + '/instructions'
+        : '/api/threads/' + encodeURIComponent(props.threadId) + '/instructions';
   const heading = useId();
   const field = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -33,11 +38,15 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
   const [saving, setSaving] = useState(false);
   const [discard, setDiscard] = useState<'close' | 'reload'>();
   const [error, setError] = useState<string>();
-  const dirty =
-    snapshot && (snapshot.content !== draft.content || snapshot.enabled !== draft.enabled);
+  const defaults = snapshot?.defaultContent;
+  const useDefault = defaults !== undefined && !draft.content.trim();
+  const content = useDefault ? '' : draft.content;
+  const dirty = snapshot && (snapshot.content !== content || snapshot.enabled !== draft.enabled);
   const busy = loading || saving;
   const disabled = busy || offline;
-  const title = t(`instructions:${scope}`);
+  const title = t(`instructions:${scope}`, {
+    name: props.scope === 'team' ? props.name : undefined,
+  });
   useLayoutEffect(() => {
     const element = dialog.current;
     element?.showModal();
@@ -45,7 +54,11 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
   }, []);
   function accept(value: InstructionRecord) {
     setSnapshot(value);
-    setDraft({ content: value.content, enabled: value.enabled });
+    setDraft({
+      content: value.content,
+      enabled: value.enabled,
+      restore: !!value.defaultContent && !value.content,
+    });
     setError(undefined);
   }
   useEffect(() => {
@@ -91,7 +104,8 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
     try {
       accept(
         await request<InstructionRecord>(path, {
-          ...draft,
+          content,
+          enabled: draft.enabled,
           expectedVersion: snapshot.version,
         } satisfies SaveInstructions),
       );
@@ -133,7 +147,7 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
         <span>
           {props.scope === 'session'
             ? t('instructions:sessionHint', { name: props.name })
-            : t('instructions:instanceHint')}
+            : t(props.scope === 'team' ? 'instructions:rulesHint' : 'instructions:instanceHint')}
         </span>
         {loading && <span role="status">{t('common:loading_2')}</span>}
         {snapshot && (
@@ -149,13 +163,15 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
             </div>
             <textarea
               className="ui-input"
-              rows={scope === 'session' ? 5 : 13}
+              rows={scope === 'session' ? 5 : scope === 'team' ? 8 : 13}
               aria-label={title}
               maxLength={MAX_INSTRUCTION_LENGTH}
               spellCheck={false}
-              value={draft.content}
+              value={draft.restore ? defaults : draft.content}
               disabled={disabled}
-              onChange={(event) => setDraft({ ...draft, content: event.target.value })}
+              onChange={(event) =>
+                setDraft({ ...draft, content: event.target.value, restore: false })
+              }
             />
             <div className="ui-row">
               <span role="status">
@@ -163,18 +179,40 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
                   ? t('sidebar:instructions_unsaved')
                   : snapshot.version
                     ? t('instructions:saved', { version: snapshot.version })
-                    : t('instructions:empty')}
+                    : null}
+                {useDefault && (
+                  <>
+                    {(dirty || snapshot.version > 0) && ' · '}
+                    {t('instructions:defaults')}
+                  </>
+                )}
+                {!useDefault && !dirty && !snapshot.version && t('instructions:empty')}
               </span>
               <Button
                 className="ui-button"
                 size="sm"
                 variant="ghost"
-                disabled={disabled || !draft.content}
-                onClick={() => setDraft({ ...draft, content: '' })}
+                disabled={
+                  disabled ||
+                  (defaults === undefined ? !draft.content : draft.restore && draft.enabled)
+                }
+                onClick={() =>
+                  setDraft(
+                    defaults === undefined
+                      ? { ...draft, content: '' }
+                      : { content: '', enabled: true, restore: true },
+                  )
+                }
               >
-                {t('instructions:clear')}
+                {t(defaults === undefined ? 'instructions:clear' : 'instructions:restore')}
               </Button>
             </div>
+            {defaults && !useDefault && (
+              <details className="instruction-defaults">
+                <summary>{t('instructions:defaults')}</summary>
+                <div className="instruction-text">{defaults}</div>
+              </details>
+            )}
           </>
         )}
         {error && (
