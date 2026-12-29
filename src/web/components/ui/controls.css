@@ -14,3 +14,237 @@
   line-height: var(--line-body);
   overflow-wrap: anywhere;
 }
+
+.ui-row,
+.ui-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ui-row {
+  justify-content: space-between;
+  min-height: var(--control-height);
+  border-radius: var(--control-radius);
+  color: var(--text);
+  font-size: var(--font-body);
+  line-height: var(--line-body);
+}
+.ui-row > :first-child {
+  min-width: 0;
+}
+.ui-row > :last-child:not(:first-child) {
+  flex: none;
+  max-width: 60%;
+}
+.ui-card > .ui-row {
+  border-radius: var(--card-inner-radius);
+}
+.ui-card > :is(.ui-row, .ui-field, .ui-actions) {
+  padding-inline: var(--space-12);
+}
+.ui-card > .ui-actions {
+  padding-block: var(--space-8);
+}
+.ui-row > .switch-control {
+  position: relative;
+}
+.ui-row > .switch-control::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100%, var(--control-height));
+  height: var(--control-height);
+}
+button.ui-row {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  text-align: start;
+}
+button.ui-row:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+.ui-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ui-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--control-gap);
+  color: var(--text-secondary);
+  font-size: var(--font-label);
+  line-height: var(--line-body);
+}
+.ui-error {
+  margin: 0;
+  color: var(--destructive);
+  font-size: var(--font-label);
+  line-height: var(--line-body);
+  overflow-wrap: anywhere;
+}
+
+.button.ui-button,
+:is(input, textarea, select, .select-trigger).ui-input {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--control-height);
+  gap: var(--control-gap);
+  padding: var(--space-8) var(--space-12);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  color: var(--text);
+  line-height: var(--line-tight);
+  transition:
+    background-color var(--motion-control),
+    border-color var(--motion-control);
+}
+.button.ui-button {
+  min-width: var(--control-height);
+  font-size: var(--font-label);
+  font-weight: var(--weight-label);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+.button.ui-button.button-small,
+.button.ui-button.button-icon {
+  min-width: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  padding: var(--space-6) var(--space-10);
+  font-size: var(--font-caption);
+}
+.button.ui-button.button-icon {
+  flex: none;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0;
+}
+.ui-button > svg,
+.ui-input > svg,
+.ui-popover .select-item svg {
+  flex: none;
+  width: var(--control-icon);
+  height: var(--control-icon);
+}
+/* Match legacy theme and settings overrides only for opted-in variants. */
+:root .button.ui-button.button-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+:root .button.ui-button.button-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary), var(--accent) 35%);
+}
+.ui-button.button-ghost {
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: transparent;
+}
+.ui-button.button-secondary:hover:not(:disabled),
+.ui-button.button-ghost:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.ui-button.button-secondary:hover:not(:disabled) {
+  border-color: var(--control-border);
+}
+.ui-button.button-destructive {
+  color: var(--destructive);
+  background: var(--destructive-soft);
+  border-color: currentColor;
+}
+.ui-button.button-destructive:hover:not(:disabled) {
+  background: var(--destructive);
+  color: var(--surface);
+}
+:is(input, textarea, select, .select-trigger).ui-input {
+  display: block;
+  width: 100%;
+  padding-inline: var(--space-10);
+  font-size: var(--control-font);
+  font-weight: normal;
+  line-height: var(--line-body);
+}
+textarea.ui-input {
+  resize: vertical;
+}
+.select-trigger.ui-input {
+  display: inline-flex;
+}
+.ui-input:is(:hover:not(:disabled), [data-state='open'], :focus-visible) {
+  border-color: var(--accent);
+}
+.ui-input:is([data-placeholder], :read-only:not(button, select)),
+.ui-input::placeholder {
+  color: var(--text-secondary);
+}
+.ui-input[aria-invalid='true']:is(input, textarea, select, .select-trigger) {
+  border-color: var(--destructive);
+}
+:is(.ui-button, .ui-input, .ui-row):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--space-2);
+}
+:is(.ui-button, .ui-input, .ui-row):disabled,
+.ui-popover .select-item[data-disabled] {
+  cursor: not-allowed;
+  opacity: var(--disabled-opacity);
+}
+/* The activity indicator does not participate in layout or replace the accessible name. */
+.ui-button[aria-busy='true'] {
+  position: relative;
+  opacity: 1;
+  cursor: progress;
+}
+.ui-button[aria-busy='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto var(--space-6) var(--space-2);
+  height: var(--focus-width);
+  border-radius: var(--radius-sm);
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-button[aria-busy='true']::after {
+    animation: ui-progress var(--duration-progress) ease-in-out infinite alternate;
+  }
+}
+@keyframes ui-progress {
+  from {
+    transform: scaleX(0.3);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.ui-popover,
+.select-content.ui-popover {
+  background: var(--surface);
+  color: var(--text);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+  overflow-wrap: anywhere;
+  font-size: var(--font-body);
+  line-height: var(--line-body);
+}
+.ui-popover .select-viewport {
+  padding: var(--space-4);
+}
+.ui-popover .select-item {
+  gap: var(--control-gap);
+  min-height: var(--control-height);
+  padding: var(--space-6) var(--space-32) var(--space-6) var(--space-8);
+  border-radius: var(--radius-sm);
+}
+.ui-popover .select-item[data-highlighted] {
+  color: var(--text);
+  background: var(--surface-hover);
+}

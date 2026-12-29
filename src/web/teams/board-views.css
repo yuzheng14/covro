@@ -1,6 +1,5 @@
 .tv-switch,
 .tv-tools,
-.tv-kind,
 .tv-status,
 .tv-tools button {
   display: flex;
@@ -87,8 +86,7 @@
   margin-top: var(--space-14);
 }
 .tv-overview .tb-row {
-  border-radius: var(--card-inner-radius);
-  padding: var(--space-10) var(--space-12);
+  padding-block: var(--space-10);
   min-height: var(--size-touch);
 }
 .tv-overview .tv-seen > button {
@@ -119,18 +117,6 @@
 }
 .tv-seen .tv-line {
   margin-block-start: var(--card-inset);
-}
-.tv-overview .tv-line .button {
-  min-height: var(--control-height-sm);
-  min-width: var(--control-height-sm);
-  border-radius: var(--control-radius);
-  padding-inline: var(--space-14);
-  background: var(--surface);
-  color: var(--text);
-}
-.tv-overview .tv-line .button:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 .tv-overview .tv-copy strong {
   color: var(--text);
@@ -190,8 +176,12 @@
   padding-right: 0;
 }
 .tv-kind {
-  font-weight: 550;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--control-gap);
+  font-weight: var(--weight-label);
+  font-size: var(--font-label);
 }
 .tv-copy,
 .tv-copy button {

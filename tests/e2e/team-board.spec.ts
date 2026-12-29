@@ -315,10 +315,15 @@ test('overview rows have equal insets and concentric corners on desktop and mobi
     expect(Math.max(...layout.overflow)).toBe(0);
   }
 
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 960, 390, 320]) {
     await page.setViewportSize({ width, height: 840 });
     await card.locator('.tb-row').hover();
     await check(1, 6, 16);
+    // At intermediate widths the label wraps, but its icon stays alongside it.
+    const label = card.locator('.tb-questions .tv-kind');
+    const textBox = (await label.boundingBox())!;
+    const icon = (await label.locator('svg').boundingBox())!;
+    expect(icon.y + icon.height / 2).toBeCloseTo(textBox.y + textBox.height / 2, 1);
     if (width <= 390) {
       const clearance = await card.locator('.tv-copy button').evaluate((source) => {
         const css = getComputedStyle(source);
