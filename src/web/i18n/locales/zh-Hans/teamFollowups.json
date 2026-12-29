@@ -83,5 +83,8 @@
   "signedBy": "{{name}} · 已接手（v{{version}}）",
   "unsigned": "{{name}} · 此版本未接手",
   "feedbackHistory": "反馈记录",
-  "pendingFeedback": "反馈待接手"
+  "pendingFeedback": "反馈待接手",
+  "pinResult": "设为最终成果",
+  "unpinResult": "取消指定",
+  "finalVersion": "最终成果 · v{{version}}"
 }

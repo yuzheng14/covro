@@ -11,6 +11,7 @@ import type { ApprovalReference } from '../../shared/types.js';
 import type { AppTransaction } from '../db/index.js';
 import { teamTasks as t, teamResults as r, teamResultRevisions as v } from '../db/schema.js';
 import { pageWindow, missing } from './page-window.js';
+import { attachFinalResults } from './final-results.js';
 import { previews, keys, decisions } from './page-rows.js';
 
 const publicWait = sql`t.status='blocked' AND json_extract(t.waiting,'$.kind')='user' AND json_extract(t.waiting,'$.audience')='user'`;
@@ -128,6 +129,7 @@ export function legacyBrief(tx: AppTransaction, byId: Map<string, Team>, view: T
     (status === 'blocked' ? questions : answers).add(id);
     labels.add(id);
   }
+  attachFinalResults(tx, undefined, cards);
   view.waitingCount = questions.size;
   briefTasks(tx, byId, questions, answers, labels);
 }
@@ -172,9 +174,9 @@ export function resultPage(
   input: TeamPageRequest<'result' | 'history' | 'revision'>,
 ): TeamPageData['result' | 'history' | 'revision'] {
   const { teamId, resultId, leaderThreadId } = input;
-  const card =
+  const { card, taskVersion } =
     tx
-      .select({ card: r })
+      .select({ card: r, taskVersion: t.version })
       .from(r)
       .innerJoin(t, eq(t.id, r.taskId))
       .innerJoin(v, and(eq(v.resultId, r.id), eq(v.version, r.version)))
@@ -185,7 +187,7 @@ export function resultPage(
           leaderThreadId ? eq(v.audience, 'user') : undefined,
         ),
       )
-      .get()?.card ?? missing();
+      .get() ?? missing();
   const scope = and(eq(v.resultId, resultId), leaderThreadId ? eq(v.audience, 'user') : undefined);
   const older = and(scope, lt(v.version, card.version));
   function revision({ body, version, audience }: typeof v.$inferSelect): TeamResultRevision {
@@ -203,8 +205,11 @@ export function resultPage(
   }
   if (input.kind === 'revision') return { revision: read(input.resultVersion) };
   const total = tx.select({ n: count() }).from(v).where(older).get()!.n;
-  if (input.kind === 'result')
-    return { result: { ...read(card.version), ...card, history: [] }, historyCount: total };
+  if (input.kind === 'result') {
+    const result: TeamResult = { ...read(card.version), ...card, history: [] };
+    attachFinalResults(tx, undefined, new Map([[result.id, result]]));
+    return { result, historyCount: total, ...(!leaderThreadId && { taskVersion }) };
+  }
   const { offset, limit, next } = pageWindow(input, [
     'history',
     teamId,

@@ -83,5 +83,8 @@
   "signedBy": "{{name}} · Accepted at v{{version}}",
   "unsigned": "{{name}} · This version was not accepted",
   "feedbackHistory": "Feedback history",
-  "pendingFeedback": "Feedback awaiting pickup"
+  "pendingFeedback": "Feedback awaiting pickup",
+  "pinResult": "Set as final result",
+  "unpinResult": "Clear selection",
+  "finalVersion": "Final result · v{{version}}"
 }

@@ -314,6 +314,9 @@ export const teamTasks = sqliteTable(
     evidence: text('evidence', { mode: 'json' }).$type<
       import('../../shared/teams.js').TeamEvidence[]
     >(),
+    finalResult: text('final_result', { mode: 'json' }).$type<
+      Pick<import('../../shared/teams.js').TeamFinalResult, 'resultId' | 'version'>
+    >(),
     decisionPending: integer('decision_pending', { mode: 'boolean' }).notNull().default(false),
     dispatch: text('dispatch', { mode: 'json' }).$type<
       import('../../shared/teams.js').TeamDispatch

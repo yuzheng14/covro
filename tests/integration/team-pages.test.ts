@@ -427,3 +427,60 @@ it('never presents a past public reply as pending for a newer internal handoff',
   expect(history.items[0].task.decisionPending).toBeUndefined();
   expect(JSON.stringify(history)).not.toContain('PRIVATE_INTERNAL');
 });
+
+it('projects the exact public final revision into overview, closed tasks, detail and brief only while visible', async () => {
+  const { db, overview, page, request } = await setup();
+  db.exec(`
+    UPDATE team_results SET task_id='closed' WHERE id='result';
+    UPDATE team_tasks SET final_result='{"resultId":"result","version":3}' WHERE id IN ('closed','last');
+  `);
+  const finalResult = { resultId: 'result', version: 3, title: 'new' };
+  const detail = await page({ kind: 'detail', taskId: 'closed' });
+  expect(detail.task.finalResult).toEqual(finalResult);
+  expect((await page({ kind: 'detail', taskId: 'last' })).task.finalResult).toBeUndefined();
+
+  const open = await overview();
+  const rest = await page({
+    kind: 'children',
+    branches: [{ filter: 'overview', cursor: open.roots.nextCursor }],
+  });
+  expect(
+    [...open.roots.items, ...rest.pages[0].items].find((item) => item.task.id === 'closed')?.task
+      .finalResult,
+  ).toEqual(finalResult);
+  const brief = async () => (await request({ kind: 'brief', leaderThreadId: 'thread-1' })).json();
+  expect((await brief()).teams[0].results[0]).toMatchObject({
+    version: 4,
+    finalTitle: 'new',
+    finalVersion: 3,
+  });
+  expect((await page({ kind: 'results', filter: 'all' })).items[0]).toMatchObject({
+    finalVersion: 3,
+    finalTitle: 'new',
+  });
+  expect(
+    (
+      await page({
+        kind: 'revision',
+        resultId: 'result',
+        resultVersion: 3,
+        leaderThreadId: 'thread-1',
+      })
+    ).revision.summary,
+  ).toBe('NEW_USER');
+  expect(JSON.stringify(await brief())).not.toMatch(/NEW_USER|PRIVATE_|USER_BODY/);
+  db.exec('UPDATE team_results SET read_version=version; UPDATE teams_state SET version=8');
+  const closed = await page({ kind: 'children', branches: [{ filter: 'closed' }], version: 8 });
+  expect(closed.pages[0].items[0].task.finalResult).toEqual(finalResult);
+  db.exec(
+    "UPDATE team_tasks SET final_result=json_set(final_result,'$.version',2); UPDATE teams_state SET version=9",
+  );
+  expect((await brief()).teams[0].results[0].finalVersion).toBeUndefined();
+  expect(
+    (await page({ kind: 'detail', taskId: 'closed', version: 9 })).task.finalResult,
+  ).toBeUndefined();
+  db.exec(
+    "UPDATE team_result_revisions SET audience='leader' WHERE version=4; UPDATE teams_state SET version=10",
+  );
+  expect((await brief()).teams[0].results).toEqual([]);
+});

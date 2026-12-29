@@ -52,7 +52,15 @@ export type TeamCounts = Record<TeamFilter, number> & {
 export type TeamPath = Pick<TeamTask, 'id' | 'title'>[];
 export type TeamResultPreview = Pick<
   TeamResult,
-  'id' | 'taskId' | 'version' | 'readVersion' | 'title' | 'source' | 'audience'
+  | 'id'
+  | 'taskId'
+  | 'version'
+  | 'readVersion'
+  | 'title'
+  | 'source'
+  | 'audience'
+  | 'finalVersion'
+  | 'finalTitle'
 > & {
   path?: TeamPath;
   /** Bounded, user-facing preview in a single task only. */ excerpt?: string;
@@ -116,7 +124,7 @@ export interface TeamPageData {
   results: TeamPage<TeamResultPreview>;
   revision: { revision: TeamResultRevision };
   /** Current body only. */
-  result: { result: TeamResult; historyCount: number };
+  result: { result: TeamResult; historyCount: number; taskVersion?: number };
   history: TeamPage<TeamResultRevision>;
   /** Tasks on this page are user questions and pending changes. Cards have no body. */
   brief: { teams: Team[]; approvals: ApprovalReference[]; nextCursor?: string; total: number };

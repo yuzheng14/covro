@@ -1560,3 +1560,57 @@ it('routes a manual verification separately through the managed leader', async (
     ],
   });
 });
+
+it('restricts final_result to the managed leader and a shared revision of the same task', async () => {
+  const { call, team_id, assign, other } = await teamFixture();
+  const task_id = await assign(other);
+  const task = { team_id, task_id };
+  const created = await call(
+    'publish_team_result',
+    {
+      ...task,
+      expected_task_version: 1,
+      request_key: operationId(),
+      title: 'Guide',
+      summary: 'Review',
+    },
+    other,
+  );
+  const { result_id } = created.structuredContent as { result_id: string };
+  const pin = {
+    ...task,
+    expected_version: 1,
+    request_key: operationId(),
+    final_result: { result_id, version: 2 },
+  };
+  await call('set_team_result_audience', {
+    team_id,
+    result_id,
+    expected_version: 1,
+    request_key: operationId(),
+    audience: 'user',
+  });
+  expect((await call('update_team_task', pin, other)).isError).toBe(true);
+  expect(
+    (await call('update_team_task', { ...pin, final_result: { result_id, version: 1 } })).isError,
+  ).toBe(true);
+  expect((await call('update_team_task', pin)).structuredContent).toMatchObject({ version: 2 });
+  expect((await call('list_team_tasks', task, other)).structuredContent).toMatchObject({
+    teams: [
+      {
+        tasks: [{ final_result: { result_id, title: 'Guide', version: 2 } }],
+        results: [{ final_version: 2 }],
+      },
+    ],
+  });
+  expect(
+    (
+      await call('update_team_task', {
+        ...pin,
+        request_key: operationId(),
+        expected_version: 2,
+        final_result: null,
+      })
+    ).structuredContent,
+  ).toMatchObject({ version: 3 });
+});

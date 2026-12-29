@@ -83,5 +83,8 @@
   "signedBy": "{{name}} · v{{version}}에서 인수함",
   "unsigned": "{{name}} · 이 버전은 인수하지 않음",
   "feedbackHistory": "피드백 기록",
-  "pendingFeedback": "피드백 인수 대기"
+  "pendingFeedback": "피드백 인수 대기",
+  "pinResult": "최종 결과로 지정",
+  "unpinResult": "지정 해제",
+  "finalVersion": "최종 결과 · v{{version}}"
 }

@@ -159,6 +159,12 @@ const updateInput = z.strictObject(
     title: title.optional(),
     assignee_thread_id: id.nullable().optional(),
     status: teamTaskStatusSchema.optional(),
+    final_result: z
+      .strictObject({ result_id: id, version })
+      .nullish()
+      .describe(
+        'Leader only. Select an already shared revision of this task or null to clear. Check its audience first.',
+      ),
     decision_version: version
       .optional()
       .describe(
@@ -369,6 +375,12 @@ function command(
         assigneeThreadId: assignee_thread_id,
         status,
         decisionVersion: call.input.decision_version,
+        finalResult: call.input.final_result
+          ? {
+              resultId: call.input.final_result.result_id,
+              version: call.input.final_result.version,
+            }
+          : call.input.final_result,
         parentTaskId: call.input.parent_task_id,
         deliverable: call.input.deliverable,
         deferredUntil: call.input.deferred_until,
@@ -500,6 +512,11 @@ function taskDetails(task: TeamTask) {
     open_child_count: task.openChildCount,
     evidence: task.evidence?.map(({ milestone, url, note }) => ({ milestone, url, note })),
     dispatch: dispatch(task.dispatch),
+    final_result: task.finalResult && {
+      result_id: task.finalResult.resultId,
+      version: task.finalResult.version,
+      title: task.finalResult.title,
+    },
     decision_pending: task.decisionPending,
     latest_decision: decision && {
       version: decision.version,
@@ -588,6 +605,7 @@ function list(snapshot: ManagedPage, input: z.infer<typeof listInput>, threadId:
         result_id: result.id,
         task_id: result.taskId,
         version: result.version,
+        final_version: result.finalVersion,
         title: result.title,
         audience: result.audience,
         ...(input.result_id
@@ -722,7 +740,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'Take your own assignment with in_progress. For pending user feedback, verify latest_decision and include its version as decision_version. Record progress, commit IDs and test notes in next_step. Add verified evidence here. For questions on work you have taken, use blocked with waiting.kind user. Include context, options, impact and a recommendation for leader review. Keep permissions and secrets in their original channels. Clear resolved waits with a new status and waiting null. Only leaders can edit titles, assignees, parents, deliverables or prerequisites. Avoid separate progress messages. Use submit_team_request for independent questions and coordination, and send_session_message only for urgent direct contact.',
+        'Take your own assignment with in_progress. For pending user feedback, verify latest_decision and include its version as decision_version. Record progress, commit IDs and test notes in next_step. Add verified evidence here. For questions on work you have taken, use blocked with waiting.kind user. Include context, options, impact and a recommendation for leader review. Keep permissions and secrets in their original channels. Clear resolved waits with a new status and waiting null. Only leaders can edit titles, assignees, parents, deliverables, prerequisites or final_result. Selecting a revision never closes the task or marks it read. Avoid separate progress messages. Use submit_team_request for independent questions and coordination, and send_session_message only for urgent direct contact.',
       inputSchema: updateInput,
       annotations: write,
     },

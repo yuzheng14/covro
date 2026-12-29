@@ -83,5 +83,8 @@
   "signedBy": "{{name}} · v{{version}} で引き受け済み",
   "unsigned": "{{name}} · この版は未引き受け",
   "feedbackHistory": "報告履歴",
-  "pendingFeedback": "報告の引き受け待ち"
+  "pendingFeedback": "報告の引き受け待ち",
+  "pinResult": "最終成果に指定",
+  "unpinResult": "指定を解除",
+  "finalVersion": "最終成果 · v{{version}}"
 }

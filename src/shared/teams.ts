@@ -186,7 +186,12 @@ export interface TeamInboxItem {
   history: InboxEvent[];
 }
 
+const finalResultSchema = z.strictObject({ resultId: id, version });
+export type TeamFinalResult = z.infer<typeof finalResultSchema> & { title: string };
+
 export interface TeamTask {
+  /** Exact public revision, independent of task completion and the read position. */
+  finalResult?: TeamFinalResult;
   /** Full task details only. Never included in the personal brief. */
   inbox?: TeamInboxItem[];
   id: string;
@@ -224,6 +229,9 @@ export interface TeamResultRevision {
   readonly fileUnavailable?: true;
 }
 export interface TeamResult extends TeamResultRevision {
+  /** Present on the selected card only, even after a newer public revision. */
+  finalVersion?: number;
+  finalTitle?: string;
   id: string;
   taskId: string;
   readVersion: number;
@@ -388,6 +396,7 @@ export const teamCommandSchema = z.discriminatedUnion('type', [
       assigneeThreadId: id.nullable().optional(),
       status: teamTaskStatusSchema.optional(),
       decisionVersion: version.optional(),
+      finalResult: finalResultSchema.nullish(),
       nextStep: nextStep.optional(),
       waiting: teamWaitingSchema.nullable().optional(),
     })
@@ -398,6 +407,7 @@ export const teamCommandSchema = z.discriminatedUnion('type', [
         c.status,
         c.nextStep,
         c.waiting,
+        c.finalResult,
         c.parentTaskId,
         c.deliverable,
         c.deferredUntil,

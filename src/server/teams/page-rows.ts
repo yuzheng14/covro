@@ -9,6 +9,7 @@ import {
   teamDecisions as d,
   teamInbox,
 } from '../db/schema.js';
+import { attachFinalResults } from './final-results.js';
 import { missing } from './page-window.js';
 
 // Bind one set even on long paths. All IDs here come from a scoped query.
@@ -89,6 +90,7 @@ export function taskRows(
  AND status NOT IN ('done','cancelled') GROUP BY parent_task_id`))
       tasks.get(id)!.openChildCount = n;
   }
+  attachFinalResults(tx, tasks);
   return tasks;
 }
 
@@ -178,5 +180,6 @@ export function previews(tx: AppTransaction, ids: Iterable<string>, taskExcerpts
       }),
     });
   }
+  attachFinalResults(tx, undefined, cards);
   return cards;
 }

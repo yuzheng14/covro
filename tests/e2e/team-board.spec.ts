@@ -650,7 +650,7 @@ test('one task delivery keeps its receipt, older draft and user read position se
   await page.locator('.tb-row').press('Enter');
   const detail = page.locator('.tb-current');
   await expect(detail.getByText(first.title, { exact: true })).toHaveCount(1);
-  await expect(detail.locator('.forYou h3')).toHaveText('Final result');
+  await expect(detail.locator('.forYou h3')).toHaveText('For you');
   await expect(detail.locator('.td-excerpt')).toHaveText(first.summary);
   await expect(detail.locator('.ti-title')).not.toContainText('v2');
   await expect(detail.locator('.tb-next, .ti-state, .ti-origin')).toHaveCount(0);

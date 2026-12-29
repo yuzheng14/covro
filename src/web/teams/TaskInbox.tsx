@@ -157,20 +157,46 @@ export function TaskInbox(
 ) {
   const { task, team, resultsComplete } = props;
   const { forYou, handoffs, separate } = taskMaterials(task, team.results);
+  const final = task.finalResult;
+  const others = forYou.filter(
+    ({ result }) => result.id !== final?.resultId || result.version !== final.version,
+  );
   const done = task.status === 'done';
   // A shared revision has one public link. Its processing events belong with the team.
   const entries = [...handoffs, ...separate, ...forYou.flatMap((row) => row.receipts)];
   const ordered = entries.sort((a, b) => Number(needsAttention(b)) - Number(needsAttention(a)));
   return (
     <>
-      {!!forYou.length && (
-        <ResultList {...props} section="forYou" rows={forYou.map((row) => row.result)}>
+      {final && (
+        <ResultList {...props}>
+          {(open) => (
+            <section className="td-results td-final">
+              <h3>{t('teamFollowups:finalVersion', { version: final.version })}</h3>
+              <button
+                type="button"
+                data-result-id={final.resultId}
+                data-result-version={final.version}
+                className="ti-title td-result"
+                onClick={() => open(final)}
+              >
+                <FileText size={19} aria-hidden />
+                <strong>{final.title}</strong>
+                <ChevronRight size={17} aria-hidden />
+              </button>
+            </section>
+          )}
+        </ResultList>
+      )}
+      {!!others.length && (
+        <ResultList {...props} section="forYou" rows={others.map((row) => row.result)}>
           {(open) => (
             <section className="forYou td-results">
-              <h3>{label(done ? 'finalResult' : 'forYou')}</h3>
-              {forYou.map(({ result }) => (
+              <h3>{label('forYou')}</h3>
+              {others.map(({ result }) => (
                 <button
                   key={result.id}
+                  data-result-id={result.id}
+                  data-result-version={result.version}
                   type="button"
                   className="ti-title td-result"
                   onClick={() => open(result)}
@@ -192,7 +218,7 @@ export function TaskInbox(
           )}
         </ResultList>
       )}
-      {done && resultsComplete && !forYou.length && !task.evidence?.length && (
+      {done && resultsComplete && !final && !forYou.length && (
         <p className="td-empty">{label('noResult')}</p>
       )}
       {(!!ordered.length || !!props.children) && (
