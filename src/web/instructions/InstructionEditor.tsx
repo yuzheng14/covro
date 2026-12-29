@@ -1,0 +1,222 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import {
+  MAX_INSTRUCTION_LENGTH,
+  type InstructionRecord,
+  type SaveInstructions,
+} from '../../shared/instructions';
+import { Button } from '../components/ui/button';
+import { Switch } from '../components/ui/switch';
+import { DiscardChanges } from '../components/SettingsForm';
+import { SettingsSurface, useSettingsLeaveGuard } from '../components/SettingsSurface';
+import { t } from '../i18n';
+import { HttpError, request, workspaceReadTimeout } from '../lib/api';
+import { EffectiveLayers } from './EffectiveLayers';
+import './instructions.css';
+
+type Scope = { scope: 'instance' } | { scope: 'session'; threadId: string; name: string };
+type Draft = Pick<InstructionRecord, 'content' | 'enabled'>;
+
+export function InstructionEditor(props: Scope & { offline: boolean; onClose: () => void }) {
+  const { scope, offline, onClose } = props;
+  const path =
+    props.scope === 'instance'
+      ? '/api/instructions/instance'
+      : '/api/threads/' + encodeURIComponent(props.threadId) + '/instructions';
+  const heading = useId();
+  const field = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [snapshot, setSnapshot] = useState<InstructionRecord>();
+  const [draft, setDraft] = useState<Draft>({ enabled: true, content: '' });
+  const [reload, setReload] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [discard, setDiscard] = useState<'close' | 'reload'>();
+  const [error, setError] = useState<string>();
+  const dirty =
+    snapshot && (snapshot.content !== draft.content || snapshot.enabled !== draft.enabled);
+  const busy = loading || saving;
+  const disabled = busy || offline;
+  const title = t(`instructions:${scope}`);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+  function accept(value: InstructionRecord) {
+    setSnapshot(value);
+    setDraft({ content: value.content, enabled: value.enabled });
+    setError(undefined);
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    void request<InstructionRecord>(
+      path,
+      undefined,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]),
+    )
+      .then((value) => {
+        if (!controller.signal.aborted) accept(value);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError('common:requestFailed');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [path, reload]);
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  function leave(action: 'close' | 'reload', confirmed = false) {
+    if (saving) return;
+    if (dirty && !confirmed) return setDiscard(action);
+    setDiscard(undefined);
+    if (action === 'close') onClose();
+    else setReload((n) => n + 1);
+  }
+  useSettingsLeaveGuard(() => leave('close'));
+  async function save() {
+    if (!snapshot || !dirty || disabled) return;
+    setSaving(true);
+    setError(undefined);
+    try {
+      accept(
+        await request<InstructionRecord>(path, {
+          ...draft,
+          expectedVersion: snapshot.version,
+        } satisfies SaveInstructions),
+      );
+    } catch (problem) {
+      setError(
+        problem instanceof HttpError && problem.status === 409
+          ? 'instructions:conflict'
+          : 'common:requestFailed',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <SettingsSurface
+      ref={dialog}
+      className="project-dialog instruction-editor"
+      aria-labelledby={heading}
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        leave('close');
+      }}
+    >
+      <div className="project-dialog-heading">
+        <h2 id={heading}>{title}</h2>
+        <Button
+          className="ui-button"
+          size="icon"
+          variant="ghost"
+          aria-label={t('common:close')}
+          disabled={saving}
+          onClick={() => leave('close')}
+        >
+          <X size={18} />
+        </Button>
+      </div>
+      <div className="instruction-fields">
+        <span>
+          {props.scope === 'session'
+            ? t('instructions:sessionHint', { name: props.name })
+            : t('instructions:instanceHint')}
+        </span>
+        {loading && <span role="status">{t('common:loading_2')}</span>}
+        {snapshot && (
+          <>
+            <div className="ui-row">
+              <label htmlFor={field}>{t('instructions:enabled')}</label>
+              <Switch
+                id={field}
+                disabled={disabled}
+                checked={draft.enabled}
+                onCheckedChange={(enabled) => setDraft({ ...draft, enabled })}
+              />
+            </div>
+            <textarea
+              className="ui-input"
+              rows={scope === 'session' ? 5 : 13}
+              aria-label={title}
+              maxLength={MAX_INSTRUCTION_LENGTH}
+              spellCheck={false}
+              value={draft.content}
+              disabled={disabled}
+              onChange={(event) => setDraft({ ...draft, content: event.target.value })}
+            />
+            <div className="ui-row">
+              <span role="status">
+                {dirty
+                  ? t('sidebar:instructions_unsaved')
+                  : snapshot.version
+                    ? t('instructions:saved', { version: snapshot.version })
+                    : t('instructions:empty')}
+              </span>
+              <Button
+                className="ui-button"
+                size="sm"
+                variant="ghost"
+                disabled={disabled || !draft.content}
+                onClick={() => setDraft({ ...draft, content: '' })}
+              >
+                {t('instructions:clear')}
+              </Button>
+            </div>
+          </>
+        )}
+        {error && (
+          <div role="alert" className="ui-error">
+            {t(error)}
+          </div>
+        )}
+        <div className="ui-actions">
+          <Button
+            className="ui-button"
+            variant="secondary"
+            disabled={disabled}
+            onClick={() => leave('reload')}
+          >
+            {t('common:reload')}
+          </Button>
+          <Button
+            className="ui-button"
+            disabled={disabled || !dirty || error === 'instructions:conflict'}
+            aria-busy={saving}
+            onClick={() => void save()}
+          >
+            {t('teams:save')}
+          </Button>
+        </div>
+        {snapshot && props.scope === 'session' && (
+          <EffectiveLayers
+            key={snapshot.version + '-' + reload + '-' + (error === 'instructions:conflict')}
+            path={path}
+            version={error === 'instructions:conflict' ? undefined : snapshot.version}
+            threadId={props.threadId}
+            offline={offline}
+          />
+        )}
+      </div>
+      {discard && (
+        <DiscardChanges
+          message={t('sidebar:instructions_discard')}
+          onKeep={() => setDiscard(undefined)}
+          onDiscard={() => leave(discard, true)}
+        />
+      )}
+    </SettingsSurface>
+  );
+}

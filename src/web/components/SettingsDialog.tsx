@@ -30,6 +30,7 @@ import { LanguageSelect } from './LanguageSelect';
 import { passwordMode } from '../lib/login-session';
 import { SignInSettings } from './PasswordMode';
 import { GlobalDefaultsDialog } from './GlobalDefaultsDialog';
+import { InstructionEditor } from '../instructions/InstructionEditor';
 import { GlobalInstructionsEditor } from './GlobalInstructionsEditor';
 import { AccountUsage } from './AccountUsage';
 import { ShortcutSettings } from './ShortcutSettings';
@@ -48,6 +49,7 @@ export type SettingsCategory =
   'general' | 'ai' | 'account' | 'security' | 'service' | 'updates' | 'experiments';
 const detailTitles = {
   instructions: 'sidebar:instructions_edit',
+  instanceInstructions: 'instructions:instance',
   network: 'common:service_settings',
   paths: 'common:service_settings',
   advanced: 'common:service_settings',
@@ -205,7 +207,7 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
       >
         <EntryIcon size={19} aria-hidden="true" />
         <span>
-          <strong>{target === 'instructions' ? 'AGENTS.md' : label}</strong>
+          <strong>{target === 'instructions' ? label + ' · AGENTS.md' : label}</strong>
           <small>{description}</small>
         </span>
         <ChevronRight size={16} aria-hidden="true" />
@@ -295,6 +297,12 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                 disabled={props.offline ?? false}
                 onClose={finishNavigation}
               />
+            ) : detail === 'instanceInstructions' ? (
+              <InstructionEditor
+                scope="instance"
+                offline={Boolean(props.offline)}
+                onClose={finishNavigation}
+              />
             ) : detail === 'network' ||
               detail === 'advanced' ||
               detail === 'restart' ||
@@ -354,10 +362,16 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                     className="settings-section"
                     aria-labelledby="settings-instructions-title"
                   >
-                    <h4 id="settings-instructions-title">{t('sidebar:instructions_edit')}</h4>
+                    <h4 id="settings-instructions-title">{t('instructions:title')}</h4>
+                    {entry(
+                      t('instructions:instance'),
+                      t('instructions:instanceHint'),
+                      'instanceInstructions',
+                      Server,
+                    )}
                     {entry(
                       t('sidebar:instructions_edit'),
-                      t('sidebar:settings_instructions_help'),
+                      t('instructions:globalHint'),
                       'instructions',
                       FileText,
                     )}

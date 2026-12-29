@@ -1,0 +1,149 @@
+.instruction-editor {
+  width: min(620px, calc(100vw - var(--space-24)));
+  padding: var(--space-20);
+  overscroll-behavior: contain;
+}
+.instruction-fields,
+.instruction-layers {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-10);
+  overflow-wrap: anywhere;
+  font-size: var(--font-body);
+  line-height: var(--line-body);
+}
+.instruction-fields > span,
+.instruction-fields .ui-row > span,
+.instruction-layers code {
+  color: var(--text-secondary);
+  font-size: var(--font-label);
+}
+.instruction-fields textarea {
+  width: 100%;
+  resize: vertical;
+  max-height: 48dvh;
+}
+.instruction-layers {
+  gap: var(--space-4);
+  border-top: var(--border-width) solid var(--border);
+  margin-top: var(--space-6);
+  padding-top: var(--space-10);
+}
+
+.instruction-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-6);
+}
+.instruction-heading > [role='status']:not(.sr-only) {
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  max-width: 36vw;
+}
+.instruction-layers summary {
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--radius-md);
+}
+.instruction-layers summary::-webkit-details-marker {
+  display: none;
+}
+.instruction-layers summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--space-2);
+}
+.instruction-heading .instruction-verification {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  font-weight: var(--weight-label);
+  min-height: var(--control-height-sm);
+  padding-inline: var(--space-8);
+}
+.instruction-heading .instruction-verification:hover {
+  background: var(--surface-muted);
+}
+.instruction-heading .instruction-verification[data-verified='true'] {
+  color: var(--accent);
+}
+.instruction-revision {
+  margin-bottom: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--font-label);
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--surface-muted);
+}
+.instruction-revision code {
+  user-select: all;
+  font-size: var(--font-caption);
+}
+.instruction-sources {
+  background: var(--surface-muted);
+  border-radius: var(--radius-xl);
+  padding: var(--space-4);
+}
+.instruction-layer summary {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: var(--space-10);
+  align-items: center;
+  padding: var(--space-10) var(--space-12);
+  min-height: var(--size-touch);
+  border-radius: var(--radius-lg);
+  font-weight: var(--weight-label);
+}
+.instruction-layer summary:hover {
+  background: var(--surface-hover);
+}
+.instruction-layer summary svg {
+  color: var(--muted);
+}
+.instruction-layer[open] summary svg:first-child {
+  color: var(--accent);
+}
+.instruction-context {
+  text-align: right;
+  color: var(--text-secondary);
+  font-size: var(--font-label);
+  font-weight: normal;
+}
+.instruction-chevron {
+  transition: transform var(--motion-control);
+}
+.instruction-verification[aria-expanded='false'] .instruction-chevron,
+.instruction-layers details:not([open]) .instruction-chevron {
+  transform: rotate(-90deg);
+}
+.instruction-detail {
+  padding: 0 var(--space-12) var(--space-10);
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+.instruction-text {
+  color: var(--text);
+  font-size: var(--font-body);
+  white-space: pre-wrap;
+  padding-block: var(--space-4) var(--space-8);
+}
+@media (max-width: 640px) {
+  .instruction-editor:not(.settings-embedded) {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: max(var(--space-16), env(safe-area-inset-top)) var(--space-16)
+      max(var(--space-16), env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* Keep the extended touch target inside the embedded settings panel. */
+.instruction-fields .switch-control {
+  margin-inline-end: var(--space-2);
+}
