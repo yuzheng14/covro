@@ -15,6 +15,10 @@
 <h1 align="center">Take Codex CLI with you.</h1>
 
 <p align="center">
+  <a href="https://github.com/the-shop/mitnc/blob/v1.1/LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.1-red.svg" alt="License: MITNC-1.1" /></a>
+</p>
+
+<p align="center">
   <strong>Covro is a self-hosted web UI for Codex CLI.</strong><br />
   Start a test run at your desk. Check the results, approve a command, and ask for a fix from your phone.
 </p>
@@ -111,6 +115,6 @@ For live reload, run `pnpm dev` in place of the last two commands and open <http
 
 ## License
 
-Covro is source-available under [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). The license permits commercial use and excludes Anthropic and the other parties defined in section 2. Redistributors must preserve the exclusion. See [NOTICE](NOTICE) for earlier MIT grants and third-party licenses.
+Covro is source-available under the [MIT + No Capture License (MITNC-1.1)](LICENSE). Commercial use is permitted subject to the exclusions in Section 2. When redistributing Covro, keep the full license and notices required by Section 1. See [NOTICE](NOTICE) for earlier releases and third-party licenses.
 
 Covro is an independent project and is not affiliated with OpenAI.

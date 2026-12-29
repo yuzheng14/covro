@@ -1,17 +1,21 @@
 Covro licensing notices
 ======================
 
-This distribution uses MITNC-1.0. See LICENSE for the terms, including the
-exclusion in section 2. The license text comes from The Shop's MITNC-1.0.
-https://github.com/the-shop/mitnc/blob/c60939f0d38bcd3368c16680de33d2cf96adb87a/LICENSE
+This distribution uses the MIT + No Capture License (MITNC-1.1).
+See LICENSE for the full terms, including the exclusions in Section 2.
+The license text is from The Shop's v1.1 release, with Covro's copyright line.
+https://github.com/the-shop/mitnc/blob/8dea197056e82416279401cd7223d6ff8ad0f198/LICENSE
 
 Earlier Covro material
 ----------------------
 
+Copies previously released under MITNC-1.0 retain their original terms.
+https://github.com/yuzheng14/covro/blob/db209aeea5136b4c4714ed039add4ea4d0a1d61f/LICENSE
+
 Copies made available under the MIT license remain available under those
 terms. The following notice covers the material previously distributed
 under MIT, including the contributions from Billy775326 in pull request
-#361. It does not grant MIT rights to new work released only under MITNC-1.0.
+#361. It does not grant MIT rights to later work released only under MITNC.
 https://github.com/yuzheng14/covro/pull/361
 
 MIT License
