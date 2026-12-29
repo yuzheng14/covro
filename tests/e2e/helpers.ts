@@ -106,6 +106,7 @@ export async function controlRuntime(
       | 'threadSandbox'
       | 'paginated'
       | 'historyPageSize'
+      | 'threadPageSize'
       | 'rateLimitHang'
       | 'retryCommandApproval'
     >;

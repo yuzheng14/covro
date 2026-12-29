@@ -573,6 +573,7 @@ svg {
   min-width: 0;
 }
 .thread-link {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -588,6 +589,13 @@ svg {
 .thread-selected {
   color: var(--accent);
   font-weight: 600;
+}
+.thread-pin {
+  position: absolute;
+  inset-inline-start: 10px;
+  display: flex;
+  color: var(--nav-secondary);
+  transform: rotate(32deg);
 }
 .thread-link-content {
   min-width: 0;

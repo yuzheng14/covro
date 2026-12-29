@@ -171,6 +171,8 @@ export const api = {
     request<{ enabled: boolean }>(`/api/threads/${encodeURIComponent(threadId)}/notifications`, {
       enabled,
     }),
+  setThreadPinned: (threadId: string, pinned: boolean) =>
+    request<ThreadMutationResult>(`/api/threads/${encodeURIComponent(threadId)}/pin`, { pinned }),
   markThreadUnread: (threadId: string) =>
     request<ThreadMutationResult>(`/api/threads/${encodeURIComponent(threadId)}/unread`, {}),
   readTurnCompletion: (threadId: string, turnId: string | null, unreadMarkId?: string) =>

@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { useRef, useState } from 'react';
-import { Clock, Ellipsis } from 'lucide-react';
+import { Clock, Ellipsis, Pin } from 'lucide-react';
 import type { RunStatus, ThreadSummary } from '../../shared/types';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
@@ -63,6 +63,7 @@ export function ThreadLink({
   thread,
   selected,
   unread: savedUnread,
+  onSetPinned,
   onSetUnread,
   offline,
   onSelect,
@@ -76,6 +77,7 @@ export function ThreadLink({
   thread: ThreadSummary;
   selected: boolean;
   unread: boolean;
+  onSetPinned: (pinned: boolean) => Promise<void>;
   onSetUnread: (unread: boolean) => Promise<void>;
   offline: boolean;
   onSelect: () => void;
@@ -91,7 +93,20 @@ export function ThreadLink({
     markId?: string;
     turnId?: string;
   }>();
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [pinning, setPinning] = useState(false);
+  const [saveFailed, setSaveFailed] = useState<'read' | 'pin'>();
+  async function togglePin() {
+    if (offline || pinning) return;
+    setSaveFailed(undefined);
+    setPinning(true);
+    try {
+      await onSetPinned(thread.pinnedAt === undefined);
+    } catch {
+      setSaveFailed('pin');
+    } finally {
+      setPinning(false);
+    }
+  }
   // A newer overview can arrive while the previous toggle's HTTP response is in flight.
   const unread =
     pendingChange &&
@@ -102,12 +117,12 @@ export function ThreadLink({
   const saving = pendingChange !== undefined;
   async function toggleUnread() {
     if (offline || saving) return;
-    setSaveFailed(false);
+    setSaveFailed(undefined);
     setPendingChange({ unread: !unread, markId: thread.unreadMarkId, turnId: thread.lastTurnId });
     try {
       await onSetUnread(!unread);
     } catch {
-      setSaveFailed(true);
+      setSaveFailed('read');
     } finally {
       setPendingChange(undefined);
     }
@@ -182,6 +197,11 @@ export function ThreadLink({
                   onClick={onSelect}
                   aria-current={selected ? 'page' : undefined}
                 >
+                  {thread.pinnedAt !== undefined && (
+                    <span className="thread-pin" role="img" aria-label={t('sidebar:pinned')}>
+                      <Pin size={14} aria-hidden />
+                    </span>
+                  )}
                   {thread.forkedFromId && <Icon name="fork" size={14} />}
                   <span className="thread-link-content">
                     <span className="thread-title">{title}</span>
@@ -242,7 +262,7 @@ export function ThreadLink({
               </div>
               {saveFailed && (
                 <p role="alert" className="thread-read-error inline-error">
-                  {t('sidebar:read_state_failed')}
+                  {saveFailed === 'pin' ? t('sidebar:pin_failed') : t('sidebar:read_state_failed')}
                 </p>
               )}
             </div>
@@ -255,6 +275,8 @@ export function ThreadLink({
               unread={unread}
               saving={saving}
               offline={offline}
+              pinning={pinning}
+              onTogglePin={togglePin}
               onToggleRead={toggleUnread}
               forkActivity={forkActivity}
               forkDisabledReason={forkDisabledReason}

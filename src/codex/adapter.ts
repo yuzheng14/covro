@@ -831,12 +831,14 @@ export class CodexAdapter implements CodexClient {
     cursor?: string,
     archived = false,
     searchTerm?: string,
+    includedThreadIds?: string[],
   ): Promise<ThreadPage> {
     const sequence = ++this.archiveSequence;
     const result = await this.call('thread/list', {
       cwd,
       cursor,
-      limit: 30,
+      limit: includedThreadIds?.length ?? 30,
+      ...(includedThreadIds && { includedThreadIds, useStateDbOnly: true }),
       archived,
       ...(searchTerm ? { searchTerm } : {}),
       modelProviders: [],

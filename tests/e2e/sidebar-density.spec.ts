@@ -333,10 +333,14 @@ test('all execution states remain single-line with accessible icons and pending 
   for (const entry of ['context', 'button']) {
     if (entry === 'context') await target.click({ button: 'right' });
     else await threadRow(page, ids[0]!).locator('.thread-details-trigger').click();
-    const actions = page.getByRole('menuitem');
-    await expect(actions).toHaveCount(6);
-    for (const i of [0, 1, 2, 5]) await expect(actions.nth(i)).toBeDisabled();
-    for (const i of [3, 4]) await expect(actions.nth(i)).toBeEnabled();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem')).toHaveCount(7);
+    for (const name of ['标记为未读', '置顶', 'Fork 会话', '在其他项目继续', '归档会话']) {
+      await expect(menu.getByRole('menuitem', { name, exact: true })).toBeDisabled();
+    }
+    for (const name of ['复制 Thread ID', '会话详情']) {
+      await expect(menu.getByRole('menuitem', { name, exact: true })).toBeEnabled();
+    }
     await page.screenshot({
       path: testInfo.outputPath('offline-' + entry + '.png'),
       animations: 'disabled',
@@ -481,6 +485,7 @@ for (const entry of ['context', 'button'] as const) {
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('menuitem')).toHaveText([
       '标记为已读',
+      '置顶',
       'Fork 会话',
       '在其他项目继续',
       '复制 Thread ID',

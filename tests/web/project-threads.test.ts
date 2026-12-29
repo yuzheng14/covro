@@ -23,6 +23,42 @@ const page = (
 });
 
 describe('multi-project conversation overviews', () => {
+  it('merges pinned history with its original page and preserves live pin changes across stale reads', () => {
+    const store = new ProjectThreadsStore();
+    const recent = { ...summary('recent'), updatedAt: 4 };
+    const next = { ...summary('next'), updatedAt: 3 };
+    const old = { ...summary('old'), updatedAt: 1 };
+    const pinned = { ...old, pinnedAt: 7 };
+    const other = { ...summary('same-title', 'b'), title: old.title, updatedAt: 1 };
+    const rows = () => store.snapshot.a?.data;
+    store.finishRead(store.beginRead('b'), page([other], 1));
+    store.finishRead(store.beginRead('a'), page([recent, pinned], 1, 'second'));
+    expect(rows()).toEqual([pinned, recent]);
+    const read = store.beginRead('a', true);
+    store.applySummary(old, cursor(3));
+    store.finishRead(read, page([next, pinned], 2));
+    expect(rows()).toEqual([recent, next, old]);
+    store.applySummary(pinned, cursor(4));
+    store.applySummary({ ...next, updatedAt: 5 }, cursor(5));
+    expect(rows()?.map((row) => row.id)).toEqual(['old', 'next', 'recent']);
+    expect(store.snapshot.b?.data).toEqual([other]);
+    const refresh = store.beginRead('a');
+    store.applySummary({ ...pinned, title: 'Renamed' }, cursor(7));
+    store.finishRead(refresh, page([recent], 6, 'second'));
+    expect(rows()?.[0]?.title).toBe('Renamed');
+  });
+
+  it('drops a cached pin absent from a fresh first page without losing later history', () => {
+    const store = new ProjectThreadsStore();
+    const cached = { ...summary('old'), pinnedAt: 1 };
+    store.restoreCached('a', [cached]);
+    store.finishRead(store.beginRead('a'), page([summary('first')], 1, 'more'));
+    expect(store.restoreCached('a', [cached])).toBe(false);
+    expect(store.snapshot.a?.data).toEqual([summary('first')]);
+    store.finishRead(store.beginRead('a', true), page([summary('old')], 2));
+    expect(store.snapshot.a?.data).toEqual([summary('first'), summary('old')]);
+  });
+
   it('keeps a newer manual mark when an earlier gateway responds after reconnect', () => {
     const store = new ProjectThreadsStore();
     const accept = store.guardSummaryResponse('thread');

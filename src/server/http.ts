@@ -576,6 +576,10 @@ export function createApp({
     service.setThreadNotifications(id(c.req.param('threadId')), enabled);
     return c.json({ enabled });
   });
+  app.post('/api/threads/:threadId/pin', async (c) => {
+    const { pinned } = await parse(c, z.strictObject({ pinned: z.boolean() }));
+    return c.json(await service.setThreadPinned(id(c.req.param('threadId')), pinned));
+  });
   app.post('/api/threads/:threadId/unread', async (c) => {
     await parse(c, z.strictObject({}));
     return c.json(await service.changeThreadReadState(id(c.req.param('threadId')), 'unread'));

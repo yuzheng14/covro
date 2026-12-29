@@ -93,10 +93,20 @@ export class DomainCodex implements CodexClient {
   emit(event: CodexEvent) {
     for (const listener of this.listeners) listener(event);
   }
-  async listThreads(_cwd: string, _cursor?: string, archived = false): Promise<ThreadPage> {
+  async listThreads(
+    _cwd: string,
+    _cursor?: string,
+    archived = false,
+    _searchTerm?: string,
+    includedThreadIds?: string[],
+  ): Promise<ThreadPage> {
     return {
       data: structuredClone(
-        [...this.threads.values()].filter((thread) => Boolean(thread.archived) === archived),
+        [...this.threads.values()].filter(
+          (thread) =>
+            Boolean(thread.archived) === archived &&
+            (!includedThreadIds || includedThreadIds.includes(thread.id)),
+        ),
       ),
       nextCursor: null,
     };

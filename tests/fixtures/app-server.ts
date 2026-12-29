@@ -1,3 +1,4 @@
+import type { ThreadListResponse } from '../../src/codex/generated/v2/ThreadListResponse.js';
 import { MODEL_CAPACITY_MESSAGE } from '../../src/shared/turn-errors.js';
 import { diffPreviewChanges } from './diff-preview';
 /** Explicit test process. Its envelopes and payloads use the checked-in CLI-generated protocol. */
@@ -94,6 +95,7 @@ export interface SimulatorOptions {
   activeArchiveDescendant?: boolean;
   vanishedLoadedThread?: boolean;
   historyPageSize?: number;
+  threadPageSize?: number;
   historyItemSummaries?: boolean;
   historyTurnMetadata?: boolean;
   unsupportedTurnPaginationForName?: string;
@@ -2429,7 +2431,8 @@ function receive(request: ClientRequest): void {
         break;
       }
       const included = request.params.includedThreadIds;
-      reply(request.id, {
+      const page: ThreadListResponse = {
+        backwardsCursor: null,
         data: [...threads.values()]
           .filter((thread) => !thread.ephemeral)
           .filter(
@@ -2450,7 +2453,14 @@ function receive(request: ClientRequest): void {
           )
           .map((thread) => ({ ...thread, turns: [] })),
         nextCursor: null,
-      });
+      };
+      if (options.threadPageSize && !included) {
+        const start = Number(request.params.cursor ?? 0);
+        const end = start + options.threadPageSize;
+        page.nextCursor = end < page.data.length ? String(end) : null;
+        page.data = page.data.reverse().slice(start, end);
+      }
+      reply(request.id, page);
       break;
     }
     case 'thread/name/set': {

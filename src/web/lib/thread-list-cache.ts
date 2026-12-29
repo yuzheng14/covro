@@ -17,6 +17,7 @@ export function cachedSummary(row: ThreadSummary): ThreadSummary {
     originator: row.originator,
     forkedFromId: row.forkedFromId,
     updatedAt: row.updatedAt,
+    pinnedAt: row.pinnedAt,
     archived: Boolean(row.archived),
     historyVisible: row.historyVisible,
     unreadMarkId: row.unreadMarkId,
@@ -44,6 +45,7 @@ export class ThreadListCache {
           (row.originator != null && typeof row.originator !== 'string') ||
           (row.forkedFromId != null && typeof row.forkedFromId !== 'string') ||
           (row.updatedAt !== undefined && !Number.isFinite(row.updatedAt)) ||
+          (row.pinnedAt !== undefined && !Number.isSafeInteger(row.pinnedAt)) ||
           Boolean(row.archived) !== archived ||
           row.historyVisible === false,
       )

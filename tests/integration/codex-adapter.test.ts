@@ -1124,6 +1124,30 @@ describe('verified protocol adapter with a real subprocess', () => {
     expect(adapter.diagnostics().authenticated).toBe(true);
     expect(adapter.diagnostics().compatibility).toBe('verified'); // The initialized app-server, rather than the fixture's Node launcher, reports Codex.
   });
+  it('requests only indexed pins in the same project without reading thread history', async () => {
+    const { adapter, requests, dir } = await fixture();
+    const pinned = await adapter.createThread(dir);
+    await adapter.createThread(dir);
+    const page = await adapter.listThreads(dir, undefined, false, undefined, [pinned.id]);
+    expect(page.data.map((row) => row.id)).toEqual([pinned.id]);
+    const reads = (await requests()).filter((call) =>
+      ['thread/list', 'thread/read'].includes(call.method),
+    );
+    expect(reads).toMatchObject([
+      {
+        method: 'thread/list',
+        params: {
+          cwd: dir,
+          archived: false,
+          includedThreadIds: [pinned.id],
+          useStateDbOnly: true,
+          limit: 1,
+          modelProviders: [],
+          sourceKinds: ['cli', 'appServer', 'vscode'],
+        },
+      },
+    ]);
+  });
   it.each([false, true])(
     'filters history upstream by exact CWD without scanning aliases, subdirectories or other projects (archived: %s)',
     async (archived) => {
