@@ -13,6 +13,7 @@ import { unmetPrerequisites } from '../../shared/team-plan';
 import { DispatchChoice, type Handoff } from './TaskDispatch';
 import { TaskPlanFields, WaitingOptions } from './TaskPlanFields';
 import { taskPlanError } from './task-plan';
+import { VerificationFields } from './Acceptance';
 import { BoardDialog } from './BoardDialog';
 import { label, memberName, taskChange, taskDraft, type TeamBoardProps } from './board';
 
@@ -214,8 +215,13 @@ export function TaskEditor({
                 title={label('waiting')}
                 half={draft.kind === 'other'}
                 disabled={busy}
-                value={draft.kind}
-                onValueChange={(value) => edit({ kind: value === 'user' ? 'user' : 'other' })}
+                value={draft.acceptance ? 'acceptance' : draft.kind}
+                onValueChange={(value) =>
+                  edit({
+                    kind: value === 'other' ? 'other' : 'user',
+                    acceptance: value === 'acceptance' ? { steps: '', expected: '' } : undefined,
+                  })
+                }
               >
                 <SelectItem value="user">
                   {label(
@@ -224,6 +230,9 @@ export function TaskEditor({
                       : 'user',
                   )}
                 </SelectItem>
+                {!(task.waiting?.kind === 'user' && task.waiting.audience !== 'user') && (
+                  <SelectItem value="acceptance">{t('teamFollowups:acceptance')}</SelectItem>
+                )}
                 <SelectItem value="other">{label('other')}</SelectItem>
               </TaskSelect>
               {draft.kind === 'other' && (
@@ -247,7 +256,14 @@ export function TaskEditor({
                   onChange={(e) => edit({ reason: e.target.value })}
                 />
               </label>
-              {draft.kind === 'user' && <WaitingOptions draft={draft} edit={edit} />}
+              {draft.acceptance ? (
+                <VerificationFields
+                  value={draft.acceptance}
+                  onChange={(acceptance) => edit({ acceptance })}
+                />
+              ) : (
+                draft.kind === 'user' && <WaitingOptions draft={draft} edit={edit} />
+              )}
             </>
           )}
           <label>

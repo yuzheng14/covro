@@ -171,7 +171,7 @@ function resolveQuestion(
       { current: false },
     );
   }
-  if (!resolution.brief || !resolution.options?.length) invalid();
+  if (!resolution.acceptance && (!resolution.brief || !resolution.options?.length)) invalid();
   tx.update(teamTasks)
     .set({
       version: task.version + 1,
@@ -180,6 +180,8 @@ function resolveQuestion(
         ...waiting,
         audience: 'user',
         brief: resolution.brief,
+        requestType: resolution.requestType ?? 'decision',
+        acceptance: resolution.acceptance,
         options: resolution.options,
       },
     })
@@ -188,7 +190,7 @@ function resolveQuestion(
   return change(
     tx,
     row,
-    { actor, state: 'forwarded', brief: resolution.brief },
+    { actor, state: 'forwarded', brief: resolution.brief, acceptance: resolution.acceptance },
     { current: true, options: resolution.options },
   );
 }
@@ -226,7 +228,13 @@ function handle(tx: AppTransaction, task: Task, row: Row, command: Handle, actor
     return change(tx, row, { actor, state: 'kept', note: resolution.note, resultVersion });
   }
   if (!row.resultId) return resolveQuestion(tx, task, row, command, actor);
-  if (resolution.action !== 'forward' || resolution.brief || resolution.options || !resultVersion)
+  if (
+    resolution.action !== 'forward' ||
+    resolution.requestType ||
+    resolution.brief ||
+    resolution.options ||
+    !resultVersion
+  )
     invalid();
   const saved = setAudience(tx, {
     type: 'setResultAudience',
@@ -394,6 +402,7 @@ export function syncInbox(
       actor,
       state: command.audience === 'user' ? 'forwarded' : 'pending',
       brief: command.brief,
+      acceptance: command.acceptance,
     });
     return;
   }

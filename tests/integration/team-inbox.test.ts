@@ -358,3 +358,45 @@ it('keeps the one pending automatic review if a request becomes a blocker before
   expect(read().inbox).toMatchObject([{ id, state: 'pending', current: true }]);
   expect(db.transaction((tx) => currentReview(tx, jobs[0]!))).toBe(true);
 });
+
+it('lets only the leader forward a manual check and only the user report its outcome', () => {
+  const { run, request, claim, store, task, read } = setup();
+  const { itemId } = run(member, { ...request, text: '#648 Edge', options: ['internal'] });
+  run(leader, claim(itemId!));
+  const acceptance = { steps: 'Rotate and type', expected: 'No overlap' };
+  const forward = {
+    ...claim(itemId!, 2),
+    resolution: { action: 'forward', requestType: 'acceptance', acceptance },
+  } as const;
+  expect(() => run(member, forward)).toThrowError(denied);
+  expect(() =>
+    run(leader, { ...forward, resolution: { ...forward.resolution, options: ['A'] } }),
+  ).toThrow();
+  run(leader, forward);
+  const brief = store.read(user, 'leader');
+  expect(brief.teams[0]!.tasks[0]!.waiting).toMatchObject({
+    acceptance,
+    requestType: 'acceptance',
+  });
+  expect(JSON.stringify(brief)).not.toContain('internal');
+  const feedback = {
+    type: 'decideTask',
+    ...task,
+    expectedVersion: 2,
+    requestKey: 'check',
+    answer: 'passed',
+  } as const;
+  expect(() => run(user, feedback)).toThrow();
+  const pass = { ...feedback, outcome: 'passed' } as const;
+  expect(() => run(leader, pass)).toThrowError(denied);
+  expect(() => run(user, { ...pass, outcome: 'issue', answer: ' ' })).toThrow();
+  run(user, pass);
+  expect(run(user, pass).replayed).toBe(true);
+  expect(() => run(user, { ...pass, requestKey: 'again' })).toThrowError(stale);
+  expect(read()).toMatchObject({
+    status: 'assigned',
+    decisionPending: true,
+    decisions: [{ outcome: 'passed', acceptance }],
+  });
+  expect(store.status().waitingCount).toBe(0);
+});

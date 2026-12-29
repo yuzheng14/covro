@@ -384,12 +384,13 @@ test('briefing expands only routed questions and returns to the exact reporting 
   });
   await page.locator('.leader-entry').click();
   const panel = page.locator('.leader-inbox');
-  await panel.getByRole('button', { name: /等你决定.*2/ }).click();
+  await panel.getByRole('button', { name: /^等你处理\s*2$/ }).click();
   const rows = panel.locator('.tf-root');
   await expect(rows).toHaveCount(2);
   await expect(panel).not.toContainText(/请审批并回答进度|内部提问/);
   await expect(panel.getByRole('button', { name: '回答', exact: true })).toHaveCount(0);
   const channel = rows.filter({ hasText: '选择渠道' });
+  await expect(channel.locator('summary')).toContainText('待决定');
   await expect(channel.locator('summary')).toContainText('Release · 发布准备');
   await channel.locator('summary').press('Enter');
   await expect(channel.locator('.tf-line')).toContainText('Reviews');

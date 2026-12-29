@@ -410,6 +410,8 @@ Both leader tools below require `team_id`, `task_id`, current task
   cannot answer while the question is with the user or overwrite a user
   decision. Read the brief on `waiting` or `latest_decision` when present.
 
+For a manual check, the leader forwards a question with `request_type: "acceptance"` and `acceptance` in `set_team_waiting_audience` (audience `user`) or in the `forward` resolution of `handle_team_inbox`. Omit decision options and the brief. For example, use `{"steps":"Type Chinese text in Android Edge, rotate and dismiss the keyboard.","expected":"The last line stays visible above the toolbar."}`. The user can report a pass or describe an issue. `latest_decision.outcome` records `passed` or `issue`. This never grants permissions or closes the task. For a choice use `request_type: "decision"` with options and a brief. Existing questions without a type still use the decision form.
+
 To hand the answer back, verify the original member still owns the assignment.
 When explicitly authorized to send it, call `dispatch_team_task` separately with
 the new task version. Check `dispatch.status` and `dispatch.accepted` in
@@ -551,6 +553,8 @@ conversation history.
 
 - 能在团队内决定时，用 `answer_team_internal_question` 传 `answer` 和可选 `reason`。负责人能更正自己尚待接手的答复。用户也能在看板处理。
 - 确实需要用户选择时，用 `set_team_waiting_audience` 传 `audience: "user"` 和可独立读懂的 `brief`，写明背景 `context`、影响 `impact` 和建议 `recommendation`。三项均不能为空，每项最多 1000 字符。原问题和选项会保留。收回未答复的问题时传 `audience: "leader"`，不得传 `brief`。问题交给用户期间负责人不能代答，也不能覆盖用户已作出的决定。可在 `waiting` 或 `latest_decision` 中查看已有摘要。
+
+需要人工验收时，负责人用 `set_team_waiting_audience` 转给用户，或在 `handle_team_inbox` 的 `forward` 中指定 `request_type: "acceptance"`，填写 `acceptance`，省略方案选项和摘要。例如 `{"steps":"在 Android Edge 中文输入，旋转并收起键盘。","expected":"底栏上方仍可看到最后一行。"}`。用户可反馈通过或描述异常，在 `latest_decision.outcome` 中分别记为 `passed` 或 `issue`。验收不授予权限，不关闭任务。方案选择使用 `request_type: "decision"`、选项和摘要，旧版未指定类型的问题继续使用决策表单。
 
 需把答复送回时，先确认任务仍由原成员经办。在明确要求交办的情况下，用新任务版本单独调用 `dispatch_team_task`，通过 `list_team_tasks` 分别核对 `dispatch.status` 和 `dispatch.accepted`。成员看到 `decision_pending` 后核对 `latest_decision`。记录了答复人时，`answered_by` 为 `leader` 或 `user`。经办成员再用 `status: "in_progress"` 确认接手。单独保存决定不会交办任务。
 

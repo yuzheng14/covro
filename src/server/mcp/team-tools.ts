@@ -114,11 +114,18 @@ const briefText = z
   .min(1)
   .max(1000)
   .refine((s) => !!s.trim() && !s.includes('\0'));
+const requestFields = {
+  request_type: teamWaitingSchema.shape.requestType,
+  acceptance: teamWaitingSchema.shape.acceptance.describe(
+    'For manual acceptance only. Give reproducible steps and the expected observation.',
+  ),
+};
 const waitingAudienceInput = z
   .strictObject(
     {
       ...versionedTask,
       audience: teamResultAudienceSchema,
+      ...requestFields,
       brief: z
         .strictObject(
           {
@@ -129,11 +136,11 @@ const waitingAudienceInput = z
           invalid,
         )
         .optional()
-        .describe('Required to refer to the user. Omit when returning to the leader.'),
+        .describe('Required for user decisions. Omit for manual acceptance or team review.'),
     },
     invalid,
   )
-  .refine((input) => (input.audience === 'user') === !!input.brief, invalid);
+  .refine((input) => (input.audience === 'user') === !!(input.brief || input.acceptance), invalid);
 const internalAnswerInput = z.strictObject(
   {
     ...versionedTask,
@@ -157,6 +164,7 @@ const updateInput = z.strictObject(
       .strictObject(
         {
           kind: teamWaitingSchema.shape.kind,
+          ...requestFields,
           audience: teamWaitingSchema.shape.audience.describe(
             'For kind user only. Members must omit or use leader. Leaders can explicitly refer a question to the user.',
           ),
@@ -220,6 +228,7 @@ const submitInput = z.strictObject(
   },
   invalid,
 );
+const [claim, requestInfo, answer, keep, forward] = inboxActionSchema.options;
 const handleInput = z.strictObject(
   {
     ...mutation,
@@ -228,7 +237,18 @@ const handleInput = z.strictObject(
     expected_team_version: version,
     expected_task_version: version,
     expected_version: version.describe('Current inbox item version.'),
-    resolution: inboxActionSchema,
+    resolution: z.discriminatedUnion('action', [
+      claim,
+      requestInfo,
+      answer,
+      keep,
+      z.strictObject({
+        action: forward.shape.action,
+        brief: forward.shape.brief,
+        options: forward.shape.options,
+        ...requestFields,
+      }),
+    ]),
   },
   invalid,
 );
@@ -310,7 +330,16 @@ function command(
         expectedTeamVersion: expected_team_version,
         expectedTaskVersion: expected_task_version,
         expectedVersion: expected_version,
-        resolution,
+        resolution:
+          resolution.action === 'forward'
+            ? {
+                action: 'forward',
+                brief: resolution.brief,
+                options: resolution.options,
+                requestType: resolution.request_type,
+                acceptance: resolution.acceptance,
+              }
+            : resolution,
       };
     }
     case 'create_team_task':
@@ -338,7 +367,15 @@ function command(
         deliverable: call.input.deliverable,
         deferredUntil: call.input.deferred_until,
         ...details(call.input),
-        waiting,
+        waiting: waiting && {
+          kind: waiting.kind,
+          audience: waiting.audience,
+          target: waiting.target,
+          reason: waiting.reason,
+          options: waiting.options,
+          requestType: waiting.request_type,
+          acceptance: waiting.acceptance,
+        },
       };
     }
     case 'dispatch_team_task':
@@ -353,6 +390,8 @@ function command(
         ...identity,
         type: 'setWaitingAudience',
         brief: call.input.brief,
+        requestType: call.input.request_type,
+        acceptance: call.input.acceptance,
         taskId: call.input.task_id,
         expectedVersion: call.input.expected_version,
         audience: call.input.audience,
@@ -458,6 +497,9 @@ function taskDetails(task: TeamTask) {
     latest_decision: decision && {
       version: decision.version,
       question: decision.question,
+      request_type: decision.requestType,
+      acceptance: decision.acceptance,
+      outcome: decision.outcome,
       audience: decision.audience,
       brief: questionBrief(decision.brief),
       answered_by: decision.answeredBy?.kind === 'agent' ? 'leader' : decision.answeredBy?.kind,
@@ -525,6 +567,8 @@ function list(snapshot: ManagedPage, input: z.infer<typeof listInput>, threadId:
           audience: task.waiting.kind === 'user' ? (task.waiting.audience ?? 'leader') : undefined,
           target: task.waiting.target,
           reason: task.waiting.reason,
+          request_type: task.waiting.requestType,
+          acceptance: task.waiting.acceptance,
           brief: questionBrief(task.waiting.brief),
           options: task.waiting.options,
         },
@@ -712,7 +756,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'Leaders only. Refer an existing question and its options to the user with audience user and a self-contained brief (context, impact, recommendation). To return it to review, use audience leader and omit brief. This records no answer.',
+        'Leaders only. Refer an existing question and its options to the user with audience user and a self-contained brief (context, impact, recommendation). For user verification use request_type acceptance with acceptance.steps and acceptance.expected instead of brief. Permissions and approvals stay in their original channels. To return it to review use audience leader only. This records no answer.',
       inputSchema: waitingAudienceInput,
       annotations: write,
     },
@@ -759,7 +803,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'Leaders only. Use list_team_inbox versions. Claim one pending item first. With the returned item version request_info, keep internal material, answer within your authority, or forward. For questions include brief (context, impact, recommendation) and options when forwarding. For results omit both. Each action needs a new key. Never grant approvals. Answers require a separate explicit dispatch_team_task and assignee acceptance. If uncertain inspect before retrying.',
+        'Leaders only. Use list_team_inbox versions. Claim one pending item first. With the returned item version request_info, keep internal material, answer within your authority, or forward. For questions include brief (context, impact, recommendation) and options when forwarding. For manual testing use request_type acceptance with acceptance.steps and acceptance.expected instead of brief and options. For results omit all request fields. Each action needs a new key. Never grant approvals. Answers require a separate explicit dispatch_team_task and assignee acceptance. If uncertain inspect before retrying.',
       inputSchema: handleInput,
       annotations: write,
     },

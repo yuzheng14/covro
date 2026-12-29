@@ -34,7 +34,8 @@ export interface TeamTransport {
   logger: Logger;
 }
 
-function decisionLabel({ answeredBy }: TeamDecision) {
+function decisionLabel({ answeredBy, outcome }: TeamDecision) {
+  if (outcome) return 'Manual verification from user (' + outcome + ')';
   if (answeredBy?.kind === 'user') return 'Decision from user';
   if (answeredBy?.kind === 'agent')
     return 'Decision from team leader (' + answeredBy.threadId + ')';

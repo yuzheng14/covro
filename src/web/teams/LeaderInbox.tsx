@@ -112,7 +112,6 @@ export function LeaderInbox({
           };
           return (
             <section key={team.id}>
-              <h3>{team.name}</h3>
               <PageContext.Provider value={client.reader(team.id)}>
                 <TeamDecisions {...props} />
               </PageContext.Provider>

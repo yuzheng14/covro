@@ -1,8 +1,9 @@
 import { PageEnd, usePage } from './pages';
 import type { TeamCounts } from '../../shared/team-pages';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { ListChecks } from 'lucide-react';
+import { ChevronDown, ListChecks } from 'lucide-react';
 import type { TeamTask } from '../../shared/teams';
+import { responseLabel } from './Acceptance';
 import { BriefQuestion } from './BriefQuestion';
 import { DecisionBrief } from './DecisionBrief';
 import { Button } from '../components/ui/button';
@@ -14,6 +15,7 @@ import { currentQuestion, followups, reviewDate, type Followup } from './followu
 import { History, Source, DecisionNotice } from './TaskDecision';
 import './team-board.css';
 import './team-followups.css';
+import './brief.css';
 export { TaskDecision } from './TaskDecision';
 
 const groups = ['questions', 'checks', 'ready', 'deferred', 'history'] as const;
@@ -216,7 +218,7 @@ function Followups({
             )}
             {question && (
               <Button variant="secondary" size="sm" onClick={() => setAnswering(task)}>
-                {t(question.answer ? 'teamFollowups:change' : 'teamFollowups:answer')}
+                {responseLabel(question)}
               </Button>
             )}
           </div>
@@ -225,29 +227,16 @@ function Followups({
     );
   }
 
-  if (!team.tasks.length && !counts?.all) return children?.(setAnswering) ?? null;
-  if (embedded && !first && !data.pendingChanges.length && !notice && !answering) return null;
+  const teamTitle = embedded && <h3>{team.name}</h3>;
+  if (!team.tasks.length && !counts?.all)
+    return embedded ? teamTitle : (children?.(setAnswering) ?? null);
+  if (embedded && !first && !data.pendingChanges.length && !notice && !answering) return teamTitle;
   return (
     <>
       {children?.(setAnswering)}
-      {embedded && first && (
-        <section
-          className="tb-questions tf-question"
-          key={first.id}
-          hidden={listingQuestions}
-          aria-label={fullBrief ? t('teams:decisionBrief') : t('teamFollowups:questions')}
-        >
-          <BriefQuestion
-            team={team}
-            task={first}
-            onOpenSource={onOpenSource}
-            onAnswer={setAnswering}
-            featured
-          />
-        </section>
-      )}
       <div className="tf">
         <div className="tf-filters">
+          {teamTitle}
           {(embedded ? decisionGroups : groups).map((key) => {
             const count = counts?.[key] ?? data[key].length;
             if (key === 'questions' && count <= 1 && key !== group) return null;
@@ -266,7 +255,13 @@ function Followups({
                 }}
               >
                 {key === 'checks' && <ListChecks size={16} aria-hidden />}
-                {t('teamFollowups:' + key)} {count > 0 && <span>{formatNumber(count)}</span>}
+                {t(
+                  key === 'questions' && embedded
+                    ? 'teamFollowups:requests'
+                    : 'teamFollowups:' + key,
+                )}{' '}
+                {count > 0 && <span>{formatNumber(count)}</span>}
+                {embedded && <ChevronDown size={14} aria-hidden />}
               </Button>
             );
           })}
@@ -276,6 +271,28 @@ function Followups({
             </span>
           )}
         </div>
+        {embedded && first && (
+          <section
+            className="tb-questions tf-question"
+            key={first.id}
+            hidden={listingQuestions}
+            aria-label={
+              first.waiting?.acceptance
+                ? t('teamFollowups:acceptance')
+                : fullBrief
+                  ? t('teams:decisionBrief')
+                  : t('teamFollowups:questions')
+            }
+          >
+            <BriefQuestion
+              team={team}
+              task={first}
+              onOpenSource={onOpenSource}
+              onAnswer={setAnswering}
+              featured
+            />
+          </section>
+        )}
         {notice && (!embedded || data.pendingChanges.some((r) => r.task.id === notice.taskId)) && (
           <DecisionNotice title={notice.title} outcome={notice.outcome} />
         )}
@@ -336,7 +353,11 @@ function Reasons({ row }: { row: Followup }) {
   return (
     <>
       <div className="tf-line">
-        <span>{label(wait?.kind ?? task.status)}</span>
+        <span>
+          {wait?.kind === 'user'
+            ? t(wait.acceptance ? 'teamFollowups:acceptance' : 'teamFollowups:decision')
+            : label(wait?.kind ?? task.status)}
+        </span>
         {task.status === 'assigned' && !task.dispatch && (
           <span>{t('teamFollowups:registered')}</span>
         )}

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { CircleAlert, CircleCheck, Send } from 'lucide-react';
 import type { TeamDispatch, TeamTask } from '../../shared/teams';
+import { Verification, responseLabel } from './Acceptance';
 import { DecisionBrief } from './DecisionBrief';
 import { Button } from '../components/ui/button';
 import {
@@ -29,7 +31,9 @@ export function DecisionDialog({
   onRecorded: (outcome: DecisionOutcome) => void;
 }) {
   const question = currentQuestion(task)!;
-  const [answer, setAnswer] = useState(question.answer);
+  const [outcome, setOutcome] = useState(question.outcome);
+  const [draft, setAnswer] = useState(question.outcome === 'passed' ? '' : question.answer);
+  const answer = outcome === 'passed' ? 'passed' : draft;
   const [reason, setReason] = useState(question.reason);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -47,8 +51,11 @@ export function DecisionDialog({
   const disabled =
     busy ||
     stale ||
+    (!!question.acceptance && !outcome) ||
     !answer.trim() ||
-    (answer.trim() === question.answer && reason.trim() === question.reason);
+    (outcome === question.outcome &&
+      answer.trim() === question.answer &&
+      reason.trim() === question.reason);
   const canSend =
     current &&
     team.members.some((m) => m.available && m.threadId === current.assigneeThreadId) &&
@@ -66,6 +73,7 @@ export function DecisionDialog({
       taskId: task.id,
       expectedVersion: task.version,
       answer: answer.trim(),
+      ...(outcome && { outcome }),
       ...(reason.trim() && { reason: reason.trim() }),
     };
     const body = JSON.stringify(change);
@@ -107,14 +115,10 @@ export function DecisionDialog({
     }
   }
   return (
-    <BoardDialog
-      title={t(question.answer ? 'teamFollowups:change' : 'teamFollowups:answer')}
-      onClose={onClose}
-      busy={busy}
-    >
+    <BoardDialog title={responseLabel(question)} onClose={onClose} busy={busy}>
       <div className="tf-decision">
         <fieldset disabled={busy || stale}>
-          <div>
+          <div className="tf-prompt">
             <p>{task.title}</p>
             {question.brief ? (
               <DecisionBrief question={question.text} brief={question.brief} />
@@ -140,28 +144,70 @@ export function DecisionDialog({
               </SelectContent>
             </Select>
           )}
-          <label>
-            {t('teamFollowups:answer')}
-            <textarea
-              required
-              rows={3}
-              maxLength={2000}
-              value={answer}
-              onChange={(event) => edit(event.target.value)}
-            />
-          </label>
-          <label>
-            {t('teamFollowups:reason')}
-            <textarea
-              rows={2}
-              maxLength={2000}
-              value={reason}
-              onChange={(event) => {
-                setReason(event.target.value);
-                setFailed(false);
-              }}
-            />
-          </label>
+          {question.acceptance ? (
+            <>
+              <Verification value={question.acceptance} />
+              <div className="tf-verdict">
+                {(['passed', 'issue'] as const).map((value) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    variant="ghost"
+                    data-outcome={value}
+                    aria-pressed={outcome === value}
+                    onClick={() => {
+                      setOutcome(value);
+                      setFailed(false);
+                    }}
+                  >
+                    {value === 'passed' ? (
+                      <CircleCheck size={17} aria-hidden />
+                    ) : (
+                      <CircleAlert size={17} aria-hidden />
+                    )}
+                    {t('teamFollowups:' + value)}
+                  </Button>
+                ))}
+              </div>
+              {outcome === 'issue' && (
+                <label>
+                  {t('teamFollowups:describe')}
+                  <textarea
+                    required
+                    rows={3}
+                    maxLength={2000}
+                    value={draft}
+                    onChange={(event) => edit(event.target.value)}
+                  />
+                </label>
+              )}
+            </>
+          ) : (
+            <>
+              <label>
+                {t('teamFollowups:answer')}
+                <textarea
+                  required
+                  rows={3}
+                  maxLength={2000}
+                  value={answer}
+                  onChange={(event) => edit(event.target.value)}
+                />
+              </label>
+              <label>
+                {t('teamFollowups:reason')}
+                <textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={reason}
+                  onChange={(event) => {
+                    setReason(event.target.value);
+                    setFailed(false);
+                  }}
+                />
+              </label>
+            </>
+          )}
           {task.deferredUntil && <p>{t('teamFollowups:endsDeferral')}</p>}
           {stale || failed ? (
             <div role="alert">{label(stale ? 'stale' : 'failed')}</div>
@@ -174,15 +220,19 @@ export function DecisionDialog({
           )}
         </fieldset>
         <div className="tb-actions">
-          <Button disabled={disabled} onClick={() => void save(false)}>
+          <Button
+            variant={canSend ? 'secondary' : 'default'}
+            disabled={disabled}
+            onClick={() => void save(false)}
+          >
             {t('teamFollowups:record')}
           </Button>
           <Button
-            variant="secondary"
+            variant={canSend ? 'default' : 'secondary'}
             disabled={disabled || !canSend}
             onClick={() => void save(true)}
           >
-            {t('teamFollowups:send')}
+            <Send size={15} aria-hidden /> {t('teamFollowups:send')}
           </Button>
         </div>
       </div>
