@@ -12,7 +12,12 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { emptyImageState, LocalImageCache, type ImageState } from '../lib/local-image-cache';
+import {
+  emptyImageState,
+  ImageMemory,
+  LocalImageCache,
+  type ImageState,
+} from '../lib/local-image-cache';
 import { Button } from './ui/button';
 import { ControlHint } from './ControlHint';
 import { Image as ImageIcon } from 'lucide-react';
@@ -36,26 +41,45 @@ const ImageContext = createContext<{
   open: (target: ImageTarget, trigger: HTMLElement) => void;
 }>({ open: () => {} });
 
-export function ImagePreviewProvider(props: { threadId?: string; children: ReactNode }) {
-  return <ScopedImagePreviewProvider key={props.threadId} {...props} />;
+export function ImagePreviewProvider({
+  threadId,
+  children,
+  retainOnSwitch = false,
+}: {
+  threadId?: string;
+  children: ReactNode;
+  retainOnSwitch?: boolean;
+}) {
+  const epoch = useContext(ImagePreviewEpoch);
+  const scope = retainOnSwitch ? undefined : threadId;
+  const memory = useMemo(() => new ImageMemory(), [epoch, scope]);
+  useEffect(() => () => memory.clear(), [memory]);
+  const cache = useMemo(
+    () => (threadId ? new LocalImageCache(threadId, memory) : undefined),
+    [threadId, memory],
+  );
+  return (
+    <ScopedImagePreviewProvider
+      key={JSON.stringify([threadId, epoch])}
+      threadId={threadId}
+      cache={cache}
+    >
+      {children}
+    </ScopedImagePreviewProvider>
+  );
 }
 
 function ScopedImagePreviewProvider({
   threadId,
   children,
+  cache,
 }: {
   threadId?: string;
   children: ReactNode;
+  cache?: LocalImageCache;
 }) {
   const [target, setTarget] = useState<ImageTarget & { trigger: HTMLElement }>();
   const { closeMedia } = useFilePreview();
-  const epoch = useContext(ImagePreviewEpoch);
-  const cache = useMemo(
-    () => (threadId ? new LocalImageCache(threadId) : undefined),
-    [threadId, epoch],
-  );
-  useEffect(() => setTarget(undefined), [epoch]);
-  useEffect(() => () => cache?.clear(), [cache]);
   const context = useMemo(
     () => ({
       threadId,

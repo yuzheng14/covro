@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page, type WebSocketRoute, type TestInfo } from '@playwright/test';
-import { confirmCompatibility, controlRuntime } from './helpers';
+import { confirmCompatibility, controlRuntime, openNavigationDrawer } from './helpers';
 import type { ItemView, SubscribeMessage, ThreadView } from '../../src/shared/types';
 import { diffPreviewChanges } from '../fixtures/diff-preview';
 
@@ -148,12 +148,31 @@ test.beforeEach(async ({ request }) => {
   await controlRuntime(request, { reset: true });
 });
 
+async function mockImageHistory(page: Page) {
+  // Restoring a reading position can trigger an older-page prefetch. The
+  // synthetic threads don't exist in the gateway, where a 404 revokes access.
+  await page.route('**/api/threads/history-*/history?*', (route) => {
+    const url = new URL(route.request().url());
+    const id = url.pathname.split('/')[3]!;
+    const end = Number(url.searchParams.get('cursor'));
+    const start = Math.max(0, end - 12);
+    return route.fulfill({ json: historyPage(start, end, start ? String(start) : null, id) });
+  });
+  return mockHistory(page);
+}
+
+async function selectHistory(page: Page, id: string) {
+  await openNavigationDrawer(page);
+  await page.locator(`[data-thread-id="${id}"]`).click();
+  await expect(page.locator(`[data-turn-id="${id}-35"]`)).toBeVisible();
+}
+
 for (const width of [390, 1440])
   test(
     'shows full text and only requests the clicked image at ' + width + 'px',
     async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 844 });
-      const live = await mockHistory(page);
+      const live = await mockImageHistory(page);
       const view = historyPage(35, 36, '35');
       Object.assign(view.turns[0]!.items[0]!, {
         imageCount: 2,
@@ -191,8 +210,67 @@ for (const width of [390, 1440])
       await expect(images.locator('img')).toHaveJSProperty('naturalWidth', 1);
       expect(reads.map((url) => new URL(url).search)).toEqual(['?image=1', '?image=1']);
       await expect(images.getByRole('button', { name: '图片 1' })).toBeVisible();
+
+      await selectHistory(page, 'history-two');
+      await selectHistory(page, 'history-one');
+      await expect(images.locator('img')).toHaveJSProperty('naturalWidth', 1);
+      await expect(images.getByRole('button', { name: '图片 1' })).toBeVisible();
+      expect(reads).toHaveLength(2);
     },
   );
+
+test('on return external images display directly and only previously opened local images reappear', async ({
+  page,
+}) => {
+  const live = await mockImageHistory(page);
+  const pixel = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2NkYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const reads: string[] = [];
+  await page.route('https://images.example.test/**', (route) =>
+    route.fulfill({ contentType: 'image/png', body: pixel }),
+  );
+  await page.route('**/api/threads/*/images?*', (route) => {
+    reads.push(route.request().url());
+    return route.fulfill({ contentType: 'image/png', body: pixel });
+  });
+  const update = (id: string) => {
+    const view = historyPage(35, 36, '35', id);
+    view.turns[0]!.items[1]!.text = [
+      '![CDL](https://images.example.test/cdl)',
+      '[![BDL](https://images.example.test/bdl)](https://example.test/docs)',
+      '![本地图](./one.png)',
+      '[![第二张](./two.png)](https://example.test/docs)',
+      `![同源](${new URL(page.url()).origin}/chart.png)`,
+    ].join('\n\n');
+    live.update(view);
+  };
+  const chips = page.locator('.conversation-content .image-disclosure');
+  const checkExternal = async () => {
+    for (const name of ['CDL', 'BDL']) {
+      await expect(page.getByRole('img', { name, exact: true })).toHaveJSProperty(
+        'naturalWidth',
+        1,
+      );
+    }
+  };
+  update('history-one');
+  await checkExternal();
+  await expect(chips).toHaveText(['本地图', '第二张', '同源']);
+  expect(reads).toEqual([]);
+  await chips.first().click();
+  const opened = page.getByRole('img', { name: '本地图', exact: true });
+  await expect(opened).toHaveJSProperty('naturalWidth', 1);
+  await selectHistory(page, 'history-two');
+  update('history-two');
+  await expect(chips).toHaveText(['本地图', '第二张', '同源']);
+  await selectHistory(page, 'history-one');
+  await checkExternal();
+  await expect(chips).toHaveText(['第二张', '同源']);
+  await expect(opened).toHaveJSProperty('naturalWidth', 1);
+  expect(reads).toHaveLength(1);
+});
 
 test('prefetches one page at a time, preserves the visible turn and stops at the end', async ({
   page,

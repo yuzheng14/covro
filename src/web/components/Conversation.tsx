@@ -355,6 +355,7 @@ function Item({
               text={item.text ?? ''}
               streaming={streaming}
               assistantMessage={item.type === 'agentMessage'}
+              messageKey={JSON.stringify([turnId, item.id])}
             />
           )}
           {item.error && <p className="inline-error">{displayMessage(item.error)}</p>}
@@ -466,9 +467,9 @@ interface ConversationProps {
 
 export function Conversation(props: ConversationProps) {
   const positions = useRef(new Map<string, ReadingPosition>());
-  // A thread change releases image requests, sticky prompts and modal focus state.
+  // Reset modal focus and sticky prompts on switch, but retain opened images in this tab.
   return (
-    <ImagePreviewProvider key={props.thread?.id ?? 'empty'} threadId={props.thread?.id}>
+    <ImagePreviewProvider retainOnSwitch threadId={props.thread?.id}>
       <FailedMessages.Provider value={props.failedMessages}>
         <ConversationContent {...props} readingPositions={positions.current} />
       </FailedMessages.Provider>
