@@ -376,6 +376,7 @@ export class GatewayService {
         receipt: (dispatch) => transportReceipt(this.store, this.sessionMessages, dispatch),
         logger: this.logger.child({ component: 'teams_dispatch' }),
       },
+      this.instructions,
     );
     this.mcpReload = new McpReloadService(
       this.codex,

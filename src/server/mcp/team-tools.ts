@@ -24,6 +24,7 @@ import {
 import type { GatewayService } from '../service.js';
 import { requireManagedSession } from './session-context.js';
 import { inboxInput, listInbox } from './team-inbox.js';
+import { registerRosterTools, rosterTool, type RosterCall } from './roster-tools.js';
 import { toolResult } from './tools.js';
 
 // Keep native arguments intact for the stdio match. Parse the domain command only afterwards.
@@ -625,6 +626,10 @@ function list(snapshot: ManagedPage, input: z.infer<typeof listInput>, threadId:
 // Only fixed guidance is safe to return here. Gateway exceptions can contain private data.
 function rejectionMessage(code: string) {
   switch (code) {
+    case 'TEAM_AUTHORIZATION_REQUIRED':
+      return 'Ask the user to authorize this team name in this project session and retry from a user turn. Agent messages cannot authorize creation.';
+    case 'TEAM_NAME_CONFLICT':
+      return 'This project already has a team with that name. Check list_teams before proceeding.';
     case 'TEAMS_DISABLED':
       return 'Teams is disabled. Only the user can enable it in Settings.';
     case 'TEAM_DECISION_EXPIRED':
@@ -653,7 +658,7 @@ function rejectionMessage(code: string) {
 }
 
 export function registerTeamTools(server: McpServer, service: GatewayService, logger: Logger) {
-  async function invoke(call: TeamCall, meta: unknown, signal: AbortSignal) {
+  async function invoke(call: TeamCall | RosterCall, meta: unknown, signal: AbortSignal) {
     const started = performance.now();
     let log = logger.child({ kind: call.tool });
     try {
@@ -664,6 +669,12 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
       return await withLogContext({ threadId, turnId }, async () => {
         signal.throwIfAborted();
         caller.assertCurrent(threadId);
+        if ('roster' in call) {
+          const result = await rosterTool(service.teams, actor, call);
+          signal.throwIfAborted();
+          caller.assertCurrent(threadId);
+          return result;
+        }
         if (call.tool === 'list_team_tasks' || call.tool === 'list_team_inbox') {
           const snapshot = await service.teams.managedPage(actor, call);
           signal.throwIfAborted();
@@ -708,6 +719,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     }
   }
 
+  registerRosterTools(server, invoke);
   // Loaded Codex sessions can cache the catalog. Gate every call, including replays, in TeamService.
   const access =
     'Requires experimental Teams enabled and current membership in this managed session. ';

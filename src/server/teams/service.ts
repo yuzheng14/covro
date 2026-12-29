@@ -1,3 +1,6 @@
+import { readiness } from './readiness.js';
+import type { InstructionService } from '../instructions.js';
+import type { TeamAuthorization, TeamSetup } from '../../shared/team-setup.js';
 import type { ManagedQuery } from './store-managed.js';
 import type { BrowserQuery } from './store-pages.js';
 import type { ApprovalReference } from '../../shared/types.js';
@@ -42,6 +45,7 @@ async function each<T>(items: Iterable<T>, work: (item: T) => Promise<void>) {
 }
 
 export class TeamService {
+  private readonly authorizations = new Map<string, TeamAuthorization>();
   private stopped = false;
   private generation = 0;
   private readonly sending = new Set<string>();
@@ -52,6 +56,7 @@ export class TeamService {
     private readonly issued: (caller: Extract<Caller, { kind: 'agent' }>) => boolean,
     private readonly assertWritable: () => void,
     private readonly transport: TeamTransport,
+    private readonly instructions: Pick<InstructionService, 'effective'>,
   ) {}
 
   close() {
@@ -115,6 +120,62 @@ export class TeamService {
     });
     check();
     return directory;
+  }
+
+  private authorization(threadId: string) {
+    const current = this.authorizations.get(threadId);
+    if (current && current.expiresAt > Date.now()) return current;
+    this.authorizations.delete(threadId);
+    return null;
+  }
+
+  async authorizeCreation(
+    caller: Extract<Caller, { kind: 'user' }>,
+    input: { threadId: string; projectId: string; name: string | null },
+  ) {
+    const { actor, check } = this.request(caller, true);
+    if (actor.kind !== 'user') forbidden();
+    if (!this.status().enabled) throw new AppError('TEAMS_DISABLED', 'Teams is disabled.', 403);
+    const { threadId, projectId, name } = input;
+    if (name !== null) {
+      const session = await this.sessions.resolve(threadId);
+      check();
+      if (!session?.current() || session.member.projectId !== projectId) forbidden();
+      for (const id of this.authorizations.keys()) this.authorization(id);
+      this.authorizations.set(threadId, { name, projectId, expiresAt: Date.now() + 600000 });
+    } else this.authorizations.delete(threadId);
+    this.transport.logger.info('teams.authorization_changed', {
+      threadId,
+      state: name === null ? 'revoked' : 'granted',
+    });
+    return { authorization: this.authorization(threadId) };
+  }
+
+  async setup(caller: Extract<Caller, { kind: 'user' }>, threadId: string): Promise<TeamSetup> {
+    const { actor, check } = this.request(caller);
+    if (actor.kind !== 'user') forbidden();
+    const snapshot = this.store.setup(threadId);
+    const { enabled, teams } = await this.resolvePage(snapshot, actor, check, threadId);
+    check();
+    this.attachReadiness(teams);
+    return { enabled, teams, authorization: enabled ? this.authorization(threadId) : null };
+  }
+
+  private attachReadiness(teams: TeamsSnapshot['teams']) {
+    for (const team of teams)
+      for (const member of team.members)
+        member.readiness = readiness(this.instructions, team, member);
+  }
+
+  async memberships(caller: Extract<Caller, { kind: 'agent' }>, teamId?: string) {
+    const { actor, check } = this.request(caller);
+    const snapshot = this.store.memberships(caller.threadId, teamId);
+    if (teamId && !snapshot.teams.length) forbidden();
+    const { teams } = await this.resolvePage(snapshot, actor, check);
+    check();
+    if (this.store.version() !== snapshot.version) changed();
+    if (teamId && teams[0]?.leaderThreadId === caller.threadId) this.attachReadiness(teams);
+    return teams;
   }
 
   async read(caller: Caller, leaderThreadId?: string): Promise<TeamsSnapshot> {
@@ -432,10 +493,40 @@ export class TeamService {
     if (command.type === 'setEnabled') {
       if (actor.kind !== 'user') forbidden();
       const receipt = this.store.execute(actor, command);
-      if (!receipt.replayed && before.enabled !== command.enabled) this.generation++;
+      if (!receipt.replayed && before.enabled !== command.enabled) {
+        this.generation++;
+        this.authorizations.clear();
+      }
       return receipt;
     }
     if (!before.enabled) throw new AppError('TEAMS_DISABLED', 'Teams is disabled.', 403);
+
+    if (command.type === 'changeMember') {
+      if (actor.kind !== 'agent') forbidden();
+      const team = this.store.memberships(actor.threadId, command.teamId).teams[0];
+      if (team?.leaderThreadId !== actor.threadId) forbidden();
+      const ids = new Set([actor.threadId]);
+      if (command.action !== 'remove') ids.add(command.threadId);
+      const directory = await this.directory(ids, check);
+      check();
+      const members = [...directory.values()].map((session) => {
+        if (!session.current()) forbidden();
+        return session.member;
+      });
+      return this.store.execute(actor, command, members);
+    }
+    if (command.type === 'createManagedTeam') {
+      if (actor.kind !== 'agent' || caller.kind !== 'agent') forbidden();
+      const session = await this.sessions.resolve(actor.threadId);
+      check();
+      if (!session?.current() || session.member.projectId !== command.projectId) forbidden();
+      const receipt = this.store.execute(actor, command, [session.member], {
+        turnId: caller.turnId,
+        authorization: this.authorization(actor.threadId),
+      });
+      if (!receipt.replayed) this.authorizations.delete(actor.threadId);
+      return receipt;
+    }
 
     if (command.type === 'dispatchTask') return this.dispatch(caller, actor, command, check);
 

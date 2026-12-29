@@ -822,3 +822,32 @@ it('serves bounded, on-demand coordination diagnostics to a current browser iden
   });
   expect((await read()).status).toBe(403);
 });
+
+it('limits setup authorization to browser requests and the current project', async () => {
+  const { app, post, service, records } = setup();
+  const threadId = 'thread-1';
+  const grant = { threadId, projectId: 'project', name: roster.name };
+  const authorize = (body: unknown) =>
+    app.request(url + '/authorization', {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const read = async () => (await app.request(url + '/setup?threadId=' + threadId)).json();
+  expect((await authorize(grant)).status).toBe(403);
+  await post(enable);
+  await service.createThread('project', { clientOperationId: operationId() });
+  expect((await authorize({ ...grant, expiresAt: 1 })).status).toBe(400);
+  expect((await authorize({ ...grant, projectId: 'another' })).status).toBe(403);
+  expect((await authorize(grant)).status).toBe(200);
+  expect(await read()).toMatchObject({
+    enabled: true,
+    authorization: { name: roster.name },
+    teams: [],
+  });
+  await post({ ...roster, memberThreadIds: [] });
+  expect(await read()).toMatchObject({ teams: [{ name: roster.name, leaderThreadId: threadId }] });
+  await post({ ...enable, enabled: false, expectedVersion: 2, requestKey: operationId() });
+  expect(await read()).toEqual({ enabled: false, authorization: null, teams: [] });
+  expect(JSON.stringify(records)).not.toContain('PRIVATE_');
+});

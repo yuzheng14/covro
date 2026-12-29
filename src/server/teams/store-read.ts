@@ -128,10 +128,29 @@ export function rosterRows(tx: AppTransaction, visible?: SQL, agent?: string, br
   return byId;
 }
 
+/** Roster access is explicit. Task reads still hide other members from assignees. */
+export function memberships(tx: AppTransaction, agent: string, teamId?: string): TeamsSnapshot {
+  const current = state(tx);
+  if (!current.enabled) disabled();
+  const visible = and(
+    teamId ? eq(teams.id, teamId) : undefined,
+    inArray(
+      teams.id,
+      tx
+        .select({ id: teamMembers.teamId })
+        .from(teamMembers)
+        .where(eq(teamMembers.threadId, agent)),
+    ),
+  );
+  const list = [...rosterRows(tx, visible, teamId ? undefined : agent).values()];
+  return { ...current, teams: list, unreadCount: 0, waitingCount: 0 };
+}
+
 export function snapshot(
   tx: AppTransaction,
   actor: TeamActor,
   leaderThreadId?: string,
+  setup = false,
 ): TeamsSnapshot {
   const current = state(tx);
   const view: TeamsSnapshot = { ...current, teams: [], unreadCount: 0, waitingCount: 0 };
@@ -153,11 +172,11 @@ export function snapshot(
             .from(teamMembers)
             .where(eq(teamMembers.threadId, agent)),
         );
-  const byId = rosterRows(tx, visible, agent, !!leaderThreadId);
+  const byId = rosterRows(tx, visible, agent, !!leaderThreadId && !setup);
   view.teams = [...byId.values()];
   if (!agent && !leaderThreadId) loadReviewPolicies(tx, view.teams);
   if (!byId.size) return view;
-  if (leaderThreadId && agent === undefined) {
+  if (leaderThreadId && agent === undefined && !setup) {
     legacyBrief(tx, byId, view);
     return view;
   }
@@ -207,20 +226,21 @@ export function snapshot(
     if (isUserWaiting(task.waiting)) view.waitingCount++;
   }
 
-  for (const { taskId, version, body } of tx
-    .select({
-      taskId: teamDecisions.taskId,
-      version: teamDecisions.version,
-      body: teamDecisions.body,
-    })
-    .from(teamDecisions)
-    .innerJoin(teamTasks, eq(teamTasks.id, teamDecisions.taskId))
-    .innerJoin(teams, eq(teams.id, teamTasks.teamId))
-    .where(scope)
-    .orderBy(teamDecisions.version)
-    .all()) {
-    (tasks.get(taskId)!.decisions ??= []).push({ ...body, version });
-  }
+  if (!setup)
+    for (const { taskId, version, body } of tx
+      .select({
+        taskId: teamDecisions.taskId,
+        version: teamDecisions.version,
+        body: teamDecisions.body,
+      })
+      .from(teamDecisions)
+      .innerJoin(teamTasks, eq(teamTasks.id, teamDecisions.taskId))
+      .innerJoin(teams, eq(teams.id, teamTasks.teamId))
+      .where(scope)
+      .orderBy(teamDecisions.version)
+      .all()) {
+      (tasks.get(taskId)!.decisions ??= []).push({ ...body, version });
+    }
 
   if (!leaderThreadId) {
     const batch = agent && activeReview(tx, agent);
@@ -276,10 +296,21 @@ export function snapshot(
     .innerJoin(teamTasks, eq(teamTasks.id, teamResults.taskId))
     .innerJoin(teams, eq(teams.id, teamTasks.teamId))
     .innerJoin(teamResultRevisions, eq(teamResultRevisions.resultId, teamResults.id))
-    .where(scope)
+    .where(
+      and(
+        scope,
+        setup
+          ? and(
+              eq(teamResultRevisions.version, teamResults.version),
+              eq(teamResultRevisions.audience, 'user'),
+            )
+          : undefined,
+      ),
+    )
     .orderBy(desc(sql`${teamResults}.rowid`), desc(teamResultRevisions.version))
     .all()) {
     const body = { ...revision.body, ...(revision.audience && { audience: revision.audience }) };
+    if (setup) delete body.filePath;
     const previous = results.get(card.id);
     if (previous) {
       previous.history.push({ ...body, version: revision.version });
@@ -289,6 +320,7 @@ export function snapshot(
       byId.get(teamId)!.results.push(result);
     }
   }
+  if (setup) return view;
   view.unreadCount = tx.get<{ n: number }>(
     currentUnread(agent ? sql`t.id IN ${keys(tasks.keys())}` : undefined),
   )!.n;

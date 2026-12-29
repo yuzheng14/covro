@@ -180,11 +180,17 @@ export function reviewMutation(
       .run();
     return;
   }
-  if (command.type === 'updateTeam') {
+  if (command.type === 'updateTeam' || command.type === 'changeMember') {
     expireMatching(
       tx,
       sql`json_extract(${backgroundTasks.snapshot}, '$.teamId') = ${command.teamId}`,
-      command.autoReview === false ? 'disabled' : command.reviewPolicy?.paused ? 'paused' : 'stale',
+      command.type === 'changeMember'
+        ? 'stale'
+        : command.autoReview === false
+          ? 'disabled'
+          : command.reviewPolicy?.paused
+            ? 'paused'
+            : 'stale',
     );
     return;
   }
