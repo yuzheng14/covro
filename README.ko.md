@@ -15,6 +15,10 @@
 <h1 align="center">컴퓨터에서 하던 Codex 작업을 휴대폰에서 이어 가세요.</h1>
 
 <p align="center">
+  <a href="https://github.com/the-shop/mitnc/blob/v1.0/LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt="License: MITNC-1.0" /></a>
+</p>
+
+<p align="center">
   <strong>Covro는 내 컴퓨터에서 직접 호스팅하는 Codex CLI용 웹 UI입니다.</strong><br />
   외출 전에 테스트를 시작하세요. 이동 중에도 휴대폰으로 결과를 확인하고 명령 실행을 허용하거나 수정을 요청할 수 있습니다.
 </p>

@@ -4,11 +4,15 @@ import { npmPackageName } from '../src/shared/package.js';
 import { verifyCompatibility } from './sync-compatibility.js';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 verifyCompatibility();
 verifyDatabaseContract();
+// Release builds stamp the manifest before verifying the package.
+const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as { license?: string };
+assert.equal(manifest.license, 'SEE LICENSE IN LICENSE');
+assert.match(readFileSync('LICENSE', 'utf8'), /^SPDX-License-Identifier: LicenseRef-MITNC-1\.0$/m);
 const packed = JSON.parse(
   execFileSync('npm', ['pack', '--dry-run', '--json'], { encoding: 'utf8' }),
 ) as { name: string; files: { path: string }[] }[];
@@ -18,6 +22,7 @@ const files = artifact.files.map((entry) => entry.path);
 for (const required of [
   'LICENSE',
   'NOTICE',
+  'README.md',
   'bin/covro.mjs',
   'bin/process-darwin.js',
   'bin/process-windows.ps1',
