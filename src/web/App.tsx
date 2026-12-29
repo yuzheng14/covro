@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { InstructionEditor } from './instructions/InstructionEditor';
-import { ArrowLeft, ChevronRight, FileText, Menu, Pencil, WifiOff } from 'lucide-react';
+import { ArrowLeft, ChevronRight, FileText, ListChecks, Menu, Pencil, WifiOff } from 'lucide-react';
 import type { Settings, ThreadSummary, ReviewTarget, PendingUserMessage } from '../shared/types';
 import { useCommandPrompt } from './hooks/useCommandPrompt';
 import { ReviewTargetDialog } from './components/ReviewTargetDialog';
@@ -25,6 +25,7 @@ import type { TeamSource } from '../shared/teams';
 import { TeamSourceJump } from './teams/TeamSourceJump';
 import { useLeaderApprovals } from './teams/LeaderApprovals';
 import { LeaderInbox, LeaderEntry } from './teams/LeaderInbox';
+import { TeamSetupDialog } from './teams/TeamSetupDialog';
 import { TeamsEntry } from './teams/TeamsEntry';
 import { TeamsDialog } from './teams/TeamsDialog';
 import { useTeams } from './teams/useTeams';
@@ -176,8 +177,11 @@ export function App() {
   const shellTrigger = useRef<HTMLButtonElement>(null);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [skillsRequest, setSkillsRequest] = useState(0);
-  const [instructionThread, setInstructionThread] = useState<string>();
-  useEffect(() => setInstructionThread(undefined), [workspace.selectedId]);
+  const [threadPanel, setThreadPanel] = useState<{
+    threadId: string;
+    kind: 'instructions' | 'setup';
+  }>();
+  useEffect(() => setThreadPanel(undefined), [workspace.selectedId]);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>();
   const settingsOpen = Boolean(settingsPage);
   const notificationSettingsOpen = settingsPage?.category === 'general';
@@ -1181,11 +1185,23 @@ export function App() {
                       size="sm"
                       data-compact-action=""
                       aria-haspopup="dialog"
-                      onClick={() => setInstructionThread(thread.id)}
+                      onClick={() => setThreadPanel({ threadId: thread.id, kind: 'instructions' })}
                     >
                       <FileText size={16} aria-hidden />
                       {t('instructions:session')}
                     </Button>
+                    {teams.status?.enabled && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        data-compact-action=""
+                        aria-haspopup="dialog"
+                        onClick={() => setThreadPanel({ threadId: thread.id, kind: 'setup' })}
+                      >
+                        <ListChecks size={16} aria-hidden />
+                        {t('teamRoles:setup')}
+                      </Button>
+                    )}
                     {thread.historyVisible && (
                       <SessionNotifications
                         key={thread.id}
@@ -2062,16 +2078,37 @@ export function App() {
           }}
         />
       )}
-      {thread && instructionThread === thread.id && !historyForbidden && (
-        <InstructionEditor
-          key={thread.id}
-          scope="session"
-          threadId={thread.id}
-          name={thread.title || t('sidebar:untitled_session')}
-          offline={offline}
-          onClose={() => setInstructionThread(undefined)}
-        />
-      )}
+      {thread &&
+        threadPanel?.threadId === thread.id &&
+        threadPanel.kind === 'setup' &&
+        !historyForbidden &&
+        teams.status?.enabled && (
+          <TeamSetupDialog
+            key={thread.id}
+            threadId={thread.id}
+            projectId={thread.projectId}
+            projectName={project?.id === thread.projectId ? project.name : undefined}
+            onClose={() => setThreadPanel(undefined)}
+            onOpen={(teamId) => {
+              setThreadPanel(undefined);
+              teams.client.visit(true);
+              teams.client.choose(teamId);
+            }}
+          />
+        )}
+      {thread &&
+        threadPanel?.threadId === thread.id &&
+        threadPanel.kind === 'instructions' &&
+        !historyForbidden && (
+          <InstructionEditor
+            key={thread.id}
+            scope="session"
+            threadId={thread.id}
+            name={thread.title || t('sidebar:untitled_session')}
+            offline={offline}
+            onClose={() => setThreadPanel(undefined)}
+          />
+        )}
       <SettingsDialog
         teams={teams}
         threadId={workspace.selectedId}

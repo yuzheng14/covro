@@ -5,6 +5,7 @@ import { unmetPrerequisites } from '../../shared/team-plan';
 import { Button } from '../components/ui/button';
 import { Switch } from '../components/ui/switch';
 import { t } from '../i18n';
+import { HttpError } from '../lib/api';
 import { BoardDialog } from './BoardDialog';
 import { label, memberName, type TeamBoardProps } from './board';
 import './task-dispatch.css';
@@ -14,8 +15,9 @@ export type Handoff = {
   version: number;
   owner: string;
   previous?: string;
+  instructionRevision?: string;
 };
-type Attempt = Handoff & { sending: boolean; receipt?: TeamDispatch };
+type Attempt = Handoff & { sending: boolean; receipt?: TeamDispatch; notReady?: boolean };
 
 export function DispatchChoice({
   name,
@@ -53,17 +55,19 @@ export function useTaskDispatch(team: Team, onCommand: TeamBoardProps['onCommand
     const { taskId, version } = handoff;
     if (active.current.has(taskId)) return;
     active.current.add(taskId);
-    function remember(sending: boolean, receipt?: TeamDispatch) {
-      setAttempts((old) => new Map(old).set(taskId, { ...handoff, sending, receipt }));
+    function remember(sending: boolean, receipt?: TeamDispatch, notReady = false) {
+      setAttempts((old) => new Map(old).set(taskId, { ...handoff, sending, receipt, notReady }));
     }
     remember(true);
     let receipt: TeamDispatch | undefined;
+    let notReady = false;
     try {
       const result = await onCommand({
         type: 'dispatchTask',
         teamId: team.id,
         taskId,
         expectedVersion: version,
+        ...(handoff.instructionRevision && { instructionRevision: handoff.instructionRevision }),
         requestKey: crypto.randomUUID(),
       });
       if (
@@ -72,11 +76,13 @@ export function useTaskDispatch(team: Team, onCommand: TeamBoardProps['onCommand
         result.dispatch?.assigneeThreadId === handoff.owner
       )
         receipt = result.dispatch;
-    } catch {
-      // The request may have reached the assignee. Reconcile through TeamsClient.refresh.
+    } catch (problem) {
+      // A rejected revision is safe to replace once a fresh roster arrives.
+      // A missing receipt alone never authorizes another send.
+      notReady = problem instanceof HttpError && problem.problem.code === 'TEAM_MEMBER_NOT_READY';
     } finally {
       active.current.delete(taskId);
-      remember(false, receipt);
+      remember(false, receipt, notReady);
     }
   }
   return { attempts, send };
@@ -88,7 +94,10 @@ export function TaskDispatch({
   attempt,
   send,
   onRefresh,
-}: Pick<TeamBoardProps, 'team' | 'onRefresh'> & {
+  retryOnly = false,
+}: Pick<TeamBoardProps, 'team'> & {
+  onRefresh?: () => Promise<unknown>;
+  retryOnly?: boolean;
   task: TeamTask;
   attempt?: Attempt;
   send: (intent: Handoff) => Promise<void>;
@@ -98,17 +107,26 @@ export function TaskDispatch({
   const [checked, setChecked] = useState<string>();
   const owner = task.assigneeThreadId;
   const delivery = task.dispatch?.assigneeThreadId === owner ? task.dispatch : undefined;
+  const member = team.members.find((m) => m.threadId === owner);
+  const requiresReadiness = retryOnly && team.memberRoles?.some((role) => role.threadId === owner);
+  const instructionRevision = requiresReadiness ? member?.readiness?.revision : undefined;
   const local =
     attempt &&
     attempt.owner === owner &&
     attempt.version === task.version &&
+    (!attempt.notReady || attempt.instructionRevision === instructionRevision) &&
     attempt.previous === delivery?.operationId
       ? attempt
       : undefined;
   const retry = delivery?.status === 'failed' && !delivery.accepted;
   const pending =
     !!local || (delivery && ['queued', 'pending', 'unknown'].includes(delivery.status));
-  const eligible = task.status === 'assigned' && owner && (!delivery || retry) && !pending;
+  const eligible =
+    task.status === 'assigned' &&
+    owner &&
+    ((!delivery && !retryOnly) || retry) &&
+    (!requiresReadiness || (member?.readiness?.state === 'ready' && !!instructionRevision)) &&
+    !pending;
   const reason = eligible && dispatchBlocker(team, task);
   const canSend = eligible && !reason;
   const stale =
@@ -116,6 +134,7 @@ export function TaskDispatch({
     (!canSend ||
       confirm.version !== task.version ||
       confirm.owner !== owner ||
+      confirm.instructionRevision !== instructionRevision ||
       confirm.previous !== delivery?.operationId);
   const canCheck = onRefresh && pending && !local?.sending;
   async function check() {
@@ -131,7 +150,8 @@ export function TaskDispatch({
   const current = local ? local.receipt : delivery;
   const status = current
     ? label(current.status === 'failed' ? 'deliveryFailed' : current.status)
-    : local && label(local.sending ? 'sending' : 'uncertain');
+    : local && label(local.sending ? 'sending' : local.notReady ? 'dispatchStale' : 'uncertain');
+  const Action = retryOnly ? Button : 'button';
   return (
     <>
       {status && (
@@ -142,26 +162,33 @@ export function TaskDispatch({
       )}
       {reason && <span className="tb-unmet">{reason}</span>}
       {canSend && (
-        <button
+        <Action
           type="button"
-          className="tb-send"
+          {...(retryOnly && { variant: 'secondary' as const })}
+          className={retryOnly ? 'ui-button tb-send' : 'tb-send'}
           onClick={() =>
             setConfirm({
               taskId: task.id,
               owner,
               version: task.version,
               previous: delivery?.operationId,
+              instructionRevision,
             })
           }
         >
           <Send size={14} aria-hidden /> {label(retry ? 'retryDispatch' : 'send')}
-        </button>
+        </Action>
       )}
       {canCheck && (
-        <button type="button" disabled={checking} onClick={() => void check()}>
+        <Action
+          {...(retryOnly && { variant: 'ghost' as const, className: 'ui-button' })}
+          type="button"
+          disabled={checking}
+          onClick={() => void check()}
+        >
           <RefreshCw size={14} aria-hidden />{' '}
           {label(checked === task.id + ':' + task.version ? 'checkAgain' : 'checkDispatch')}
-        </button>
+        </Action>
       )}
       {confirm && (
         <BoardDialog
