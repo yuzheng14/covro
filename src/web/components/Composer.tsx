@@ -825,6 +825,7 @@ export function Composer(props: Props) {
                   {image.dataUrl ? (
                     <AttachmentImage
                       dataUrl={image.dataUrl}
+                      name={image.name}
                       label={t('composer:image_to_send', { v0: index + 1 })}
                     />
                   ) : image.failed ? (

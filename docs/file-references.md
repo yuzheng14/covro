@@ -12,7 +12,7 @@ Selected files retain `@` and a blue highlight in the existing editor. `$` skill
 
 Hover over a local file or folder link or focus it with Tab. Click the copy icon to the left of the path. A checkmark confirms the copy. On touchscreens, tap the folder beside a preview link. For a folder, ZIP or other item without a viewer, tap the name itself. Copying a local folder path like `/Users/demo/Movies/Exports/` keeps the trailing slash. If clipboard access fails, select and copy the path manually. On a Mac running Covro, paste it into Finder’s **Go to Folder** (⌘⇧G).
 
-悬停在本地文件或目录链接上，或用 Tab 聚焦链接。点击路径左侧的复制图标，复制成功后图标会变成对号。触屏上点预览链接旁的文件夹图标。目录、ZIP 等无法预览的项目可以直接点名称。复制 `/Users/demo/Movies/发布材料/` 这样的本地目录路径时，会保留末尾的斜杠。剪贴板不可用时可手动选中复制。在运行 Covro 的 Mac 上，可按 ⌘⇧G 将路径粘贴到 Finder 的「前往文件夹」。
+悬停在本地文件或目录链接上，或用 Tab 聚焦链接。点击路径左侧的复制图标，复制成功后图标会变成对号。触屏上点预览链接旁的文件夹图标。对于支持预览的本地文件，也可以点击复制旁的下载按钮直接保存。悬停不会读取文件。目录、ZIP 等无法预览的项目可以直接点名称。复制 `/Users/demo/Movies/发布材料/` 这样的本地目录路径时，会保留末尾的斜杠。剪贴板不可用时可手动选中复制。在运行 Covro 的 Mac 上，可按 ⌘⇧G 将路径粘贴到 Finder 的「前往文件夹」。
 
 The path belongs to the Covro host. Covro uses the path as written in the message or attachment, without looking up the file or following symlinks. It resolves relative links against the session working directory or the containing Markdown file. When the base is unknown, it labels and preserves the original path. Browser uploads without a filesystem path have no path action. Preview permissions stay the same.
 

@@ -6,8 +6,10 @@ import { audioContentType, mediaErrorHeader, mediaProbeReason } from '../../shar
 import { t } from '../i18n';
 import type { resources } from '../i18n/resources';
 import { localPreviewUrl } from '../lib/local-files';
+import { mediaView } from '../lib/preview-download';
 import { FilePathFooter } from './FilePath';
 import { FilePreviewPanel } from './FilePreviewPanel';
+import { PreviewDownload } from './PreviewDownload';
 import { Button } from './ui/button';
 
 export type MediaSource = { kind: 'audio' | 'video'; url: string; name: string };
@@ -70,10 +72,20 @@ export function MediaPreview({
   onClose: () => void;
 }) {
   const kind = audioContentType(path) ? 'audio' : 'video';
-  const url = localPreviewUrl(threadId, path, previewEpoch);
+  const [view, setView] = useState(mediaView);
+  const url = localPreviewUrl(threadId, path, previewEpoch) + '&view=' + view;
   const name = path.split(/[\\/]/).at(-1) ?? path;
 
-  return <AttachmentPreview kind={kind} url={url} name={name} path={path} onClose={onClose} />;
+  return (
+    <AttachmentPreview
+      kind={kind}
+      url={url}
+      name={name}
+      path={path}
+      onRetry={() => setView(mediaView())}
+      onClose={onClose}
+    />
+  );
 }
 
 export function AttachmentPreview({
@@ -81,8 +93,9 @@ export function AttachmentPreview({
   url,
   name,
   path,
+  onRetry,
   onClose,
-}: MediaSource & { path?: string; onClose: () => void }) {
+}: MediaSource & { path?: string; onRetry?: () => void; onClose: () => void }) {
   const [error, setError] = useState<MediaFailure>();
   const Icon = kind === 'audio' ? Music : Film;
 
@@ -131,6 +144,8 @@ export function AttachmentPreview({
     setDuration(`${prefix}:${String(seconds % 60).padStart(2, '0')}`);
   }
 
+  const download =
+    !error || error.endsWith('_unsupported') ? { kind: 'media' as const, url, name } : null;
   return (
     <FilePreviewPanel
       label={t(`preview:${kind}_preview`)}
@@ -139,13 +154,20 @@ export function AttachmentPreview({
       subtitle={duration && !error ? `${source} · ${duration}` : source}
       icon={<Icon size={19} className="file-preview-icon" aria-hidden="true" />}
       onClose={onClose}
+      actions={download && <PreviewDownload key={url} source={download} />}
     >
       <div className="file-preview-scroll media-preview-player">
         {error ? (
           <div className="file-preview-error" role="alert">
             <h3>{t('preview:cannot_preview_this_file')}</h3>
             <p>{t(`preview:${error}`)}</p>
-            <Button variant="secondary" onClick={() => setError(undefined)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onRetry?.();
+                setError(undefined);
+              }}
+            >
               {t('common:reload')}
             </Button>
           </div>
@@ -171,7 +193,7 @@ export function AttachmentPreview({
           />
         )}
       </div>
-      {path && <FilePathFooter path={path} />}
+      {path && <FilePathFooter path={path} download={download} />}
     </FilePreviewPanel>
   );
 }

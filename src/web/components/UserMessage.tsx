@@ -6,7 +6,7 @@ import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import type { ItemView, PendingUserMessage } from '../../shared/types';
 import { isImagePath } from '../lib/local-images';
-import { AttachmentImage, useImagePreview } from './ImagePreview';
+import { AttachmentHistory, AttachmentImage, useImagePreview } from './ImagePreview';
 import { LocalFileLink, MarkdownContent } from './MarkdownContent';
 import { AnswerActions } from './AnswerActions';
 import { FailedMessageActions } from './FailedMessageActions';
@@ -202,9 +202,10 @@ function MessageBody({
   pending: boolean;
   turnId: string;
 }) {
+  const imageCount = item.images?.length || item.deferredImages || 0;
   const unavailableImages =
     (item.imageCount ?? 0) -
-    (item.images?.length ?? item.deferredImages ?? 0) -
+    imageCount -
     (item.localAttachmentPaths?.filter(isImagePath).length ?? 0);
   return (
     <>
@@ -230,28 +231,24 @@ function MessageBody({
           {isImagePath(path) ? <LocalFileLink path={path} /> : <LocalAttachment path={path} />}
         </div>
       ))}
-      {!!item.deferredImages && !item.images?.length && (
+      {!!imageCount && (
         <div className="message-images">
-          {Array.from({ length: item.deferredImages }, (_, index) => (
-            <DeferredImage
+          {Array.from({ length: imageCount }, (_, index) => (
+            <AttachmentHistory
               key={turnId + ':' + item.id + ':' + index}
-              turnId={turnId}
-              itemId={item.id}
-              index={index}
-            />
-          ))}
-        </div>
-      )}
-      {item.images && (
-        <div className="message-images">
-          {item.images.map((image, index) => (
-            <AttachmentImage
-              key={index}
-              dataUrl={image}
-              label={t(pending ? 'common:image_number' : 'conversation:sent_image', {
-                v0: index + 1,
-              })}
-            />
+              value={pending ? undefined : { turnId, itemId: item.id, index }}
+            >
+              {item.images?.[index] ? (
+                <AttachmentImage
+                  dataUrl={item.images[index]}
+                  label={t(pending ? 'common:image_number' : 'conversation:sent_image', {
+                    v0: index + 1,
+                  })}
+                />
+              ) : (
+                <DeferredImage turnId={turnId} itemId={item.id} index={index} />
+              )}
+            </AttachmentHistory>
           ))}
         </div>
       )}

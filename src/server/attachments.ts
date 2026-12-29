@@ -354,7 +354,12 @@ export class AttachmentStore {
       )
         throw unavailable();
       this.authorize({ threadId });
-      return { file, size: info.size, contentType: entry.attachment.contentType };
+      return {
+        file,
+        size: info.size,
+        contentType: entry.attachment.contentType,
+        name: entry.attachment.name,
+      };
     } catch (error) {
       await file.close();
       throw error;

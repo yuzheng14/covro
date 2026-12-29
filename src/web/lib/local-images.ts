@@ -23,7 +23,7 @@ export async function fetchLocalImage(
   threadId: string,
   path: string,
   signal: AbortSignal,
-): Promise<Blob> {
+): Promise<Blob & { etag?: string }> {
   const response = await fetch(localImageUrl(threadId, path), {
     credentials: 'same-origin',
     headers: { Accept: 'image/png, image/jpeg, image/gif, image/webp, application/json' },
@@ -59,5 +59,5 @@ export async function fetchLocalImage(
         ? message('preview:your_login_may_have_expired_log_in_again')
         : message('preview:the_server_did_not_return_a_supported_image'),
     );
-  return response.blob();
+  return Object.assign(await response.blob(), { etag: response.headers.get('etag') ?? undefined });
 }

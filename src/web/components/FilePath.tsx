@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -12,7 +13,9 @@ import { useCopyText } from '../hooks/useCopyText';
 import { t } from '../i18n';
 import { audioContentType } from '../../shared/file-preview';
 import { displayFilePath, localPreviewUrl } from '../lib/local-files';
+import { pathDownload, type DownloadSource } from '../lib/preview-download';
 import { useFilePreview } from './FilePreviewProvider';
+import { PreviewDownload } from './PreviewDownload';
 import { Button } from './ui/button';
 
 /** Keep the primary preview action intact. Path-only files use their name as the trigger. */
@@ -20,12 +23,14 @@ export function FilePath({
   path,
   label,
   children,
+  download,
 }: {
   path: string;
   label?: ReactNode;
   children?: ReactNode;
+  download?: DownloadSource | null;
 }) {
-  const { cwd } = useFilePreview();
+  const { cwd, threadId } = useFilePreview();
   const id = useId();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -115,7 +120,14 @@ export function FilePath({
         )}
       </button>
       {open && (
-        <PathPopover key={text} id={id} text={text} unresolved={unresolved} onClose={close} />
+        <PathPopover
+          key={JSON.stringify([threadId, path, text])}
+          id={id}
+          text={text}
+          download={download === undefined ? pathDownload(threadId, path) : download}
+          unresolved={unresolved}
+          onClose={close}
+        />
       )}
     </span>
   );
@@ -142,11 +154,21 @@ export function LocalAttachment({ path, label }: { path: string; label?: string 
   );
 }
 
-export function FilePathFooter({ path }: { path: string }) {
+export function FilePathFooter({
+  path,
+  download,
+}: {
+  path: string;
+  download: DownloadSource | null;
+}) {
   const { cwd } = useFilePreview();
   return (
     <footer className="file-preview-path">
-      <FilePath path={path} label={<bdi dir="ltr">{displayFilePath(path, cwd).text}</bdi>} />
+      <FilePath
+        path={path}
+        download={download}
+        label={<bdi dir="ltr">{displayFilePath(path, cwd).text}</bdi>}
+      />
     </footer>
   );
 }
@@ -154,11 +176,13 @@ export function FilePathFooter({ path }: { path: string }) {
 function PathPopover({
   id,
   text,
+  download,
   unresolved,
   onClose,
 }: {
   id: string;
   text: string;
+  download?: DownloadSource | null;
   unresolved: boolean;
   onClose: () => void;
 }) {
@@ -241,6 +265,7 @@ function PathPopover({
       id={id}
       ref={panel}
       className="file-path-popover"
+      data-download={download ? '' : undefined}
       popover={native ? 'auto' : undefined}
       role="group"
       aria-label={t('preview:file_path')}
@@ -248,21 +273,35 @@ function PathPopover({
         if (event.newState === 'closed') onClose();
       }}
     >
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={t('preview:copy_path')}
-        aria-describedby={id + '-value'}
-        onClick={() => void copy(text)}
-      >
-        {feedback === 'copied' ? (
-          <Check size={16} aria-hidden="true" color="var(--accent)" />
-        ) : (
-          <Copy size={16} aria-hidden="true" />
+      <span className="file-path-actions">
+        <Button
+          size="icon"
+          variant="ghost"
+          title={t('preview:copy_path')}
+          aria-label={t('preview:copy_path')}
+          aria-describedby={id + '-value'}
+          onClick={() => void copy(text)}
+        >
+          {feedback === 'copied' ? (
+            <Check size={16} aria-hidden="true" color="var(--accent)" />
+          ) : (
+            <Copy size={16} aria-hidden="true" />
+          )}
+          <span className="file-path-action-label">{t('preview:copy_path')}</span>
+        </Button>
+        {download && (
+          <PreviewDownload source={download} describedBy={id + '-value'}>
+            <span className="file-path-action-label">{t('preview:download')}</span>
+          </PreviewDownload>
         )}
-      </Button>
+      </span>
       <span id={id + '-value'} ref={value} className="file-path-value" dir="ltr" tabIndex={-1}>
-        {text}
+        {text.split(/([\\/])/).map((part, index) => (
+          <Fragment key={index}>
+            {part}
+            {index % 2 === 1 && <wbr />}
+          </Fragment>
+        ))}
       </span>
       <span role="status" className="file-path-note">
         {feedback === 'copied' && <span className="sr-only">{t('common:copied')}</span>}
