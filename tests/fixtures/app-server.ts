@@ -579,22 +579,32 @@ function asyncQuestions(
   running: boolean,
   multiple: boolean,
   markdown = false,
+  phase = false,
 ): void {
-  const groups = [
-    [
-      markdown
-        ? {
-            title: '选择 **部署环境**\n\n阅读 `config.toml` 后确认。',
-            options: [
-              '**预览**：使用 `staging`',
-              '**生产**\n\n[部署指南](https://example.com/deploy)',
-            ],
-          }
-        : { title: '界面使用哪种主题？', options: ['深色（推荐）', '浅色'] },
-      { title: '项目名称是什么？', options: null },
-    ],
-    ...(multiple ? [[{ title: '需要哪些补充说明？', options: null }]] : []),
-  ];
+  const groups = phase
+    ? [
+        [
+          {
+            title: '第一阶段检查已完成。是否继续第二阶段的本地验证？',
+            options: ['继续本地验证', '暂停，先查看检查结果'],
+          },
+        ],
+      ]
+    : [
+        [
+          markdown
+            ? {
+                title: '选择 **部署环境**\n\n阅读 `config.toml` 后确认。',
+                options: [
+                  '**预览**：使用 `staging`',
+                  '**生产**\n\n[部署指南](https://example.com/deploy)',
+                ],
+              }
+            : { title: '界面使用哪种主题？', options: ['深色（推荐）', '浅色'] },
+          { title: '项目名称是什么？', options: null },
+        ],
+        ...(multiple ? [[{ title: '需要哪些补充说明？', options: null }]] : []),
+      ];
   for (const questions of groups) {
     const item: ThreadItem = {
       id: randomUUID(),
@@ -1626,6 +1636,11 @@ function thinking(thread: Thread, turn: Turn): void {
     }, 3000),
   );
 }
+// Validate the native one-shot wire contract against the review we emitted.
+const deniedTargets = new Map<
+  string,
+  { threadId: string; turnId: string; targetItemId: string; command: string; cwd: string }
+>();
 function autoReview(
   thread: Thread,
   turn: Turn,
@@ -1666,6 +1681,14 @@ function autoReview(
           complete(thread, turn, 'interrupted');
           return;
         }
+        if (status === 'denied')
+          deniedTargets.set(common.reviewId, {
+            threadId: thread.id,
+            turnId: turn.id,
+            targetItemId: target.id,
+            command: target.command,
+            cwd: thread.cwd,
+          });
         const rationales = {
           approved: '当前命令仅查看已授权项目内的文件，没有外部写入。',
           denied:
@@ -2804,6 +2827,29 @@ function receive(request: ClientRequest): void {
         error(request.id, 'Thread not found');
         break;
       }
+      const event = request.params.event as {
+        id: string;
+        turn_id: string;
+        target_item_id: string;
+        status: string;
+        action?: { type: string; command: string; cwd: string; source: string };
+      };
+      const expected = deniedTargets.get(event.id);
+      if (
+        !expected ||
+        thread.id !== expected.threadId ||
+        event.turn_id !== expected.turnId ||
+        event.target_item_id !== expected.targetItemId ||
+        event.status !== 'denied' ||
+        event.action?.type !== 'command' ||
+        event.action.command !== expected.command ||
+        event.action.cwd !== expected.cwd ||
+        event.action.source !== 'unified_exec'
+      ) {
+        error(request.id, 'Unexpected or consumed denial');
+        break;
+      }
+      deniedTargets.delete(event.id);
       reply(request.id, {});
       break;
     }
@@ -3182,6 +3228,7 @@ function receive(request: ClientRequest): void {
           prompt.includes('-running]'),
           prompt.includes('-multiple]'),
           prompt.includes('-markdown]'),
+          prompt.includes('-phase]'),
         );
       else if (prompt.includes('[codex-thinking]')) thinking(thread, turn);
       else if (prompt.includes('[mode-approval]') && policy(thread).approvalPolicy !== 'never') {

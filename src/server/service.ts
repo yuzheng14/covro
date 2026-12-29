@@ -141,6 +141,14 @@ import { openLocalMedia } from './media-files.js';
 import { readLocalJson } from './json-files.js';
 import { readLocalVisualization } from './visualization.js';
 import { modelOverrides, selectSessionModel, checkCreatedModel } from './session-models.js';
+import type { SubmitDelegatedDecision } from '../shared/delegations.js';
+import {
+  DelegatedRequests,
+  delegationScope,
+  phaseReply,
+  staleDelegation,
+  verifyPhase,
+} from './delegations.js';
 import { sessionCreationResult, type SessionCreationResult } from './session-creation.js';
 import type { RestartBlocker, RestartRequest } from '../shared/service-restart.js';
 import {
@@ -245,6 +253,7 @@ export class GatewayService {
   private readonly threadPins: ThreadPins;
   private readonly threadNotifications: ThreadNotifications;
   private readonly turnCompletionReads: TurnCompletionReads;
+  private readonly delegatedRequests: DelegatedRequests;
   private readonly questionTracking: QuestionTrackingStore;
   private readonly questionHistories = new Map<string, QuestionHistory>();
   private readonly projects: ProjectRegistry;
@@ -386,6 +395,14 @@ export class GatewayService {
     this.shell = new ShellService(this.codex, this.logger.child({ component: 'shell' }));
     this.events = new EventHub(options.limits?.eventBytes);
     this.projection = new Projection(options.limits?.itemBytes);
+    this.delegatedRequests = new DelegatedRequests(
+      this.store,
+      this.projection,
+      this.codex,
+      this.questionTracking,
+      (id) => this.sessionWorkspace(id),
+      (thread) => this.ensureManaged(thread),
+    );
     this.capacityRetries = new CapacityRetries(
       (job) => this.dispatchCapacityRetry(job),
       (id) => this.publishThread(id),
@@ -2637,18 +2654,40 @@ export class GatewayService {
             }
             checkCreatedModel(runtime, selection.provider, selection.settings);
           }
+          // Retain attribution only on the private, acknowledged creation receipt. The
+          // public sessionCreationResult serializer deliberately omits this evidence.
+          const delegation = caller
+            ? {
+                sourceThreadId: caller.threadId,
+                sourceTurnId: caller.turnId,
+                sourceCallId: caller.callId,
+                sourceScope: delegationScope(this.sessionWorkspace(caller.threadId)),
+                targetScope: delegationScope(this.sessionWorkspace(result.threadId)),
+              }
+            : undefined;
           // A fast turn can complete synchronously inside startTurn. Never submit if saving fails.
           if (input.notifications === false) this.setThreadNotifications(result.threadId, false);
           await this.startTurn(
             result.threadId,
             {
               clientOperationId: steps.promptOperationId,
-              text: input.prompt,
+              text: caller ? sessionMessageInput(caller.threadId, input.prompt) : input.prompt,
               settings,
             },
             checkAccess,
           );
-          return { result: sessionCreationResult(this.store, steps) };
+          const submitted = sessionCreationResult(this.store, steps);
+          if (!caller) return { result: submitted };
+          return {
+            result: { ...submitted, delegation },
+            onAcknowledged: () =>
+              this.logger.info('delegation.created', {
+                operationId: input.clientOperationId,
+                sourceThreadId: caller.threadId,
+                threadId: result.threadId,
+                turnId: submitted.turnId,
+              }),
+          };
         } catch (error) {
           if (
             this.store.get(steps.creationOperationId)?.state === 'unknown' ||
@@ -3022,10 +3061,11 @@ export class GatewayService {
     threadId: string,
     input: StartTurnInput,
     assertCurrent?: () => void,
+    verifyReply?: (history: ThreadView) => void,
   ): Promise<Operation> {
     this.manualStarts.set(threadId, (this.manualStarts.get(threadId) ?? 0) + 1);
     try {
-      return await this.dispatchTurn(threadId, input, { assertCurrent });
+      return await this.dispatchTurn(threadId, input, { assertCurrent, verifyReply });
     } finally {
       const remaining = this.manualStarts.get(threadId)! - 1;
       if (remaining) this.manualStarts.set(threadId, remaining);
@@ -3988,11 +4028,13 @@ export class GatewayService {
       expectedTurnId,
       loop,
       assertCurrent,
+      verifyReply,
     }: {
       retry?: CapacityAttempt;
       expectedTurnId?: string;
       loop?: SessionLoopRow;
       assertCurrent?: () => void;
+      verifyReply?: (history: ThreadView) => void;
     },
   ): Promise<Operation> {
     return this.perform('turn.start', threadId, input, async () => {
@@ -4033,7 +4075,7 @@ export class GatewayService {
       if (isActive(this.projection.get(threadId)?.status ?? thread.status))
         throw new AppError('THREAD_BUSY', 'Session already has an active task', 409);
       if (parseQuestionReplies(fileText))
-        await this.claimQuestionReplies(threadId, fileText, input.clientOperationId);
+        await this.claimQuestionReplies(threadId, fileText, input.clientOperationId, verifyReply);
       const message = {
         ...input,
         text: input.taskKind === 'init' ? PROJECT_INIT_PROMPT : fileText,
@@ -4354,6 +4396,7 @@ export class GatewayService {
   async approveGuardianDenial(
     threadId: string,
     input: OperationInput & { denialId: string; confirm: true },
+    assertCurrent?: () => void,
   ): Promise<Operation> {
     return this.perform('guardian.approve', threadId, input, async () => {
       const thread = await this.loadThread(threadId);
@@ -4371,6 +4414,7 @@ export class GatewayService {
         !this.codex.listGuardianDenials?.(threadId).some((entry) => entry.id === input.denialId)
       )
         throw new AppError('DENIAL_EXPIRED', '拒绝记录已失效，请重新查看当前会话', 409);
+      assertCurrent?.();
       this.store.dispatch(input.clientOperationId);
       await this.codex.approveGuardianDenial(threadId, input.denialId);
       this.publishThread(threadId);
@@ -4441,7 +4485,12 @@ export class GatewayService {
     });
   }
 
-  async steer(threadId: string, input: SteerInput, assertCurrent?: () => void): Promise<Operation> {
+  async steer(
+    threadId: string,
+    input: SteerInput,
+    assertCurrent?: () => void,
+    verifyReply?: (history: ThreadView) => void,
+  ): Promise<Operation> {
     return this.perform('turn.steer', threadId, input, async () => {
       await this.requireActiveTurn(threadId, input.expectedTurnId);
       if (input.skills?.length)
@@ -4458,7 +4507,7 @@ export class GatewayService {
         await this.requireActiveTurn(threadId, input.expectedTurnId);
       }
       if (parseQuestionReplies(message))
-        await this.claimQuestionReplies(threadId, message, input.clientOperationId);
+        await this.claimQuestionReplies(threadId, message, input.clientOperationId, verifyReply);
       if (input.replaceInterrupted) {
         await this.verifyInterrupted(
           threadId,
@@ -4564,7 +4613,53 @@ export class GatewayService {
     });
   }
 
-  async resolveAction(actionId: string, input: ResolveActionInput): Promise<Operation> {
+  getDelegations(sourceThreadId: string, creationId?: string) {
+    return this.delegatedRequests.read(sourceThreadId, creationId);
+  }
+
+  /** Web only. Derive all destinations, RPCs and question text from gateway evidence. */
+  async decideDelegation(
+    sourceThreadId: string,
+    input: SubmitDelegatedDecision,
+    assertUser: () => void,
+  ): Promise<Operation> {
+    assertUser();
+    const { threadId, request } = this.delegatedRequests.require(sourceThreadId, input);
+    const { clientOperationId, decision } = input;
+    const recheck = () => {
+      assertUser();
+      this.delegatedRequests.require(sourceThreadId, input, true);
+    };
+    return withLogContext({ sourceThreadId, threadId, turnId: request.turnId }, async () => {
+      if (request.kind === 'action' && decision.kind === 'action')
+        return this.resolveAction(
+          request.action.actionId,
+          { clientOperationId, resolution: decision.resolution },
+          recheck,
+        );
+      if (request.kind === 'retry' && decision.kind === 'retry' && decision.confirm === true)
+        return this.approveGuardianDenial(
+          threadId,
+          { clientOperationId, denialId: request.denial.id, confirm: true },
+          recheck,
+        );
+      if (request.kind !== 'question' || decision.kind !== 'question') throw staleDelegation();
+      const message = { clientOperationId, text: phaseReply(request, decision.answers) };
+      const verify = (history: ThreadView) => {
+        if (history.cwd !== this.sessionWorkspace(threadId).cwd) throw staleDelegation();
+        verifyPhase(history, threadId, request);
+      };
+      return request.active
+        ? this.steer(threadId, { ...message, expectedTurnId: request.turnId }, recheck, verify)
+        : this.startTurn(threadId, message, recheck, verify);
+    });
+  }
+
+  async resolveAction(
+    actionId: string,
+    input: ResolveActionInput,
+    assertCurrent?: () => void,
+  ): Promise<Operation> {
     return this.perform('action.resolve', actionId, input, async () => {
       this.ensureReady();
       let action = this.projection.actions.get(actionId);
@@ -4579,6 +4674,7 @@ export class GatewayService {
         throw new AppError('ACTION_EXPIRED', '该人工请求已失效', 409);
       if (action.status !== 'pending')
         throw new AppError('ACTION_CONFLICT', '该人工请求已被处理', 409);
+      assertCurrent?.();
       this.validateResolution(action, input);
       this.ensureCompatibilityConfirmed();
       this.store.dispatch(input.clientOperationId);
@@ -4700,11 +4796,18 @@ export class GatewayService {
     );
   }
 
-  private async claimQuestionReplies(threadId: string, text: string, operationId: string) {
+  private async claimQuestionReplies(
+    threadId: string,
+    text: string,
+    operationId: string,
+    verifyReply?: (history: ThreadView) => void,
+  ) {
     const replies = parseQuestionReplies(text);
     if (!replies) return;
     // Read native history too: another client can have answered since our last notification.
-    const history = this.normalize(await this.codex.readThread(threadId));
+    const native = await this.codex.readThread(threadId);
+    verifyReply?.(native);
+    const history = this.normalize(native);
     this.workspaces.assertOwnership(history.projectId, history.cwd, history.id);
     this.mergeQuestionHistory(history);
     const states = this.questionTracking.states(threadId);

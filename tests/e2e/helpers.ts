@@ -86,6 +86,7 @@ export async function controlRuntime(
     unavailable?: boolean;
     external?: 'free' | 'occupied' | 'error';
     releaseThreadId?: string;
+    delegate?: { threadId: string; prompt: string };
     wakeByAgent?: string;
     accountUsage?: Record<string, unknown>;
     fixtureOptions?: Pick<
@@ -113,7 +114,7 @@ export async function controlRuntime(
     preview?: { threadId: string; projectId: string };
     stopPreview?: string;
   },
-): Promise<SystemInfo & { externalThreadId?: string }> {
+): Promise<SystemInfo & { externalThreadId?: string; delegatedThreadId?: string }> {
   const response = await request.post(
     `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8788) + 1}/runtime`,
     { data: input },

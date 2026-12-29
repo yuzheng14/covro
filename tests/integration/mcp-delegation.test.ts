@@ -1,3 +1,4 @@
+import { delegationsFor } from '../../src/server/delegations.js';
 import { expect, it } from 'vitest';
 import { operationId } from './domain-helpers.js';
 import { setupManaged } from './managed-mcp-helpers.js';
@@ -67,4 +68,36 @@ it('returns two navigable peer receipts and contacts only the named peer on foll
   expect(await call('send_session_message', send)).toEqual(sent);
   expect(codex.steers).toBe(1);
   expect(codex.creates - before).toBe(2);
+});
+
+it('binds plain create_session to the observed caller, without treating its prompt as user consent', async () => {
+  const { call, client, service, session, other, store, codex, records } = await setupManaged();
+  const args = { project_id: 'project', prompt: 'Private phase one', request_key: operationId() };
+  const reply = await call('create_session', args);
+  const { thread_id: id } = reply.structuredContent as { thread_id: string };
+  expect(reply.structuredContent).toMatchObject({ status: 'acknowledged' });
+  expect(await call('create_session', args)).toEqual(reply);
+  expect((await call('create_session', args, other)).isError).toBe(true);
+  expect(delegationsFor(store, session.threadId)).toMatchObject([
+    { id: args.request_key, threadId: id, sourceTurnId: session.turnId },
+  ]);
+  expect(delegationsFor(store, other.threadId)).toEqual([]);
+  expect(codex.threads.get(id)?.turns[0]?.items[0]?.text).toContain('Agent message');
+  expect(service.getOperation(args.request_key).result).not.toHaveProperty('delegation');
+  expect(records).toContainEqual(
+    expect.objectContaining({
+      event: 'delegation.created',
+      sourceThreadId: session.threadId,
+      threadId: id,
+    }),
+  );
+  expect(JSON.stringify(records)).not.toContain(args.prompt);
+
+  // The public two-tool listener accepts legacy calls, but never attests their metadata.
+  await client.callTool({
+    name: 'create_session',
+    arguments: { ...args, request_key: operationId() },
+    _meta: { threadId: session.threadId, callId: operationId() },
+  });
+  expect(delegationsFor(store, session.threadId)).toHaveLength(1);
 });

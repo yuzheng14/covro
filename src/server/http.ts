@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { LoginGateway } from './login/gateway.js';
 import { passwordModeRoutes } from './login/mode.js';
 import { loginRoutes } from './login/routes.js';
+import { delegatedDecisionSchema } from './delegations.js';
 import { teamRoutes } from './teams/http.js';
 import { saveGlobalDefaultsSchema } from '../shared/global-defaults.js';
 import { randomUUID } from 'node:crypto';
@@ -950,6 +951,31 @@ export function createApp({
       await parse(c, schemas.dismissQuestionsSchema),
     );
     return c.json(op, status(op));
+  });
+  app.get('/api/threads/:threadId/delegations', (c) =>
+    c.json(
+      service.getDelegations(
+        id(c.req.param('threadId')),
+        z.uuid().optional().parse(c.req.query('creationId')),
+      ),
+    ),
+  );
+  app.post('/api/threads/:threadId/delegations', async (c) => {
+    const identity = c.get('identity');
+    let revoked = false;
+    const stop = identity.onRevoked?.(() => {
+      revoked = true;
+    });
+    try {
+      const input = await parse(c, delegatedDecisionSchema);
+      const op = await service.decideDelegation(id(c.req.param('threadId')), input, () => {
+        if (revoked || (identity.expiresAt !== undefined && Date.now() >= identity.expiresAt))
+          throw new AppError('AUTH_REQUIRED', 'Sign in again.', 401);
+      });
+      return c.json(op, status(op));
+    } finally {
+      stop?.();
+    }
   });
   app.get('/api/approvals', (c) =>
     c.json(

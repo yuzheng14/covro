@@ -6,6 +6,8 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { CovroTools } from '../src/server/mcp/tools.js';
+import { isDeepStrictEqual } from 'node:util';
 import { CodexAdapter } from '../src/codex/adapter.js';
 import type { CodexClient, CodexDiagnostics, CodexEvent } from '../src/codex/types.js';
 import { parseConfig } from '../src/server/config.js';
@@ -15,6 +17,7 @@ import { systemInspector } from '../src/server/preview/processes.js';
 
 /** Test-only diagnostics controls; the production adapter has no hook. */
 class ControlledFixture implements CodexClient {
+  managedSessionCall?: CodexClient['managedSessionCall'];
   get mediaInput() {
     return this.inner.mediaInput;
   }
@@ -315,6 +318,7 @@ const control = createServer((request, response) => {
       unavailable?: boolean;
       external?: 'free' | 'occupied' | 'error';
       releaseThreadId?: string;
+      delegate?: { threadId: string; prompt: string };
       wakeByAgent?: string;
       accountUsage?: object;
       fixtureOptions?: object;
@@ -332,6 +336,7 @@ const control = createServer((request, response) => {
       response.writeHead(400).end();
       return;
     }
+    let delegatedThreadId: string | undefined;
     let externalThreadId: string | undefined;
     const work = controlling.then(async () => {
       if (input.reset === true) {
@@ -359,6 +364,34 @@ const control = createServer((request, response) => {
       } else codex.update(input.version, input.unavailable);
       if (input.releaseThreadId) codex.releaseExternal(input.releaseThreadId);
       if (input.external) externalThreadId = await codex.seedExternal(project, input.external);
+      if (input.delegate) {
+        // Simulate only the owned stdio tool observation. Use the real MCP handler,
+        // gateway and protocol fixture for creation and subsequent decisions.
+        const { threadId, prompt } = input.delegate;
+        const turnId = runtime.service.projection.get(threadId)?.turns.at(-1)?.id;
+        const callId = randomUUID();
+        const args = { project_id: 'fixture', prompt, request_key: randomUUID() };
+        codex.managedSessionCall = (owner, id, tool, supplied) =>
+          owner === threadId &&
+          id === callId &&
+          tool === 'create_session' &&
+          isDeepStrictEqual(args, supplied)
+            ? turnId
+            : undefined;
+        try {
+          const tools = new CovroTools(runtime.service, origin);
+          const receipt = await tools.createSession(
+            args,
+            { threadId, callId },
+            new AbortController().signal,
+          );
+          if (receipt.isError || typeof receipt.structuredContent.thread_id !== 'string')
+            throw new Error('Fixture delegation failed');
+          delegatedThreadId = receipt.structuredContent.thread_id;
+        } finally {
+          codex.managedSessionCall = undefined;
+        }
+      }
       if (input.wakeByAgent) {
         const source = await runtime.service.createThread('fixture', {
           clientOperationId: randomUUID(),
@@ -384,7 +417,7 @@ const control = createServer((request, response) => {
     await work;
     response
       .writeHead(200, { 'Content-Type': 'application/json' })
-      .end(JSON.stringify({ ...runtime.service.getSystem(), externalThreadId }));
+      .end(JSON.stringify({ ...runtime.service.getSystem(), externalThreadId, delegatedThreadId }));
   })().catch((error: unknown) => {
     response.writeHead(500).end(error instanceof Error ? error.message : 'Fixture control failed');
   });
