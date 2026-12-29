@@ -25,7 +25,7 @@ export const createSessionInput = z
       .boolean()
       .optional()
       .describe(
-        'Defaults to true. Set false before the first turn to silence automatic completion, question and approval alerts. Explicit notify_user notices and in-page requests remain available.',
+        'Defaults to true. Set false before the first turn to silence automatic completion, question and approval alerts. Explicit Agent notices and in-page requests remain available.',
       ),
     request_key: z
       .string()
