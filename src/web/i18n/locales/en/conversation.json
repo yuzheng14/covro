@@ -1,4 +1,11 @@
 {
+  "native_agents": "Subagents",
+  "agent_started": "Started",
+  "agent_pending": "Initializing",
+  "agent_closed": "Closed",
+  "agent_not_found": "Not found",
+  "agent_call": "Subagent call",
+  "agent_event": "Subagent event",
   "agent_message_from": "From another Agent",
   "agent_message_to": "To another Agent",
   "agent_message_target_title_unavailable": "Agent {{v0}}",

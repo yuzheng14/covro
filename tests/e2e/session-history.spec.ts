@@ -1,3 +1,4 @@
+import { readingTurn } from '../../src/server/recent-history';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -890,3 +891,83 @@ test('switching back keeps verified pages and every turn received off screen', a
   await expect(page.locator('[data-turn-id="history-one-49"]')).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('history-latest.png') });
 });
+
+for (const width of [390, 1280]) {
+  test(`shows only observed subagent outcomes within expanded work at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    const stream = await mockHistory(page);
+    const view = historyPage(35, 36, null);
+    const turn = view.turns[0]!;
+    const event = (id: string, kind: string, agentPath: string, time: number): ItemView => ({
+      id,
+      type: 'subAgentActivity',
+      details: {
+        id,
+        type: 'subAgentActivity',
+        agentThreadId: agentPath,
+        agentPath,
+        kind,
+        ...(kind === 'started' ? { startedAtMs: time } : { completedAtMs: time }),
+      },
+    });
+    turn.items = [
+      { type: 'userMessage', id: 'request', text: '检查构建和测试结果。' },
+      event('start', 'started', '构建', 1000),
+      { type: 'agentMessage', id: 'reply', text: '已启动构建，正在检查测试结果。' },
+      event('end', 'completed', '构建', 4000),
+      event('started-only', 'started', '文档', 4300),
+      {
+        type: 'collabAgentToolCall',
+        id: 'wait',
+        status: 'completed',
+        details: {
+          id: 'wait',
+          type: 'collabAgentToolCall',
+          senderThreadId: view.id,
+          receiverThreadIds: ['测试'],
+          status: 'completed',
+          tool: 'wait',
+          agentsStates: { 测试: { status: 'errored', message: '缺少测试文件。' } },
+        },
+      },
+      { type: 'agentMessage', id: 'final', text: '构建完成，测试需要补齐文件。' },
+    ];
+    // Replay the same compact form sent by the gateway, not a full tool payload.
+    stream.update({ ...view, turns: [readingTurn(turn)] });
+    await expect(page.getByText('构建完成，测试需要补齐文件。')).toBeVisible();
+    const groups = page.locator('.activity-group');
+    const rows = page.locator('.native-agent-rows li');
+    await expect(rows).toHaveCount(3);
+    await expect(groups.last().locator(':scope > summary')).not.toContainText('失败');
+    await expect(rows.first()).toBeHidden();
+    await expect(groups.first().locator('.native-agent-rows')).toHaveCount(0);
+    await groups.last().locator(':scope > summary').click();
+    await expect(rows.first()).toBeVisible();
+    expect(
+      await rows.evaluateAll((nodes) => nodes.every((n) => n.scrollWidth <= n.clientWidth)),
+    ).toBe(true);
+    await expect(rows.first()).toContainText('已完成');
+    await expect(rows.first()).toContainText('3');
+    await expect(rows.nth(1)).toContainText('已启动');
+    await expect(rows.last()).toContainText('失败');
+    await expect(rows.last()).toContainText('缺少测试文件。');
+    await expect(page.locator('.native-agent-rows a')).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('expanded.png'), animations: 'disabled' });
+    await groups.last().locator(':scope > summary').click();
+    await expect(rows.last()).toBeHidden();
+    await page.screenshot({ path: info.outputPath('collapsed.png'), animations: 'disabled' });
+    // A corrected snapshot with no native evidence must remove stale rows.
+    stream.update({
+      ...view,
+      turns: [
+        readingTurn({
+          ...turn,
+          items: turn.items.map((item) => ({ ...item, details: undefined })),
+        }),
+      ],
+    });
+    await expect(rows).toHaveCount(0);
+  });
+}

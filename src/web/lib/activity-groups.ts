@@ -1,8 +1,9 @@
-import type { ItemView } from '../../shared/types';
+import { nativeAgentProgress, type NativeAgentProgress } from '../../shared/native-agent-progress';
+import type { ItemView, TurnView } from '../../shared/types';
 
 export type ConversationItemGroup =
   | { kind: 'message'; key: string; item: ItemView }
-  | { kind: 'activity'; key: string; items: ItemView[] };
+  | { kind: 'activity'; key: string; items: ItemView[]; agents?: NativeAgentProgress[] };
 
 /** Call once per turn: messages and turn boundaries must never disappear into a disclosure. */
 export function groupConversationItems(items: readonly ItemView[]): ConversationItemGroup[] {
@@ -32,6 +33,23 @@ export function groupConversationItems(items: readonly ItemView[]): Conversation
         key: `activity:${item.id}`,
         items: [item],
       });
+  }
+  return groups;
+}
+
+// Show each agent only beside its latest observation. A message can separate
+// its start from its result, so derive state from the entire parent turn.
+export function groupTurnItems(turn: TurnView) {
+  const groups = groupConversationItems(turn.items);
+  const agents = turn.nativeAgents ?? nativeAgentProgress(turn);
+  if (!agents.length) return groups;
+  const byId = new Map<string, Extract<ConversationItemGroup, { kind: 'activity' }>>();
+  for (const group of groups) {
+    if (group.kind === 'activity') for (const item of group.items) byId.set(item.id, group);
+  }
+  for (const agent of agents) {
+    const group = byId.get(agent.itemIds.at(-1)!);
+    if (group) (group.agents ??= []).push(agent);
   }
   return groups;
 }

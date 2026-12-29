@@ -109,3 +109,40 @@ it('keeps six turns after removing heavy fields, including tiny image and patch 
   expect(JSON.stringify(compact)).not.toContain('private');
   expect(Buffer.byteLength(JSON.stringify(compact))).toBeLessThan(RECENT_HISTORY_BYTES);
 });
+
+it('keeps the latest child failure in a compact turn without forwarding the wait payload', () => {
+  const source = fixture(1, 'text');
+  const turn = source.turns[0]!;
+  for (const id of ['start', 'wait']) {
+    turn.items.push({
+      id,
+      type: 'collabAgentToolCall',
+      details: {
+        id,
+        type: 'collabAgentToolCall',
+        senderThreadId: turn.threadId,
+        receiverThreadIds: ['worker'],
+        status: 'completed',
+        tool: id,
+        prompt: 'PRIVATE_PROMPT',
+        agentsStates: {
+          worker:
+            id === 'start'
+              ? { status: 'running' }
+              : {
+                  status: 'errored',
+                  message: 'missing input ' + 'x'.repeat(200000) + 'PRIVATE_TAIL',
+                },
+        },
+      },
+    });
+  }
+  const recent = recentHistory(source, 'epoch');
+  const row = recent.turns[0]!.nativeAgents;
+  expect(row).toHaveLength(1);
+  expect(row![0]).toMatchObject({ agentThreadId: 'worker', itemIds: ['wait'], status: 'errored' });
+  expect(row![0]!.error).toMatch(/^missing input .{242}…$/);
+  expect(JSON.stringify(recent)).not.toMatch(/PRIVATE_PROMPT|PRIVATE_TAIL|agentsStates/);
+  expect(recentHistory(recent, 'epoch').turns[0]?.nativeAgents).toEqual(row);
+  expect(turn.nativeAgents).toBeUndefined();
+});

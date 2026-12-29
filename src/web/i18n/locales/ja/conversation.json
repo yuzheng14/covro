@@ -1,4 +1,11 @@
 {
+  "native_agents": "サブエージェント",
+  "agent_started": "起動済み",
+  "agent_pending": "初期化中",
+  "agent_closed": "終了済み",
+  "agent_not_found": "見つかりません",
+  "agent_call": "サブエージェントの呼び出し",
+  "agent_event": "サブエージェントのイベント",
   "agent_message_from": "別のエージェントから",
   "agent_message_to": "別のエージェントへ",
   "agent_message_target_title_unavailable": "セッション {{v0}}",
