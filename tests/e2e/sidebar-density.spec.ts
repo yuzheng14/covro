@@ -623,3 +623,85 @@ test.describe('long lists on touch screens', () => {
     }
   });
 });
+
+for (const width of [1440, 390, 320]) {
+  test.describe('session identity at ' + width, () => {
+    test.use({ viewport: { width, height: 820 }, hasTouch: width < 760 });
+    test('keeps a pin, unread status, search match and same-name menu target independent', async ({
+      page,
+    }) => {
+      const title = '复核移动端项目'.repeat(8) + 'Edge 输入框';
+      const id = 'thread-1234';
+      await page.route('**/api/projects/*/threads*', (route) => {
+        const projectId = new URL(route.request().url()).pathname.split('/')[3];
+        const primary = projectId === 'fixture';
+        const data =
+          projectId === 'fixture-other' || primary
+            ? [
+                {
+                  id: primary ? id : 'thread-5678',
+                  projectId,
+                  title,
+                  source: 'appServer',
+                  status: primary ? 'running' : 'idle',
+                  pinnedAt: primary ? 123 : undefined,
+                  unreadMarkId: primary ? 'reminder' : undefined,
+                  pendingQuestionCount: primary ? 1 : 0,
+                  pendingActionCount: 0,
+                  managed: true,
+                },
+              ]
+            : [];
+        return route.fulfill({
+          json: {
+            data: primary
+              ? [...data, { ...data[0], id: 'thread-9012', pinnedAt: undefined }]
+              : data,
+            nextCursor: null,
+            cursor: { serverEpoch: 'thread-identity', seq: 1 },
+          },
+        });
+      });
+      await open(page);
+      if (width < 760) await page.getByRole('button', { name: '打开项目与会话' }).tap();
+      await page.getByRole('searchbox').fill('edge');
+      const row = threadRow(page, id);
+      await expect(row.getByRole('img', { name: '已置顶' })).toBeVisible();
+      await expect(row.locator('.thread-unread-dot')).toBeVisible();
+      await expect(row.locator('[data-status=running]')).toBeVisible();
+      await expect(row.locator('[data-status=waitingInput]')).toHaveCount(1);
+      const matches = page.locator('.thread-link:visible');
+      await expect(matches).toHaveCount(3);
+      for (const match of await matches.all()) {
+        await expect(match.locator('.thread-title')).toHaveText(title);
+        await expect(match).not.toContainText(/1234|5678|9012/);
+        await expect(match).not.toHaveAccessibleName(/1234|5678|9012/);
+      }
+      await expect(page.locator('.thread-pin')).toHaveCount(1);
+      const hit = row.locator('mark');
+      await expect(hit).toHaveText('Edge');
+      await expect(hit).toBeInViewport({ ratio: 1 });
+      expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      const trigger = row.locator('.thread-details-trigger');
+      const geometry = () =>
+        row.evaluate((el) => [
+          el.getBoundingClientRect().top,
+          el.clientHeight,
+          el.closest('nav')!.scrollTop,
+        ]);
+      const initial = await geometry();
+      if (width < 760) await trigger.tap();
+      else await trigger.press('Enter');
+      await expect(page.getByRole('menu')).toHaveAttribute('data-thread-menu', id);
+      expect(await geometry()).toEqual(initial);
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      expect(await geometry()).toEqual(initial);
+      await expect(link(page, id)).not.toHaveAttribute('aria-current', 'page');
+      if (width < 760) {
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#workspace-navigation')).toHaveAttribute('data-open', 'false');
+      }
+    });
+  });
+}

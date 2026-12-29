@@ -406,6 +406,7 @@ export function Sidebar(props: Props) {
                     threads.map((entry) => (
                       <ThreadLink
                         key={entry.id}
+                        query={query}
                         thread={
                           entry.id === props.selectedId && props.selectedQuestionCount !== undefined
                             ? { ...entry, pendingQuestionCount: props.selectedQuestionCount }
