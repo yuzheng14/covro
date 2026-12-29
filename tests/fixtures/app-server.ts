@@ -2892,6 +2892,25 @@ function receive(request: ClientRequest): void {
       setTimeout(apply, options.liveSettingsDelayMs ?? 0);
       break;
     }
+    case 'thread/inject_items': {
+      // Model-only tool output does not create a user message or a turn. The fixture's
+      // request log retains the RPC for assertions without simulating model behaviour.
+      const { threadId, items } = request.params;
+      const item = items[0];
+      if (
+        !threads.has(threadId) ||
+        items.length !== 1 ||
+        !item ||
+        typeof item !== 'object' ||
+        Array.isArray(item) ||
+        item.type !== 'function_call_output' ||
+        item.name !== 'covro_instruction_snapshot' ||
+        typeof item.output !== 'string'
+      ) {
+        error(request.id, 'Invalid instruction snapshot');
+      } else reply(request.id, {});
+      break;
+    }
     case 'turn/start': {
       const thread = threads.get(request.params.threadId);
       if (!thread) {

@@ -1,3 +1,4 @@
+import { InstructionHooks } from '../codex/instruction-hooks.js';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Logger } from '../logging/logger.js';
 import { AppError } from '../shared/errors.js';
@@ -10,7 +11,7 @@ import {
 } from '../shared/instructions.js';
 import type { AppDatabase, AppTransaction } from './db/index.js';
 import { requestDigest } from './db/operations.js';
-import { activeReview } from './teams/review-store.js';
+import { reviewing } from './teams/review-tickets.js';
 import { instructions, teamMembers, teams, teamsState, teamReceipts } from './db/schema.js';
 
 export const DEFAULT_TEAM_INSTRUCTIONS =
@@ -123,11 +124,14 @@ function persist(tx: AppTransaction, target: InstructionTarget, input: SaveInstr
 /** The authenticated browser can edit all scopes. Managed calls can edit only
  * their own session or a team they currently lead. No input selects a caller. */
 export class InstructionService {
+  readonly hooks: InstructionHooks;
   constructor(
     private readonly db: AppDatabase,
     private readonly access: Access,
     private readonly logger: Logger,
-  ) {}
+  ) {
+    this.hooks = new InstructionHooks((threadId) => this.effective(threadId), logger);
+  }
 
   read(target: InstructionTarget) {
     if (target.scope === 'session') this.access.project(target.threadId);
@@ -173,7 +177,7 @@ export class InstructionService {
     const projectId = this.access.project(threadId);
     const result = this.db.transaction(
       (tx) => {
-        if (activeReview(tx, threadId))
+        if (reviewing(tx, threadId))
           throw new AppError(
             'INSTRUCTIONS_FORBIDDEN',
             'Automatic review cannot edit instructions.',
@@ -244,6 +248,11 @@ export class InstructionService {
       return result;
     });
     const revision = requestDigest([threadId, projectId, layers]);
-    return { threadId, revision, layers, status: this.access.ready() ? 'pending' : 'unavailable' };
+    return {
+      threadId,
+      revision,
+      layers,
+      status: this.access.ready() ? this.hooks.status(threadId, revision) : 'unavailable',
+    };
   }
 }

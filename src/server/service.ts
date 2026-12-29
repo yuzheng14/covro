@@ -338,6 +338,7 @@ export class GatewayService {
       },
       this.logger.child({ component: 'instructions' }),
     );
+    this.codex.bindInstructionHooks?.(this.instructions.hooks);
     const sessions = new TeamSessions({
       codex: this.codex,
       store: this.store,
@@ -5552,6 +5553,7 @@ export class GatewayService {
         this.loopsOffline = true;
       this.compatibilityConfirmation(event.diagnostics);
       if (!event.diagnostics.ready || event.diagnostics.codexEpoch !== this.currentEpoch) {
+        this.instructions.hooks.reset();
         this.teamReviews.reset('runtime');
         this.currentEpoch = event.diagnostics.codexEpoch;
         this.titleReads.clear();

@@ -102,6 +102,7 @@ export type ToolOutputTurn = Pick<
 };
 
 export interface CodexClient {
+  bindInstructionHooks?(hooks: import('./instruction-hooks.js').InstructionHooks): void;
   imageOutput?(): CodexImageOutput | undefined;
   launchIdentity?(): import('./identity.js').CodexIdentity | undefined;
   refreshAccountUsage?(): Promise<import('../shared/account-usage.js').AccountUsage>;

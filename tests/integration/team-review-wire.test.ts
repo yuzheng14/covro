@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { instructionRule } from '../../src/codex/instruction-hooks.js';
 import { CodexAdapter } from '../../src/codex/adapter.js';
 import { ProjectRegistry } from '../../src/server/projects.js';
 import { GatewayService } from '../../src/server/service.js';
@@ -118,7 +119,20 @@ it('sends one empty-input tool output over stdio and leaves a simulated approval
       .split('\n')
       .map((line) => JSON.parse(line));
     const starts = calls.filter((c) => c.method === 'turn/start' && c.params.threadId === leader);
-    expect(starts.map((c) => c.params)).toEqual([{ threadId: leader, input: [], ...reviewTurn() }]);
+    const review = reviewTurn();
+    const { revision } = service.instructions.effective(leader);
+    expect(starts.map((c) => c.params)).toEqual([
+      {
+        threadId: leader,
+        input: [],
+        ...review,
+        toolOutput: {
+          ...review.toolOutput,
+          output:
+            instructionRule + ' Covro revision ' + revision + '.\n' + review.toolOutput.output,
+        },
+      },
+    ]);
     expect(calls.some((c) => c.method === 'turn/steer' || c.result?.decision)).toBe(false);
     expect(
       (await codex.readThread(leader)).turns

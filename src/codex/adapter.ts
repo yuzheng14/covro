@@ -1,3 +1,4 @@
+import { instructionHookArguments, type InstructionHooks } from './instruction-hooks.js';
 import { checkMcpStartup, McpReloadObservation, type McpReloadReceipt } from './mcp-reload.js';
 import type { GlobalDefaultsSnapshot, SaveGlobalDefaultsInput } from '../shared/global-defaults.js';
 import type { ConfigEdit } from './generated/v2/ConfigEdit.js';
@@ -224,6 +225,7 @@ type Responses = {
   'thread/archive': ThreadArchiveResponse;
   'thread/unarchive': ThreadUnarchiveResponse;
   'thread/compact/start': ThreadCompactStartResponse;
+  'thread/inject_items': import('./generated/v2/ThreadInjectItemsResponse.js').ThreadInjectItemsResponse;
   'thread/turns/list': ThreadTurnsListResponse;
   'thread/items/list': Omit<ThreadItemsListResponse, 'data'> & { data: DeferredThreadItem[] };
   'thread/items/read': { data: DeferredThreadItem[] };
@@ -307,6 +309,26 @@ export class CodexAdapter implements CodexClient {
     Parameters<NonNullable<CodexClient['executeCommand']>>[3]
   >();
   private readonly managedMcpCalls = new ManagedMcpCalls();
+  private instructionHooks?: InstructionHooks;
+  bindInstructionHooks(hooks: InstructionHooks) {
+    this.instructionHooks = hooks;
+  }
+
+  private withInstructions<T>(id: string, send: () => Promise<T>) {
+    if (!this.instructionHooks) return send();
+    return this.instructionHooks.beforePrompt(
+      id,
+      async (output) => {
+        const receipt = await this.call('thread/inject_items', {
+          threadId: id,
+          items: [{ type: 'function_call_output', name: 'covro_instruction_snapshot', output }],
+        });
+        if (!isRecord(receipt) || Object.keys(receipt).length)
+          throw new AppError('INSTRUCTIONS_UNAVAILABLE', 'Unconfirmed instruction delivery.', 503);
+      },
+      send,
+    );
+  }
   epoch = randomUUID();
   private child?: ChildProcessWithoutNullStreams;
   private identity?: CodexIdentity;
@@ -494,6 +516,11 @@ export class CodexAdapter implements CodexClient {
           ...(this.options.args ?? ['app-server', '--listen', 'stdio://']),
           ...(managedMcp
             ? managedMcpArguments(managedMcp.url, managedMcp.name, Boolean(managedMcp.token))
+            : []),
+          ...(managedMcp?.token &&
+          this.instructionHooks &&
+          version === VERIFIED_ADAPTER_CODEX_VERSION
+            ? instructionHookArguments(managedMcp.name)
             : []),
         ],
         { env, stdio: ['pipe', 'pipe', 'pipe'], shell: false },
@@ -1392,6 +1419,7 @@ export class CodexAdapter implements CodexClient {
     const titles = this.titles;
     beforeStart?.();
     const result = await this.call('thread/start', { cwd, ...threadSettings(settings) });
+    this.instructionHooks?.sessionStart(result.thread.id, 'startup');
     this.tokenUsage.created(result.thread.id);
     this.totalTokenUsage.created(result.thread.id);
     titles?.register(result);
@@ -1701,10 +1729,23 @@ export class CodexAdapter implements CodexClient {
         'Tool-only turns require a verified Codex version',
         409,
       );
-    return mapTurn(
-      id,
-      (await this.call('turn/start', { ...settings, ...turn, threadId: id, input: [] })).turn,
-    );
+    const send = async () =>
+      mapTurn(
+        id,
+        (await this.call('turn/start', { ...settings, ...turn, threadId: id, input: [] })).turn,
+      );
+    if (
+      this.instructionHooks &&
+      turn.toolOutput.name === 'covro_team_review' &&
+      typeof turn.toolOutput.output === 'string'
+    ) {
+      turn.toolOutput = {
+        ...turn.toolOutput,
+        output: this.instructionHooks.reviewHint(id) + '\n' + turn.toolOutput.output,
+      };
+      return send();
+    }
+    return this.withInstructions(id, send);
   }
 
   private async responseRuntimeSettings(result: ThreadStartResponse): Promise<RuntimeSettings> {
@@ -1800,6 +1841,7 @@ export class CodexAdapter implements CodexClient {
     }
     if (result.thread.id !== id)
       throw new CodexError('PROTOCOL_INCOMPATIBLE', 'Codex resumed a different thread', true);
+    this.instructionHooks?.sessionStart(id, 'resume');
     titles?.register(result);
     const view = await this.readThreadPage(result.thread.id, undefined, options);
     return { ...view, runtimeSettings: await this.responseRuntimeSettings(result) };
@@ -1849,6 +1891,7 @@ export class CodexAdapter implements CodexClient {
         : this.readThread(forkedId));
       if (thread.id !== forkedId)
         throw new CodexError('PROTOCOL_INCOMPATIBLE', 'Codex returned a different fork thread ID');
+      this.instructionHooks?.sessionStart(forkedId, 'fork');
       titles?.register(result);
       return { ...thread, runtimeSettings: await this.responseRuntimeSettings(result) };
     } catch (error) {
@@ -2004,23 +2047,25 @@ export class CodexAdapter implements CodexClient {
     );
     await this.validatePermissionSettings(cwd, settings, id);
     if (media?.length) await this.validateMedia(id, media, settings?.model);
-    beforeStart?.();
-    this.titles?.trackUserInput(id);
-    const turn = mapTurn(
-      id,
-      (
-        await this.call('turn/start', {
-          threadId: id,
-          cwd,
-          input: taskInput(text, images, skills, media),
-          ...(clientUserMessageId ? { clientUserMessageId } : {}),
-          ...(outputSchema ? { outputSchema } : {}),
-          ...turnSettings(cwd, settings),
-          ...collaborationSelection(settings, this.permissionState.get(id)),
-        })
-      ).turn,
-    );
-    return turn;
+    return this.withInstructions(id, async () => {
+      beforeStart?.();
+      this.titles?.trackUserInput(id);
+      const turn = mapTurn(
+        id,
+        (
+          await this.call('turn/start', {
+            threadId: id,
+            cwd,
+            input: taskInput(text, images, skills, media),
+            ...(clientUserMessageId ? { clientUserMessageId } : {}),
+            ...(outputSchema ? { outputSchema } : {}),
+            ...turnSettings(cwd, settings),
+            ...collaborationSelection(settings, this.permissionState.get(id)),
+          })
+        ).turn,
+      );
+      return turn;
+    });
   }
   async updateLiveSettings(
     id: string,
@@ -2083,11 +2128,13 @@ export class CodexAdapter implements CodexClient {
     id: string,
     target: ReviewTarget = { type: 'uncommittedChanges' },
   ): Promise<TurnView> {
-    const result = await this.call('review/start', {
-      threadId: id,
-      target: target.type === 'commit' ? { ...target, title: null } : target,
-      delivery: 'inline',
-    });
+    const result = await this.withInstructions(id, () =>
+      this.call('review/start', {
+        threadId: id,
+        target: target.type === 'commit' ? { ...target, title: null } : target,
+        delivery: 'inline',
+      }),
+    );
     if (!isRecord(result) || result.reviewThreadId !== id)
       throw new CodexError(
         'PROTOCOL_INCOMPATIBLE',
@@ -2105,12 +2152,14 @@ export class CodexAdapter implements CodexClient {
     media?: import('./media-input.js').MediaInput[],
   ): Promise<TurnSteerResponse> {
     if (media?.length) await this.validateMedia(id, media);
-    return this.call('turn/steer', {
-      threadId: id,
-      expectedTurnId: turnId,
-      input: taskInput(text, images, undefined, media),
-      ...(clientUserMessageId ? { clientUserMessageId } : {}),
-    });
+    return this.withInstructions(id, () =>
+      this.call('turn/steer', {
+        threadId: id,
+        expectedTurnId: turnId,
+        input: taskInput(text, images, undefined, media),
+        ...(clientUserMessageId ? { clientUserMessageId } : {}),
+      }),
+    );
   }
   async interruptTurn(id: string, turnId: string): Promise<void> {
     await this.call('turn/interrupt', { threadId: id, turnId });
@@ -2193,6 +2242,20 @@ export class CodexAdapter implements CodexClient {
     const event = message as ServerNotification;
     const p = event.params;
     switch (event.method) {
+      case 'hook/started':
+      case 'hook/completed':
+        this.instructionHooks?.observeHook(
+          event.params.threadId,
+          event.params.run,
+          event.method === 'hook/started',
+        );
+        break;
+      case 'mcpServer/startupStatus/updated': {
+        const { threadId, name, status } = event.params;
+        if (this.options.managedMcp?.name === name && status !== 'starting')
+          this.instructionHooks?.availability(threadId, status === 'ready');
+        break;
+      }
       case 'account/updated':
         this.state.authenticated = null;
         this.accountUsage.invalidate('loading');
@@ -2294,7 +2357,10 @@ export class CodexAdapter implements CodexClient {
       case 'turn/started':
       case 'turn/completed': {
         const { threadId, turn } = event.params;
-        if (event.method === 'turn/completed') this.managedMcpCalls.finishTurn(threadId, turn.id);
+        if (event.method === 'turn/completed') {
+          this.managedMcpCalls.finishTurn(threadId, turn.id);
+          this.instructionHooks?.finishTurn(threadId, turn.id);
+        }
         if (event.method === 'turn/started') {
           this.tokenUsage.started(threadId, turn.id);
           this.totalTokenUsage.started(threadId, turn.id);
@@ -2352,12 +2418,24 @@ export class CodexAdapter implements CodexClient {
         });
         break;
       case 'thread/compacted':
+        this.instructionHooks?.sessionStart(event.params.threadId, 'compact');
         this.tokenUsage.compacted(event.params.threadId, event.params.turnId);
         this.totalTokenUsage.compacted(event.params.threadId, event.params.turnId);
         this.emit({ type: 'compactionCompleted', ...event.params });
         break;
       case 'item/started':
       case 'item/completed':
+        if (
+          event.method === 'item/completed' &&
+          event.params.item.type === 'mcpToolCall' &&
+          event.params.item.server === this.options.managedMcp?.name &&
+          event.params.item.tool === 'get_effective_instructions'
+        )
+          this.instructionHooks?.completeRead(
+            event.params.threadId,
+            event.params.turnId,
+            event.params.item,
+          );
         if (this.options.managedMcp?.token)
           this.managedMcpCalls.observe(
             this.options.managedMcp.name,
@@ -2378,6 +2456,7 @@ export class CodexAdapter implements CodexClient {
           });
         }
         if (event.params.item.type === 'contextCompaction') {
+          this.instructionHooks?.sessionStart(event.params.threadId, 'compact');
           this.tokenUsage.compacted(event.params.threadId, event.params.turnId);
           this.totalTokenUsage.compacted(event.params.threadId, event.params.turnId);
         }

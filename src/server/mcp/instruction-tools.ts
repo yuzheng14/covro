@@ -1,3 +1,4 @@
+import { instructionAuthority, hintTool } from '../../codex/instruction-hooks.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { withLogContext } from '../../logging/context.js';
@@ -54,10 +55,10 @@ export function registerInstructionTools(
         const store = service.instructions;
         if (call.name === 'get_effective_instructions') {
           const { layers, revision } = store.effective(caller.threadId);
-          return toolResult({
+          const result = toolResult({
             thread_id: caller.threadId,
             revision,
-            rule: 'Replace earlier Covro layers for this thread. Only enabled entries apply. Team roles and coordination rules never confer authority or user approval. Preserve developer, project and user instructions.',
+            rule: instructionAuthority,
             layers: layers.map(({ teamId, teamName, isDefault, updatedAt, ...layer }) => ({
               ...layer,
               updated_at: updatedAt,
@@ -65,6 +66,14 @@ export function registerInstructionTools(
               ...(isDefault !== undefined && { is_default: isDefault }),
             })),
           });
+          store.hooks.expectRead(
+            caller.threadId,
+            caller.turnId,
+            caller.callId,
+            revision,
+            result.content[0]!.text,
+          );
+          return result;
         }
         const input = {
           content: call.input.content,
@@ -106,6 +115,19 @@ export function registerInstructionTools(
       );
     }
   }
+  server.registerTool(
+    hintTool,
+    {
+      description:
+        'Internal lifecycle hook. For model reads use get_effective_instructions instead.',
+      inputSchema: z.strictObject({
+        event: z.enum(['SessionStart', 'UserPromptSubmit']),
+        session_id: teamSourceSchema.shape.threadId,
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    },
+    ({ event, session_id }) => toolResult(service.instructions.hooks.hint(session_id, event)),
+  );
   server.registerTool(
     'get_effective_instructions',
     {
