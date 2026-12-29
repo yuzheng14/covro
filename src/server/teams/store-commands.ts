@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { AppError } from '../../shared/errors.js';
+import { requireConversation } from './contact.js';
 import { publicRevision, withdrawFinal } from './final-results.js';
 import { milestoneChange } from './review-ready.js';
 import { reviewPolicy, savePolicy } from './review-policy.js';
@@ -816,6 +817,25 @@ export function authorize(
   return () => {
     if (command.assigneeThreadId) verified(directory, command.assigneeThreadId, roster);
     const next = patchTask(tx, task, command, actor);
+    if (command.agreement) {
+      if (
+        !agent ||
+        task.assigneeThreadId !== agent.threadId ||
+        next.assigneeThreadId !== agent.threadId ||
+        command.nextStep !== undefined ||
+        (next.status !== 'in_progress' && next.status !== 'done')
+      )
+        invalid();
+      const { questionId, conclusion } = command.agreement;
+      const { peer, answered } = requireConversation(tx, agent.threadId, command, questionId);
+      if (!answered || !roster.has(peer))
+        throw new AppError(
+          'TEAM_REPLY_REQUIRED',
+          'Wait for a linked reply before recording agreement.',
+          409,
+        );
+      next.nextStep = 'Agreement (' + agent.threadId + ', ' + peer + '): ' + conclusion;
+    }
     checkParent(command.parentTaskId);
     // An agent reporting a blocker may be in a different session from the task's creator.
     if (command.waiting && (agent || command.waiting.source)) {
@@ -866,7 +886,7 @@ export function authorize(
         .run();
       // Append only explicit updates, in the same transaction as the task.
       // Neither a wait nor a change of ownership copies the previous note.
-      const note = command.nextStep?.trim();
+      const note = command.agreement ? next.nextStep : command.nextStep?.trim();
       if (
         note &&
         note !== task.nextStep.trim() &&

@@ -12,6 +12,7 @@ import type {
   TeamWaiting,
 } from '../../shared/teams.js';
 import type { AppTransaction } from '../db/index.js';
+import { requireConversation } from './contact.js';
 import { activeReview } from './review-store.js';
 import { teamInbox, teamTasks } from '../db/schema.js';
 import {
@@ -98,6 +99,25 @@ function submit(
       conflict();
     return change(tx, row, { state: 'pending', actor, note: text });
   }
+  let escalation: Body['escalation'];
+  if (command.escalation) {
+    const { questionId, reason } = command.escalation;
+    const { peer, answered } = requireConversation(tx, source.threadId, command, questionId);
+    if ((answered && reason === 'no_response') || (!answered && reason === 'disagreement'))
+      conflict();
+    const sent = tx
+      .select({ id: teamInbox.id })
+      .from(teamInbox)
+      .where(
+        and(
+          eq(teamInbox.taskId, task.id),
+          sql`json_extract(${teamInbox.body}, '$.escalation.questionId')=${questionId}`,
+        ),
+      )
+      .get();
+    if (sent) conflict();
+    escalation = { ...command.escalation, peerThreadId: peer };
+  }
   // An exact active request cannot be resubmitted under another key.
   const duplicate = tx
     .select({ id: teamInbox.id })
@@ -114,7 +134,15 @@ function submit(
     )
     .get();
   if (duplicate) conflict();
-  return add(tx, task.id, { kind, text, options, source, state: 'pending', history: [] });
+  return add(tx, task.id, {
+    kind,
+    text,
+    options,
+    source,
+    escalation,
+    state: 'pending',
+    history: [],
+  });
 }
 
 /** Only one decision can be awaiting user input or assignee acceptance on a task.

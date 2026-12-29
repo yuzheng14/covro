@@ -7,6 +7,7 @@ import type { Logger } from '../../logging/logger.js';
 import { AppError } from '../../shared/errors.js';
 import {
   teamCommandSchema,
+  teamEscalationSchema,
   inboxActionSchema,
   teamEvidenceSchema,
   teamMilestoneSchema,
@@ -166,6 +167,12 @@ const updateInput = z.strictObject(
       .describe(
         'Leader only. Select an already shared revision of this task or null to clear. Check its audience first.',
       ),
+    agreement: z
+      .strictObject({ question_id: z.uuid(), conclusion: z.string().min(1).max(1400) })
+      .optional()
+      .describe(
+        'After an explicit peer reply, use its original question operation ID and your agreed conclusion instead of next_step.',
+      ),
     decision_version: version
       .optional()
       .describe(
@@ -233,6 +240,14 @@ const submitInput = z.strictObject(
     task_id: id,
     expected_task_version: version,
     kind: z.enum(['question', 'collaboration']),
+    escalation: z
+      .strictObject({
+        question_id: z.uuid(),
+        reason: teamEscalationSchema.shape.reason,
+        impact: teamEscalationSchema.shape.impact,
+        recommendation: teamEscalationSchema.shape.recommendation,
+      })
+      .optional(),
     text: teamWaitingSchema.shape.reason,
     options: teamWaitingSchema.shape.options,
     item_id: id.optional(),
@@ -316,6 +331,12 @@ function command(
       return {
         ...identity,
         type: 'submitRequest',
+        escalation: call.input.escalation && {
+          questionId: call.input.escalation.question_id,
+          reason: call.input.escalation.reason,
+          impact: call.input.escalation.impact,
+          recommendation: call.input.escalation.recommendation,
+        },
         taskId: task_id,
         itemId: item_id,
         expectedTaskVersion: expected_task_version,
@@ -370,6 +391,10 @@ function command(
       return {
         ...identity,
         type: 'updateTask',
+        agreement: call.input.agreement && {
+          questionId: call.input.agreement.question_id,
+          conclusion: call.input.agreement.conclusion,
+        },
         taskId: task_id,
         expectedVersion: expected_version,
         title,
@@ -626,6 +651,8 @@ function list(snapshot: ManagedPage, input: z.infer<typeof listInput>, threadId:
 // Only fixed guidance is safe to return here. Gateway exceptions can contain private data.
 function rejectionMessage(code: string) {
   switch (code) {
+    case 'TEAM_REPLY_REQUIRED':
+      return 'Delivery is not a reply. Check the original send_session_message with the same arguments and key.';
     case 'TEAM_AUTHORIZATION_REQUIRED':
       return 'Ask the user to authorize this team name in this project session and retry from a user turn. Agent messages cannot authorize creation.';
     case 'TEAM_NAME_CONFLICT':
@@ -752,7 +779,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'Take your own assignment with in_progress. For pending user feedback, verify latest_decision and include its version as decision_version. Record concise progress in next_step, including what changed and what comes next. New progress notes during execution or completion enter the task log. Reserve user results for usable deliverables. Add verified evidence here. For questions on work you have taken, use blocked with waiting.kind user. Include context, options, impact and a recommendation for leader review. Keep permissions and secrets in their original channels. Clear resolved waits with a new status and waiting null. Only leaders can edit titles, assignees, parents, deliverables, prerequisites or final_result. Selecting a revision never closes the task or marks it read. Avoid separate progress messages. Use submit_team_request for independent questions and coordination, and send_session_message only for urgent direct contact.',
+        'Take your own assignment with in_progress. For pending user feedback, verify latest_decision and include its version as decision_version. Record concise progress in next_step, including what changed and what comes next. New progress notes during execution or completion enter the task log. Reserve user results for usable deliverables. Add verified evidence here. For questions on work you have taken, use blocked with waiting.kind user. Include context, options, impact and a recommendation for leader review. Keep permissions and secrets in their original channels. Clear resolved waits with a new status and waiting null. Only leaders can edit titles, assignees, parents, deliverables, prerequisites or final_result. Selecting a revision never closes the task or marks it read. Avoid separate progress messages. For task questions find peers by role with list_team_members, then send_session_message with team scope. Record agreed conclusions with agreement after a linked reply. Escalate unresolved issues once via submit_team_request.',
       inputSchema: updateInput,
       annotations: write,
     },
@@ -833,7 +860,7 @@ export function registerTeamTools(server: McpServer, service: GatewayService, lo
     {
       description:
         access +
-        'Assigned members only. Submit one independent question or collaboration request to the leader without replacing a blocker. Include context, impact and a recommendation. To supplement information_requests, repeat its kind with item_id and expected_version and omit options. Revise material with publish_team_result. Keep progress in update_team_task. Never include secrets or request permission here.',
+        'Assigned members only. Submit one independent question or collaboration request to the leader without replacing a blocker. For sustained silence, conflicting tasks or unresolved disagreement use collaboration with text describing the issue and escalation giving the question operation ID, reason, impact and recommendation. Escalate once. To supplement information_requests, repeat its kind with item_id and expected_version and omit options. Revise material with publish_team_result. Keep progress in update_team_task. Never include secrets or request permission here.',
       inputSchema: submitInput,
       annotations: write,
     },

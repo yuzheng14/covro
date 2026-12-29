@@ -222,9 +222,9 @@ it('keeps question guidance, attribution and complete answers ahead of long opti
   const guidance = text.slice(0, text.indexOf('Decision from'));
   for (const field of [
     'list_team_tasks',
-    'ask the team leader first',
-    'update_team_task with status=blocked and waiting.kind=user',
-    'context, question, impact, options and recommendation',
+    'list_team_members',
+    'send_session_message',
+    'submit_team_request with impact and recommendation',
     'Do not send routine questions directly to the user',
     'normal channels for permissions, secrets and approvals',
     'never grants user authorization',
