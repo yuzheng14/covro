@@ -607,10 +607,15 @@ test('Agent headers keep peer identity and delivery visible with a long opening 
   const outgoing = page.locator('.session-message[data-direction=outgoing]').last();
   await expect(incoming).toContainText('核对下一版发布说明');
   await expect(outgoing).toContainText('/workspace/');
+  await expect(incoming).toBeHidden();
+  for (const group of await page.locator('.activity-group:has(.session-message)').all())
+    await group.locator(':scope > summary').click();
   await expect(incoming.locator('.lucide-move-down-left')).toBeVisible();
   await expect(outgoing.locator('.lucide-move-up-right')).toBeVisible();
   await expect(
-    page.locator('.session-message + .activity-group + .assistant-message + .session-message'),
+    page.locator(
+      '.activity-group:has(.session-message) + .assistant-message + .activity-group:has(.session-message)',
+    ),
   ).toHaveCount(1);
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
@@ -620,7 +625,8 @@ test('Agent headers keep peer identity and delivery visible with a long opening 
     await expect(incoming).not.toContainText('检查变更范围');
     await expect(incoming).not.toContainText(peer);
     await expect(incoming).toContainText('桌面和手机均已通过');
-    await expect(outgoing.locator('.session-message-status')).toBeHidden();
+    await expect(outgoing.locator('.session-message-status')).toHaveText('已送达');
+    await expect(outgoing).not.toContainText('请保留回归截图');
     const [left, right] = await page.locator('.session-message summary').evaluateAll((headers) =>
       headers.map((header) => ({
         x: header.getBoundingClientRect().left,
@@ -628,7 +634,7 @@ test('Agent headers keep peer identity and delivery visible with a long opening 
         overflow: header.scrollWidth - header.clientWidth,
       })),
     );
-    expect(right!.x - left!.x).toBeGreaterThan(30);
+    expect(right!.x).toBeCloseTo(left!.x, 0);
     for (const row of [left!, right!]) {
       expect(row.height).toBeLessThanOrEqual(width === 1280 ? 40 : 48);
       expect(row.overflow).toBe(0);
@@ -648,6 +654,8 @@ test('Agent headers keep peer identity and delivery visible with a long opening 
     e.scrollTop = 0;
   });
   await expect(page.locator('.session-message[data-direction=incoming]')).toHaveCount(2);
+  await expect(page.locator('.session-message').first()).toBeHidden();
+  await page.locator('.activity-group:has(.session-message) > summary').first().click();
   await expect(page.locator('.session-message').first()).toHaveAccessibleName(
     /核对下一版发布说明$/,
   );
@@ -684,6 +692,7 @@ test('Agent details preserve the original text, focus and reading position acros
   const header = first.locator('summary');
   await expect(header).toContainText('123abc');
   await expect(first.locator('.user-text')).toHaveCount(0);
+  await page.locator('.activity-group:has(.session-message) > summary').first().click();
   await header.scrollIntoViewIfNeeded();
   await header.press('Enter');
   const body = first.locator('.user-text');
@@ -789,6 +798,7 @@ test.describe('Agent delivery on narrow touch screens', () => {
     await page.setViewportSize({ width: 320, height: 900 });
     const cards = page.locator('.session-message');
     await expect(cards).toHaveCount(10);
+    await page.locator('.activity-group:has(.session-message) > summary').first().tap();
     await expect(cards.locator('strong')).toHaveText(Array(10).fill('测试验收'));
     for (const locale of ['en', 'ja', 'ko', 'zh-Hans']) {
       await page.evaluate(
@@ -799,7 +809,7 @@ test.describe('Agent delivery on narrow touch screens', () => {
       for (const colorScheme of ['dark', 'light'] as const) {
         await page.emulateMedia({ colorScheme });
         await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
-        await expect(cards.locator('.session-message-status:visible')).toHaveCount(8);
+        await expect(cards.locator('.session-message-status:visible')).toHaveCount(9);
         await expect(cards.locator('.session-message-status svg:visible')).toHaveCount(4);
         expect(
           await cards.locator('summary').evaluateAll((headers) =>
@@ -971,3 +981,53 @@ for (const width of [390, 1280]) {
     await expect(rows).toHaveCount(0);
   });
 }
+
+test('keeps collaboration and failed attempts inside one disclosure, with the conclusion outside', async ({
+  page,
+}) => {
+  const stream = await mockHistory(page);
+  const view = historyPage(24, 36, null);
+  const turn = view.turns.at(-1)!;
+  turn.items = [
+    {
+      id: 'out',
+      type: 'userMessage',
+      text: 'Check the phone layout',
+      sessionMessage: {
+        direction: 'outgoing',
+        kind: 'agent',
+        status: 'delivered',
+        sourceThreadId: view.id,
+        targetThreadId: 'history-two',
+      },
+    },
+    ...Array.from({ length: 40 }, (_, i) => ({
+      id: 'activity-' + i,
+      type: 'commandExecution',
+      command: 'pnpm check',
+      status: 'failed',
+      error: '设备未连接',
+    })),
+    { id: 'comment', type: 'agentMessage', text: '先连接设备，再继续检查。' },
+  ];
+  stream.update(view);
+  const group = page.locator('.activity-group:has(.session-message)');
+  await expect(group).toHaveCount(1);
+  await expect(group.locator(':scope > summary')).toContainText('41 项活动');
+  await expect(group.locator(':scope > summary')).not.toContainText(/失败|等待回答|设备未连接/);
+  await expect(page.locator('.session-message')).toBeHidden();
+  await expect(page.getByText('先连接设备，再继续检查。')).toBeVisible();
+  await group.locator(':scope > summary').click();
+  const card = page.locator('.session-message');
+  const link = card.getByRole('link');
+  await expect(card.locator('summary')).toContainText('已送达');
+  await expect(card).not.toContainText('已完成');
+  await expect(link).toHaveAccessibleName(/长会话/);
+  await expect(group.locator('.activity-failed').first()).toBeVisible();
+  await expect(card.locator('details[open]')).toHaveCount(0);
+  await link.press('Enter');
+  await expect(page.locator('[data-thread-id="history-two"]')).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+});

@@ -118,24 +118,20 @@ for (const viewport of [
       await expect(group).toHaveCSS('background-color', surface);
       await expect(summary).toHaveCSS('background-color', surface);
       await expect(summary).toHaveCSS('color', 'rgb(85, 99, 93)');
-      await expect(summary.locator('.activity-group-problem')).toHaveCSS(
-        'color',
-        'rgb(177, 59, 50)',
-      );
+      await expect(summary).not.toContainText('失败');
     };
 
     await expect(page.locator('.turn-heading .status')).toHaveText('执行中');
-    for (const state of ['失败 1', '已完成 1', '执行中 1'])
-      await expect(summary).toContainText(state);
+    await expect(summary).toContainText('执行中 1');
     await expect(group).not.toHaveAttribute('open');
     await expectNeutral();
     await expect(summary.locator('.activity-current')).toContainText('pnpm test');
+    await expect(summary).not.toContainText('退出码');
     await expect(summary.locator('.activity-current')).not.toContainText('Retrying test service');
     await screenshot(page, `neutral-retry-running-${viewport.name}`);
 
     await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
-    await expect(summary).toContainText('失败 1');
-    await expect(summary).toContainText('已完成 2');
+    await expect(summary).not.toContainText('失败');
     await expect(summary).not.toContainText('执行中');
     await expect(summary.locator('.activity-current')).toHaveCount(0);
     await expect(page.getByRole('group', { name: '本轮完成信息' })).toBeVisible();
@@ -167,6 +163,7 @@ for (const viewport of [
     for (const group of await groups(page).all()) {
       await expect(group).not.toHaveAttribute('open');
       await expect(header(group)).toContainText('2 项活动');
+      await expect(header(group)).not.toContainText('已完成 2');
       await expect(childActivities(group)).toHaveCount(2);
       for (const activity of await childActivities(group).all())
         await expect(activity).not.toHaveAttribute('open');
@@ -271,7 +268,7 @@ test('a terminal turn failure remains explicit while its activity summary stays 
   const group = groups(page).first();
   await expect(page.locator('.turn-heading .status')).toHaveText('失败');
   await expect(page.locator('.error-banner')).toHaveText('任务失败：重试后测试服务仍不可用。');
-  await expect(header(group)).toContainText('失败 2');
+  await expect(header(group)).not.toContainText('失败');
   await expect(group).toHaveCSS('border-top-width', '0px');
   await expect(header(group)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('group', { name: '本轮完成信息' })).toHaveCount(0);
@@ -286,7 +283,7 @@ test('a wrapped group summary reserves its measured height for the sticky child 
   await page.setViewportSize({ width: 1280, height: 900 });
   const group = groups(page).first();
   await expect(header(group)).toContainText('6 项活动');
-  for (const status of ['已拒绝 1', '审核超时 1', '已中止 1', '已完成 3'])
+  for (const status of ['已拒绝 1', '审核超时 1'])
     await expect(header(group)).toContainText(status);
   await header(group).click();
   const command = group.locator('.activity-group-items > details.activity').first();

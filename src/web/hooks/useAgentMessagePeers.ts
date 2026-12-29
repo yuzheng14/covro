@@ -1,10 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { sessionMessagePeerId } from '../../shared/session-message';
-import type { TurnView } from '../../shared/types';
+import type { ThreadView, ThreadSummary, TurnView } from '../../shared/types';
 import { api } from '../lib/api';
 
-export function useAgentMessageTitles(turns: TurnView[], offline: boolean) {
-  const [titles, setTitles] = useState(() => new Map<string, string>());
+export type AgentPeer = Pick<ThreadView, 'title' | 'projectId' | 'archived'>;
+
+export function useAgentMessagePeers(
+  turns: TurnView[],
+  offline: boolean,
+  knownPeers?: ThreadSummary[],
+) {
+  const [metadataById, setMetadata] = useState(() => new Map<string, AgentPeer>());
   const resolved = useRef(new Set<string>());
   const peers = new Set<string>();
   for (const turn of turns) {
@@ -26,10 +32,10 @@ export function useAgentMessageTitles(turns: TurnView[], offline: boolean) {
       // Request metadata by ID even when the peer is absent from the sidebar.
       void api.threadMetadata(id, signal).then(
         (metadata) => {
-          const title = metadata.title?.trim();
-          if (controller.signal.aborted || metadata.id !== id || !title) return;
+          if (controller.signal.aborted || metadata.id !== id) return;
+          const { title, projectId, archived } = metadata;
           resolved.current.add(id);
-          setTitles((previous) => new Map(previous).set(id, title));
+          setMetadata((previous) => new Map(previous).set(id, { title, projectId, archived }));
         },
         () => {
           // The card still renders its fallback and peer ID.
@@ -38,5 +44,15 @@ export function useAgentMessageTitles(turns: TurnView[], offline: boolean) {
     }
     return () => controller.abort();
   }, [peerIds, offline]);
-  return titles;
+  return useMemo(() => {
+    const peers = new Map(metadataById);
+    for (const peer of knownPeers ?? []) {
+      peers.set(peer.id, {
+        title: peer.title?.trim() || peers.get(peer.id)?.title || '',
+        projectId: peer.projectId,
+        archived: peer.archived,
+      });
+    }
+    return peers;
+  }, [metadataById, knownPeers]);
 }

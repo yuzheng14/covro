@@ -20,7 +20,7 @@ function render(
         sessionMessage: { kind: 'agent', direction, status, sourceThreadId, targetThreadId },
         text: '  第一行\n   第二行\t' + '🧪'.repeat(120) + '只在详情中显示',
       },
-      peerTitle,
+      session: peerTitle ? { title: peerTitle, projectId: null } : undefined,
     }),
   );
 }
@@ -39,9 +39,10 @@ for (const [direction, label, suffix] of [
     `keeps a lone ${direction} %s message compact and labels its disclosure`,
     (state, status) => {
       const html = render(direction, state);
-      expect(html).toContain(
-        `aria-label="展开 ${label} · 会话 · ${suffix} · ${status} · 第一行 第二行`,
-      );
+      expect(html).toContain(`aria-label="展开 ${label} · 会话 · ${suffix} · ${status}`);
+      if (direction === 'incoming') expect(html).toContain('第一行 第二行');
+      else expect(html).not.toContain('第一行');
+      expect(html).not.toContain('href=');
       expect(html).not.toContain(sourceThreadId);
       expect(html).not.toContain(targetThreadId);
       expect(html).not.toContain('只在详情中显示');

@@ -5,15 +5,13 @@ export type ConversationItemGroup =
   | { kind: 'message'; key: string; item: ItemView }
   | { kind: 'activity'; key: string; items: ItemView[]; agents?: NativeAgentProgress[] };
 
-/** Call once per turn: messages and turn boundaries must never disappear into a disclosure. */
+/** Call once per turn: human prompts, replies and turn boundaries must never disappear into a disclosure. */
 export function groupConversationItems(items: readonly ItemView[]): ConversationItemGroup[] {
   const groups: ConversationItemGroup[] = [];
   for (const item of items) {
     if (
       item.agentNotification ||
-      item.sessionMessage ||
-      item.type === 'userMessage' ||
-      item.type === 'agentMessage' ||
+      (!item.sessionMessage && (item.type === 'userMessage' || item.type === 'agentMessage')) ||
       item.type === 'exitedReviewMode' ||
       item.type === 'contextCompaction'
     ) {
@@ -99,7 +97,7 @@ export function activityTarget(item: ItemView) {
     : undefined;
 }
 
-/** Count every exceptional result so a collapsed group still exposes problems and active work. */
+/** Keep individual diagnostics separate from the outcome of the turn. */
 export function summarizeActivities(items: readonly ItemView[]): ActivityGroupStatus {
   const result: ActivityGroupStatus = {
     total: items.length,

@@ -64,7 +64,11 @@ export function ActivityGroup({
   const active = status.running
     ? items.findLast((item) => {
         const state = item.autoReview?.status ?? item.status;
-        return (state === 'inProgress' || state === 'running') && !activityFailed(item);
+        return (
+          !item.sessionMessage &&
+          (state === 'inProgress' || state === 'running') &&
+          !activityFailed(item)
+        );
       })
     : undefined;
   const preview = active?.autoReview
@@ -73,28 +77,14 @@ export function ActivityGroup({
   const currentLabel = active?.autoReview
     ? t('approvals:automatic_review')
     : active && (activityLabels[active.type] ?? active.type);
-  // Only render a bounded tail. Full output (including deferred items) stays in its disclosure.
-  const tail = active?.output?.slice(-512).trimEnd().split('\n').slice(-2).join('\n');
   const states = [
     { count: status.running, label: t('common:running'), className: 'activity-group-running' },
-    { count: status.failed, label: t('common:failed'), className: 'activity-group-problem' },
     { count: status.denied, label: t('common:denied'), className: 'activity-group-problem' },
     {
       count: status.timedOut,
       label: t('common:review_timed_out'),
       className: 'activity-group-attention',
     },
-    {
-      count: status.interrupted,
-      label: t('conversation:aborted'),
-      className: 'activity-group-attention',
-    },
-    {
-      count: status.unknown,
-      label: t('common:result_unconfirmed'),
-      className: 'activity-group-attention',
-    },
-    { count: agents ? 0 : status.completed, label: t('common:completed'), className: '' },
   ].filter(({ count }) => count > 0);
   const stateLabel = states
     .map(({ label, count }) => t('conversation:activityState', { status: label, count }))
@@ -120,7 +110,6 @@ export function ActivityGroup({
                 {currentLabel}
                 {preview && <code>{preview}</code>}
               </span>
-              {tail && <code>{tail}</code>}
             </span>
           )}
           <Icon
