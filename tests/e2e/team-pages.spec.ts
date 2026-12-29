@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type APIRequestContext } from '@playwright/test';
 import type { TeamReceipt } from '../../src/shared/teams';
@@ -283,3 +285,123 @@ test('a refreshed list does not announce success over a failed task', async ({ p
   await expect(row).toBeVisible();
   await expect(notice).toBeVisible();
 });
+
+for (const width of [1440, 320]) {
+  test(`the briefing renders Stack #766, copies each revision and reads only the latest at ${width}px`, async ({
+    page,
+    request,
+    context,
+  }) => {
+    const { leaderThreadId, post } = await setup(page, request);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const { teamId } = await post({
+      type: 'createTeam',
+      leaderThreadId,
+      memberThreadIds: [],
+      name: '发布小组',
+    });
+    const { taskId } = await post({
+      type: 'createTask',
+      teamId,
+      assigneeThreadId: leaderThreadId,
+      title: '界面验收',
+    });
+    const overview = 'https://github.com/yuzheng14/covro/pull/753#issuecomment-8155517825';
+    const progress = 'https://github.com/yuzheng14/covro/pull/764#issuecomment-8155555059';
+    const stack = 'https://github.com/yuzheng14/covro/stack/766';
+    const old = `**第一轮审查**\n\n1. [总览](${overview})\n2. 核对附件`;
+    const latest = [
+      '## 审查清单',
+      `[打开 Stack #766](${stack})`,
+      '**先看改动后的界面**',
+      `- [总览](${overview})\n- [进度日志](${progress})`,
+      '```sh\npnpm exec playwright test ' + 'team-board.spec.ts '.repeat(12) + '--workers=1\n```',
+      'https://example.org/' + 'path'.repeat(70),
+      '普通文本第一行\n第二行',
+    ].join('\n\n');
+    const { cwd } = await (await request.get('/api/threads/' + leaderThreadId)).json();
+    const filePath = '验收记录.md';
+    await writeFile(join(cwd, filePath), '# 原始附件');
+    const publish = {
+      type: 'publishResult',
+      teamId,
+      taskId,
+      expectedTaskVersion: 1,
+      title: '交付记录',
+      audience: 'user',
+      filePath,
+      source: { threadId: leaderThreadId, projectId: 'fixture' },
+    };
+    const { resultId } = await post({ ...publish, summary: old });
+    await post({ ...publish, resultId, expectedVersion: 1, summary: latest });
+    const receipts: number[] = [];
+    page.on('request', (req) => {
+      if (
+        req.method() === 'POST' &&
+        new URL(req.url()).pathname === '/api/teams' &&
+        req.postDataJSON().type === 'markRead'
+      )
+        receipts.push(req.postDataJSON().version);
+    });
+    await context.route('https://github.com/**', (r) =>
+      r.fulfill({ contentType: 'text/html', body: '<p>PR comment</p>' }),
+    );
+    await page.setViewportSize({ width, height: 850 });
+    await page.reload();
+    await page.locator('.leader-entry').click();
+    const inbox = page.locator('.leader-inbox');
+    await expect(inbox.locator('.tb-summary')).toHaveCount(0);
+    await inbox.getByText(publish.title, { exact: true }).click();
+    const dialog = page.locator('.team-board-dialog').last();
+    const body = dialog.locator('.tb-summary');
+    await expect(dialog.locator('.tb-copy')).toContainText('已读');
+    await expect(body.getByRole('heading', { name: '审查清单' })).toBeVisible();
+    await expect(body.locator('strong')).toHaveText('先看改动后的界面');
+    await expect(body.locator('ul li')).toHaveCount(2);
+    await expect(body.getByRole('link', { name: '打开 Stack #766' })).toHaveAttribute(
+      'href',
+      stack,
+    );
+    await expect(body.getByRole('link', { name: '进度日志' })).toHaveAttribute('href', progress);
+    const link = body.getByRole('link', { name: '总览', exact: true });
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(body).not.toContainText('issuecomment');
+    const code = body.locator('pre');
+    await expect(code.locator('code')).toContainText('--workers=1');
+    expect(await code.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+      expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(
+        await link.evaluate(
+          (el) => getComputedStyle(el).color !== getComputedStyle(el.parentElement!).color,
+        ),
+      ).toBe(true);
+    }
+    const popup = page.waitForEvent('popup');
+    await link.click();
+    const target = await popup;
+    await expect(target).toHaveURL(overview);
+    await target.close();
+    await page.bringToFront();
+    for (const source of [latest, old]) {
+      if (source === old) {
+        await dialog.getByRole('button', { name: '历史版本' }).click();
+        await dialog.getByRole('combobox').click();
+        await page.getByRole('option', { name: '第 1 版' }).click();
+        await expect(body.locator('strong')).toHaveText('第一轮审查');
+        await expect(body.locator('ol li')).toHaveCount(2);
+        await expect(body.locator('pre')).toHaveCount(0);
+      }
+      await expect(link).toHaveAttribute('href', overview);
+      await dialog.locator('.tb-copy').getByRole('button', { name: '复制结论' }).click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(source);
+      await dialog.getByRole('button', { name: filePath }).click();
+      await expect(dialog.locator('.file-preview .markdown h1')).toHaveText('原始附件');
+      await page.keyboard.press('Escape');
+      await expect(dialog.locator('.file-preview')).toHaveCount(0);
+    }
+    expect(receipts).toEqual([2]);
+  });
+}

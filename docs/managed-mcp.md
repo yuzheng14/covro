@@ -483,6 +483,14 @@ A matching receipt appears alongside its result version. Expand **Activity**
 to trace processing without claiming work or marking a result read. Select
 the title to read the result or browse earlier versions.
 
+In the team briefing, current and earlier results render Markdown. Use a
+named HTTP or HTTPS link to point directly to a review comment, including
+its `#issuecomment-…` anchor. **Copy summary** copies the selected version’s
+original Markdown. If the clipboard is unavailable, select the source in
+the read-only field to copy it manually. Share local files as attachments
+through `file_path` so the reader can check the source session. Inline images
+show their alt text.
+
 One task can have one current user decision or pending answer handoff at a
 time. Finish that handoff before advancing another request into its place.
 Check the assignee and delivery when a result is uncertain. Only an explicit
@@ -677,6 +685,8 @@ conversation history.
 成员补充说明时，使用 `submit_team_request`，传原 `kind`、`item_id`、当前事项版本 `expected_version`、当前任务版本 `expected_task_version`、新 `text` 和新键，同时保留团队、任务 ID，省略 `options`。补充材料时用 `publish_team_result` 修订原成果。两者都把原事项恢复为待查收。
 
 任务详情优先显示需要用户回答的问题、当前进展、阻塞原因和给用户的成果。任务完成后，首屏展示最终成果和已有的验收凭据。上次进展可在「任务信息」中查看。点击成果查看正文和历史版本，浏览摘要不会标为已读。
+
+团队简报中的当前成果和历史版本都能显示 Markdown。可用带文字的 HTTP 或 HTTPS 链接直达审查评论，保留地址中的 `#issuecomment-…` 锚点。点**复制结论**可复制所选版本的 Markdown 原文。剪贴板不可用时，可以在只读框中选中原文手动复制。请用 `file_path` 分享本地附件，以便预览时核对来源会话。正文中的内嵌图片显示替代文字。
 
 展开「协作记录」可查看团队内部的材料、请求、决策和各版本的查收状态。展开其中的「处理记录」可追溯处理经过，不会认领或标记用户已读。
 

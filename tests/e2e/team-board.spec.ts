@@ -473,15 +473,23 @@ test('wraps long content and keeps the conclusion when copy and attachment previ
   await page.setViewportSize({ width: 320, height: 640 });
   await page.addInitScript("Object.defineProperty(navigator,'clipboard',{value:undefined})");
   const line = 'w'.repeat(300);
+  const summary = `[${line}](https://example.org/review#comment)`;
   const { commands } = await mount(page, {
     ...team,
-    results: [{ ...first, title: line, summary: line, filePath: 'release.bin', readVersion: 1 }],
+    results: [{ ...first, title: line, summary, filePath: 'release.bin', readVersion: 1 }],
   });
   await expect(page.locator('.tb-results>button')).toContainText('Latest result');
   await page.locator('.tb-results>button').click();
   const dialog = page.locator('.team-board-dialog');
   await dialog.getByText('Copy summary').click();
   await expect(dialog.getByRole('alert')).toContainText('manually');
+  const source = dialog.getByRole('textbox', { name: 'Markdown source' });
+  await expect(source).toHaveValue(summary);
+  await expect(source).not.toBeEditable();
+  await source.focus();
+  expect(await source.evaluate((field: HTMLTextAreaElement) => field.selectionEnd)).toBe(
+    summary.length,
+  );
   await expect(dialog.getByText(/Preview unavailable/)).toBeVisible();
   await expect(dialog.locator('.tb-summary')).toHaveText(line);
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);

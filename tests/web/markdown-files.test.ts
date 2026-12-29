@@ -74,3 +74,26 @@ it('routes local documents through the authenticated preview and leaves external
   expect(html).not.toContain('codex://');
   expect(html).not.toContain('saved-thread');
 });
+
+it('keeps result links scoped to public web destinations even inside a conversation', () => {
+  const html = renderToStaticMarkup(
+    createElement(FilePreviewProvider, {
+      threadId: 'unrelated-session',
+      children: createElement(MarkdownContent, {
+        webLinksOnly: true,
+        text: [
+          '[review](https://example.org/pr/1#comment-2)',
+          '[local](./private.md) [unsafe](javascript:alert%281%29) [secret](https://user:password@example.org/)',
+          '![preview](private.png) ![remote](https://example.org/pixel.png)',
+          '<script>bad()</script>',
+        ].join('\n\n'),
+      }),
+    }),
+  );
+  expect(html).toContain('href="https://example.org/pr/1#comment-2"');
+  expect(html).toContain('target="_blank" rel="noopener noreferrer"');
+  expect(html.match(/href=/g)).toHaveLength(1);
+  expect(html).toContain('preview');
+  expect(html).toContain('remote');
+  expect(html).not.toMatch(/<img|<script|javascript:|password|private\.md|\/api\/threads\//);
+});
