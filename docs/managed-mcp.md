@@ -636,7 +636,7 @@ entry. Neither global nor project Codex/MCP configuration is written. Independen
 app-server processes do not automatically obtain this entry, including when they
 resume a conversation created in Covro.
 
-The Teams, reload, loop, model discovery, session discovery, archive, messaging and notification tools are advertised only when the
+The Teams, reload, loop, model discovery, session discovery, rename, archive, messaging and notification tools are advertised only when the
 request carries the bearer credential injected into the managed app-server process
 environment. Before each operation,
 Covro matches the request's thread ID and call ID, tool name, and arguments to a
@@ -779,6 +779,35 @@ alert. Covro links a new notice to the first accepted call in the original sessi
 A retry with the same key does not create another link. The receipt records identifiers and
 a digest. The title and message come from the original call in authorized history. Older
 receipts without a call ID remain ordinary tool activity.
+
+## Rename a session
+
+Call `rename_session` from a running managed session. Omit `target_thread_id`
+to rename the caller, for example `{ "name": "Release coordination" }`. To
+rename a peer, use its exact ID from `list_sessions` or `create_session`.
+
+```json
+{
+  "target_thread_id": "01953cba-4538-7da2-b3db-62b8450b9a90",
+  "name": "Mobile keyboard checks",
+  "request_key": "6b7a2c11-d20f-48ab-a72f-6455e66cb782"
+}
+```
+
+An invalid ID fails. Titles never select a target. Names are trimmed and must
+contain 1–100 Unicode characters, with no control characters or line breaks.
+The target must be unarchived and managed by this gateway. The tool shares
+the Web rename and archive locks, sends no message and leaves running turns
+alone. Teams may be disabled.
+
+The receipt gives `target_thread_id`, `operation_id`, `request_key` and
+`status`. Only `acknowledged` includes the original confirmed `name`, after
+Codex reads back the native write. The optional UUID defaults to a key
+derived from the native call. Supply one up front to recover a lost reply.
+For `accepted`, `dispatching` or `unknown`, check the receipt with the same
+key and arguments. A different name or target with that key in the same
+source session returns `OPERATION_CONFLICT`. Check the current title in
+the Web UI or a peer's `list_sessions` before resolving an uncertain write.
 
 ## Session archive
 

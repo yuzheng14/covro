@@ -460,6 +460,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
     'notify_user',
     'archive_session',
     'unarchive_session',
+    'rename_session',
     'reload_mcp_config',
     'list_loops',
     'create_loop',

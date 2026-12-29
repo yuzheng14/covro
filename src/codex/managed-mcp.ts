@@ -14,6 +14,7 @@ export const managedSessionToolNames = [
   'notify_user',
   'archive_session',
   'unarchive_session',
+  'rename_session',
   'reload_mcp_config',
   'schedule_restart',
   'list_team_tasks',
