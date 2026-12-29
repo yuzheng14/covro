@@ -90,11 +90,70 @@ describe('unassigned persistent workspaces', () => {
     expect((await service.listThreads(null)).data.map((entry) => entry.id)).toEqual([first.id]);
   });
 
+  it('restores multiple unassigned pins by ID across directories without walking history', async () => {
+    const first = await create();
+    const second = await create();
+    const recent = await create();
+    for (const thread of [first, second, recent]) await send(thread.id);
+    const pinned = await service.setThreadPinned(first.id, true);
+    await service.shutdown();
+    await codex.start();
+    service = start();
+    const list = vi
+      .spyOn(codex, 'listThreads')
+      .mockImplementation(async (_cwd, _cursor, _archived, _search, ids) => ({
+        data: (ids ?? [recent.id]).map((id) => structuredClone(codex.threads.get(id)!)),
+        nextCursor: ids ? null : 'next',
+      }));
+    const newer = await service.setThreadPinned(second.id, true);
+    expect(newer.summary.pinnedAt).toBeGreaterThan(pinned.summary.pinnedAt!);
+    expect(list).toHaveBeenCalledWith([second.cwd], undefined, false, undefined, [second.id]);
+    list.mockClear();
+    const page = await service.listThreadSummaries(null);
+    expect(page.nextCursor).toBe('next');
+    expect(page.data.map((row) => row.id)).toEqual([second.id, first.id, recent.id]);
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(list).toHaveBeenCalledWith([first.cwd, second.cwd], undefined, false, undefined, [
+      first.id,
+      second.id,
+    ]);
+    expect(service.projection.get(first.id)).toBeUndefined();
+    await service.setThreadPinned(second.id, false);
+    expect((await service.listThreadSummaries(null)).data.map((row) => row.id)).toEqual([
+      first.id,
+      recent.id,
+    ]);
+  });
+
+  it('rejects a cold pin when a returned ID points to a sibling unassigned directory', async () => {
+    const first = await create();
+    const other = await create();
+    await send(first.id);
+    await service.shutdown();
+    await codex.start();
+    service = start();
+    vi.spyOn(codex, 'listThreads').mockResolvedValueOnce({
+      data: [threadView(first.id, other.cwd)],
+      nextCursor: null,
+    });
+    await expect(service.setThreadPinned(first.id, true)).rejects.toMatchObject({
+      code: 'PROJECT_OWNERSHIP',
+    });
+    expect(
+      (await service.listThreadSummaries(null)).data.find((row) => row.id === first.id),
+    ).not.toHaveProperty('pinnedAt');
+  });
+
   it('preserves the same directory and artifacts through rename, archive and gateway restart', async () => {
     const thread = await create();
     await send(thread.id);
+    await service.setThreadPinned(thread.id, true);
     writeFileSync(join(thread.cwd, 'output.md'), '# Saved output');
     await service.renameThread(thread.id, { clientOperationId: operationId(), name: 'Saved work' });
+    expect((await service.listThreadSummaries(null)).data[0]).toMatchObject({
+      title: 'Saved work',
+      pinnedAt: expect.any(Number),
+    });
     await service.setThreadArchived(thread.id, {
       clientOperationId: operationId(),
       archived: true,
@@ -118,6 +177,7 @@ describe('unassigned persistent workspaces', () => {
       clientOperationId: operationId(),
       archived: false,
     });
+    expect((await service.listThreadSummaries(null)).data[0]).not.toHaveProperty('pinnedAt');
     await service.resumeThread(thread.id, { clientOperationId: operationId() });
     await send(thread.id);
     expect(readdirSync(root)).toHaveLength(1);

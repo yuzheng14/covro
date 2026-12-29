@@ -87,7 +87,7 @@ export function ThreadMenu(props: Props) {
         )}
         {unread ? t('sidebar:mark_read') : t('sidebar:mark_unread')}
       </Item>
-      {!thread.archived && thread.projectId !== null && (
+      {!thread.archived && (
         <Item
           disabled={offline || props.pinning}
           aria-busy={props.pinning}
