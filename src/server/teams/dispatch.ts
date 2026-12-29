@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { Logger } from '../../logging/logger.js';
 import { SESSION_MESSAGE_MAX_LENGTH } from '../../shared/session-message.js';
 import type {
+  Team,
   TeamDecision,
   TeamDispatch,
   TeamDispatchOutcome,
@@ -29,6 +30,7 @@ export interface TeamDelivery {
 }
 
 export interface TeamTransport {
+  pendingTeam(threadId: string): string | undefined;
   send(delivery: TeamDelivery): Promise<TeamDispatchOutcome>;
   receipt(dispatch: TeamDispatch): TeamDispatchOutcome | undefined;
   logger: Logger;
@@ -44,7 +46,7 @@ function decisionLabel({ answeredBy, outcome }: TeamDecision) {
 
 // The fixed guidance, IDs, title and latest answer fit even at their schema limits.
 // Only optional details can be shortened.
-export function assignmentMessage(teamId: string, task: TeamTask): string {
+export function assignmentMessage(teamId: string, task: TeamTask, team?: Team): string {
   const decision = task.decisionPending && task.decisions?.at(-1);
   const required = [
     'Covro Teams · ' + task.title,
@@ -62,8 +64,15 @@ export function assignmentMessage(teamId: string, task: TeamTask): string {
       : []),
     ...(decision ? [decisionLabel(decision) + ': ' + decision.answer] : []),
   ].join('\n');
+  const own = team?.memberRoles?.find((r) => r.threadId === task.assigneeThreadId);
+  const peers = team?.memberRoles
+    ?.filter((r) => r.threadId !== task.assigneeThreadId)
+    .map((r) => r.role + ' (' + r.threadId + ')');
   const details =
+    (own ? '\nRole: ' + own.role : '') +
+    (team ? '\nLeader: ' + team.leaderThreadId : '') +
     (task.deliverable ? '\nDeliverable: ' + task.deliverable : '') +
+    (peers?.length ? '\nCollaborators: ' + peers.join(', ') : '') +
     (task.nextStep ? '\nNext step: ' + task.nextStep : '');
   const remaining = SESSION_MESSAGE_MAX_LENGTH - required.length;
   if (details.length <= remaining) return required + details;

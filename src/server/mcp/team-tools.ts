@@ -88,9 +88,17 @@ const listInput = z.strictObject(
   },
   invalid,
 );
+const instruction_revision = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/)
+  .optional()
+  .describe(
+    'For a prepared team member copy readiness.revision from a fresh list_team_members before registering and dispatching work.',
+  );
 const createInput = z.strictObject(
   {
     ...mutation,
+    instruction_revision,
     title,
     assignee_thread_id: id
       .nullable()
@@ -110,7 +118,7 @@ const versionedTask = {
   task_id: id,
   expected_version: version.describe('Current task version from list_team_tasks.'),
 };
-const dispatchInput = z.strictObject(versionedTask, invalid);
+const dispatchInput = z.strictObject({ ...versionedTask, instruction_revision }, invalid);
 const briefText = z
   .string()
   .min(1)
@@ -379,6 +387,7 @@ function command(
       return {
         ...identity,
         type: 'createTask',
+        instructionRevision: call.input.instruction_revision,
         title: call.input.title,
         assigneeThreadId: call.input.assignee_thread_id,
         parentTaskId: call.input.parent_task_id,
@@ -426,6 +435,7 @@ function command(
       return {
         ...identity,
         type: 'dispatchTask',
+        instructionRevision: call.input.instruction_revision,
         taskId: call.input.task_id,
         expectedVersion: call.input.expected_version,
       };
@@ -651,6 +661,8 @@ function list(snapshot: ManagedPage, input: z.infer<typeof listInput>, threadId:
 // Only fixed guidance is safe to return here. Gateway exceptions can contain private data.
 function rejectionMessage(code: string) {
   switch (code) {
+    case 'TEAM_MEMBER_NOT_READY':
+      return 'Check list_team_members for role, responsibility and readiness.revision. Use the current revision only when ready. Other members can proceed.';
     case 'TEAM_REPLY_REQUIRED':
       return 'Delivery is not a reply. Check the original send_session_message with the same arguments and key.';
     case 'TEAM_AUTHORIZATION_REQUIRED':

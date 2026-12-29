@@ -7,10 +7,10 @@ points for their existing capabilities.
 
 ## Tools
 
-| Tool             | Input                                                                                                 | Result                                                                                                    |
-| ---------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `list_projects`  | Empty object                                                                                          | `projects`: registered `project_id`, `name`, canonical `path`, `available`, and an error when unavailable |
-| `create_session` | Required `project_id` and non-blank `prompt`; optional boolean `notifications` and UUID `request_key` | Operation status, retry key, stage, and known thread/turn IDs and Covro URL                               |
+| Tool             | Input                                                                                             | Result                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `list_projects`  | Empty object                                                                                      | `projects`: registered `project_id`, `name`, canonical `path`, `available`, and an error when unavailable |
+| `create_session` | `project_id`, `prompt` (except deferred members), optional `notifications` and UUID `request_key` | Operation status, retry key, stage, and known thread/turn IDs and Covro URL                               |
 
 Choose the scope explicitly. For a registered project, match the intended
 directory in `list_projects` and pass its ID. For a fresh unassigned workspace,
@@ -255,13 +255,73 @@ failed tool calls automatically.
 
 [简体中文](#teams-实验功能)
 
-Enable **Settings → Experimental features → Teams** and choose existing sessions.
-Only the user controls the switch, membership, role descriptions, automatic
-review and result read state. Role descriptions confer no permissions. Teams starts off.
-Managed sessions can cache all eleven Teams tools even while disabled. Enabling Teams
+Enable **Settings → Experimental features → Teams**. Teams starts off.
+Only the user controls the switch, automatic review and result read state.
+A leader can manage members in the same project. Roles confer no permissions.
+Managed sessions can cache the Teams tools even while disabled. Enabling Teams
 starts no model run or tool refresh. In the same or a resumed session, call
 `list_team_tasks` with `{}`. If a tool is missing, check `get_instance_info`
 and [manual reload](#reload-mcp-and-plugin-configuration).
+
+### Prepare a team in the current project
+
+1. In the project session, authorize one team name in the browser. The grant
+   lasts ten minutes and ends on use, revocation, disabling Teams or gateway
+   restart. In a user turn call `create_team` with `project_id`, `name`, the
+   leader's `role` and `responsibility`, and a new `request_key`. The current
+   session keeps its discussion and becomes leader. Peer input cannot grant
+   leadership. A name already used in that project is rejected. Check
+   `list_teams` for your teams, leaders, roles and roster versions.
+2. To add an existing session, call `add_team_member` with `team_id`,
+   `thread_id`, `role`, `responsibility` and a fresh `request_key`. To prepare
+   a new member silently, call managed `create_session` with the following
+   shape, using real IDs and one UUID per member. Ordinary creation still
+   submits its prompt immediately.
+
+   ```json
+   {
+     "project_id": "release",
+     "team_id": "release-team",
+     "role": "Backend",
+     "responsibility": "Confirm the pinnedAt contract with the frontend owner.",
+     "defer_start": true,
+     "request_key": "96c680b0-7395-4680-917a-05c0bc7ee6b1"
+   }
+   ```
+
+3. `stage: created` confirms a thread, not a turn. After parallel additions,
+   call `list_team_members` with `team_id`. Each ready member has a matching
+   role, responsibility and effective instruction revision. `pending` allows
+   initial delivery and does not imply the member has confirmed the read.
+   Pass that member's current `readiness.revision` as `instruction_revision`
+   to **both** `create_team_task` and `dispatch_team_task` for a deferred first
+   handoff. Reload after a change. Other ready members can start independently.
+   If a join fails after creation, use the returned thread ID to repair the
+   membership. Inspect uncertain receipts with the original key and input.
+4. Use `set_team_member_role` with the same fields as an addition plus
+   `expected_version` from the roster. For `remove_team_member` omit the role
+   and responsibility. Removal releases the member's open assignments in this
+   team and leaves personal instructions and other team roles intact.
+
+### Coordinate with a peer
+
+For example, search `list_team_members` with `query: "Backend"` and the team
+ID. The assignee can use `send_session_message` with a peer's
+`target_thread_id`, a question about `pinnedAt`, a UUID key and
+`team: {"team_id":"release-team","task_id":"pins"}`. The peer replies with
+the same scope and sets `team.reply_to` to the question's `operation_id`.
+Recheck the original send to distinguish `answered` from delivery. A reply
+can still disagree.
+
+Once agreed, use `update_team_task` on the active assignment with
+`agreement: {"question_id":"<question operation UUID>","conclusion":"pinnedAt is nullable ISO 8601"}`
+in place of `next_step`. The task records the two participants and the
+conclusion without requesting leader review. For prolonged silence, a task
+conflict or unresolved disagreement submit one `submit_team_request` of kind
+`collaboration`. Describe the issue in `text`. Include `escalation` with
+`question_id`, `reason` (`no_response`, `conflict` or `disagreement`),
+`impact` and `recommendation`. The leader claims it and answers within the
+team's authority or forwards a decision brief to the user.
 
 ### From assignment to delivery
 
@@ -284,15 +344,15 @@ and [manual reload](#reload-mcp-and-plugin-configuration).
    parent's ID and their **own** assignee ID. Any prerequisites they set at
    creation must also belong to them. Registration and reassignment stay silent.
 3. **Dispatch only on explicit instruction.** The leader can call
-   `dispatch_team_task` separately with exactly `team_id`, `task_id`, the
-   current `expected_version` and `request_key`. The server sends the assigned
+   `dispatch_team_task` separately with `team_id`, `task_id`, the
+   current `expected_version`, `request_key` and any required `instruction_revision`. The server sends the assigned
    task to its current owner. This can start a turn or queue input. The task
    must be `assigned`, with prerequisites satisfied and no deferral. Check
    `dispatch.status` (`pending`, `queued`, `delivered`, `failed` or `unknown`)
    separately from `dispatch.accepted`. Never resend automatically. Reassignment
    invalidates the previous dispatch.
 4. **Take and report.** The assignee calls `update_team_task` with the same
-   four field names, a fresh key and `status: "in_progress"`. Use the latest
+   team ID, task ID, expected task version, a fresh key and `status: "in_progress"`. Use the latest
    task version. Report changes in `next_step`. Among agents, only leaders may
    change titles, assignees, parents, deliverables or prerequisites. Finish or
    cancel open subtasks before closing the parent.
@@ -342,8 +402,7 @@ Call `submit_team_request` once per request with `team_id`, `task_id`,
 `collaboration`), `text` and optional `options`. Explain the context, impact
 and recommendation. This leaves the task status and any existing blocker
 intact. Use the [blocked question flow](#review-a-question) when progress
-must stop. Keep progress in `next_step`. Reserve `send_session_message` for
-urgent direct contact with the leader.
+must stop. Keep progress in `next_step`. Use [direct peer questions](#coordinate-with-a-peer) before escalating.
 
 The leader can ask for a manual review at any time while Teams is enabled.
 
@@ -536,15 +595,28 @@ conversation history.
 
 [English](#experimental-teams)
 
-在**设置 → 实验性功能 → Teams** 开启后，选择已有会话担任负责人和成员。开关默认关闭。只有用户能管理开关、成员、岗位和自动审阅设置，或标记成果已读。岗位只描述分工，不增加权限。
+在**设置 → 实验性功能 → Teams** 开启，默认关闭。只有用户能管理开关和自动审阅设置，或标记成果已读。负责人可管理同项目成员。岗位只描述分工，不增加权限。
 
-受管会话可能在关闭期间就缓存了十一个 Teams 工具。开启功能不会启动模型或刷新工具。可在原会话或恢复后的会话用 `{}` 调用 `list_team_tasks`。工具缺失时先用 `get_instance_info` 核对运行版本，再参考[手动重载说明](#reload-mcp-and-plugin-configuration)。
+受管会话可能在关闭期间就缓存了 Teams 工具。开启功能不会启动模型或刷新工具。可在原会话或恢复后的会话用 `{}` 调用 `list_team_tasks`。工具缺失时先用 `get_instance_info` 核对运行版本，再参考[手动重载说明](#reload-mcp-and-plugin-configuration)。
+
+### 从项目会话组队
+
+1. 在当前项目会话中为指定队名授权一次。授权十分钟内有效，用后、主动撤销、关闭 Teams 或重启服务后失效。由用户发起的轮次调用 `create_team`，传 `project_id`、`name`、负责人的 `role`、`responsibility` 和新 `request_key`。原会话保留讨论并担任负责人。同项目重名会被拒绝。其他 Agent 的消息不能授权建队。用 `list_teams` 查看所在团队、负责人、本人分工和名册版本。
+2. 已有会话用 `add_team_member` 入队，传 `team_id`、`thread_id`、`role`、`responsibility` 和新 `request_key`。新成员用受管 `create_session`，传项目、团队、岗位、职责、`defer_start: true` 和独立 UUID，省略 `prompt`，见[示例](#prepare-a-team-in-the-current-project)。普通创建仍立即提交首条消息。
+3. `stage: created` 表示会话已建。并行入队后重新用 `list_team_members` 读取名册，逐人核对 `readiness.state` 为 `ready`。首次交办延迟启动的成员时，`create_team_task` 和 `dispatch_team_task` 都要传 `instruction_revision`，值取最新的 `readiness.revision`。指令状态 `pending` 表示首轮可以加载，尚未核对。版本改变时重新读取，其他已就绪成员可独立开始。已建会话入队失败时用返回的 ID 修复成员关系。回执不明时用原参数和原键核对。
+4. 改派用 `set_team_member_role`，入队字段之外增加名册当前版本 `expected_version`。退队用 `remove_team_member`，省略岗位和职责。离队时释放本队未完成任务，个人约定和其他团队职责保持不变。
+
+### 同事直接协作
+
+经办人可以用 `list_team_members` 的 `query` 按分工查同事。例如前端向后端确认 `pinnedAt`，用 `send_session_message` 发送问题，传目标 ID、UUID 请求键和 `team: {"team_id":"release-team","task_id":"pins"}`。同事用原范围回复，`team.reply_to` 填原问题的 `operation_id`。同键核对原消息的 `answered`。送达和答复分开记录，收到答复后还要判断是否达成共识。
+
+达成一致后，在执行中任务上用 `update_team_task` 的 `agreement` 代替 `next_step`，填写原问题操作 ID `question_id` 和结论 `conclusion`。任务进度记录双方和结论，无需唤醒负责人。持续无响应、任务冲突或分歧未决时，调用一次 `submit_team_request`，选择 `collaboration`，在 `text` 写明争议，`escalation` 提供 `question_id`、`reason`（`no_response`、`conflict` 或 `disagreement`）、`impact` 和 `recommendation`。负责人认领后在队内答复，超出授权时再向用户转交决策摘要。
 
 ### 拆分、交办与接手
 
 1. **查任务。** `list_team_tasks` 返回自己的任务、岗位、阻塞、成果标题、交付对象和版本。负责人还可见名册及全队任务。用 `team_id` 或 `task_id` 筛选，通过 `parent_task_id` 看层级，用 `open_child_count` 核对未关闭的子项。传 `result_id` 获取最新结论和可用链接，用户未读状态保持不变。默认每页最多 20 项，`limit` 可设为 1–50。保留筛选条件，将 `next_cursor` 作为下一页的 `cursor`，直至响应不再包含该字段。空团队占一项，方便查询名册。遇到 `TEAM_VERSION_CONFLICT` 时丢弃旧页，去掉游标重新读取。不要仅凭第一页判断任务是否全部完成。
 2. **登记工作。** 发版时按「版本 → 需求或 Issue → 子任务」拆分。负责人用 `create_team_task` 传入 `team_id`、`title`、`assignee_thread_id`（成员会话 ID 或 `null`）和新的 `request_key`，可用 `deliverable` 说明交付要求。成员可按[子任务示例](#from-assignment-to-delivery)填写本人任务的 `parent_task_id` 和本人 `assignee_thread_id`，创建时设置的前置也必须属于自己。登记和改派都不会发送消息。
-3. **明确交办。** 仅在明确要求交办时，由负责人单独调用 `dispatch_team_task`。只传 `team_id`、`task_id`、当前任务版本 `expected_version` 和 `request_key`。任务须为 `assigned`，已满足前置且未暂缓。系统向当前经办会话发送任务，可能开启新轮次或排队。`dispatch.status` 记录 `pending`、`queued`、`delivered`、`failed` 或 `unknown`，`dispatch.accepted` 单独记录本人接手。改派会使旧交办失效。不要自动重发。
+3. **明确交办。** 仅在明确要求交办时，由负责人单独调用 `dispatch_team_task`。传 `team_id`、`task_id`、当前任务版本 `expected_version`、`request_key`，首次交办延迟启动成员还需传 `instruction_revision`。任务须为 `assigned`，已满足前置且未暂缓。系统向当前经办会话发送任务，可能开启新轮次或排队。`dispatch.status` 记录 `pending`、`queued`、`delivered`、`failed` 或 `unknown`，`dispatch.accepted` 单独记录本人接手。改派会使旧交办失效。不要自动重发。
 4. **接手与上报。** 经办成员用 `update_team_task` 传入上述四个字段，使用最新任务版本、新请求键和 `status: "in_progress"`。用 `next_step` 记录进展。受管会话中只有负责人能修改标题、经办成员、父项、交付要求和前置。关闭父项前先完成或取消未关闭的子项。
 
 ### 前置条件和用户决定

@@ -45,7 +45,7 @@ async function each<T>(items: Iterable<T>, work: (item: T) => Promise<void>) {
 }
 
 export class TeamService {
-  private readonly authorizations = new Map<string, TeamAuthorization>();
+  private readonly authorizations = new Map<string, TeamAuthorization | symbol>();
   private stopped = false;
   private generation = 0;
   private readonly sending = new Set<string>();
@@ -124,6 +124,7 @@ export class TeamService {
 
   private authorization(threadId: string) {
     const current = this.authorizations.get(threadId);
+    if (typeof current === 'symbol') return null;
     if (current && current.expiresAt > Date.now()) return current;
     this.authorizations.delete(threadId);
     return null;
@@ -138,11 +139,20 @@ export class TeamService {
     if (!this.status().enabled) throw new AppError('TEAMS_DISABLED', 'Teams is disabled.', 403);
     const { threadId, projectId, name } = input;
     if (name !== null) {
-      const session = await this.sessions.resolve(threadId);
-      check();
-      if (!session?.current() || session.member.projectId !== projectId) forbidden();
-      for (const id of this.authorizations.keys()) this.authorization(id);
-      this.authorizations.set(threadId, { name, projectId, expiresAt: Date.now() + 600000 });
+      // Revocation or a newer grant must win even if session ownership
+      // takes longer to verify for this request.
+      const pending = Symbol();
+      this.authorizations.set(threadId, pending);
+      try {
+        const session = await this.sessions.resolve(threadId);
+        check();
+        if (this.authorizations.get(threadId) !== pending) changed();
+        if (!session?.current() || session.member.projectId !== projectId) forbidden();
+        for (const id of this.authorizations.keys()) this.authorization(id);
+        this.authorizations.set(threadId, { name, projectId, expiresAt: Date.now() + 600000 });
+      } finally {
+        if (this.authorizations.get(threadId) === pending) this.authorizations.delete(threadId);
+      }
     } else this.authorizations.delete(threadId);
     this.transport.logger.info('teams.authorization_changed', {
       threadId,
@@ -157,14 +167,47 @@ export class TeamService {
     const snapshot = this.store.setup(threadId);
     const { enabled, teams } = await this.resolvePage(snapshot, actor, check, threadId);
     check();
+    if (this.store.version() !== snapshot.version) changed();
     this.attachReadiness(teams);
     return { enabled, teams, authorization: enabled ? this.authorization(threadId) : null };
   }
 
+  requireLeader(caller: Extract<Caller, { kind: 'agent' }>, teamId: string, projectId?: string) {
+    this.request(caller, true);
+    const team = this.store.memberships(caller.threadId, teamId).teams[0];
+    if (
+      team?.leaderThreadId !== caller.threadId ||
+      (projectId &&
+        !team.members.some((m) => m.threadId === caller.threadId && m.projectId === projectId))
+    )
+      forbidden();
+    return team;
+  }
+
+  async memberReadiness(
+    caller: Extract<Caller, { kind: 'agent' }>,
+    teamId: string,
+    threadId: string,
+  ) {
+    const { check } = this.request(caller);
+    const target = await this.sessions.resolve(threadId);
+    check();
+    const team = this.requireLeader(caller, teamId);
+    if (
+      !target?.current() ||
+      !team.members.some((m) => m.threadId === threadId && m.projectId === target.member.projectId)
+    )
+      return { state: 'unavailable' } as const;
+    return readiness(this.instructions, team, target.member);
+  }
+
   private attachReadiness(teams: TeamsSnapshot['teams']) {
+    // The live directory reuses an identity across teams, but duties are scoped.
     for (const team of teams)
-      for (const member of team.members)
-        member.readiness = readiness(this.instructions, team, member);
+      team.members = team.members.map((member) => ({
+        ...member,
+        readiness: readiness(this.instructions, team, member),
+      }));
   }
 
   async memberships(caller: Extract<Caller, { kind: 'agent' }>, teamId?: string) {
@@ -370,6 +413,49 @@ export class TeamService {
     return { status: evidence.status === 'queued' ? 'queued' : 'unknown', turnId };
   }
 
+  private verifyAssignment(
+    teamId: string,
+    member: TeamSession['member'],
+    expected: string | undefined,
+    managed: boolean,
+  ) {
+    const team = this.store.memberships(member.threadId, teamId).teams[0];
+    if (
+      !team ||
+      !team.members.some((m) => m.threadId === member.threadId && m.projectId === member.projectId)
+    )
+      forbidden();
+    const pending = this.transport.pendingTeam(member.threadId);
+    const role = team.memberRoles?.find((r) => r.threadId === member.threadId);
+    // Existing teams without assigned duties can still use their original handoffs.
+    if (!pending && !role && !expected) return { team };
+    const state = readiness(this.instructions, team, member);
+    if (
+      state.state !== 'ready' ||
+      (pending && pending !== teamId) ||
+      (managed && pending && !expected) ||
+      (expected && state.revision !== expected)
+    ) {
+      this.transport.logger.warn('teams.member_blocked', {
+        threadId: member.threadId,
+        reason:
+          state.state !== 'ready'
+            ? state.state
+            : pending && pending !== teamId
+              ? 'wrong_team'
+              : !expected
+                ? 'revision_required'
+                : 'revision_changed',
+      });
+      throw new AppError(
+        'TEAM_MEMBER_NOT_READY',
+        'Check team membership, role and the current instruction revision.',
+        409,
+      );
+    }
+    return { team, revision: state.revision };
+  }
+
   private async dispatch(
     caller: Caller,
     actor: TeamActor,
@@ -398,6 +484,10 @@ export class TeamService {
     const read = () => this.store.readDispatch(actor, command, members);
     const prior = read();
     if (!prior && task.version !== command.expectedVersion) changed();
+    const member = directory.get(target)!.member;
+    const prepared = prior
+      ? undefined
+      : this.verifyAssignment(teamId, member, command.instructionRevision, actor.kind === 'agent');
     const reservation = prior ?? this.store.reserveDispatch(actor, command, members);
     const { dispatch, replayed, version } = reservation;
     const { operationId } = dispatch;
@@ -417,6 +507,13 @@ export class TeamService {
     const reservedAt = this.status().version;
     const assertCurrent = () => {
       verify();
+      const latest = this.verifyAssignment(
+        teamId,
+        member,
+        prepared?.revision,
+        actor.kind === 'agent',
+      );
+      if (latest.revision !== prepared?.revision) changed();
       const current = read();
       if (
         current?.dispatch.operationId !== operationId ||
@@ -443,7 +540,7 @@ export class TeamService {
     const outcome = await this.deliver({
       caller,
       dispatch,
-      message: assignmentMessage(teamId, task),
+      message: assignmentMessage(teamId, task, prepared?.revision ? prepared.team : undefined),
       assertCurrent,
     });
     verify();
@@ -614,6 +711,20 @@ export class TeamService {
       if (!session.current()) forbidden();
       return session.member;
     });
+    if (command.type === 'createTask' && command.assigneeThreadId) {
+      const member = directory.get(command.assigneeThreadId)!.member;
+      // Only new mutations need preparation. An existing key remains an
+      // observational receipt even when the effective instructions changed.
+      return this.store.execute(actor, command, members, {
+        verifyAssignment: () =>
+          this.verifyAssignment(
+            command.teamId,
+            member,
+            command.instructionRevision,
+            actor.kind === 'agent',
+          ),
+      });
+    }
     return this.store.execute(actor, command, members, anchor);
   }
 }

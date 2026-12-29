@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { operationId } from './domain-helpers.js';
+import { deferred, operationId } from './domain-helpers.js';
 import { setupManaged } from './managed-mcp-helpers.js';
 
 const user = { kind: 'user' } as const;
@@ -158,7 +158,14 @@ it('keeps responsibilities with their own membership through changes and departu
       },
     ],
   });
-  const state = (await teams.setup(user, session.threadId)).teams
+  const setup = await teams.setup(user, session.threadId);
+  // The same leader has a role in one team only. The directory shares its live identity.
+  const leaderState = (id: string) =>
+    setup.teams.find((t) => t.id === id)?.members.find((m) => m.threadId === session.threadId)
+      ?.readiness?.state;
+  expect(leaderState(team_id)).toBe('ready');
+  expect(leaderState(another.teamId!)).toBe('missing_role');
+  const state = setup.teams
     .find((t) => t.id === team_id)!
     .members.find((m) => m.threadId === other.threadId);
   expect(state?.readiness).toEqual({
@@ -318,6 +325,16 @@ it('records a linked peer agreement in progress without sending a leader request
     escalate,
     records,
   } = await contactFixture();
+  await teams.execute(user, {
+    type: 'updateTeam',
+    teamId: team.team_id,
+    expectedVersion: 3,
+    leaderThreadId: session.threadId,
+    memberThreadIds: [backend.threadId, frontend.threadId],
+    autoReview: true,
+    name: create.name,
+    requestKey: operationId(),
+  });
   const agreement = {
     ...team,
     expected_version: 2,
@@ -354,6 +371,7 @@ it('records a linked peer agreement in progress without sending a leader request
   expect(task.nextStep).toContain('pinnedAt is nullable ISO');
   expect(task.inbox).toBeUndefined();
   expect(task.waiting).toBeNull();
+  expect(records.some((row) => row.event === 'teams.review_registered')).toBe(false);
   expect(JSON.stringify(records)).not.toContain('pinnedAt');
 });
 
@@ -449,4 +467,16 @@ it('keeps a disagreement internal until a leader claims it and forwards a decisi
     structuredContent: { version: 3 },
   });
   expect(teams.status().waitingCount).toBe(1);
+});
+
+it('does not restore a browser grant when its pending ownership check finishes after revocation', async () => {
+  const { authorize, teams, session, codex } = await fixture();
+  const metadata = await codex.readThreadMetadata(session.threadId);
+  const { promise, resolve } = deferred<typeof metadata>();
+  vi.spyOn(codex, 'readThreadMetadata').mockReturnValueOnce(promise);
+  const pending = authorize();
+  await authorize(null);
+  resolve(metadata);
+  await expect(pending).rejects.toMatchObject({ code: 'TEAM_VERSION_CONFLICT' });
+  expect((await teams.setup(user, session.threadId)).authorization).toBeNull();
 });

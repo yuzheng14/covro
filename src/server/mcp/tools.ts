@@ -4,7 +4,11 @@ import { AppError } from '../../shared/errors.js';
 import type { Operation } from '../../shared/types.js';
 import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope.js';
 import { requireManagedSession } from './session-context.js';
-import { idSchema, sessionModelSelectionSchema } from '../../shared/validation.js';
+import {
+  deferredMemberSchema,
+  idSchema,
+  sessionModelSelectionSchema,
+} from '../../shared/validation.js';
 import type { GatewayService } from '../service.js';
 import type { SessionCreationResult } from '../session-creation.js';
 
@@ -39,16 +43,43 @@ export const createSessionInput = z
   .strict();
 
 const fields = sessionModelSelectionSchema.shape;
-export const managedCreateSessionInput = createSessionInput.extend({
-  model: fields.model.describe('Selectable model ID from list_models for the target.'),
-  reasoning_effort: fields.reasoningEffort.describe('An effort supported by the selected model.'),
-  service_tier: fields.serviceTier.describe(
-    'Use fast only when supported. Null explicitly restores standard speed. Omit to retain defaults or inherit.',
-  ),
-  inherit_settings: fields.inheritSettings.describe(
-    'Opt in to copying only model, effort and service tier from this active session. Explicit values take priority.',
-  ),
-});
+export const managedCreateSessionInput = createSessionInput
+  .extend({
+    prompt: createSessionInput.shape.prompt
+      .optional()
+      .describe('Submit immediately for ordinary sessions. Omit for deferred team members.'),
+    defer_start: z
+      .boolean()
+      .optional()
+      .describe(
+        'Prepare a team member silently. Supply team_id, role and responsibility together.',
+      ),
+    team_id: deferredMemberSchema.shape.teamId.optional(),
+    role: deferredMemberSchema.shape.role.optional(),
+    responsibility: deferredMemberSchema.shape.responsibility.optional(),
+    model: fields.model.describe('Selectable model ID from list_models for the target.'),
+    reasoning_effort: fields.reasoningEffort.describe('An effort supported by the selected model.'),
+    service_tier: fields.serviceTier.describe(
+      'Use fast only when supported. Null explicitly restores standard speed. Omit to retain defaults or inherit.',
+    ),
+    inherit_settings: fields.inheritSettings.describe(
+      'Opt in to copying only model, effort and service tier from this active session. Explicit values take priority.',
+    ),
+  })
+  .refine(
+    (input) =>
+      input.defer_start
+        ? !!input.project_id &&
+          !!input.team_id &&
+          !!input.role &&
+          !!input.responsibility &&
+          input.prompt === undefined
+        : !!input.prompt &&
+          input.team_id === undefined &&
+          input.role === undefined &&
+          input.responsibility === undefined,
+    'Supply a prompt or defer a fully specified team member.',
+  );
 
 export type ToolResult = {
   content: { type: 'text'; text: string }[];
@@ -103,6 +134,7 @@ function receipt(operation: Operation, origin: string): ToolResult {
           ).href,
         }
       : {}),
+    ...(saved?.deferredTeamId ? { team_id: saved.deferredTeamId, defer_start: true } : {}),
     ...(saved?.turnId ? { turn_id: saved.turnId } : {}),
     ...(saved?.requestedSettings
       ? {
@@ -162,21 +194,30 @@ export class CovroTools {
       const selects = [model, reasoning_effort, service_tier, inherit_settings].some(
         (value) => value !== undefined,
       );
-      if (selects && !signal)
+      const needsCaller = selects || parsed.defer_start;
+      if (needsCaller && !signal)
         throw new AppError(
           'MCP_SESSION_REQUIRED',
-          'Model selection requires a managed session',
+          'Model selection and team preparation require a managed session',
           403,
         );
       const caller =
-        signal && (selects || (meta?.threadId && meta.callId))
+        signal && (needsCaller || (meta?.threadId && meta.callId))
           ? await requireManagedSession(this.service, meta, 'create_session', parsed, signal)
           : undefined;
       const operation = await this.service.createSession(
         parsed.project_id,
         {
           clientOperationId: key,
-          prompt: parsed.prompt,
+          ...(parsed.defer_start
+            ? {
+                deferredMember: {
+                  teamId: parsed.team_id!,
+                  role: parsed.role!,
+                  responsibility: parsed.responsibility!,
+                },
+              }
+            : { prompt: parsed.prompt! }),
           notifications: parsed.notifications,
           ...(selects
             ? {
@@ -191,7 +232,17 @@ export class CovroTools {
         },
         { caller, returnFailure: true },
       );
-      return receipt(operation, this.origin);
+      const result = receipt(operation, this.origin);
+      const saved = operation.result as SessionCreationResult | undefined;
+      if (parsed.defer_start && caller && saved?.threadId && operation.status === 'acknowledged') {
+        const readiness = await this.service.teams.memberReadiness(
+          { ...caller, kind: 'agent' },
+          parsed.team_id!,
+          saved.threadId,
+        );
+        return toolResult({ ...result.structuredContent, readiness });
+      }
+      return result;
     } catch (error) {
       return toolResult(
         {

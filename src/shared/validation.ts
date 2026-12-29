@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { managedTeamCreation, teamSourceSchema } from './teams.js';
 import { MAX_MEDIA_ATTACHMENTS } from './attachments.js';
 import { imageDataBytes } from './images.js';
 import type { TaskMessage } from './types.js';
@@ -113,14 +114,26 @@ export const sessionModelSelectionSchema = z
     inheritSettings: z.boolean().optional(),
   })
   .strict();
-export const createSessionSchema = operationSchema.extend({
+export const deferredMemberSchema = z.strictObject({
+  teamId: teamSourceSchema.shape.threadId,
+  role: managedTeamCreation.shape.role,
+  responsibility: managedTeamCreation.shape.responsibility,
+});
+const sessionOptions = operationSchema.extend({
   modelSelection: sessionModelSelectionSchema.optional(),
   notifications: z.boolean().optional(),
-  prompt: z
-    .string()
-    .max(100_000)
-    .refine((value) => Boolean(value.trim()), 'Prompt is required'),
 });
+export const createSessionSchema = z.union([
+  sessionOptions.extend({ deferredMember: deferredMemberSchema }).strict(),
+  sessionOptions
+    .extend({
+      prompt: z
+        .string()
+        .max(100_000)
+        .refine((value) => Boolean(value.trim()), 'Prompt is required'),
+    })
+    .strict(),
+]);
 export const forkThreadSchema = createThreadSchema;
 export const continueInProjectSchema = operationSchema.extend({ targetProjectId: idSchema });
 export const renameThreadSchema = operationSchema.extend({
