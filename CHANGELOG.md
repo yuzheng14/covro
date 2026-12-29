@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.35.0](https://github.com/yuzheng14/covro/compare/v0.34.0...v0.35.0) (2026-12-29)
+
+
+### Features
+
+* **conversation:** fold agent handoffs and tool retries into activity ([#754](https://github.com/yuzheng14/covro/issues/754)) ([86bef85](https://github.com/yuzheng14/covro/commit/86bef853fc64d4adffbb0b3eabc3b38b8250c53e))
+* **conversation:** show verified subagent outcomes inside expanded activity ([#751](https://github.com/yuzheng14/covro/issues/751)) ([015a5b0](https://github.com/yuzheng14/covro/commit/015a5b06afa6aa9b6b0f89d3dedd8072ca42484c))
+* **mcp:** list selectable models for a target workspace ([#741](https://github.com/yuzheng14/covro/issues/741)) ([34c4d6c](https://github.com/yuzheng14/covro/commit/34c4d6c07a5b44227ce8ba0fb1c5281a996cd7dd)), closes [#724](https://github.com/yuzheng14/covro/issues/724)
+* **mcp:** rename managed sessions without starting a turn ([#743](https://github.com/yuzheng14/covro/issues/743)) ([1b266d4](https://github.com/yuzheng14/covro/commit/1b266d4b8a084e4c82c2666ac55afdb15f04e5f4)), closes [#728](https://github.com/yuzheng14/covro/issues/728)
+* **mcp:** select and verify model settings before the first prompt ([#742](https://github.com/yuzheng14/covro/issues/742)) ([4ebeba7](https://github.com/yuzheng14/covro/commit/4ebeba761c8ea6e2818515bbdb88f2ef21a9496b)), closes [#725](https://github.com/yuzheng14/covro/issues/725)
+* **sidebar:** pin sessions in the unassigned group ([#770](https://github.com/yuzheng14/covro/issues/770)) ([6763fb0](https://github.com/yuzheng14/covro/commit/6763fb06a3c8804d282fec0a55b779fb7271afcb)), closes [#729](https://github.com/yuzheng14/covro/issues/729)
+* **sidebar:** preserve session titles and highlight search matches ([#755](https://github.com/yuzheng14/covro/issues/755)) ([615735c](https://github.com/yuzheng14/covro/commit/615735c322516812dd5f42b35c0064c9a2b253b7))
+* **teams:** bind feedback pickup to its request, reply and assignee ([#748](https://github.com/yuzheng14/covro/issues/748)) ([3eba646](https://github.com/yuzheng14/covro/commit/3eba646187de546dd26e607b7fe8ded75cfbbfbd))
+* **teams:** prioritize requests and open designated results from the overview ([#753](https://github.com/yuzheng14/covro/issues/753)) ([03d654e](https://github.com/yuzheng14/covro/commit/03d654e3b155e98efbfad7caed3a22bf2c9674ff))
+* **teams:** record task progress and load its timeline on demand ([#764](https://github.com/yuzheng14/covro/issues/764)) ([29208ad](https://github.com/yuzheng14/covro/commit/29208ad01573bcb13502d519107aaf556bf73f06))
+* **teams:** select an exact public revision as the final result ([#752](https://github.com/yuzheng14/covro/issues/752)) ([fd29a4f](https://github.com/yuzheng14/covro/commit/fd29a4f0d77f65a207bc3c7121bf2301aef2ca75))
+* **teams:** separate manual verification from user decisions ([#747](https://github.com/yuzheng14/covro/issues/747)) ([140a084](https://github.com/yuzheng14/covro/commit/140a084eb347e35c292a7f888b07b0a3a9f233a2))
+* **workspace:** derive native agent progress from verified turn events ([#744](https://github.com/yuzheng14/covro/issues/744)) ([ee2a8a8](https://github.com/yuzheng14/covro/commit/ee2a8a83562db05fefdc29160cea57113187a0cf))
+* **workspace:** pin sessions across project history pages ([#749](https://github.com/yuzheng14/covro/issues/749)) ([648d01b](https://github.com/yuzheng14/covro/commit/648d01bf3c31dd62abbf0f8bf2d19ec188177aa6)), closes [#729](https://github.com/yuzheng14/covro/issues/729)
+
+
+### Bug Fixes
+
+* **codex:** validate Codex CLI 0.180.0 compatibility ([#722](https://github.com/yuzheng14/covro/issues/722)) ([6785f89](https://github.com/yuzheng14/covro/commit/6785f8916254c4981ea4319b8aa6c701a4059555))
+* **mcp:** distinguish delegation channels and receipt evidence ([#740](https://github.com/yuzheng14/covro/issues/740)) ([a56d6ee](https://github.com/yuzheng14/covro/commit/a56d6ee397afcace97d259dcb54323a9dbfbeb24)), closes [#727](https://github.com/yuzheng14/covro/issues/727)
+* **teams:** align overview card insets and nested corners ([#773](https://github.com/yuzheng14/covro/issues/773)) ([3f500e1](https://github.com/yuzheng14/covro/commit/3f500e1fdaca4c005d00a50eea1b29e39743f155)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
+* **teams:** show the current delivery without reopening finished tasks ([#763](https://github.com/yuzheng14/covro/issues/763)) ([6182e0a](https://github.com/yuzheng14/covro/commit/6182e0aa6c6acfcf4fcc178a4fa72b2945ea7dbf))
+* **teams:** unify task detail loading and retry states ([#768](https://github.com/yuzheng14/covro/issues/768)) ([67fec5a](https://github.com/yuzheng14/covro/commit/67fec5a2314f9a0490dffcac76d0840af06e4e2f)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
+
 ## [0.34.0](https://github.com/yuzheng14/covro/compare/v0.33.0...v0.34.0) (2026-12-28)
 
 
