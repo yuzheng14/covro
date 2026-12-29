@@ -7,6 +7,7 @@ export const managedSessionToolNames = [
   'list_loops',
   'create_loop',
   'update_loop',
+  'create_session',
   'list_models',
   'list_sessions',
   'send_session_message',
@@ -54,9 +55,11 @@ export class ManagedMcpCalls {
     }
     // Bound storage to small, currently executing managed tool calls.
     const args = item.arguments ?? {};
-    // Full evidence replacements may approach the MCP listener's 512 KiB request limit.
+    // Full evidence and escaped 100k-character prompts can approach the request limit.
     const limit =
-      item.tool === 'create_team_task' || item.tool === 'update_team_task'
+      item.tool === 'create_session' ||
+      item.tool === 'create_team_task' ||
+      item.tool === 'update_team_task'
         ? 512 * 1024
         : item.tool === 'publish_team_result'
           ? 256 * 1024

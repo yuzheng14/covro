@@ -1,8 +1,11 @@
+import type { RuntimeSettings, SessionModelSelection } from '../shared/types.js';
 import type { OperationStore } from './db/operations.js';
 
 export interface SessionCreationResult {
   creationOperationId: string;
   promptOperationId: string;
+  requestedSettings?: SessionModelSelection;
+  confirmedSettings?: Pick<RuntimeSettings, 'model' | 'reasoningEffort' | 'serviceTier'>;
   stage: 'creating' | 'created' | 'submitted';
   threadId?: string;
   turnId?: string;
@@ -17,7 +20,7 @@ export function sessionCreationResult(
   store: OperationStore,
   value: unknown,
 ): SessionCreationResult {
-  const saved = record(value);
+  const saved = record(value) as Partial<SessionCreationResult>;
   const creationOperationId = String(saved.creationOperationId ?? '');
   const promptOperationId = String(saved.promptOperationId ?? '');
   const creation = creationOperationId ? store.get(creationOperationId) : undefined;
@@ -29,6 +32,8 @@ export function sessionCreationResult(
   return {
     creationOperationId,
     promptOperationId,
+    ...(saved.requestedSettings ? { requestedSettings: saved.requestedSettings } : {}),
+    ...(saved.confirmedSettings ? { confirmedSettings: saved.confirmedSettings } : {}),
     stage: turnId ? 'submitted' : threadId ? 'created' : 'creating',
     ...(threadId ? { threadId } : {}),
     ...(turnId ? { turnId } : {}),

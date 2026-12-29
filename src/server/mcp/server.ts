@@ -27,7 +27,12 @@ import { registerModelTool } from './model-tool.js';
 import { listSessions, listSessionsInput } from './session-tools.js';
 import { changeSessionArchive, sessionArchiveInput, sessionArchiveTools } from './archive-tools.js';
 import { registerTeamTools } from './team-tools.js';
-import { CovroTools, createSessionInput, listProjectsInput } from './tools.js';
+import {
+  CovroTools,
+  createSessionInput,
+  managedCreateSessionInput,
+  listProjectsInput,
+} from './tools.js';
 
 function delegationInstructions(managed: boolean) {
   return [
@@ -75,11 +80,16 @@ function protocolServer(
     'create_session',
     {
       description:
-        'Create one independent Covro session and submit its first prompt. Return its URL or thread_id even if submission fails. A submitted receipt confirms acceptance only. Check with identical arguments and the original request_key.',
-      inputSchema: createSessionInput,
+        'Create one independent Covro session and submit its first prompt. Return its URL or thread_id even if submission fails. A submitted receipt confirms acceptance only. Check with identical arguments and the original request_key.' +
+        (managed
+          ? ' Use list_models before selecting first-turn settings. Explicit options override opt-in inheritance, then target defaults.'
+          : ''),
+      inputSchema: managed ? managedCreateSessionInput : createSessionInput,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async (input, extra) => ({ ...(await tools.createSession(input, extra._meta)) }),
+    async (input, extra) => ({
+      ...(await tools.createSession(input, extra._meta, managed ? extra.signal : undefined)),
+    }),
   );
   if (managed) {
     // Instance metadata needs the process credential even when there is no live Codex turn.

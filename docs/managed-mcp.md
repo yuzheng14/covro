@@ -81,6 +81,64 @@ Omitted IDs, paths and extra options are rejected.
   `MODEL_CATALOG_UNAVAILABLE` indicates a failed or inconsistent read.
   `MODEL_CATALOG_UNSUPPORTED` requires a verified Codex version.
 
+## Choosing the first model
+
+A running managed caller may add these options to `create_session`. Ordinary
+loopback clients retain the original schema. No Teams membership is needed.
+
+| Option             | Behavior                                                                                                                            |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `model`            | Use an exact selectable model ID in the target catalog.                                                                             |
+| `reasoning_effort` | Use an effort supported by that model.                                                                                              |
+| `service_tier`     | Use `"fast"` when offered. Explicit `null` restores standard speed. Omission keeps the inherited or target setting.                 |
+| `inherit_settings` | Defaults to false. When true, take a snapshot of the active caller's model, effort and tier, including an applied live tier change. |
+
+Explicit values win per field, followed by requested inheritance, then target
+defaults. Inheritance excludes permissions, approvals, credentials, instructions,
+tools, history and Teams identity. It never edits the caller or global defaults.
+If caller settings are missing, select values directly. When providers differ,
+choose an explicit model in the target and check the remaining options.
+
+For example, check `list_projects`, then call `list_models({ "project_id": "app" })`.
+If it lists the following two IDs and compatible options, make two separate
+`create_session` calls with distinct keys.
+
+```json
+{
+  "project_id": "app",
+  "prompt": "Review the API changes.",
+  "model": "advanced",
+  "reasoning_effort": "high",
+  "service_tier": "fast",
+  "request_key": "22b30662-5909-412d-95fc-1a3946a44743"
+}
+```
+
+```json
+{
+  "project_id": "app",
+  "prompt": "Review the client changes.",
+  "model": "base",
+  "reasoning_effort": "medium",
+  "service_tier": null,
+  "request_key": "d83fae8b-f25a-4ccd-a80a-b2acc140c239"
+}
+```
+
+To copy model settings but clear Fast, use
+`{ "project_id": "app", "prompt": "Review tests.", "inherit_settings": true, "service_tier": null }`.
+To leave every model setting to the target, use
+`{ "project_id": null, "prompt": "Review the notes." }`.
+
+Covro validates against the actual destination, including the newly allocated
+directory for an unassigned session. An incompatible combination stops before
+submission. Selected values apply to the session and its first turn.
+`requested_settings` records the original options and `confirmed_settings`
+reports only the session settings Codex returned at creation. A mismatch
+leaves a created session with no first prompt. Check `stage` and `turn_id`
+separately for submission. These fields cannot establish which backend served
+a later inference step.
+
 ## Running instance
 
 Call `get_instance_info` with `{}` in a managed session to identify a tested build
@@ -554,8 +612,9 @@ clients must supply a UUID `request_key` explicitly. This key is returned on bot
 successful and failed operation receipts.
 
 To inspect or retry the same intended operation, call `create_session` with the
-same key, project ID (including explicit `null`), prompt and `notifications`
-input. The persisted receipt is returned without recreating the session or resending its prompt. Reusing a key with different
+same key, project ID (including explicit `null`), prompt, `notifications` and
+model options from the original calling session. Changes in the caller's
+settings since the first request do not affect a replay. The persisted receipt is returned without recreating the session or resending its prompt. Reusing a key with different
 input returns `OPERATION_CONFLICT`. A fresh key means a new intended session.
 
 `status: acknowledged` and `stage: submitted` mean that the initial prompt was

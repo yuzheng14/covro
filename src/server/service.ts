@@ -137,7 +137,8 @@ import { readLocalText } from './text-files.js';
 import { openLocalMedia } from './media-files.js';
 import { readLocalJson } from './json-files.js';
 import { readLocalVisualization } from './visualization.js';
-import { sessionCreationResult } from './session-creation.js';
+import { modelOverrides, selectSessionModel, checkCreatedModel } from './session-models.js';
+import { sessionCreationResult, type SessionCreationResult } from './session-creation.js';
 import type { RestartBlocker, RestartRequest } from '../shared/service-restart.js';
 import {
   matchesRestartResult,
@@ -1162,15 +1163,21 @@ export class GatewayService {
     return { settings, catalog };
   }
 
+  private checkModelAccess(projectId: string | null, caller: ManagedSessionCaller) {
+    const issued = this.managedCalls.get(caller.assertCurrent);
+    if (!issued || issued.callId !== caller.callId || issued.turnId !== caller.turnId)
+      throw new AppError('MCP_SESSION_REQUIRED', 'Model access requires a live managed call', 403);
+    caller.assertCurrent(caller.threadId);
+    this.sessionWorkspace(caller.threadId);
+    if (projectId === null) return;
+    const cwd = this.projects.get(projectId).canonicalRoot;
+    this.workspaces.assertProjectDirectory(cwd);
+    return cwd;
+  }
+
   async listManagedModels(projectId: string | null, caller: ManagedSessionCaller) {
-    const checkScope = () => {
-      caller.assertCurrent(caller.threadId);
-      this.sessionWorkspace(caller.threadId);
-      if (projectId === null) return this.workspaces.existingDefaultsDirectory();
-      const cwd = this.projects.get(projectId).canonicalRoot;
-      this.workspaces.assertProjectDirectory(cwd);
-      return cwd;
-    };
+    const checkScope = () =>
+      this.checkModelAccess(projectId, caller) ?? this.workspaces.existingDefaultsDirectory();
     const cwd = checkScope();
     const snapshot = await this.readSessionModels(cwd);
     if (checkScope() !== cwd)
@@ -2363,7 +2370,38 @@ export class GatewayService {
     }
   }
 
-  async createSession(projectId: string | null, input: CreateSessionInput): Promise<Operation> {
+  private async prepareSessionModel(
+    projectId: string | null,
+    steps: SessionCreationResult,
+    caller: ManagedSessionCaller,
+  ) {
+    const request = steps.requestedSettings;
+    if (!request) return;
+    if (
+      !request.inheritSettings &&
+      request.model === undefined &&
+      request.reasoningEffort === undefined &&
+      request.serviceTier === undefined
+    )
+      return;
+    const overrides = modelOverrides(request, this.projection.get(caller.threadId), caller.turnId);
+    // A new unassigned directory can resolve different layers from the provisional catalog.
+    const cwd =
+      this.checkModelAccess(projectId, caller) ??
+      this.workspaces.allocate(steps.creationOperationId).cwd;
+    const snapshot = await this.readSessionModels(cwd);
+    this.checkModelAccess(projectId, caller);
+    return {
+      settings: selectSessionModel(overrides, snapshot),
+      provider: snapshot.catalog.provider,
+    };
+  }
+
+  async createSession(
+    projectId: string | null,
+    input: CreateSessionInput,
+    options?: { caller?: ManagedSessionCaller; returnFailure: boolean },
+  ): Promise<Operation> {
     const parsed = createSessionSchema.safeParse(input);
     if (!parsed.success)
       throw new AppError(
@@ -2372,52 +2410,103 @@ export class GatewayService {
         400,
       );
     input = parsed.data;
-    return this.perform('session.create', projectId ?? UNASSIGNED_SCOPE, input, async () => {
-      if (projectId !== null) this.projects.get(projectId);
-      this.ensureReady();
-      this.ensureCompatibilityConfirmed();
-      this.store.associateProject(input.clientOperationId, projectId);
-      this.store.dispatch(input.clientOperationId);
-      const steps = {
-        creationOperationId: randomUUID(),
-        promptOperationId: randomUUID(),
-        stage: 'creating' as const,
-      };
-      this.store.checkpoint(input.clientOperationId, steps);
-      try {
-        const created = await this.createThread(projectId, {
-          clientOperationId: steps.creationOperationId,
-        });
-        const result = sessionCreationResult(this.store, steps);
-        if (created.status !== 'acknowledged' || !result.threadId)
-          throw new Error('Session creation has no confirmed thread receipt');
-        // A fast turn can complete synchronously inside startTurn. Never submit if saving fails.
-        if (input.notifications === false) this.setThreadNotifications(result.threadId, false);
-        await this.startTurn(result.threadId, {
-          clientOperationId: steps.promptOperationId,
-          text: input.prompt,
-        });
-        return { result: sessionCreationResult(this.store, steps) };
-      } catch (error) {
-        if (
-          this.store.get(steps.creationOperationId)?.state === 'unknown' ||
-          this.store.get(steps.promptOperationId)?.state === 'unknown'
-        )
-          this.store.fail(
-            input.clientOperationId,
+    const { modelSelection } = input;
+    const caller = options?.caller;
+    if (modelSelection && !caller)
+      throw new AppError(
+        'MCP_SESSION_REQUIRED',
+        'Model selection requires an active managed session',
+        403,
+      );
+    const checkAccess = caller
+      ? () => {
+          this.checkModelAccess(projectId, caller);
+        }
+      : undefined;
+    checkAccess?.();
+    // Hash the caller identity and original options. Snapshot inherited values only on first dispatch.
+    const request = caller ? { ...input, sourceThreadId: caller.threadId } : input;
+    return this.perform(
+      'session.create',
+      projectId ?? UNASSIGNED_SCOPE,
+      request,
+      async () => {
+        if (projectId !== null) this.projects.get(projectId);
+        this.ensureReady();
+        this.ensureCompatibilityConfirmed();
+        this.store.associateProject(input.clientOperationId, projectId);
+        this.store.dispatch(input.clientOperationId);
+        const steps: SessionCreationResult = {
+          creationOperationId: randomUUID(),
+          promptOperationId: randomUUID(),
+          stage: 'creating',
+          ...(modelSelection ? { requestedSettings: modelSelection } : {}),
+        };
+        this.store.checkpoint(input.clientOperationId, steps);
+        try {
+          const selection = caller
+            ? await this.prepareSessionModel(projectId, steps, caller)
+            : undefined;
+          const settings = selection?.settings;
+          const created = await this.createThread(
+            projectId,
             {
-              code: 'RESULT_UNKNOWN',
-              message:
-                'Session creation or initial prompt submission needs reconciliation; do not create another session',
+              clientOperationId: steps.creationOperationId,
+              settings,
             },
-            true,
+            checkAccess,
           );
-        throw error;
-      }
-    });
+          const result = sessionCreationResult(this.store, steps);
+          if (created.status !== 'acknowledged' || !result.threadId)
+            throw new Error('Session creation has no confirmed thread receipt');
+          if (selection) {
+            checkAccess?.();
+            const runtime = this.projection.get(result.threadId)?.runtimeSettings;
+            if (runtime) {
+              const { model, reasoningEffort, serviceTier } = runtime;
+              steps.confirmedSettings = { model, reasoningEffort, serviceTier };
+              this.store.checkpoint(input.clientOperationId, steps);
+            }
+            checkCreatedModel(runtime, selection.provider, selection.settings);
+          }
+          // A fast turn can complete synchronously inside startTurn. Never submit if saving fails.
+          if (input.notifications === false) this.setThreadNotifications(result.threadId, false);
+          await this.startTurn(
+            result.threadId,
+            {
+              clientOperationId: steps.promptOperationId,
+              text: input.prompt,
+              settings,
+            },
+            checkAccess,
+          );
+          return { result: sessionCreationResult(this.store, steps) };
+        } catch (error) {
+          if (
+            this.store.get(steps.creationOperationId)?.state === 'unknown' ||
+            this.store.get(steps.promptOperationId)?.state === 'unknown'
+          )
+            this.store.fail(
+              input.clientOperationId,
+              {
+                code: 'RESULT_UNKNOWN',
+                message:
+                  'Session creation or initial prompt submission needs reconciliation; do not create another session',
+              },
+              true,
+            );
+          throw error;
+        }
+      },
+      options,
+    );
   }
 
-  async createThread(projectId: string | null, input: CreateThreadInput): Promise<Operation> {
+  async createThread(
+    projectId: string | null,
+    input: CreateThreadInput,
+    beforeStart?: () => void,
+  ): Promise<Operation> {
     return this.perform('thread.create', projectId ?? UNASSIGNED_SCOPE, input, async () => {
       this.ensureReady();
       this.ensureCompatibilityConfirmed();
@@ -2431,7 +2520,9 @@ export class GatewayService {
       this.pendingThreadCreations.set(input.clientOperationId, cwd);
       const epoch = this.codex.epoch;
       const settingsSequence = this.runtimeSettingsSequence;
-      const thread = await this.codex.createThread(cwd, input.settings);
+      const thread = beforeStart
+        ? await this.codex.createThread(cwd, input.settings, beforeStart)
+        : await this.codex.createThread(cwd, input.settings);
       if (this.codex.epoch !== epoch || !this.codex.ready)
         throw new Error('创建请求已发送，但 Codex 实例已变化，请核对历史');
       if (projectId === null) {
@@ -3830,6 +3921,15 @@ export class GatewayService {
       // notification or receipt arrives. A definite failure removes the marker.
       this.publishThread(threadId);
       const revision = this.projection.revision(threadId);
+      const extras: [
+        outputSchema?: typeof adaptiveLoopOutputSchema,
+        media?: NonNullable<typeof attachments>['media'],
+        beforeStart?: () => void,
+      ] = [];
+      if (attachments) extras[1] = attachments.media;
+      else if (adaptive) extras[0] = adaptiveLoopOutputSchema;
+      // Only selected sessions need an asynchronous native catalog check after admission.
+      if (assertCurrent && input.settings) extras[2] = assertCurrent;
       const turn = await this.codex.startTurn(
         threadId,
         ownership.cwd,
@@ -3838,11 +3938,7 @@ export class GatewayService {
         input.images,
         skills.length ? skills : undefined,
         input.clientOperationId,
-        ...(attachments
-          ? ([undefined, attachments.media] as const)
-          : adaptive
-            ? ([adaptiveLoopOutputSchema] as const)
-            : ([] as const)),
+        ...extras,
       );
       this.store.attachTurn(input.clientOperationId, turn.id);
       this.turnBaselines.delete(input.clientOperationId);
