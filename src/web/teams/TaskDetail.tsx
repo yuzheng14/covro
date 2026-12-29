@@ -1,5 +1,6 @@
 import { useState, type ComponentProps } from 'react';
 import { ArrowUpRight, Info, Pencil, Plus } from 'lucide-react';
+import type { TeamNode } from '../../shared/team-pages';
 import { isUserWaiting, type Team, type TeamTask } from '../../shared/teams';
 import { Button } from '../components/ui/button';
 import { canOpen, label, memberName, type TeamBoardProps } from './board';
@@ -10,6 +11,7 @@ import type { DecisionOutcome } from './DecisionDialog';
 import { TaskEvidence, TaskPlan } from './TaskPlan';
 import { TaskInbox } from './TaskInbox';
 import { TaskSection } from './TaskSection';
+import { ProgressLog } from './ProgressLog';
 import { TaskProgress } from './TaskProgress';
 import './task-detail.css';
 
@@ -29,6 +31,7 @@ type TaskDetailProps = TeamBoardProps &
     tasks: Map<string, TeamTask>;
     branch: boolean;
     resultsComplete: boolean;
+    node: TeamNode;
     locate: (id: string) => void;
     onEdit: () => void;
     onAddChild: () => void;
@@ -40,6 +43,7 @@ export function TaskDetail({
   tasks,
   branch,
   resultsComplete,
+  node,
   locate,
   onCommand,
   onOpenSource,
@@ -125,6 +129,7 @@ export function TaskDetail({
       )}
       {active && outcome && <DecisionNotice title={task.title} outcome={outcome} />}
       {showProgress && task.nextStep && <TaskProgress text={task.nextStep} />}
+      <ProgressLog node={node} />
       {showDispatch && <div className="tb-links">{dispatch}</div>}
       {task.status === 'done' && <TaskEvidence task={task} />}
       <TaskInbox

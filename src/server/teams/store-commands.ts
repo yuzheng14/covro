@@ -14,6 +14,7 @@ import {
   teamMembers,
   teamDecisions,
   teamTasks,
+  teamTaskProgress,
   teamResults,
   teamResultRevisions,
   teamReceipts,
@@ -744,6 +745,16 @@ export function authorize(
         .set({ ...next, version })
         .where(eq(teamTasks.id, taskId))
         .run();
+      // Append only explicit updates, in the same transaction as the task.
+      // Neither a wait nor a change of ownership copies the previous note.
+      const note = command.nextStep?.trim();
+      if (
+        note &&
+        note !== task.nextStep.trim() &&
+        (next.status === 'in_progress' || next.status === 'done')
+      ) {
+        tx.insert(teamTaskProgress).values({ taskId, version, recordedAt: Date.now(), note }).run();
+      }
       const linksChanged =
         task.parentTaskId !== next.parentTaskId ||
         !isDeepStrictEqual(task.dependencies, next.dependencies);

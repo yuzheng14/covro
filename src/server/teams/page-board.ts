@@ -1,6 +1,7 @@
 import { sql, inArray } from 'drizzle-orm';
 import type {
   TeamHeader,
+  TeamProgressEntry,
   TeamNode,
   TeamBranch,
   TeamPageRequest,
@@ -16,7 +17,7 @@ import { keys, taskRows, decisions, previews } from './page-rows.js';
 import { currentResults } from './current-results.js';
 import { pageWindow } from './page-window.js';
 
-type BoardRequest = TeamPageRequest<'children' | 'flat' | 'results' | 'path'>;
+type BoardRequest = TeamPageRequest<'children' | 'flat' | 'results' | 'path' | 'progress'>;
 export function boardPage(
   tx: AppTransaction,
   index: BoardIndex,
@@ -55,6 +56,20 @@ export function boardPage(
     );
     return (id: string): TeamPath =>
       rows.get(id)!.map((key) => ({ id: key, title: titles.get(key)! }));
+  }
+  if (input.kind === 'progress') {
+    const parent = get(input.rootTaskId);
+    const { offset, limit, next } = pageWindow(input, [scope, 'progress', input.rootTaskId]);
+    const tasks = keys(order.slice(parent.start, parent.end).map((n) => n.row.id));
+    const { total } = tx.get<{ total: number }>(
+      sql`SELECT count(*) total FROM team_task_progress WHERE task_id IN ${tasks}`,
+    )!;
+    const items =
+      tx.all<TeamProgressEntry>(sql`SELECT p.task_id taskId, t.title, p.version, p.recorded_at recordedAt, p.note
+      FROM team_task_progress p JOIN team_tasks t ON t.id=p.task_id
+      WHERE p.task_id IN ${tasks} AND t.team_id=${team.id}
+      ORDER BY p.recorded_at DESC, p.rowid DESC LIMIT ${limit} OFFSET ${offset}`);
+    return { counts, data: { items, total, nextCursor: next(offset + limit < total) } };
   }
   const root = 'rootTaskId' in input && input.rootTaskId ? get(input.rootTaskId) : undefined;
   if (input.kind === 'results') {
@@ -107,7 +122,7 @@ export function boardPage(
       highlights: b.filter === 'overview' || b.filter === 'closed',
     };
   }
-  function batches(q: Exclude<BoardRequest, { kind: 'results' }>) {
+  function batches(q: Exclude<BoardRequest, { kind: 'results' | 'progress' }>) {
     if (q.kind === 'children') return q.branches.map(branch);
     if (q.kind === 'path') {
       const items = ancestors(q.taskId);
@@ -176,6 +191,7 @@ export function boardPage(
       issueChildCount: n.children.filter((c) => c.counts.issues).length,
       closedChildCount: n.children.filter((c) => c.closed).length,
       unread: n.unread,
+      hasProgress: n.hasProgress || undefined,
       review: n.review,
       due: n.due,
       missingResult: n.missingResult,

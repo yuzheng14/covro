@@ -87,6 +87,7 @@ export interface TeamNode extends TeamPreview {
   question?: TeamPreview;
   blocker?: TeamPreview;
   latest?: TeamResultPreview;
+  hasProgress?: boolean;
 }
 export type TeamNodePage = TeamPage<TeamNode>;
 // GET /api/teams/overview?teamId=&today=YYYY-MM-DD&limit= (omit teamId to pick first)
@@ -104,7 +105,15 @@ export interface TeamBranch extends TeamWindow {
   parentTaskId?: string;
   filter: 'open' | 'closed' | 'all' | 'issues' | 'overview';
 }
+export interface TeamProgressEntry {
+  taskId: string;
+  title: string;
+  version: number;
+  recordedAt: number;
+  note: string;
+}
 export interface TeamPageRequests {
+  progress: TeamWindow & { rootTaskId: string };
   children: { branches: TeamBranch[] };
   flat: TeamWindow & { filter: TeamFilter; rootTaskId?: string };
   path: { taskId: string };
@@ -116,6 +125,7 @@ export interface TeamPageRequests {
   brief: TeamWindow & { leaderThreadId: string };
 }
 export interface TeamPageData {
+  progress: TeamPage<TeamProgressEntry>;
   children: { pages: TeamNodePage[] };
   flat: TeamNodePage;
   /** From root through target, inclusive. */

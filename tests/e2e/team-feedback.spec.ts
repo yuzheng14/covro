@@ -293,6 +293,15 @@ test('shows only the latest public snapshot and closes finished work without rea
   page,
 }) => {
   const { post, read, create, teamId } = await setup(page);
+  let requests = 0;
+  page.on('request', (req) => {
+    if (
+      req.method() === 'POST' &&
+      req.url().endsWith('/api/teams/page') &&
+      req.postDataJSON()?.kind === 'progress'
+    )
+      requests++;
+  });
   const finished = await create('0.34.0 · 移动端预览');
   const live = await create('0.35.0 · 团队工作台');
   const review = await create('发布计划');
@@ -342,8 +351,73 @@ test('shows only the latest public snapshot and closes finished work without rea
   await expect(overview).not.toContainText('第一版草图');
   await expect(overview).toContainText('手机布局预览');
   await expect(overview).toContainText('本周先发布预览版吗');
+  const log = overview.getByRole('button', { name: '进度日志' });
+  await expect(log).toHaveCount(1);
+  expect(requests).toBe(0);
+  await log.press('Enter');
+  const entries = overview.locator('.tb-progress-log li .tb-next');
+  await expect(entries).toHaveText([
+    '完成 50% · 接通数据，正在验证手机布局',
+    '完成 25% · 整理交互流程',
+  ]);
+  expect(requests).toBe(1);
+  const summary = overview.locator('.tb-note').filter({ hasText: '完成 50%' });
+  await expect(summary).toBeHidden();
+  await capture(page, 'progress-phone');
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await overview.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await capture(page, 'progress-desktop');
+  await log.press('Enter');
+  await expect(entries).toHaveCount(0);
+  await expect(summary).toBeVisible();
   await page.locator('.tv-closed').click();
   await expect(overview).toContainText('0.34.0');
+  await expect(log).toHaveCount(1);
   const data = (await read()).teams.find((t) => t.id === teamId)!;
   expect(data.results.map((row) => row.readVersion)).toEqual([0, 0, 0, 0]);
+});
+
+test('shows progress without a result, then prioritizes a blocker over the log', async ({
+  page,
+}) => {
+  const { post, create, read } = await setup(page);
+  const task = await create('无障碍检查');
+  const update = { type: 'updateTask', ...task };
+  await post({ ...update, expectedVersion: 1, status: 'in_progress', nextStep: '已检查键盘导航' });
+  await post({
+    ...update,
+    expectedVersion: 2,
+    status: 'in_progress',
+    nextStep: '已完成键盘导航，正在核对深色模式',
+  });
+  async function openBoard() {
+    await page.reload();
+    await page.locator('.teams-entry:not(.leader-entry):visible').click();
+    await expect(page.locator('.tv-overview')).toContainText('无障碍检查');
+  }
+  await openBoard();
+  const log = page.getByRole('button', { name: '进度日志' });
+  const overview = page.locator('.tv-overview');
+  await expect(overview).toContainText('正在核对深色模式');
+  await expect(overview).not.toContainText('已检查键盘导航');
+  await expect(overview.locator('.tv-delivery')).toHaveCount(0);
+  await log.click();
+  await expect(overview.locator('.tb-progress-log li')).toHaveCount(2);
+  await overview.getByRole('button', { name: '无障碍检查', exact: true }).click();
+  await log.click();
+  await expect(page.locator('.tb-progress-log li')).toHaveCount(2);
+  expect((await read()).unreadCount).toBe(0);
+  await page.locator('.team-board').press('Escape');
+  await expect(overview).toBeVisible();
+  await post({
+    ...update,
+    expectedVersion: 3,
+    status: 'blocked',
+    waiting: { kind: 'other', target: '设计', reason: '等待配色确认' },
+  });
+  await openBoard();
+  await expect(overview).toContainText('等待配色确认');
+  await expect(log).toHaveCount(0);
+  await expect(overview).not.toContainText('正在核对深色模式');
 });

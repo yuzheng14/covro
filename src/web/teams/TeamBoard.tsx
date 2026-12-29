@@ -203,6 +203,7 @@ function Board({ team: header, onCommand, onOpenSource, onRefresh, overview, ref
               team={team}
               task={task}
               tasks={tasks}
+              node={current}
               resultsComplete={!!results.data && !results.data.nextCursor}
               branch={branch}
               locate={locate}

@@ -65,7 +65,7 @@ Covro 在后台运行。用 `covro stop` 停止服务，用 `covro --help` 查�
 - ⏳ **关掉网页，任务照跑。** 重新打开会话，就能看结果、补充要求。
 - 🛡️ **集中处理审批与提醒。** 在当前页面允许或拒绝其他会话的命令，点击 Agent 主动通知可直达原消息。接收系统提醒需开启浏览器通知并保持页面在线。
 - 📖 **边看文件边讨论。** 电脑上可以在对话旁打开代码、流程图和[文档](docs/preview-access.md)，手机上可以全屏看。
-- 🤝 **让几个会话分工。** 你可以让负责发版的 Agent [核对当前运行的版本](docs/managed-mcp.md#核对运行实例)，再[让另一个会话](docs/managed-mcp.md)跑回归测试并汇总失败的用例。开启 Teams 后，可查看整棵任务树的进度、按需展开分支，也可从负责人会话的团队简报打开成员的[原审批请求](docs/managed-mcp.md#审批和恢复)。
+- 🤝 **让几个会话分工。** 你可以让负责发版的 Agent [核对当前运行的版本](docs/managed-mcp.md#核对运行实例)，再[让另一个会话](docs/managed-mcp.md)跑回归测试并汇总失败的用例。开启 Teams 后，可查看当前待决事项和最新成果、按需展开任务进度日志，也可从负责人会话的团队简报打开成员的[原审批请求](docs/managed-mcp.md#审批和恢复)。
 
 <a id="从其他设备访问"></a>
 
@@ -79,7 +79,7 @@ Covro 供单人使用，沿用你电脑上的 Codex 登录和配置。命令在�
 
 在 macOS 或 Linux 上通过 npm 全局安装后，可在「设置 → 更新」里选择正式版、beta 或 dev。自动更新默认关闭。[Covro](docs/distribution.md) 和 [Codex CLI](docs/compatibility.md) 需要分别更新。
 
-[备份](docs/backups.md)只包含数据库和服务配置。项目文件、音视频附件、Codex 历史和凭据请另行保存。当前为 DB Schema **20**。回退到旧版本前，请先检查[数据库兼容性](docs/database.md)。
+[备份](docs/backups.md)只包含数据库和服务配置。项目文件、音视频附件、Codex 历史和凭据请另行保存。当前为 DB Schema **21**。回退到旧版本前，请先检查[数据库兼容性](docs/database.md)。
 
 <a id="文档导航"></a>
 

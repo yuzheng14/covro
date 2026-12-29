@@ -16,6 +16,7 @@ import { label, memberName, type TeamBoardProps } from './board';
 import type { TeamCounts, TeamNode, TeamPreview, TeamResultPreview } from '../../shared/team-pages';
 import { resultCard, usePage, PageEnd } from './pages';
 import { TaskRow, TaskState, type useTaskTree } from './TaskTree';
+import { ProgressLog } from './ProgressLog';
 import { Source } from './TaskDecision';
 import { ResultList } from './ResultDetails';
 import './board-views.css';
@@ -224,6 +225,7 @@ function Root({ node, nav, answer, ...props }: OverviewProps & { node: TeamNode 
                 </div>
               )}
               {delivery && result(delivery)}
+              <ProgressLog node={node} />
               {task.status === 'done' && !delivery && (
                 <span className="tv-empty">{label('noResult')}</span>
               )}

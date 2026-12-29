@@ -65,7 +65,7 @@ Covro runs in the background. Run `covro stop` to shut it down or `covro --help`
 - ⏳ **Close the tab while Codex works.** Reopen the session later to read the result or send a follow-up.
 - 🛡️ **Review requests in one place.** Approve or reject commands across sessions and open Agent alerts at the original message. For system alerts, enable browser notifications and keep the page online.
 - 📖 **Read files alongside the chat.** Open code, diagrams, and [documents](docs/preview-access.md) side by side on desktop or full screen on mobile.
-- 🤝 **Split the work across sessions.** Your [release agent](docs/managed-mcp.md) can [check the running build](docs/managed-mcp.md#running-instance) and ask another session to run regression tests and report any failures. With Teams enabled, check progress across the whole task tree, expand branches as needed and open a member’s [original approval request](docs/managed-mcp.md#approvals-and-recovery) from the leader’s briefing.
+- 🤝 **Split the work across sessions.** Your [release agent](docs/managed-mcp.md) can [check the running build](docs/managed-mcp.md#running-instance) and ask another session to run regression tests and report any failures. With Teams enabled, see current decisions and results, expand a task’s progress log and open a member’s [original approval request](docs/managed-mcp.md#approvals-and-recovery) from the leader’s briefing.
 
 <a id="access-from-another-device"></a>
 
@@ -79,7 +79,7 @@ Covro is for one person and uses your existing Codex login and settings. Command
 
 If you installed Covro globally with npm on macOS or Linux, use **Settings → Updates** to choose stable, beta, or dev. Automatic updates are off by default. Update [Covro](docs/distribution.md) and [Codex CLI](docs/compatibility.md) separately.
 
-[Backups](docs/backups.md) cover only the database and service configuration. Save project files, media attachments, Codex history, and credentials separately. This build uses DB Schema **20**. Check [database compatibility](docs/database.md) before downgrading.
+[Backups](docs/backups.md) cover only the database and service configuration. Save project files, media attachments, Codex history, and credentials separately. This build uses DB Schema **21**. Check [database compatibility](docs/database.md) before downgrading.
 
 <a id="documentation"></a>
 

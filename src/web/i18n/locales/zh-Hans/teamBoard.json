@@ -31,6 +31,7 @@
   "stale": "任务已有更新，请重新打开最新版后再编辑。",
   "reload": "打开最新版",
   "failed": "未能确认是否保存成功，请核对任务或重试。",
+  "progressLog": "进度日志",
   "latestResult": "最新成果",
   "newResults": "新成果",
   "read": "已读",

@@ -163,6 +163,8 @@ export function fixturePages(snapshot: TeamsSnapshot, selected?: string) {
           return { revision: result.history.find((r) => r.version === query.resultVersion) };
         return page(result.history);
       }
+      case 'progress':
+        return page([]);
       case 'brief':
         throw Error('Unexpected brief');
     }

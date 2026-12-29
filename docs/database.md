@@ -1,6 +1,8 @@
 # Database compatibility
 
-Application SemVer, DB Schema and backup format are independent. `package.json.covroDatabase` is the release contract. The current release directly reads/writes **Schema 20**, can migrate known schemas **1–20** forward to 20, and defines backup format **1**. Schema 1 maps to migration 0000 and Schema 20 maps to 0019. The Drizzle journal's format version is unrelated.
+Application SemVer, DB Schema and backup format are independent. `package.json.covroDatabase` is the release contract. The current release directly reads/writes **Schema 21**, can migrate known schemas **1–21** forward to 21, and defines backup format **1**. Schema 1 maps to migration 0000 and Schema 21 maps to 0020. The Drizzle journal's format version is unrelated.
+
+Schema 21 records new task progress notes by task and version. The log starts empty. Existing task summaries, result history and read positions are preserved. Older progress notes that were overwritten cannot be reconstructed.
 
 Schema 20 adds an optional final result reference to each task. Existing tasks have no selection. The reference names a user-visible card and a specific revision. Returning that card to team review clears the selection. The migration leaves historical answers, task versions, read positions and dispatch receipts intact.
 

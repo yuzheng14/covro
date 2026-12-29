@@ -57,6 +57,7 @@ export const pageInput = z.discriminatedUnion('kind', [
       'unassigned',
     ]),
   }),
+  z.strictObject({ ...base, ...window, kind: z.literal('progress'), rootTaskId: id }),
   z.strictObject({ ...base, kind: z.literal('path'), taskId: id }),
   z.strictObject({ ...base, kind: z.literal('detail'), taskId: id }),
   z.strictObject({
