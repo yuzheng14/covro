@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest';
+import { LOOP_MIN_INTERVAL } from '../../src/shared/session-loop.js';
+import { MODEL_CAPACITY_MESSAGE } from '../../src/shared/turn-errors.js';
 import { deferred, operationId } from './domain-helpers.js';
 import { setupManaged } from './managed-mcp-helpers.js';
 
@@ -19,25 +21,27 @@ async function fixture() {
     expectedVersion: 0,
     requestKey: operationId(),
   });
-  const authorize = (name: string | null = create.name, threadId = ctx.session.threadId) =>
-    teams.authorizeCreation(user, { threadId, projectId: 'project', name });
-  return { ...ctx, teams, authorize };
+  return { ...ctx, teams };
 }
 
-it('binds browser authorization to one project session, name and user turn, replaying only the committed receipt', async () => {
-  const { teams, call, client, session, other, authorize, records } = await fixture();
+const directTurnRequired = {
+  isError: true,
+  structuredContent: { error: { code: 'TEAM_USER_TURN_REQUIRED' } },
+};
+
+it('forms a team from a direct project turn and replays only the committed receipt', async () => {
+  const { teams, call, client, managed, session, other, records } = await fixture();
   expect((await client.listTools()).tools.map((t) => t.name)).not.toContain('create_team');
-  const rejected = {
-    isError: true,
-    structuredContent: { error: { code: 'TEAM_AUTHORIZATION_REQUIRED' } },
-  };
-  expect(await call('create_team', create)).toMatchObject(rejected);
-  await authorize();
-  expect(await call('create_team', create, other)).toMatchObject(rejected);
-  expect(await call('create_team', { ...create, name: 'different' })).toMatchObject(rejected);
-  expect(await call('create_team', { ...create, project_id: 'other' })).toMatchObject({
-    isError: true,
+  expect(client.getInstructions()).not.toContain('create_team');
+  expect(managed.getInstructions()).toContain('call create_team');
+  const tool = (await managed.listTools()).tools.find((t) => t.name === 'create_team');
+  expect(tool?.inputSchema.properties?.name).toMatchObject({
+    description: expect.stringContaining('choose a concise name'),
   });
+  expect(await call('create_team', { ...create, project_id: 'other' })).toMatchObject({
+    structuredContent: { error: { code: 'TEAM_FORBIDDEN' } },
+  });
+  expect(await call('create_team', { ...create, name: '   ' })).toMatchObject({ isError: true });
   expect(await call('create_team', { ...create, authorized: true })).toMatchObject({
     isError: true,
   });
@@ -45,6 +49,8 @@ it('binds browser authorization to one project session, name and user turn, repl
   expect(first).toMatchObject({
     structuredContent: {
       version: 1,
+      name: create.name,
+      project_id: create.project_id,
       leader_thread_id: session.threadId,
       role: create.role,
       responsibility: create.responsibility,
@@ -63,34 +69,36 @@ it('binds browser authorization to one project session, name and user turn, repl
   });
   expect((await call('list_teams', {}, other)).structuredContent).toEqual({ teams: [] });
   expect(await teams.setup(user, session.threadId)).toMatchObject({
-    authorization: null,
+    enabled: true,
     teams: [{ id: team_id, leaderThreadId: session.threadId, tasks: [] }],
   });
-  const second = { ...create, request_key: 'another' };
-  expect(await call('create_team', second)).toMatchObject(rejected);
-  await authorize();
+  const second = { ...create, request_key: 'another', name: '  PRIVATE TEAM  ' };
   expect(await call('create_team', second)).toMatchObject({
     structuredContent: { error: { code: 'TEAM_NAME_CONFLICT' } },
   });
   expect((await teams.read(user)).teams).toHaveLength(1);
+  expect(
+    records.filter((r) => r.event === 'teams.committed' && r.kind === 'createManagedTeam'),
+  ).toHaveLength(1);
   expect(JSON.stringify(records)).not.toContain('Private');
 });
 
-it('rejects revoked, expired and unassigned grants, including peer steers into an authorized turn', async () => {
-  const { teams, call, authorize, session, other, startSession } = await fixture();
+it('rejects an unassigned session and an inactive call even with a valid project ID', async () => {
+  const { teams, call, startSession, session, codex } = await fixture();
   const unassigned = await startSession(null);
-  await expect(authorize(create.name, unassigned.threadId)).rejects.toMatchObject({
-    code: 'TEAM_FORBIDDEN',
+  expect(await call('create_team', create, unassigned)).toMatchObject({
+    structuredContent: { error: { code: 'TEAM_FORBIDDEN' } },
   });
-  await authorize();
-  await authorize(null);
+  codex.complete(session.threadId, session.turnId);
   expect(await call('create_team', create)).toMatchObject({ isError: true });
-  await authorize();
-  const now = Date.now();
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 600001);
-  expect((await teams.setup(user, session.threadId)).authorization).toBeNull();
-  clock.mockRestore();
-  await authorize();
+  expect((await teams.read(user)).teams).toHaveLength(0);
+});
+
+it('rejects peer steers, including attempts to replay a direct request from that turn', async () => {
+  const { teams, call, session, other } = await fixture();
+  expect(await call('create_team', create)).toMatchObject({
+    structuredContent: { replayed: false },
+  });
   expect(
     await call(
       'send_session_message',
@@ -98,15 +106,93 @@ it('rejects revoked, expired and unassigned grants, including peer steers into a
       other,
     ),
   ).toMatchObject({ structuredContent: { status: 'queued' } });
-  expect(await call('create_team', create)).toMatchObject({
-    structuredContent: { error: { code: 'TEAM_AUTHORIZATION_REQUIRED' } },
+  expect(await call('create_team', create)).toMatchObject(directTurnRequired);
+  expect(
+    await call('create_team', { ...create, name: 'Another team', request_key: 'another' }),
+  ).toMatchObject(directTurnRequired);
+  expect((await teams.read(user)).teams).toHaveLength(1);
+});
+
+it('blocks peer-started turns but allows a later direct request in that same session', async () => {
+  const { call, session, other, codex, service } = await fixture();
+  codex.complete(session.threadId, session.turnId);
+  const { threadId } = session;
+  const sent = await call(
+    'send_session_message',
+    { target_thread_id: threadId, message: 'form a team' },
+    other,
+  );
+  const { turn_id: turnId } = sent.structuredContent as { turn_id: string };
+  expect(await call('create_team', create, { threadId, turnId })).toMatchObject(directTurnRequired);
+  codex.complete(threadId, turnId);
+  const direct = await service.startTurn(threadId, {
+    clientOperationId: operationId(),
+    text: 'Lead a team for this release.',
   });
-  expect((await teams.read(user)).teams).toHaveLength(0);
+  expect(
+    await call('create_team', create, {
+      threadId,
+      turnId: (direct.result as { turnId: string }).turnId,
+    }),
+  ).toMatchObject({
+    structuredContent: { leader_thread_id: threadId, replayed: false },
+  });
+});
+
+it('does not treat a scheduled loop as a direct user turn', async () => {
+  const { call, session, codex, service } = await fixture();
+  const { threadId } = session;
+  codex.complete(threadId, session.turnId);
+  await service.createSessionLoop(threadId, {
+    clientOperationId: operationId(),
+    intervalMs: LOOP_MIN_INTERVAL,
+    prompt: 'Check release status',
+  });
+  const later = Date.now() + 2 * LOOP_MIN_INTERVAL;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+  await service.tickSessionLoops();
+  clock.mockRestore();
+  const turnId = codex.threads.get(threadId)!.turns.at(-1)!.id;
+  expect(turnId).not.toBe(session.turnId);
+  expect(await call('create_team', create, { threadId, turnId })).toMatchObject(directTurnRequired);
+});
+
+it('keeps the origin of direct and delegated first turns across capacity retries', async () => {
+  const { session, call, service, codex } = await fixture();
+  const child = await call('create_session', {
+    project_id: 'project',
+    prompt: 'Handle one task',
+    request_key: operationId(),
+  });
+  const { thread_id, turn_id } = child.structuredContent as { thread_id: string; turn_id: string };
+  const delegated = { threadId: thread_id, turnId: turn_id };
+  expect(await call('create_team', create, delegated)).toMatchObject(directTurnRequired);
+  async function retry({ threadId, turnId }: typeof session) {
+    const thread = codex.threads.get(threadId)!;
+    const turn = thread.turns.at(-1)!;
+    turn.status = 'failed';
+    turn.error = MODEL_CAPACITY_MESSAGE;
+    turn.errorCode = 'serverOverloaded';
+    thread.status = 'failed';
+    codex.emit({ type: 'turn', threadId, turn: structuredClone(turn) });
+    const op = await service.retryTurn(threadId, {
+      clientOperationId: operationId(),
+      expectedTurnId: turnId,
+    });
+    expect(op.result).toMatchObject({ retryOf: turnId });
+    return call('create_team', create, {
+      threadId,
+      turnId: (op.result as { turnId: string }).turnId,
+    });
+  }
+  expect(await retry(delegated)).toMatchObject(directTurnRequired);
+  expect(await retry(session)).toMatchObject({
+    structuredContent: { leader_thread_id: session.threadId },
+  });
 });
 
 async function rosterFixture() {
   const ctx = await fixture();
-  await ctx.authorize();
   const receipt = await ctx.call('create_team', create);
   const { team_id } = receipt.structuredContent as { team_id: string };
   const add = {
@@ -469,14 +555,29 @@ it('keeps a disagreement internal until a leader claims it and forwards a decisi
   expect(teams.status().waitingCount).toBe(1);
 });
 
-it('does not restore a browser grant when its pending ownership check finishes after revocation', async () => {
-  const { authorize, teams, session, codex } = await fixture();
+it('rechecks the Teams switch while resolving the project session', async () => {
+  const { call, teams, session, codex } = await fixture();
   const metadata = await codex.readThreadMetadata(session.threadId);
-  const { promise, resolve } = deferred<typeof metadata>();
-  vi.spyOn(codex, 'readThreadMetadata').mockReturnValueOnce(promise);
-  const pending = authorize();
-  await authorize(null);
-  resolve(metadata);
-  await expect(pending).rejects.toMatchObject({ code: 'TEAM_VERSION_CONFLICT' });
-  expect((await teams.setup(user, session.threadId)).authorization).toBeNull();
+  const gate = deferred<typeof metadata>();
+  const lookup = vi.spyOn(codex, 'readThreadMetadata').mockReturnValueOnce(gate.promise);
+  const pending = call('create_team', create);
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalled());
+  async function toggle(enabled: boolean) {
+    await teams.execute(user, {
+      type: 'setEnabled',
+      enabled,
+      expectedVersion: teams.status().version,
+      requestKey: operationId(),
+    });
+  }
+  await toggle(false);
+  gate.resolve(metadata);
+  expect(await pending).toMatchObject({
+    structuredContent: { error: { code: 'TEAM_VERSION_CONFLICT' } },
+  });
+  expect(await call('create_team', create)).toMatchObject({
+    structuredContent: { error: { code: 'TEAMS_DISABLED' } },
+  });
+  await toggle(true);
+  expect((await teams.read(user)).teams).toHaveLength(0);
 });

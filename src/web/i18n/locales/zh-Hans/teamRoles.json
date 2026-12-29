@@ -34,12 +34,6 @@
   "skip_unavailable": "会话不可用",
   "skip_interrupted": "已中断",
   "setup": "组队进度",
-  "allow": "授权组队",
-  "grant": "授权一次",
-  "revoke": "撤销授权",
-  "permission": "允许本会话在「{{project}}」创建上述团队并担任负责人。",
-  "authorized": "已授权 · {{name}}",
-  "until": "{{project}} · 授权到 {{time}}",
   "emptySetup": "本会话还没有负责的团队。",
   "viewTeam": "查看团队",
   "ready": "已就绪",
@@ -50,6 +44,5 @@
   "readiness": "{{ready}} / {{total}} 人就绪",
   "executing": "{{n}} 项执行中",
   "needsAttention": "{{n}} 项待处理",
-  "unassignedTasks": "未分配任务",
-  "expires": "10 分钟内有效"
+  "unassignedTasks": "未分配任务"
 }

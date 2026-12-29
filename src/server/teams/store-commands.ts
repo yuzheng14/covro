@@ -41,7 +41,6 @@ export interface TeamReportAnchor {
   turnId?: string;
   itemId?: string;
   verifyAssignment?: () => void;
-  authorization?: import('../../shared/team-setup.js').TeamAuthorization | null;
 }
 
 export function invalid(): never {
@@ -600,18 +599,24 @@ function changeMember(
   };
 }
 
-// An active native call proves identity only. Reject turns started or steered by
-// peers, including unobserved steers whose pending row still carries the turn ID.
+// A live call identifies the session, not who initiated the work. A capacity retry
+// must retain its original source. Check both turns for peer input, even pending steers.
 function userTurn(tx: AppTransaction, threadId: string, turnId: string) {
-  return !!tx.get(sql`SELECT 1 FROM execution_markers e JOIN operations o ON o.client_operation_id=e.operation_id
+  return !!tx.get(sql`SELECT 1 FROM execution_markers e
+    JOIN operations o ON o.client_operation_id=e.operation_id
+    JOIN execution_markers first ON first.thread_id=e.thread_id
+      AND first.turn_id=coalesce(json_extract(o.result,'$.retryOf'),e.turn_id)
+    JOIN operations source ON source.client_operation_id=first.operation_id
     WHERE e.thread_id=${threadId} AND e.turn_id=${turnId} AND e.ended_at IS NULL AND e.state='active'
-      AND o.kind='turn.start'
+      AND o.kind='turn.start' AND o.state='acknowledged' AND source.kind='turn.start'
+      AND NOT EXISTS (SELECT 1 FROM session_loops WHERE last_operation_id=first.operation_id)
       AND NOT EXISTS (SELECT 1 FROM operations parent WHERE parent.kind='session.create'
-        AND json_extract(parent.result,'$.promptOperationId')=o.client_operation_id)
+        AND json_extract(parent.result,'$.promptOperationId')=first.operation_id)
       AND NOT EXISTS (SELECT 1 FROM session_messages s JOIN operations m ON m.client_operation_id=s.operation_id
         LEFT JOIN pending_user_messages p ON p.id=s.operation_id
         WHERE s.target_thread_id=e.thread_id AND m.state!='failed'
-        AND (s.observed_turn_id=e.turn_id OR p.turn_id=e.turn_id OR json_extract(m.result,'$.turnId')=e.turn_id))`);
+        AND (s.observed_turn_id IN (e.turn_id,first.turn_id) OR p.turn_id IN (e.turn_id,first.turn_id)
+          OR json_extract(m.result,'$.turnId') IN (e.turn_id,first.turn_id)))`);
 }
 
 /** Authorize even retries against live ownership, but compare versions only on first execution. */
@@ -643,24 +648,16 @@ export function authorize(
       const { projectId, name, requestKey, role, responsibility } = command;
       const { threadId } = actor;
       if (verified(directory, threadId).projectId !== projectId) forbidden();
+      if (!anchor?.turnId || !userTurn(tx, threadId, anchor.turnId))
+        throw new AppError(
+          'TEAM_USER_TURN_REQUIRED',
+          'Team creation requires a direct user turn in the current project session.',
+          403,
+        );
       if (prior) {
         if (!prior.teamId || !accessTeam(tx, prior.teamId, actor, directory).manager) forbidden();
       }
       return () => {
-        const grant = anchor?.authorization;
-        if (
-          !grant ||
-          grant.expiresAt <= Date.now() ||
-          grant.name !== name ||
-          grant.projectId !== projectId ||
-          !anchor.turnId ||
-          !userTurn(tx, threadId, anchor.turnId)
-        )
-          throw new AppError(
-            'TEAM_AUTHORIZATION_REQUIRED',
-            'Authorize this team from the project session.',
-            403,
-          );
         const existing = tx
           .select({ name: teams.name })
           .from(teams)

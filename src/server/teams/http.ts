@@ -2,8 +2,7 @@ import { overviewInput, pageInput } from './page-input.js';
 import { Hono } from 'hono';
 import { withLogContext } from '../../logging/context.js';
 import { AppError } from '../../shared/errors.js';
-import { teamAuthorizationSchema } from '../../shared/team-setup.js';
-import { teamCommandSchema } from '../../shared/teams.js';
+import { teamCommandSchema, teamSourceSchema } from '../../shared/teams.js';
 import type { ApprovalReference } from '../../shared/types.js';
 import type { Identity } from '../auth.js';
 import { requestDigest } from '../db/operations.js';
@@ -48,18 +47,9 @@ export function teamRoutes(
       throw new AppError('TEAM_INVALID', 'Invalid leader.', 400);
     return id;
   };
-  routes.post('/authorization', async (c) => {
-    const user = c.get('teamUser');
-    const result = await teams.authorizeCreation(
-      user,
-      teamAuthorizationSchema.parse(await c.req.json()),
-    );
-    user.assertCurrent();
-    return c.json(result);
-  });
   routes.get('/setup', async (c) => {
     const user = c.get('teamUser');
-    const threadId = teamAuthorizationSchema.shape.threadId.parse(c.req.query('threadId'));
+    const threadId = teamSourceSchema.shape.threadId.parse(c.req.query('threadId'));
     const result = await teams.setup(user, threadId);
     user.assertCurrent();
     return c.json(result);

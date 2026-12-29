@@ -34,12 +34,6 @@
   "skip_unavailable": "セッションを利用できません",
   "skip_interrupted": "中断",
   "setup": "チームの進捗",
-  "allow": "チーム作成を許可",
-  "grant": "1 回だけ許可",
-  "revoke": "許可を取り消す",
-  "permission": "このセッションが「{{project}}」で上記のチームを作成し、リーダーになることを許可します。",
-  "authorized": "許可済み · {{name}}",
-  "until": "{{project}} · {{time}} まで有効",
   "emptySetup": "このセッションが率いるチームはまだありません。",
   "viewTeam": "チームを開く",
   "ready": "準備完了",
@@ -50,6 +44,5 @@
   "readiness": "{{total}} 人中 {{ready}} 人が準備完了",
   "executing": "{{n}} 件実行中",
   "needsAttention": "{{n}} 件要対応",
-  "unassignedTasks": "未割り当てのタスク",
-  "expires": "10 分間有効"
+  "unassignedTasks": "未割り当てのタスク"
 }

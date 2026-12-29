@@ -665,8 +665,8 @@ function rejectionMessage(code: string) {
       return 'Check list_team_members for role, responsibility and readiness.revision. Use the current revision only when ready. Other members can proceed.';
     case 'TEAM_REPLY_REQUIRED':
       return 'Delivery is not a reply. Check the original send_session_message with the same arguments and key.';
-    case 'TEAM_AUTHORIZATION_REQUIRED':
-      return 'Ask the user to authorize this team name in this project session and retry from a user turn. Agent messages cannot authorize creation.';
+    case 'TEAM_USER_TURN_REQUIRED':
+      return 'Wait for a direct request from the user in a new turn in this project session. Agent messages cannot initiate team creation.';
     case 'TEAM_NAME_CONFLICT':
       return 'This project already has a team with that name. Check list_teams before proceeding.';
     case 'TEAMS_DISABLED':

@@ -1,17 +1,8 @@
-import { useId, useState } from 'react';
-import {
-  ArrowUpRight,
-  BadgeCheck,
-  ChevronDown,
-  Clock3,
-  ListFilter,
-  RefreshCw,
-  UsersRound,
-} from 'lucide-react';
-import type { TeamAuthorization } from '../../shared/team-setup';
+import { useState } from 'react';
+import { ArrowUpRight, ChevronDown, ListFilter, RefreshCw, UsersRound } from 'lucide-react';
 import { isUserWaiting, type Team, type TeamMember, type TeamTask } from '../../shared/teams';
 import { Button } from '../components/ui/button';
-import { formatDate, t } from '../i18n';
+import { t } from '../i18n';
 import { label, memberName } from './board';
 import { BoardDialog } from './BoardDialog';
 import { TaskDispatch, useTaskDispatch } from './TaskDispatch';
@@ -19,91 +10,6 @@ import { useTeamSetup } from './useTeamSetup';
 import './team-setup.css';
 
 type Setup = ReturnType<typeof useTeamSetup>;
-
-function Authorization({
-  grant,
-  project,
-  panelId,
-  expanded,
-  saving,
-  authorize,
-  saveFailed,
-}: Pick<Setup, 'saving' | 'authorize' | 'saveFailed'> & {
-  grant: TeamAuthorization | null;
-  project: string;
-  panelId: string;
-  expanded: boolean;
-}) {
-  const [name, setName] = useState('');
-  return (
-    <section className="setup-authorization" id={panelId} hidden={!grant && !expanded}>
-      {grant ? (
-        <div className="ui-row">
-          <div>
-            <strong className="setup-granted">
-              <BadgeCheck size={16} aria-hidden />
-              {t('teamRoles:authorized', { name: grant.name })}
-            </strong>
-            <div>
-              {t('teamRoles:until', {
-                project,
-                time: formatDate(new Date(grant.expiresAt), { timeStyle: 'short' }),
-              })}
-            </div>
-          </div>
-          <Button
-            className="ui-button"
-            variant="secondary"
-            disabled={saving}
-            aria-busy={saving}
-            onClick={() => void authorize(null)}
-          >
-            {t('teamRoles:revoke')}
-          </Button>
-        </div>
-      ) : (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (name.trim() && !saving) void authorize(name.trim());
-          }}
-        >
-          <label className="ui-field">
-            {t('teams:name')}
-            <input
-              className="ui-input"
-              maxLength={100}
-              required
-              disabled={saving}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <span className="setup-grant-description">{t('teamRoles:permission', { project })}</span>
-          <div className="setup-actions">
-            <span>
-              <Clock3 size={14} aria-hidden />
-              {t('teamRoles:expires')}
-            </span>
-            <Button
-              className="ui-button"
-              type="submit"
-              aria-busy={saving}
-              disabled={saving || !name.trim()}
-            >
-              {t('teamRoles:grant')}
-            </Button>
-          </div>
-        </form>
-      )}
-      {saveFailed && (
-        <div className="ui-error" role="alert">
-          {t('teams:saveFailed')}
-        </div>
-      )}
-    </section>
-  );
-}
 
 function Member({ team, member }: { team: Team; member: TeamMember }) {
   const { threadId, readiness } = member;
@@ -279,38 +185,18 @@ export function TeamSetupDialog({
   onClose: () => void;
   onOpen: (id: string) => void;
 }) {
-  const setup = useTeamSetup(threadId, projectId);
-  const { snapshot, readFailed, refresh } = setup;
-  const panelId = useId();
-  const [showForm, setShowForm] = useState<boolean>();
-  const expanded = showForm ?? !snapshot?.teams.length;
+  const { snapshot, readFailed, refresh, dispatch } = useTeamSetup(threadId);
   return (
-    <BoardDialog title={t('teamRoles:setup')} onClose={onClose} busy={setup.saving}>
+    <BoardDialog title={t('teamRoles:setup')} onClose={onClose}>
       <div className="team-setup">
         <div className="setup-toolbar">
           <strong dir="auto">{projectName ?? projectId ?? t('common:unassigned')}</strong>
-          {projectId && snapshot && !readFailed && !snapshot.authorization && (
-            <Button
-              className="ui-button setup-toggle"
-              size="sm"
-              variant="secondary"
-              disabled={setup.saving}
-              aria-expanded={expanded}
-              aria-controls={panelId}
-              onClick={() => setShowForm(!expanded)}
-            >
-              <UsersRound size={16} aria-hidden />
-              {t('teamRoles:allow')}
-              <ChevronDown size={14} aria-hidden />
-            </Button>
-          )}
           <Button
             className="ui-button"
             size="icon"
             variant="ghost"
             title={t('teamRoles:refresh')}
             aria-label={t('teamRoles:refresh')}
-            disabled={setup.saving}
             onClick={() => void refresh()}
           >
             <RefreshCw size={15} aria-hidden />
@@ -322,30 +208,21 @@ export function TeamSetupDialog({
           </div>
         ) : !snapshot ? (
           <div role="status">{t('common:loading_2')}</div>
+        ) : !snapshot.teams.length ? (
+          <div className="setup-empty" role="status">
+            <UsersRound size={24} aria-hidden />
+            {t('teamRoles:emptySetup')}
+          </div>
         ) : (
-          <>
-            {projectId && (
-              <Authorization
-                project={projectName ?? projectId}
-                grant={snapshot.authorization}
-                panelId={panelId}
-                expanded={expanded}
-                saving={setup.saving}
-                authorize={setup.authorize}
-                saveFailed={setup.saveFailed}
-              />
-            )}
-            {!snapshot.teams.length && !projectId && <span>{t('teamRoles:emptySetup')}</span>}
-            {snapshot.teams.map((team) => (
-              <TeamProgress
-                key={team.id}
-                team={team}
-                dispatch={setup.dispatch}
-                refresh={refresh}
-                onOpen={() => onOpen(team.id)}
-              />
-            ))}
-          </>
+          snapshot.teams.map((team) => (
+            <TeamProgress
+              key={team.id}
+              team={team}
+              dispatch={dispatch}
+              refresh={refresh}
+              onOpen={() => onOpen(team.id)}
+            />
+          ))
         )}
       </div>
     </BoardDialog>

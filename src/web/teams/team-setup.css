@@ -8,8 +8,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .team-setup,
-.setup-team,
-.setup-authorization form {
+.setup-team {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-12);
@@ -35,66 +34,17 @@
   color: var(--text-secondary);
   font-weight: var(--weight-label);
 }
-.setup-toolbar .setup-toggle {
-  max-width: 64%;
-  white-space: normal;
-  height: auto;
-  padding-block: var(--space-6);
-  color: var(--text);
+.team-setup:has(> .setup-empty) {
+  grid-template-rows: auto 1fr;
 }
-.setup-toolbar .setup-toggle[aria-expanded='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: transparent;
-}
-.setup-toolbar .setup-toggle[aria-expanded='true'] svg:last-child {
-  transform: rotate(180deg);
-}
-.setup-authorization {
-  --grant-inset: var(--space-12);
-  padding: var(--grant-inset);
-  border-radius: calc(var(--grant-inset) + var(--control-radius));
-  background: var(--surface-muted);
-}
-.setup-authorization form {
-  gap: var(--space-8);
-}
-.setup-authorization .ui-field {
-  font-weight: var(--weight-label);
-  color: var(--text);
-}
-.setup-authorization .ui-input {
-  background: var(--surface);
-  font-weight: normal;
-}
-.setup-authorization .ui-input:focus-visible {
-  border-color: transparent;
-  outline-offset: calc(-1 * var(--border-width));
-}
-.setup-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  flex-wrap: wrap;
-  margin-top: var(--space-4);
-}
-.setup-actions > span,
-.setup-granted {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-}
-.setup-actions > span {
+.setup-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-10);
+  padding: var(--space-24) var(--space-12) var(--space-32);
   color: var(--text-secondary);
-  font-size: var(--font-label);
-  margin-inline-end: auto;
-}
-.setup-granted {
-  color: var(--accent);
-}
-.setup-granted svg,
-.team-setup summary svg {
-  flex-shrink: 0;
+  text-align: center;
 }
 .team-setup summary {
   display: flex;
@@ -109,8 +59,8 @@
 .team-setup summary::-webkit-details-marker {
   display: none;
 }
-.team-setup summary svg,
-.setup-toggle svg:last-child {
+.team-setup summary svg {
+  flex-shrink: 0;
   transition: transform var(--motion-control);
 }
 .team-setup details:not([open]) summary svg {
@@ -142,8 +92,6 @@
   gap: var(--space-4) var(--space-12);
 }
 .setup-counts,
-.setup-authorization form > span,
-.setup-authorization .ui-row div div,
 .team-setup article details summary,
 .team-setup code {
   color: var(--text-secondary);
