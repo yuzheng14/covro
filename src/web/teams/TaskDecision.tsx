@@ -1,5 +1,11 @@
 import { useRef, useState } from 'react';
-import { ArrowUpRight, MessageCircleQuestion } from 'lucide-react';
+import {
+  ArrowUpRight,
+  ChevronDown,
+  CircleCheck,
+  Clock3,
+  MessageCircleQuestion,
+} from 'lucide-react';
 import {
   isUserWaiting,
   type Team,
@@ -72,6 +78,33 @@ export function Source({
   );
 }
 
+export function FeedbackHandler({
+  team,
+  task,
+  decision,
+}: {
+  team: Team;
+  task: TeamTask;
+  decision: TeamDecision;
+}) {
+  const owner = decision.handlerThreadId;
+  if (!owner) return null;
+  const pending =
+    task.decisionPending &&
+    owner === task.assigneeThreadId &&
+    task.decisions?.at(-1)?.version === decision.version;
+  const name = memberName(team, owner);
+  const Icon = decision.acceptedVersion ? CircleCheck : Clock3;
+  return (
+    <p className="tf-handler" data-accepted={decision.acceptedVersion || undefined}>
+      <Icon size={15} aria-hidden />
+      {decision.acceptedVersion
+        ? t('teamFollowups:pickedUp', { name })
+        : t(pending ? 'teamFollowups:awaitingHandler' : 'teamFollowups:unsigned', { name })}
+    </p>
+  );
+}
+
 export function History({
   team,
   task,
@@ -85,11 +118,17 @@ export function History({
 }) {
   const [latest, ...previous] = decisions.toReversed();
   function record(decision: TeamDecision) {
-    return (
-      <div className="tf-record" key={decision.version}>
+    const receipt = !!decision.handlerThreadId || !!decision.requestVersion;
+    const details = (
+      <div>
         <span>
-          v{decision.version}
-          {!decision.brief && ' · ' + decision.question}
+          {decision.requestVersion
+            ? t('teamFollowups:responseVersions', {
+                request: decision.requestVersion,
+                answer: decision.version,
+              })
+            : 'v' + decision.version}
+          {!decision.brief && (!receipt || decision.acceptance) && ' · ' + decision.question}
         </span>
         {decision.brief && (
           <DecisionBrief inTask={inTask} brief={decision.brief} question={decision.question} />
@@ -98,6 +137,29 @@ export function History({
         {decision.options?.length ? (
           <p>{t('teamFollowups:choices', { options: formatList(decision.options) })}</p>
         ) : null}
+        {decision.acceptedVersion && decision.handlerThreadId && (
+          <span>
+            {t('teamFollowups:signedBy', {
+              name: memberName(team, decision.handlerThreadId),
+              version: decision.acceptedVersion,
+            })}
+          </span>
+        )}
+        {decision.reason && <p>{t('teamFollowups:because', { reason: decision.reason })}</p>}
+        <div className="tb-links">
+          <Source
+            team={team}
+            source={decision.source ?? task.source}
+            kind={decision.source ? 'question' : undefined}
+            onOpenSource={onOpenSource}
+          />
+        </div>
+      </div>
+    );
+    return (
+      <div className={receipt ? 'tf-record tf-receipt' : 'tf-record'} key={decision.version}>
+        {!receipt && details}
+        {receipt && !decision.acceptance && <span>{decision.question}</span>}
         <p>
           {decision.answeredBy && (
             <b>
@@ -111,15 +173,16 @@ export function History({
           )}
           {responseText(decision)}
         </p>
-        {decision.reason && <p>{t('teamFollowups:because', { reason: decision.reason })}</p>}
-        <div className="tb-links">
-          <Source
-            team={team}
-            source={decision.source ?? task.source}
-            kind={decision.source ? 'question' : undefined}
-            onOpenSource={onOpenSource}
-          />
-        </div>
+        <FeedbackHandler team={team} task={task} decision={decision} />
+        {receipt && (
+          <details>
+            <summary>
+              {t('teams:briefDetails')}
+              <ChevronDown size={14} aria-hidden />
+            </summary>
+            {details}
+          </details>
+        )}
       </div>
     );
   }
@@ -241,7 +304,13 @@ export function TaskDecision({
                   ? 'teamFollowups:acceptance'
                   : 'teamFollowups:decision',
             )
-          : t(task.decisionPending ? 'teamFollowups:pickup' : 'teamFollowups:history')}
+          : t(
+              task.decisions?.at(-1)?.acceptance
+                ? 'teamFollowups:feedbackHistory'
+                : task.decisionPending
+                  ? 'teamFollowups:pickup'
+                  : 'teamFollowups:history',
+            )}
       </h3>
       {waiting && <p className="td-question">{waiting.reason}</p>}
       {visible && <Verification value={waiting?.acceptance} />}

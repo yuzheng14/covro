@@ -238,3 +238,68 @@ details:not([open]) > .brief-summary .brief-source {
     min-height: 44px;
   }
 }
+
+.tf-handler {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.tf-handler svg {
+  flex: none;
+}
+.tf-handler[data-accepted] {
+  color: var(--accent);
+}
+.tf-embedded .tf article:has(.tf-receipt) {
+  background: var(--surface-muted);
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin-top: 10px;
+}
+.tf-embedded .tf article:has(.tf-receipt) > .tf-line strong {
+  color: var(--text);
+  font-size: 15px;
+}
+.tf-record.tf-receipt {
+  border: 0;
+  padding: 0;
+  font-size: 14px;
+}
+.tf-receipt > p:first-of-type {
+  line-height: 1.6;
+}
+.tf-receipt b {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.tf-record .tf-handler {
+  margin: 10px 0 4px;
+  color: var(--text-secondary);
+}
+.tf-receipt summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.tf-receipt [open] > summary svg {
+  transform: rotate(180deg);
+}
+.tf-receipt details > div {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.tf-receipt details > div > span {
+  display: block;
+  margin-bottom: 8px;
+}
+.tf-embedded .tf-line > .button {
+  margin-inline-start: auto;
+  min-height: 38px;
+  background: var(--surface);
+}

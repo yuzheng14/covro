@@ -407,3 +407,23 @@ it('bounds first-page content for a wide branch and reads a batch with one task 
     1,
   );
 });
+
+it('never presents a past public reply as pending for a newer internal handoff', async () => {
+  const { db, page, overview } = await setup();
+  db.exec(`
+ UPDATE team_tasks SET decision_pending=1 WHERE id='second';
+ INSERT INTO team_decisions VALUES ('second',1,'{"audience":"user","answer":"Older","handlerThreadId":"thread-1"}'),('second',2,'{"audience":"leader","answer":"PRIVATE_INTERNAL"}');
+ UPDATE team_tasks SET waiting='{"kind":"user","audience":"user","requestType":"acceptance","reason":"Retest","acceptance":{"steps":"Type","expected":"Visible"}}' WHERE id='last';
+ `);
+  const expected = {
+    task: {
+      waiting: { requestType: 'acceptance', acceptance: { steps: 'Type', expected: 'Visible' } },
+    },
+  };
+  expect((await overview()).roots.items[0].question).toMatchObject(expected);
+  expect((await page({ kind: 'flat', filter: 'questions' })).items[0]).toMatchObject(expected);
+  const history = await page({ kind: 'flat', filter: 'history' });
+  expect(history.items[0].task.decisions).toMatchObject([{ answer: 'Older' }]);
+  expect(history.items[0].task.decisionPending).toBeUndefined();
+  expect(JSON.stringify(history)).not.toContain('PRIVATE_INTERNAL');
+});

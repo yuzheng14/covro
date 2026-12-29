@@ -160,7 +160,49 @@ function saveTeam(
   return { receipt: { teamId, version }, changed: true, leaderChanged };
 }
 
-function patchTask(task: StoredTask, command: Command<'updateTask'>, actor: TeamActor) {
+function latestDecision(tx: AppTransaction, taskId: string) {
+  return tx
+    .select()
+    .from(teamDecisions)
+    .where(eq(teamDecisions.taskId, taskId))
+    .orderBy(desc(teamDecisions.version))
+    .get();
+}
+
+// A transport receipt can race an edit, a second request or reassignment.
+// Only the current handler can sign the exact version still pending in this transaction.
+function confirmDecision(tx: AppTransaction, task: StoredTask, decisionVersion?: number) {
+  const latest = latestDecision(tx, task.id) ?? invalid();
+  if (decisionVersion !== undefined) match(decisionVersion, latest.version);
+  if (task.dispatch?.decisionVersion) match(task.dispatch.decisionVersion, latest.version);
+  const { handlerThreadId, acceptedVersion } = latest.body;
+  if (
+    acceptedVersion ||
+    (handlerThreadId && (handlerThreadId !== task.assigneeThreadId || !decisionVersion))
+  )
+    throw new AppError(
+      'TEAM_TASK_ACCEPTANCE',
+      'Confirm the latest feedback version as its assigned handler.',
+      409,
+    );
+  tx.update(teamDecisions)
+    .set({
+      body: {
+        ...latest.body,
+        handlerThreadId: task.assigneeThreadId!,
+        acceptedVersion: task.version + 1,
+      },
+    })
+    .where(and(eq(teamDecisions.taskId, task.id), eq(teamDecisions.version, latest.version)))
+    .run();
+}
+
+function patchTask(
+  tx: AppTransaction,
+  task: StoredTask,
+  command: Command<'updateTask'>,
+  actor: TeamActor,
+) {
   match(command.expectedVersion, task.version);
   const assigneeThreadId =
     command.assigneeThreadId === undefined ? task.assigneeThreadId : command.assigneeThreadId;
@@ -176,7 +218,7 @@ function patchTask(task: StoredTask, command: Command<'updateTask'>, actor: Team
     status !== 'done'
   )
     invalid();
-  const waiting =
+  const waiting: StoredTask['waiting'] =
     command.waiting === undefined ? (status === 'blocked' ? task.waiting : null) : command.waiting;
   if ((status === 'blocked') !== !!waiting) invalid();
   const accepting =
@@ -194,6 +236,9 @@ function patchTask(task: StoredTask, command: Command<'updateTask'>, actor: Team
       'The assignee must explicitly accept the handoff.',
       409,
     );
+  if (command.decisionVersion && (!accepting || !task.decisionPending))
+    throw new AppError('TEAM_DECISION_EXPIRED', 'No matching feedback is pending.', 409);
+  if (accepting && task.decisionPending) confirmDecision(tx, task, command.decisionVersion);
   if (terminal(status) && command.deferredUntil) invalid();
   const deferredUntil = terminal(status)
     ? null
@@ -216,11 +261,12 @@ function patchTask(task: StoredTask, command: Command<'updateTask'>, actor: Team
           ? command.dependencies
           : null,
     deferredUntil,
-    dispatch: reassigned
-      ? null
-      : accepting && task.dispatch
-        ? { ...task.dispatch, accepted: true }
-        : task.dispatch,
+    dispatch:
+      reassigned || (task.decisionPending && !accepting && status !== 'assigned')
+        ? null
+        : accepting && task.dispatch
+          ? { ...task.dispatch, accepted: true }
+          : task.dispatch,
     decisionPending: task.decisionPending && !reassigned && !accepting && status === 'assigned',
     assigneeThreadId,
     status,
@@ -261,7 +307,11 @@ function routeQuestion(
     audience: task.waiting.audience ?? 'leader',
   });
   const version = task.version + Number(changed);
-  if (changed) tx.update(teamTasks).set({ version, waiting }).where(eq(teamTasks.id, taskId)).run();
+  if (changed) {
+    if (audience === 'user') waiting.requestVersion = version;
+    else delete waiting.requestVersion;
+    tx.update(teamTasks).set({ version, waiting }).where(eq(teamTasks.id, taskId)).run();
+  }
   return { changed, receipt: { teamId, taskId, version } };
 }
 
@@ -275,18 +325,12 @@ export function decide(
   match(command.expectedVersion, task.version);
   // Corrections stay bound to the last unanswered handoff. A new wait always
   // takes precedence, even if its text happens to match an older question.
-  const previous = task.decisionPending
-    ? tx
-        .select()
-        .from(teamDecisions)
-        .where(eq(teamDecisions.taskId, taskId))
-        .orderBy(desc(teamDecisions.version))
-        .get()
-    : undefined;
+  const previous = task.decisionPending ? latestDecision(tx, taskId) : undefined;
   const question =
     task.waiting?.kind === 'user'
       ? {
           question: task.waiting.reason,
+          requestVersion: task.waiting.requestVersion,
           requestType: task.waiting.requestType,
           acceptance: task.waiting.acceptance,
           brief: task.waiting.brief,
@@ -311,6 +355,14 @@ export function decide(
     (command.outcome && (reason || (command.outcome === 'passed' && answer !== 'passed')))
   )
     invalid();
+  if (
+    previous &&
+    previous.body.answer === answer &&
+    previous.body.reason === reason &&
+    previous.body.outcome === command.outcome &&
+    isDeepStrictEqual(previous.body.answeredBy, actor)
+  )
+    throw new AppError('TEAM_DECISION_EXPIRED', 'This response is already recorded.', 409);
   const version = task.version + 1;
   tx.insert(teamDecisions)
     .values({
@@ -318,6 +370,10 @@ export function decide(
       version,
       body: {
         question: question.question,
+        ...(question.audience === 'user' && {
+          requestVersion: question.requestVersion ?? previous?.version ?? task.version,
+          handlerThreadId: task.assigneeThreadId,
+        }),
         requestType: question.requestType,
         acceptance: question.acceptance,
         outcome: command.outcome,
@@ -633,7 +689,7 @@ export function authorize(
     forbidden();
   return () => {
     if (command.assigneeThreadId) verified(directory, command.assigneeThreadId, roster);
-    const next = patchTask(task, command, actor);
+    const next = patchTask(tx, task, command, actor);
     checkParent(command.parentTaskId);
     // An agent reporting a blocker may be in a different session from the task's creator.
     if (command.waiting && (agent || command.waiting.source)) {
@@ -654,7 +710,26 @@ export function authorize(
         ...next.waiting,
         audience: command.waiting.audience ?? (manager ? 'user' : 'leader'),
       };
-      if (next.waiting.audience === 'user') next.waiting.requestType ??= 'decision';
+    }
+    // Progress and changed turn/item anchors alone do not start a new request.
+    const question = (wait: StoredTask['waiting']) =>
+      wait?.kind === 'user'
+        ? {
+            reason: wait.reason,
+            options: wait.options,
+            brief: wait.brief,
+            requestType: wait.requestType ?? 'decision',
+            acceptance: wait.acceptance,
+            source: wait.source?.threadId,
+            audience: wait.audience ?? 'leader',
+          }
+        : null;
+    const questionChanged = !isDeepStrictEqual(question(task.waiting), question(next.waiting));
+    if (command.waiting && next.waiting?.audience === 'user') {
+      next.waiting.requestType ??= 'decision';
+      next.waiting.requestVersion = questionChanged
+        ? task.version + 1
+        : (task.waiting?.requestVersion ?? task.version);
     }
     const changed = !isDeepStrictEqual({ ...task, ...next }, task);
     const version = task.version + Number(changed);
@@ -676,12 +751,6 @@ export function authorize(
           command.deferredUntil === undefined ? task.deferredUntil : command.deferredUntil,
       });
     }
-    // Progress and changed turn/item anchors alone do not create a new question.
-    const question = (wait: StoredTask['waiting']) =>
-      wait?.kind === 'user'
-        ? { ...wait, source: wait.source?.threadId, audience: wait.audience ?? 'leader' }
-        : null;
-    const questionChanged = !isDeepStrictEqual(question(task.waiting), question(next.waiting));
     return {
       receipt: { teamId, taskId, version },
       changed,

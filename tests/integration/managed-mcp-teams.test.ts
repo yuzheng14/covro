@@ -999,6 +999,7 @@ it('reports user choices and exposes only the current answer for the assignee to
   const accept = {
     ...task,
     expected_version: 5,
+    decision_version: 5,
     status: 'in_progress',
     request_key: operationId(),
   };

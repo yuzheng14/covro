@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { AppError } from '../../shared/errors.js';
 import type { TeamDispatch, TeamDispatchCommand, TeamDispatchOutcome } from '../../shared/teams.js';
 import type { AppTransaction } from '../db/index.js';
-import { teamTasks } from '../db/schema.js';
+import { teamTasks, teamDecisions } from '../db/schema.js';
 import { type dispatchTarget, invalid, match } from './store-commands.js';
 import { validateTask } from './store-graph.js';
 
@@ -51,6 +51,14 @@ export function dispatchTask(
       conflict();
     validateTask(tx, teamId, taskId, { advance: true, deferredUntil: task.deferredUntil });
     next = { operationId: randomUUID(), assigneeThreadId, status: 'pending', accepted: false };
+    if (task.decisionPending)
+      next.decisionVersion =
+        tx
+          .select({ version: teamDecisions.version })
+          .from(teamDecisions)
+          .where(eq(teamDecisions.taskId, taskId))
+          .orderBy(desc(teamDecisions.version))
+          .get()?.version ?? invalid();
   } else {
     if (
       !dispatch ||

@@ -619,3 +619,65 @@ test('keeps user answers, audience and handoff state across reloads with a fixtu
     'dispatchTask',
   ]);
 });
+
+test('keeps a delivered reply pending until its handler explicitly accepts that version', async ({
+  page,
+}) => {
+  const item: TeamTask = {
+    ...task,
+    title: '#648 · Android Edge 键盘',
+    version: 6,
+    decisionPending: true,
+    decisions: [
+      {
+        version: 4,
+        requestVersion: 3,
+        handlerThreadId: 'lead',
+        audience: 'user',
+        question: '复测输入框位置',
+        answer: '横屏时遮挡最后一行',
+        requestType: 'acceptance',
+        acceptance: { steps: '横屏收起键盘', expected: '输入框完整可见' },
+        outcome: 'issue',
+        answeredBy: { kind: 'user' },
+      },
+    ],
+    dispatch: {
+      operationId: 'sent',
+      decisionVersion: 4,
+      assigneeThreadId: 'lead',
+      accepted: false,
+      status: 'delivered',
+    },
+  };
+  const { refresh, commands } = await open(page, [item], () => {});
+  await page.locator('.tb-row').click();
+  const summary = page.locator('.tb-current > .tf-handler');
+  await expect(summary).toContainText('协调 · 待接手');
+  await expect(page.locator('.tb-current')).toContainText('已送达');
+  item.version++;
+  item.dispatch!.accepted = true;
+  item.decisions![0]!.acceptedVersion = item.version;
+  item.decisionPending = false;
+  item.status = 'in_progress';
+  await refresh();
+  await expect(summary).toHaveText('协调 · 已接手');
+  await page.locator('.handoffs > button').click();
+  await expect(page.locator('.tf-record')).toContainText('请求 v3 · 答复 v4');
+  await expect(page.getByRole('button', { name: '修改反馈' })).toHaveCount(0);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    if (process.env.TEAM_SCREENSHOTS)
+      await page.screenshot({
+        animations: 'disabled',
+        path: process.env.TEAM_SCREENSHOTS + '/02-accepted-' + width + '.png',
+      });
+  }
+  item.version++;
+  item.assigneeThreadId = 'other';
+  delete item.dispatch;
+  await refresh();
+  await expect(summary).toHaveCount(0);
+  await expect(page.locator('.tf-record')).toContainText('协调 · 已接手（v7）');
+  expect(commands).toEqual([]);
+});

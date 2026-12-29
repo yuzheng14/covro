@@ -136,6 +136,18 @@ test('keeps the #648 device check separate from a decision across phone and desk
   await page.reload();
   await entry.click();
   await expect(panel.getByRole('button', { name: '提交反馈' })).toHaveCount(0);
+  await panel.getByRole('button', { name: /反馈待接手/ }).click();
+  await expect(panel.locator('.tf-handler')).toHaveCount(2);
+  await expect(panel.locator('.tf-handler').first()).toBeVisible();
+  await expect(panel.locator('.tf-handler').first()).toContainText('待接手');
+  await expect(panel).toContainText('请求 v3 · 答复 v4');
+  const versions = panel.getByText('请求 v3 · 答复 v4', { exact: false }).first();
+  await expect(versions).toBeHidden();
+  await capture(page, '02-handler-desktop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, '02-handler-phone');
+  await panel.locator('.tf-receipt details summary').first().click();
+  await expect(versions).toBeVisible();
   const tasks = (await read()).teams.find((t) => t.id === teamId)!.tasks;
   expect(tasks.map((t) => t.decisions)).toMatchObject([
     [{ outcome: 'issue', answer: '横屏收起键盘后，底栏遮住了最后一行。' }],

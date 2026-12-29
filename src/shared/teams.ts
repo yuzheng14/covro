@@ -69,7 +69,10 @@ const decisionBriefSchema = z.strictObject({
   recommendation: text(1000),
 });
 export type TeamDecisionBrief = z.infer<typeof decisionBriefSchema>;
-export type TeamWaiting = z.infer<typeof teamWaitingSchema> & { brief?: TeamDecisionBrief };
+export type TeamWaiting = z.infer<typeof teamWaitingSchema> & {
+  brief?: TeamDecisionBrief;
+  requestVersion?: number;
+};
 
 /** Unrouted member questions and legacy waits remain available for leader review. */
 export function isUserWaiting(waiting: TeamWaiting | null | undefined) {
@@ -113,6 +116,12 @@ export type TeamEvidence = z.infer<typeof teamEvidenceSchema>;
 export interface TeamDecision {
   /** Task version at the time the answer was recorded. Newest decision is last. */
   version: number;
+  /** First public version of this request, shared by corrections. */
+  requestVersion?: number;
+  /** Original recipient, never inferred from a later assignment. */
+  handlerThreadId?: string;
+  /** Task version of the handler's explicit acknowledgement. */
+  acceptedVersion?: number;
   question: string;
   requestType?: TeamWaiting['requestType'];
   acceptance?: TeamAcceptance;
@@ -131,6 +140,7 @@ export interface TeamDispatchOutcome {
 }
 export interface TeamDispatch extends TeamDispatchOutcome {
   operationId: string;
+  decisionVersion?: number;
   assigneeThreadId: string;
   /** Only an explicit in_progress report from this assignee counts as acceptance. */
   accepted: boolean;
@@ -377,6 +387,7 @@ export const teamCommandSchema = z.discriminatedUnion('type', [
       title: title.optional(),
       assigneeThreadId: id.nullable().optional(),
       status: teamTaskStatusSchema.optional(),
+      decisionVersion: version.optional(),
       nextStep: nextStep.optional(),
       waiting: teamWaitingSchema.nullable().optional(),
     })
