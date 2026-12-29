@@ -269,7 +269,7 @@ test('draft and historical thumbnails share gestures without sending or leaking 
   await doubleTap(page, 210, 260);
   await expect(zoom(page)).toHaveText('200%');
   await expect(viewer(page).locator('a,code')).toHaveCount(0);
-  await viewer(page).locator('.image-preview-heading button').tap();
+  await viewer(page).getByRole('button', { name: '关闭图片预览' }).tap();
   await expect(draft.first()).toBeFocused();
   await expect(composer).toHaveValue('待发送');
   await draft.last().press('Enter');

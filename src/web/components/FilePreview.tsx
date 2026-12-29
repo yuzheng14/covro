@@ -9,6 +9,7 @@ import { filePreviewFormat } from '../../shared/file-preview';
 import { api } from '../lib/api';
 import { JsonContent } from './JsonContent';
 import { readableError } from '../lib/utils';
+import { PreviewDownload } from './PreviewDownload';
 import { Button } from './ui/button';
 import { MarkdownContent } from './MarkdownContent';
 import { ImagePreviewProvider } from './ImagePreview';
@@ -92,6 +93,7 @@ export function FilePreview({
     if (view === 'source') source.current?.focus({ preventScroll: true });
   }, [view]);
 
+  const download = file ? { kind: 'document' as const, path, file, threadId } : null;
   return (
     <FilePreviewPanel
       label={t('preview:file_preview', { v0: kind })}
@@ -101,17 +103,20 @@ export function FilePreview({
       icon={<FileText size={19} className="file-preview-icon" aria-hidden="true" />}
       onClose={onClose}
       actions={
-        <Button
-          variant="ghost"
-          className="preview-copy"
-          aria-label={t('preview:copy_source')}
-          size="sm"
-          disabled={!file}
-          onClick={() => void copy()}
-        >
-          {feedback === 'copied' ? <Check size={15} /> : <Copy size={15} />}
-          <span>{t('preview:copy_source')}</span>
-        </Button>
+        <>
+          <Button
+            variant="ghost"
+            className="preview-copy"
+            aria-label={t('preview:copy_source')}
+            size="sm"
+            disabled={!file}
+            onClick={() => void copy()}
+          >
+            {feedback === 'copied' ? <Check size={15} /> : <Copy size={15} />}
+            <span>{t('preview:copy_source')}</span>
+          </Button>
+          {download && <PreviewDownload source={download} />}
+        </>
       }
     >
       <div className="file-preview-toolbar">
@@ -213,7 +218,7 @@ export function FilePreview({
           </p>
         )}
       </div>
-      <FilePathFooter path={path} />
+      <FilePathFooter path={path} download={download} />
     </FilePreviewPanel>
   );
 }

@@ -6,7 +6,7 @@ export const LOCAL_IMAGE_FRESH_MS = 30_000;
 const MAX_IDLE_IMAGES = 32;
 const MAX_IDLE_BYTES = 64 * 1024 * 1024;
 
-export type ImageState = { src?: string; error?: string };
+export type ImageState = { src?: string; etag?: string; error?: string };
 export const emptyImageState: ImageState = {};
 type PendingImage = { controller: AbortController; promise: Promise<void> };
 type Entry = {
@@ -108,7 +108,7 @@ export class LocalImageCache {
         const previous = entry.state.src;
         entry.bytes = blob.size;
         entry.checkedAt = Date.now();
-        this.publish(entry, { src: URL.createObjectURL(blob) });
+        this.publish(entry, { src: URL.createObjectURL(blob), etag: blob.etag });
         if (previous) URL.revokeObjectURL(previous);
       })
       .catch((error: unknown) => {

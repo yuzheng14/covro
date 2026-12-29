@@ -90,6 +90,28 @@ test('audio-only first message uses its creation owner and replays from authenti
   await page.keyboard.press('Escape');
   await expect(media).toBeFocused();
 });
+test('saves original audio from the draft and the scoped history attachment', async ({ page }) => {
+  await open(page);
+  const original = audio('录音 #1.v2.wav');
+  await file(page).setInputFiles(original);
+  await expect(ready(page)).toHaveCount(1);
+  for (const draft of [true, false]) {
+    if (!draft) {
+      await send(page).click();
+      await expect(page.locator('.turn-heading .status')).toHaveText('已完成');
+      await page.reload();
+    }
+    await page.locator(draft ? '.draft-media-preview' : '.message-media').click();
+    await expect(page.locator('.file-preview-title')).toContainText('0:01');
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: '下载原文件' }).click();
+    const saved = await pending;
+    expect(saved.suggestedFilename()).toBe(original.name);
+    expect(await readFile(await saved.path())).toEqual(original.buffer);
+    await page.keyboard.press('Escape');
+  }
+});
+
 test('unavailable history stays private and can be replayed after a retry', async ({ page }) => {
   await open(page);
   await file(page).setInputFiles(audio());

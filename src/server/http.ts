@@ -44,7 +44,7 @@ import { createGithubQuerySettings } from '../updates/github-query-settings.js';
 import { startShellSchema } from '../shared/shell.js';
 import type { PreviewProxy } from './preview/proxy.js';
 import { visualizationCsp, visualizationDocument } from './visualization.js';
-import { streamMedia } from './media-files.js';
+import { MediaPreviews, streamMedia } from './media-files.js';
 import { mediaErrorHeader, mediaProbeReason } from '../shared/file-preview.js';
 
 const mediaKinds = ['video', 'audio'] as const;
@@ -698,7 +698,11 @@ export function createApp({
       id(c.req.param('threadId')),
       attachmentId.parse(c.req.param('id')),
     );
-    const { body, status, headers } = await streamMedia(media, c.req.raw);
+    const { body, status, headers } = await streamMedia(
+      media,
+      c.req.raw,
+      c.req.query('download') === '1' ? { logger } : undefined,
+    );
     return c.newResponse(body, status, headers);
   });
   app.get('/api/threads/:threadId/images', async (c) => {
@@ -722,6 +726,7 @@ export function createApp({
       'Content-Length': String(image.bytes.length),
     });
   });
+  const mediaPreviews = new MediaPreviews();
   for (const kind of mediaKinds) {
     app.get(mediaRoute(kind), async (c) => {
       c.header('Cache-Control', 'private, no-store');
@@ -733,7 +738,13 @@ export function createApp({
         kind === 'audio'
           ? await service.openThreadAudio(threadId, path)
           : await service.openThreadVideo(threadId, path);
-      const { body, status, headers } = await streamMedia(media, c.req.raw);
+      const download = c.req.query('download') === '1';
+      await mediaPreviews.check(media, threadId, c.req.query('view'), download);
+      const { body, status, headers } = await streamMedia(
+        media,
+        c.req.raw,
+        download ? { logger } : undefined,
+      );
       return c.newResponse(body, status, headers);
     });
   }

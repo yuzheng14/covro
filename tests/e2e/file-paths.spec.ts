@@ -12,8 +12,9 @@ const archive = (page: Page) => page.getByRole('button', { name: '构建产物 1
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 
 async function expectLeadingCopy(page: Page) {
+  await expect(panel(page).getByRole('button', { name: '下载原文件' })).toHaveCount(0);
   const button = copy(page);
-  await expect(button).toHaveText('');
+  await expect(button.locator('.file-path-action-label')).toBeHidden();
   await expect(button.locator('.lucide-copy')).toBeVisible();
   const icon = (await button.boundingBox())!;
   const value = (await panel(page).locator('.file-path-value').boundingBox())!;
@@ -242,6 +243,24 @@ test('a local attachment is already a filesystem path, not a URL', async ({ page
 
 test.describe('touch', () => {
   test.use({ hasTouch: true, isMobile: true });
+  test('uses full-width paths above labeled actions even on a wide touch screen', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await send(page);
+    await page.getByRole('button', { name: '查看路径：SKILL.md' }).tap();
+    const download = panel(page).getByRole('button', { name: '下载原文件' });
+    await expect(download.getByText('下载', { exact: true })).toBeVisible();
+    await expect(copy(page).getByText('复制路径')).toBeVisible();
+    const path = (await panel(page).locator('.file-path-value').boundingBox())!;
+    const first = (await copy(page).boundingBox())!;
+    const last = (await download.boundingBox())!;
+    expect(first.y).toBeGreaterThanOrEqual(path.y + path.height);
+    expect(first.y).toBe(last.y);
+    expect(first.width + last.width).toBeCloseTo(path.width);
+    expect(Math.min(first.height, last.height)).toBeGreaterThanOrEqual(44);
+  });
+
   test('paths before preview, long filenames and manual selection after clipboard denial', async ({
     page,
   }) => {
@@ -271,7 +290,13 @@ test.describe('touch', () => {
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
     await page.getByRole('button', { name: '归档索引' }).tap();
     await expect(panel(page)).toBeInViewport({ ratio: 1 });
-    await expectLeadingCopy(page);
+    await expect(panel(page).getByRole('button')).toHaveCount(1);
+    await expect(copy(page).getByText('复制路径')).toBeVisible();
+    const pathBox = (await panel(page).locator('.file-path-value').boundingBox())!;
+    const copyBox = (await copy(page).boundingBox())!;
+    expect(copyBox.y).toBeGreaterThanOrEqual(pathBox.y + pathBox.height);
+    expect(copyBox.width).toBeCloseTo(pathBox.width);
+    expect(copyBox.height).toBeGreaterThanOrEqual(44);
     await screenshot(page, '06-mobile-long-dark');
     await copy(page).tap();
     await expect(panel(page)).toContainText('复制失败');

@@ -20,6 +20,12 @@ After restoring access, select **Reload** in the player. For an unavailable mess
 
 At 1180 px and above, the reader docks on the right so you can keep typing. From 761 to 1179 px it overlays the conversation. On smaller screens it fills the screen. Preview and source retain separate reading positions. After following a document link, use the back arrow to reopen the previous document at its saved position. Covro checks access again. Close the reader to return to the conversation.
 
+## Saving the original file
+
+Choose **Download original file** in the preview toolbar. You can also hover over a supported local file link or tap its folder icon and choose download next to Copy path. Hovering alone does not fetch the file. The download applies to the file currently in view, including a linked document, a generated image or a playable attachment. Markdown keeps its source formatting. Audio and video stream in full, independent of playback position. Your browser handles saving, sharing and cancellation. If a transfer stops, choose the same button again to restart it.
+
+Each request to the host checks access again. Reopen the preview if the file has changed. Draft attachments use the original data on your device. Inline images in message history have no stored filename, so Covro uses the image number and format. For a remote image, follow **Open original image** to its host.
+
 ## Skill documents
 
 Open a link to `SKILL.md` in the conversation to read it beside your session on desktop or full-screen on mobile. Switch between the rendered document and source, or follow a relative link such as `references/使用%20说明.md`. Each link resolves from the containing document and the server checks the destination again. Reading a document never runs the Skill or its scripts.

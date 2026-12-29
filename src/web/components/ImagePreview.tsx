@@ -21,6 +21,8 @@ import {
 import { Button } from './ui/button';
 import { ControlHint } from './ControlHint';
 import { Image as ImageIcon } from 'lucide-react';
+import type { ImageAttachment } from '../lib/preview-download';
+import { PreviewDownload } from './PreviewDownload';
 import { PreviewHeader } from './PreviewHeader';
 import { Maximize2, Minus, Plus, RotateCw } from 'lucide-react';
 import { maxZoom, minZoom, useImageViewport } from '../hooks/useImageViewport';
@@ -29,7 +31,8 @@ import { useFilePreview } from './FilePreviewProvider';
 
 type LinkedImage = { path: string; url?: never } | { url: string; path?: never };
 type ImageSource =
-  (LinkedImage & { dataUrl?: never }) | { dataUrl: string; path?: never; url?: never };
+  | (LinkedImage & { dataUrl?: never })
+  | ({ dataUrl: string; path?: never; url?: never } & ImageAttachment);
 type ImageTarget = ImageSource & {
   label: string;
 };
@@ -267,15 +270,25 @@ export function RemoteImage({ src, ...props }: ImageProps & { src: string }) {
   return <ReplyImage source={{ url: src }} {...props} />;
 }
 
-/** Sent and unsent images already have bytes. Never expose them as a link or path. */
-export function AttachmentImage({ dataUrl, label }: { dataUrl: string; label: string }) {
+// Bind both deferred and already visible images to their exact message slot.
+export const AttachmentHistory = createContext<ImageAttachment['history']>(undefined);
+export function AttachmentImage({
+  dataUrl,
+  label,
+  name,
+}: {
+  dataUrl: string;
+  label: string;
+  name?: string;
+}) {
+  const history = useContext(AttachmentHistory);
   const { open } = useImagePreview();
   return (
     <button
       type="button"
       className="attachment-image-open"
       aria-label={t('common:preview_image', { v0: label })}
-      onClick={(event) => open({ dataUrl, label }, event.currentTarget)}
+      onClick={(event) => open({ dataUrl, label, name, history }, event.currentTarget)}
     >
       <img src={dataUrl} alt={label} loading="lazy" />
     </button>
@@ -293,6 +306,7 @@ function ImagePreviewDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const image = useImage(target);
+  const { threadId } = useImagePreview();
   const { viewport, natural, setNatural, loaded, zoom, changeZoom, imageStyle, handlers } =
     useImageViewport(image.src);
 
@@ -340,6 +354,32 @@ function ImagePreviewDialog({
           )
         }
         icon={<ImageIcon className="file-preview-icon" size={19} aria-hidden="true" />}
+        actions={
+          loaded &&
+          !image.error &&
+          (target.path && threadId && image.src && image.etag ? (
+            <PreviewDownload
+              key={image.src}
+              source={{
+                kind: 'image',
+                path: target.path,
+                threadId,
+                src: image.src,
+                etag: image.etag,
+              }}
+            />
+          ) : target.dataUrl ? (
+            <PreviewDownload
+              source={{
+                kind: 'attachment',
+                threadId,
+                dataUrl: target.dataUrl,
+                name: target.name,
+                history: target.history,
+              }}
+            />
+          ) : undefined)
+        }
         closeLabel={t('preview:close_image_preview')}
         onClose={onClose}
       />

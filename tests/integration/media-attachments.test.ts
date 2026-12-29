@@ -305,6 +305,17 @@ it.each(['project', null])(
     expect(denied.status).toBe(404);
     expect(denied.headers.has('X-Covro-Media-Error')).toBe(false);
     expect(await denied.text()).toBe('');
+    const download = (tid: string) =>
+      app.request(url(tid) + '?download=1', { headers: { Range: 'bytes=1-3' } });
+    const deniedDownload = await download(other);
+    expect(deniedDownload.status).toBe(404);
+    expect(deniedDownload.headers.has('content-disposition')).toBe(false);
+    const saved = await download(threadId);
+    expect(saved.status).toBe(200);
+    expect(saved.headers.get('content-disposition')).toContain(
+      encodeURIComponent('secret 私密.wav'),
+    );
+    expect(Buffer.from(await saved.arrayBuffer())).toEqual(wav());
     const range = await app.request(url(threadId), { headers: { Range: 'bytes=1-3' } });
     expect(range.status).toBe(206);
     expect(range.headers.get('Content-Range')).toBe('bytes 1-3/64');
