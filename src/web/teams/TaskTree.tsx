@@ -198,7 +198,7 @@ export function TaskRow({
     >
       <button
         type="button"
-        className="tb-row"
+        className={depth ? 'tb-row' : 'tb-row ui-row'}
         aria-label={task.title}
         aria-describedby={description}
         ref={(el) => register(task.id, el)}

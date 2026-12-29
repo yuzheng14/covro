@@ -46,6 +46,7 @@
   --border-width: 1px;
   --focus-width: 2px;
   --duration-fast: 150ms;
+  --duration-progress: 800ms;
 }
 
 /* Roles. Appearance is resolved by the same color-scheme as native controls. */

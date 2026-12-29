@@ -186,7 +186,12 @@ function Root({ node, nav, answer, ...props }: OverviewProps & { node: TeamNode 
                     hideTitle={task.id === rootTaskId}
                   />
                 </div>
-                <Button variant="secondary" size="sm" onClick={() => answer(task)}>
+                <Button
+                  className="ui-button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => answer(task)}
+                >
                   {acceptance ? label('giveFeedback') : t('teamFollowups:answer')}
                 </Button>
                 <Locate task={task} nav={nav} />
