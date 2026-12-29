@@ -47,7 +47,7 @@ it('preloads the Teams catalog only on the managed transport and rejects forged 
     'team_id',
   ]);
   expect(Object.keys(dispatch.inputSchema.properties!).sort()).toEqual(
-    dispatch.inputSchema.required?.slice().sort(),
+    [...dispatch.inputSchema.required!, 'instruction_revision'].sort(),
   );
   for (const tool of tools) {
     expect(tool.inputSchema.additionalProperties).toBe(false);

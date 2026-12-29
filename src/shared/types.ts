@@ -518,12 +518,17 @@ export interface CreateThreadInput extends OperationInput {
 }
 export type SessionModelSettings = Pick<Settings, 'model' | 'reasoningEffort' | 'serviceTier'>;
 export type SessionModelSelection = SessionModelSettings & { inheritSettings?: boolean };
-/** Create a managed conversation and submit its required first user message. */
-export interface CreateSessionInput extends OperationInput {
-  prompt: string;
+/** A prepared team member receives its first task through dispatch, never a synthetic user prompt. */
+export type CreateSessionInput = OperationInput & {
   notifications?: boolean;
   modelSelection?: SessionModelSelection;
-}
+} & (
+    | { prompt: string; deferredMember?: never }
+    | {
+        deferredMember: { teamId: string; role: string; responsibility: string };
+        prompt?: never;
+      }
+  );
 export type ForkThreadInput = CreateThreadInput;
 export interface ContinueInProjectInput extends OperationInput {
   targetProjectId: string;

@@ -315,9 +315,14 @@ const collections = {
     .optional(),
   evidence: z.array(teamEvidenceSchema).max(100).optional(),
 };
+const instructionRevision = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/)
+  .optional();
 const taskCommand = { requestKey, teamId: id, taskId: id, expectedVersion: version };
 export const teamDispatchCommandSchema = z.strictObject({
   type: z.literal('dispatchTask'),
+  instructionRevision,
   ...taskCommand,
 });
 export type TeamDispatchCommand = z.infer<typeof teamDispatchCommandSchema>;
@@ -412,6 +417,7 @@ export const teamCommandSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('createTask'),
+    instructionRevision,
     requestKey,
     teamId: id,
     title,

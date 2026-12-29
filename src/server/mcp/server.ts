@@ -84,12 +84,12 @@ function protocolServer(
       description:
         'Create one independent Covro session and submit its first prompt. Return its URL or thread_id even if submission fails. A submitted receipt confirms acceptance only. Check with identical arguments and the original request_key.' +
         (managed
-          ? ' Use list_models before selecting first-turn settings. Explicit options override opt-in inheritance, then target defaults.'
+          ? ' For deferred team members instead omit prompt and supply defer_start=true, team_id, role and responsibility. This starts no turn. Verify list_team_members readiness before create_team_task and dispatch_team_task. Use list_models before selecting first-turn settings. Explicit options override opt-in inheritance, then target defaults.'
           : ''),
       inputSchema: managed ? managedCreateSessionInput : createSessionInput,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async (input, extra) => ({
+    async (input: unknown, extra: { _meta?: Record<string, unknown>; signal: AbortSignal }) => ({
       ...(await tools.createSession(input, extra._meta, managed ? extra.signal : undefined)),
     }),
   );

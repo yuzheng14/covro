@@ -149,7 +149,11 @@ import {
   staleDelegation,
   verifyPhase,
 } from './delegations.js';
-import { sessionCreationResult, type SessionCreationResult } from './session-creation.js';
+import {
+  pendingMemberTeam,
+  sessionCreationResult,
+  type SessionCreationResult,
+} from './session-creation.js';
 import type { RestartBlocker, RestartRequest } from '../shared/service-restart.js';
 import {
   matchesRestartResult,
@@ -382,6 +386,7 @@ export class GatewayService {
         if (this.isInMaintenance()) throw this.maintenanceError();
       },
       {
+        pendingTeam: (id) => pendingMemberTeam(this.store, id),
         send: (delivery) => this.sendTeamTask(delivery),
         receipt: (dispatch) => transportReceipt(this.store, this.sessionMessages, dispatch),
         logger: this.logger.child({ component: 'teams_dispatch' }),
@@ -2591,21 +2596,30 @@ export class GatewayService {
     if (!parsed.success)
       throw new AppError(
         'VALIDATION_FAILED',
-        'A non-blank prompt of at most 100,000 characters and a valid operation ID are required',
+        'Supply an operation ID and either a prompt or a deferred team membership.',
         400,
       );
     input = parsed.data;
-    const { modelSelection } = input;
+    const { modelSelection, deferredMember } = input;
     const caller = options?.caller;
-    if (modelSelection && !caller)
+    if ((modelSelection || deferredMember) && !caller)
       throw new AppError(
         'MCP_SESSION_REQUIRED',
-        'Model selection requires an active managed session',
+        'Model selection and team preparation require an active managed session',
         403,
       );
     const checkAccess = caller
       ? () => {
           this.checkModelAccess(projectId, caller);
+          if (deferredMember) {
+            if (!projectId || this.sessionWorkspace(caller.threadId).projectId !== projectId)
+              throw new AppError('TEAM_FORBIDDEN', 'Use the current team project.', 403);
+            this.teams.requireLeader(
+              { ...caller, kind: 'agent' },
+              deferredMember.teamId,
+              projectId,
+            );
+          }
         }
       : undefined;
     checkAccess?.();
@@ -2625,6 +2639,7 @@ export class GatewayService {
           creationOperationId: randomUUID(),
           promptOperationId: randomUUID(),
           stage: 'creating',
+          ...(deferredMember && { deferredTeamId: deferredMember.teamId }),
           ...(modelSelection ? { requestedSettings: modelSelection } : {}),
         };
         this.store.checkpoint(input.clientOperationId, steps);
@@ -2654,6 +2669,22 @@ export class GatewayService {
             }
             checkCreatedModel(runtime, selection.provider, selection.settings);
           }
+          // A fast turn can complete synchronously inside startTurn. Never submit if saving fails.
+          checkAccess?.();
+          if (input.notifications === false) this.setThreadNotifications(result.threadId, false);
+          if (input.deferredMember) {
+            await this.teams.execute(
+              { ...caller!, kind: 'agent' },
+              {
+                type: 'changeMember',
+                action: 'add',
+                ...input.deferredMember,
+                threadId: result.threadId,
+                requestKey: 'join:' + input.clientOperationId,
+              },
+            );
+            return { result: sessionCreationResult(this.store, steps) };
+          }
           // Retain attribution only on the private, acknowledged creation receipt. The
           // public sessionCreationResult serializer deliberately omits this evidence.
           const delegation = caller
@@ -2665,8 +2696,6 @@ export class GatewayService {
                 targetScope: delegationScope(this.sessionWorkspace(result.threadId)),
               }
             : undefined;
-          // A fast turn can complete synchronously inside startTurn. Never submit if saving fails.
-          if (input.notifications === false) this.setThreadNotifications(result.threadId, false);
           await this.startTurn(
             result.threadId,
             {
@@ -3293,10 +3322,11 @@ export class GatewayService {
   private async sendTeamTask({ caller, dispatch, message, assertCurrent }: TeamDelivery) {
     const { assigneeThreadId: threadId, operationId: clientOperationId } = dispatch;
     if (caller.kind === 'agent') {
-      const receipt = await this.sendSessionMessage(
+      const receipt = await this.deliverSessionMessage(
         threadId,
         { clientOperationId, message },
         { ...caller, assertCurrent },
+        true,
       );
       return { status: receipt.status, ...('turnId' in receipt ? { turnId: receipt.turnId } : {}) };
     }
@@ -3388,10 +3418,25 @@ export class GatewayService {
     input: OperationInput & { message: string; contact?: TeamContact },
     caller: ManagedSessionCaller,
   ) {
+    return this.deliverSessionMessage(targetThreadId, input, caller, false);
+  }
+
+  private async deliverSessionMessage(
+    targetThreadId: string,
+    input: OperationInput & { message: string; contact?: TeamContact },
+    caller: ManagedSessionCaller,
+    assignment: boolean,
+  ) {
     const { contact } = input;
     const assertCaller = () => {
       caller.assertCurrent(caller.threadId);
       this.sessionWorkspace(caller.threadId);
+      if (!assignment && pendingMemberTeam(this.store, targetThreadId))
+        throw new AppError(
+          'TEAM_DISPATCH_REQUIRED',
+          'Use dispatch_team_task for the first team assignment.',
+          409,
+        );
       if (contact) assertContact(this.store.database, caller.threadId, targetThreadId, contact);
     };
     assertCaller();
@@ -3480,6 +3525,9 @@ export class GatewayService {
           undefined,
           undefined,
           operationId,
+          undefined,
+          undefined,
+          assertCaller,
         );
         this.store.attachTurn(operationId, turn.id);
         this.turnBaselines.delete(operationId);

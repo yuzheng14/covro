@@ -36,10 +36,11 @@ export type Mutation = {
 type Member = Pick<TeamMember, 'threadId' | 'projectId'>;
 type Roster = Map<string, Member>;
 
-/** Location supplied by the live caller, never part of the idempotency digest. */
+/** Trusted request context. Never accepted from a command or included in its digest. */
 export interface TeamReportAnchor {
-  turnId: string;
+  turnId?: string;
   itemId?: string;
+  verifyAssignment?: () => void;
   authorization?: import('../../shared/team-setup.js').TeamAuthorization | null;
 }
 
@@ -605,6 +606,8 @@ function userTurn(tx: AppTransaction, threadId: string, turnId: string) {
   return !!tx.get(sql`SELECT 1 FROM execution_markers e JOIN operations o ON o.client_operation_id=e.operation_id
     WHERE e.thread_id=${threadId} AND e.turn_id=${turnId} AND e.ended_at IS NULL AND e.state='active'
       AND o.kind='turn.start'
+      AND NOT EXISTS (SELECT 1 FROM operations parent WHERE parent.kind='session.create'
+        AND json_extract(parent.result,'$.promptOperationId')=o.client_operation_id)
       AND NOT EXISTS (SELECT 1 FROM session_messages s JOIN operations m ON m.client_operation_id=s.operation_id
         LEFT JOIN pending_user_messages p ON p.id=s.operation_id
         WHERE s.target_thread_id=e.thread_id AND m.state!='failed'
@@ -650,6 +653,7 @@ export function authorize(
           grant.expiresAt <= Date.now() ||
           grant.name !== name ||
           grant.projectId !== projectId ||
+          !anchor.turnId ||
           !userTurn(tx, threadId, anchor.turnId)
         )
           throw new AppError(
@@ -752,6 +756,7 @@ export function authorize(
       const { assigneeThreadId, title, nextStep } = command;
       if (assigneeThreadId) verified(directory, assigneeThreadId, roster);
       checkParent(command.parentTaskId);
+      anchor?.verifyAssignment?.();
       const taskId = randomUUID();
       tx.insert(teamTasks)
         .values({
