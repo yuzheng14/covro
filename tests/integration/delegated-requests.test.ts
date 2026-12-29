@@ -66,6 +66,19 @@ const approve = { kind: 'action', resolution: { decision: 'accept' } } as const;
 const proceed = { kind: 'question', answers: ['Continue'] } as const satisfies DelegatedDecision;
 const retry = { kind: 'retry', confirm: true } as const;
 
+it('counts verified questions only for their parent without including the question or session details', async () => {
+  const { service, session, other, ask, decide } = await delegated();
+  ask();
+  const counts = (source?: string, scope = 'project') =>
+    service.pendingApprovals(scope, 'counts', undefined, source);
+  expect(counts()).toEqual({ total: 0, current: 0, entries: [] });
+  expect(counts(other.threadId)).toEqual(counts());
+  expect(counts(session.threadId)).toEqual({ total: 1, current: 1, entries: [] });
+  expect(counts(session.threadId, 'other')).toEqual({ total: 1, current: 0, entries: [] });
+  await decide(proceed);
+  expect(counts(session.threadId)).toEqual(counts());
+});
+
 it('accepts only the selected delegation and original RPC even with duplicate titles and concurrent tabs', async () => {
   const { call, service, session, other, codex, threadId, read, action, decide, creationId } =
     await delegated();
@@ -310,4 +323,28 @@ it('keeps an unanswered phase distinct from a later Agent turn and requires a fr
   const result = await decide(proceed);
   expect(result.status).toBe('acknowledged');
   expect(codex.steers).toBe(0);
+});
+
+it('counts questions in other sessions without returning their content or counting approvals twice', async () => {
+  const { call, service, session, ask, threadId, creationId, codex, action } = await delegated();
+  ask(false);
+  const id = operationId();
+  const reply = await call('create_session', {
+    project_id: 'project',
+    prompt: 'Second phase',
+    request_key: id,
+  });
+  const next = reply.structuredContent as { thread_id: string; turn_id: string };
+  codex.emit({
+    type: 'action',
+    action: { ...action, threadId: next.thread_id, turnId: next.turn_id },
+  });
+  const inbox = service.getDelegations(session.threadId, id);
+  expect(inbox.sessions.find((s) => s.threadId === threadId)?.additionalCount).toBe(1);
+  expect(inbox.selected?.additionalCount).toBe(0);
+  expect(inbox.requests.map((row) => row.kind)).toEqual(['action']);
+  expect(JSON.stringify(inbox)).not.toContain('Continue?');
+  expect(service.getDelegations(session.threadId, creationId).requests.map((r) => r.kind)).toEqual([
+    'question',
+  ]);
 });

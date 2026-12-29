@@ -1932,7 +1932,12 @@ export class GatewayService {
     return refs;
   }
 
-  pendingApprovals(scope: string, view: ApprovalView, actionId?: string): ApprovalSnapshot {
+  pendingApprovals(
+    scope: string,
+    view: ApprovalView,
+    actionId?: string,
+    source?: string,
+  ): ApprovalSnapshot {
     const result: ApprovalSnapshot = { total: 0, current: 0, entries: [] };
     for (const { thread, action } of this.liveApprovals()) {
       const current = scopeKey(thread.projectId) === scope;
@@ -1946,6 +1951,15 @@ export class GatewayService {
           title: thread.title,
           action: structuredClone(action),
         });
+      }
+    }
+    // The closed inbox needs only totals. Open views get these same additions
+    // from the verified roster alongside the selected request, never twice.
+    if (view === 'counts' && source && !actionId) {
+      const { sessions } = this.delegatedRequests.read(source, undefined, { countsOnly: true });
+      for (const session of sessions) {
+        result.total += session.additionalCount ?? 0;
+        if (scopeKey(session.projectId) === scope) result.current += session.additionalCount ?? 0;
       }
     }
     return result;

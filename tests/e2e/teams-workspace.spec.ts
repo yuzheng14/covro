@@ -324,10 +324,10 @@ test('a keyboard return from approvals leaves the phone Teams notice tappable', 
     const approvals = page.locator('.approvals-trigger');
     await expect(entry).toBeVisible();
     await approvals.tap();
-    await expect(page.getByRole('dialog', { name: '待审批' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '待处理' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(approvals).toBeFocused();
-    await expect(page.getByRole('dialog', { name: '待审批' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: '待处理' })).toHaveCount(0);
     await page.screenshot({
       path: test.info().outputPath('approval-return.png'),
       animations: 'disabled',

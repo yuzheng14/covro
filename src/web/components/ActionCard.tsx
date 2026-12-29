@@ -94,7 +94,11 @@ export function ActionCard({
           <pre>{JSON.stringify(action.details, null, 2)}</pre>
         </details>
       )}
-      {sourceSession && <p className="approval-risk">{t(`approvals:risk_${action.kind}`)}</p>}
+      {sourceSession && (
+        <p className={action.kind === 'questions' ? 'field-hint' : 'approval-risk'}>
+          {t(`approvals:risk_${action.kind}`)}
+        </p>
+      )}
       {action.kind === 'elicitation' && action.elicitation ? (
         <ElicitationForm
           request={action.elicitation}
@@ -239,9 +243,11 @@ export function ActionCard({
               <Button type="submit" disabled={disabled || !canSubmit}>
                 {skipped.length
                   ? t('approvals:submit_with_skipped')
-                  : choosing
-                    ? t('common:confirm_selection')
-                    : t('common:submit_answer')}
+                  : sourceSession
+                    ? t('workspace:send_answer')
+                    : choosing
+                      ? t('common:confirm_selection')
+                      : t('common:submit_answer')}
               </Button>
             </div>
           )}

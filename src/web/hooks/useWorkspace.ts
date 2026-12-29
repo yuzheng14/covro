@@ -274,6 +274,7 @@ export function useWorkspace() {
       ? system.codexEpoch
       : undefined,
     report,
+    thread?.id === selectedId ? selectedId : undefined,
   );
   const refreshApprovals = approvals.refresh;
   const refreshSystem = useCallback(async () => {

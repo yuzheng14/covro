@@ -55,6 +55,8 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
     path.startsWith('/api/settings/password-mode/') ||
     path === '/api/instructions/instance' ||
     /^\/api\/threads\/[^/]+\/instructions(?:\/effective)?$/.test(path) ||
+    path.endsWith('/delegations') ||
+    path.includes('/delegations?') ||
     path === '/api/teams' ||
     path.startsWith('/api/teams/') ||
     path === '/api/settings/mcp/reload'
@@ -190,9 +192,15 @@ export const api = {
       undefined,
       signal,
     ),
-  approvals: (scope: string, view: ApprovalView, signal: AbortSignal, actionId?: string) =>
+  approvals: (
+    scope: string,
+    view: ApprovalView,
+    signal: AbortSignal,
+    actionId?: string,
+    source?: string,
+  ) =>
     request<ApprovalSnapshot>(
-      `/api/approvals?${new URLSearchParams({ scope, view, ...(actionId && { actionId }) })}`,
+      `/api/approvals?${new URLSearchParams({ scope, ...(source && { source }), view, ...(actionId && { actionId }) })}`,
       undefined,
       signal,
     ),

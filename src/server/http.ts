@@ -983,6 +983,7 @@ export function createApp({
         schemas.idSchema.parse(c.req.query('scope')),
         z.enum(['counts', 'current', 'all']).default('counts').parse(c.req.query('view')),
         schemas.idSchema.optional().parse(c.req.query('actionId')),
+        schemas.idSchema.optional().parse(c.req.query('source')),
       ),
     ),
   );
