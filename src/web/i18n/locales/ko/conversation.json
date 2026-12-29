@@ -1,4 +1,7 @@
 {
+  "agent_messages": "에이전트 메시지",
+  "agent_messages_sent": "보냄 {{v0}}건",
+  "agent_messages_received": "받음 {{v0}}건",
   "native_agents": "하위 에이전트",
   "agent_started": "시작됨",
   "agent_pending": "초기화 중",

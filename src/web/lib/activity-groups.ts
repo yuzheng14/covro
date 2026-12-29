@@ -55,6 +55,7 @@ export function groupTurnItems(turn: TurnView) {
 export interface ActivityGroupStatus {
   total: number;
   reviews: number;
+  agentMessages: { incoming: number; outgoing: number };
   running: number;
   completed: number;
   failed: number;
@@ -102,6 +103,7 @@ export function summarizeActivities(items: readonly ItemView[]): ActivityGroupSt
   const result: ActivityGroupStatus = {
     total: items.length,
     reviews: 0,
+    agentMessages: { incoming: 0, outgoing: 0 },
     running: 0,
     completed: 0,
     failed: 0,
@@ -110,7 +112,20 @@ export function summarizeActivities(items: readonly ItemView[]): ActivityGroupSt
     interrupted: 0,
     unknown: 0,
   };
+  let delivered: Set<string> | undefined;
   for (const item of items) {
+    const message = item.sessionMessage;
+    if (message?.status === 'delivered') {
+      // Incoming items keep the operation ID across live updates and history.
+      // Outgoing messages are attached to their original tool call.
+      const key = message.direction === 'incoming' ? (item.clientId ?? item.id) : item.id;
+      const identity = message.direction + ':' + key;
+      delivered ??= new Set();
+      if (!delivered.has(identity)) {
+        delivered.add(identity);
+        result.agentMessages[message.direction]++;
+      }
+    }
     const isReview = item.type === 'autoApprovalReview';
     if (isReview) result.reviews += 1;
     const status = isReview ? (item.autoReview?.status ?? 'unknown') : item.status;

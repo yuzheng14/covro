@@ -1,4 +1,7 @@
 {
+  "agent_messages": "Agent 消息",
+  "agent_messages_sent": "发出 {{v0}}",
+  "agent_messages_received": "收到 {{v0}}",
   "native_agents": "子代理",
   "agent_started": "已启动",
   "agent_pending": "初始化中",

@@ -133,6 +133,48 @@ describe('conversation activity grouping', () => {
 });
 
 describe('collapsed activity status', () => {
+  it('counts distinct delivered messages in each direction within one activity group', () => {
+    const message = (
+      id: string,
+      direction: 'incoming' | 'outgoing',
+      status: NonNullable<ItemView['sessionMessage']>['status'] = 'delivered',
+    ): ItemView => ({
+      ...item(id, direction === 'incoming' ? 'userMessage' : 'mcpToolCall'),
+      text: 'same content',
+      sessionMessage: {
+        kind: 'agent',
+        direction,
+        status,
+        sourceThreadId: direction === 'incoming' ? 'peer' : 'here',
+        targetThreadId: direction === 'incoming' ? 'here' : 'peer',
+      },
+    });
+    const received = { ...message('received', 'incoming'), clientId: 'operation' };
+    const sent = message('call', 'outgoing');
+    const groups = groupConversationItems([
+      message('waiting', 'outgoing', 'pending'),
+      message('queued', 'incoming', 'queued'),
+      message('failed', 'outgoing', 'failed'),
+      message('unknown', 'outgoing', 'unknown'),
+      { ...item('tool', 'mcpToolCall'), details: { tool: 'send_session_message' } },
+      received,
+      { ...received, id: 'history-item' },
+      message('another', 'incoming'),
+      sent,
+      { ...sent },
+      item('compact', 'contextCompaction'),
+      message('new', 'outgoing'),
+    ]);
+    expect(
+      groups.flatMap((group) =>
+        group.kind === 'activity' ? [summarizeActivities(group.items).agentMessages] : [],
+      ),
+    ).toEqual([
+      { incoming: 2, outgoing: 1 },
+      { incoming: 0, outgoing: 1 },
+    ]);
+  });
+
   it('exposes failures, denials, pending work and uncertain audit outcomes alongside successes', () => {
     const summary = summarizeActivities([
       item('ok'),
@@ -149,6 +191,7 @@ describe('collapsed activity status', () => {
     expect(summary).toEqual({
       total: 10,
       reviews: 6,
+      agentMessages: { incoming: 0, outgoing: 0 },
       running: 2,
       completed: 2,
       failed: 1,

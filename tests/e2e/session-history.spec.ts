@@ -608,6 +608,11 @@ test('Agent headers keep peer identity and delivery visible with a long opening 
   await expect(incoming).toContainText('核对下一版发布说明');
   await expect(outgoing).toContainText('/workspace/');
   await expect(incoming).toBeHidden();
+  const counts = page.locator('.activity-group-messages');
+  await expect(counts).toHaveText(['Agent 消息 · 收到 1', 'Agent 消息 · 发出 1']);
+  await expect(page.locator('.activity-group > summary').first()).toHaveAccessibleName(
+    /Agent 消息 · 收到 1/,
+  );
   for (const group of await page.locator('.activity-group:has(.session-message)').all())
     await group.locator(':scope > summary').click();
   await expect(incoming.locator('.lucide-move-down-left')).toBeVisible();
@@ -654,6 +659,12 @@ test('Agent headers keep peer identity and delivery visible with a long opening 
     e.scrollTop = 0;
   });
   await expect(page.locator('.session-message[data-direction=incoming]')).toHaveCount(2);
+  await expect(counts).toHaveText([
+    'Agent 消息 · 收到 1',
+    'Agent 消息 · 发出 1',
+    'Agent 消息 · 收到 1',
+    'Agent 消息 · 发出 1',
+  ]);
   await expect(page.locator('.session-message').first()).toBeHidden();
   await page.locator('.activity-group:has(.session-message) > summary').first().click();
   await expect(page.locator('.session-message').first()).toHaveAccessibleName(
@@ -691,6 +702,8 @@ test('Agent details preserve the original text, focus and reading position acros
   const first = cards.first();
   const header = first.locator('summary');
   await expect(header).toContainText('123abc');
+  const counts = page.locator('.activity-group-messages');
+  await expect(counts).toHaveCount(0);
   await expect(first.locator('.user-text')).toHaveCount(0);
   await page.locator('.activity-group:has(.session-message) > summary').first().click();
   await header.scrollIntoViewIfNeeded();
@@ -745,6 +758,7 @@ test('Agent details preserve the original text, focus and reading position acros
   stream.update(view);
   await expect(cards).toHaveCount(2);
   await expect(header).toContainText('已排队');
+  await expect(counts).toHaveText(['Agent 消息 · 收到 1']);
   await expect(header).toBeFocused();
   await expect(body).toBeVisible();
   expect(
@@ -761,6 +775,15 @@ test('Agent details preserve the original text, focus and reading position acros
   await page.reload();
   await expect(cards).toHaveCount(2);
   await expect(header).toContainText('投递结果待核对');
+  await expect(cards.locator('details[open]')).toHaveCount(0);
+  await expect(counts).toHaveText(['Agent 消息 · 收到 1']);
+  message.sessionMessage!.status = 'delivered';
+  stream.update(view);
+  await expect(counts).toHaveText(['Agent 消息 · 发出 1', 'Agent 消息 · 收到 1']);
+  await page.reload();
+  await expect(cards).toHaveCount(2);
+  await expect(header).toContainText('已送达');
+  await expect(counts).toHaveText(['Agent 消息 · 发出 1', 'Agent 消息 · 收到 1']);
   await expect(cards.locator('details[open]')).toHaveCount(0);
 });
 
@@ -798,14 +821,24 @@ test.describe('Agent delivery on narrow touch screens', () => {
     await page.setViewportSize({ width: 320, height: 900 });
     const cards = page.locator('.session-message');
     await expect(cards).toHaveCount(10);
-    await page.locator('.activity-group:has(.session-message) > summary').first().tap();
+    const summary = page.locator('.activity-group:has(.session-message) > summary').first();
+    await expect(summary).toHaveAccessibleName(/Agent 消息 · 发出 1 · 收到 1/);
+    await summary.tap();
     await expect(cards.locator('strong')).toHaveText(Array(10).fill('测试验收'));
-    for (const locale of ['en', 'ja', 'ko', 'zh-Hans']) {
+    for (const [locale, expected] of [
+      ['en', 'Agent messages · 1 sent · 1 received'],
+      ['ja', 'エージェント間のメッセージ · 送信 1 件 · 受信 1 件'],
+      ['ko', '에이전트 메시지 · 보냄 1건 · 받음 1건'],
+      ['zh-Hans', 'Agent 消息 · 发出 1 · 收到 1'],
+    ] as const) {
       await page.evaluate(
         (newValue) => dispatchEvent(new StorageEvent('storage', { key: 'covro.locale', newValue })),
         locale,
       );
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      const messages = summary.locator('.activity-group-messages');
+      await expect(messages).toHaveText(expected);
+      expect(await summary.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
       for (const colorScheme of ['dark', 'light'] as const) {
         await page.emulateMedia({ colorScheme });
         await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);

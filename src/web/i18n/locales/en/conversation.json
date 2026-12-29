@@ -1,4 +1,7 @@
 {
+  "agent_messages": "Agent messages",
+  "agent_messages_sent": "{{v0}} sent",
+  "agent_messages_received": "{{v0}} received",
   "native_agents": "Subagents",
   "agent_started": "Started",
   "agent_pending": "Initializing",
