@@ -274,14 +274,25 @@
   padding: 16px 18px;
 }
 .tb-summary {
-  white-space: pre-wrap;
-  line-height: 1.7;
   font-size: 15px;
   user-select: text;
+}
+.tb-summary .markdown > :first-child {
+  margin-top: 0;
+}
+.tb-summary .markdown p {
+  white-space: pre-wrap;
 }
 .tb-copy {
   margin: 12px 0;
   flex-wrap: wrap;
+}
+.tb-copy textarea {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+  background: var(--surface);
+  resize: vertical;
 }
 .tb-sources {
   border-top: 1px solid var(--border);

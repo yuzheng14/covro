@@ -332,8 +332,24 @@ const assistantMarkdownComponents: Components = {
   },
 };
 
+// A shared result may come from a different session. Keep attachments behind
+// their own source checks and never load embedded resources when reading it.
+const webLinkComponents: Components = { ...markdownComponents, img: ({ alt }) => alt || null };
+const webLink: UrlTransform = (url, key) => {
+  if (key !== 'href') return;
+  const target = URL.parse(defaultUrlTransform(url));
+  if (
+    target &&
+    ['http:', 'https:'].includes(target.protocol) &&
+    !target.username &&
+    !target.password
+  )
+    return target.href;
+};
+
 export function MarkdownContent({
   text,
+  webLinksOnly = false,
   baseFile,
   streaming = false,
   assistantMessage = false,
@@ -341,6 +357,7 @@ export function MarkdownContent({
   externalBaseUrl,
 }: {
   text: string;
+  webLinksOnly?: boolean;
   baseFile?: string;
   streaming?: boolean;
   assistantMessage?: boolean;
@@ -358,7 +375,13 @@ export function MarkdownContent({
                 ? [remarkGfm, remarkFormulas, remarkAssistantReferences]
                 : [remarkGfm, remarkFormulas]
             }
-            components={assistantMessage ? assistantMarkdownComponents : markdownComponents}
+            components={
+              webLinksOnly
+                ? webLinkComponents
+                : assistantMessage
+                  ? assistantMarkdownComponents
+                  : markdownComponents
+            }
             urlTransform={
               externalBaseUrl
                 ? (url) => {
@@ -370,7 +393,9 @@ export function MarkdownContent({
                       return '';
                     }
                   }
-                : transformUrl
+                : webLinksOnly
+                  ? webLink
+                  : transformUrl
             }
           >
             {text}

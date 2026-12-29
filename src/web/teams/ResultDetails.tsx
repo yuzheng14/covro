@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../components/ui/select';
+import { MarkdownContent } from '../components/MarkdownContent';
 import { Button } from '../components/ui/button';
 import { useCopyText } from '../hooks/useCopyText';
 import { t } from '../i18n';
@@ -328,14 +329,28 @@ function Revision({
       {final && (
         <strong className="tb-final">{t('teamFollowups:finalVersion', { version })}</strong>
       )}
-      <div className="tb-summary">{summary}</div>
+      <div className="tb-summary">
+        <MarkdownContent text={summary} webLinksOnly />
+      </div>
       <div className="tb-copy">
         <Button variant="secondary" onClick={() => void copy(summary)}>
           {feedback === 'copied' ? <Check size={15} /> : <Copy size={15} />}
           {feedback === 'copied' ? t('common:copied') : label('copy')}
         </Button>
         {personal && !unread && <span role="status">{label('read')}</span>}
-        {feedback === 'failed' && <span role="alert">{label('copyFailed')}</span>}
+        {feedback === 'failed' && (
+          <>
+            <span role="alert">{t('preview:copy_failed_select_and_copy_the_source_manually')}</span>
+            <textarea
+              className="ui-input"
+              aria-label={t('preview:source_2', { v0: 'Markdown' })}
+              rows={4}
+              readOnly
+              value={summary}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          </>
+        )}
         {failed && unread && (
           <span role="alert">
             {label('unsynced')}{' '}
