@@ -1,0 +1,189 @@
+.team-board-dialog:has(> .team-setup) {
+  width: min(640px, 100%);
+  overflow: hidden;
+}
+.team-board-dialog[open]:has(> .team-setup) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.team-setup,
+.setup-team,
+.setup-authorization form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+  align-content: start;
+}
+.team-setup {
+  min-height: 0;
+  padding: var(--space-12) var(--space-16) var(--space-16);
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: var(--font-body);
+  line-height: var(--line-body);
+  overflow-wrap: anywhere;
+}
+.setup-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.setup-toolbar strong {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-weight: var(--weight-label);
+}
+.setup-toolbar .setup-toggle {
+  max-width: 64%;
+  white-space: normal;
+  height: auto;
+  padding-block: var(--space-6);
+  color: var(--text);
+}
+.setup-toolbar .setup-toggle[aria-expanded='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+}
+.setup-toolbar .setup-toggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.setup-authorization {
+  --grant-inset: var(--space-12);
+  padding: var(--grant-inset);
+  border-radius: calc(var(--grant-inset) + var(--control-radius));
+  background: var(--surface-muted);
+}
+.setup-authorization form {
+  gap: var(--space-8);
+}
+.setup-authorization .ui-field {
+  font-weight: var(--weight-label);
+  color: var(--text);
+}
+.setup-authorization .ui-input {
+  background: var(--surface);
+  font-weight: normal;
+}
+.setup-authorization .ui-input:focus-visible {
+  border-color: transparent;
+  outline-offset: calc(-1 * var(--border-width));
+}
+.setup-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+.setup-actions > span,
+.setup-granted {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.setup-actions > span {
+  color: var(--text-secondary);
+  font-size: var(--font-label);
+  margin-inline-end: auto;
+}
+.setup-granted {
+  color: var(--accent);
+}
+.setup-granted svg,
+.team-setup summary svg {
+  flex-shrink: 0;
+}
+.team-setup summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  list-style: none;
+  min-height: var(--control-height);
+  padding-block: var(--space-8);
+  cursor: pointer;
+  color: var(--accent);
+}
+.team-setup summary::-webkit-details-marker {
+  display: none;
+}
+.team-setup summary svg,
+.setup-toggle svg:last-child {
+  transition: transform var(--motion-control);
+}
+.team-setup details:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.team-setup summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--space-2);
+}
+.setup-team {
+  gap: var(--space-8);
+}
+.setup-team + .setup-team {
+  margin-top: var(--space-16);
+}
+.setup-team > .ui-row strong {
+  font-size: var(--font-title);
+}
+.setup-counts .setup-filter.ui-button {
+  color: var(--warning);
+}
+.setup-counts .setup-filter[aria-pressed='true'] {
+  background: var(--warning-soft);
+}
+.setup-counts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+}
+.setup-counts,
+.setup-authorization form > span,
+.setup-authorization .ui-row div div,
+.team-setup article details summary,
+.team-setup code {
+  color: var(--text-secondary);
+  font-size: var(--font-label);
+}
+.setup-team .ui-card {
+  --card-inset: var(--space-12);
+  gap: var(--space-4);
+}
+.setup-team .ui-card > .ui-row {
+  padding-inline: 0;
+}
+.setup-team [data-state='ready'],
+.setup-team [data-state='done'],
+.setup-team [data-state='in_progress'] {
+  color: var(--accent);
+}
+.setup-team [data-state='blocked'],
+.setup-team [data-state='missing_role'],
+.setup-team [data-state='instructions_unavailable'],
+.setup-team [data-state='unavailable'] {
+  color: var(--warning);
+}
+.setup-task {
+  border-top: var(--border-width) solid var(--border);
+  padding-block: var(--space-6);
+}
+.setup-results.ui-card {
+  background: var(--surface-muted);
+}
+.setup-results details > div {
+  white-space: pre-wrap;
+}
+.setup-dispatch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  font-size: var(--font-label);
+}
+.setup-dispatch > button {
+  margin-inline-start: auto;
+}

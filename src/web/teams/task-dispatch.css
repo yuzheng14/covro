@@ -17,7 +17,7 @@
 .tb-links .tb-send {
   font-weight: 550;
 }
-.team-board-dialog:has(.tb-confirm) {
+.team-board-dialog:has(> .tb-confirm) {
   width: min(460px, calc(100vw - 24px));
   height: fit-content;
   max-height: 90dvh;
