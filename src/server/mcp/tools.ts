@@ -169,7 +169,7 @@ export class CovroTools {
           403,
         );
       const caller =
-        selects && signal
+        signal && (selects || (meta?.threadId && meta.callId))
           ? await requireManagedSession(this.service, meta, 'create_session', parsed, signal)
           : undefined;
       const operation = await this.service.createSession(
