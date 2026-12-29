@@ -15,6 +15,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Stacked PRs can merge into a synthetic parent. Keep the event's
+          # actual base available for the per-layer CSS diff and multi-commit pushes.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -23,6 +27,10 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      - name: Check changed UI styles
+        env:
+          UI_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: node --import tsx scripts/check-ui-styles.ts "$UI_BASE"
       - run: node --import tsx scripts/verify-database-contract.ts
       - run: pnpm typecheck
       - run: pnpm lint

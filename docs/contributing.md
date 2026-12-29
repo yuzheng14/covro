@@ -25,6 +25,10 @@ pnpm test:e2e
 
 README 的 Features 只概括使用场景。新增按钮、命令、参数、快捷键和恢复细节应更新对应指南，避免逐次向 README 追加操作说明；面向使用者的事实、安装步骤和导航需在同一 PR 中同步维护英文、简体中文、日语和韩语版本。
 
+## 界面改动
+
+按[界面设计与评审](design-system.md)选择 Token 和共享控件。运行 `node --import tsx scripts/check-ui-styles.ts` 检查本地增量，并为改动区域补充浏览器布局回归。每层 UI PR 需按清单核对四语、主题、设备和键盘交互，在 PR 评论中上传对应状态的实拍。
+
 ## E2E 分片
 
 CI 在 8 个独立 runner 上运行 E2E，每片保持单 worker 和独立测试服务。先通过 Playwright `--list --reporter=json` 收集当前完整测试清单，再由 `scripts/plan-e2e-shard.ts` 按 `scripts/e2e-timings.json` 的文件耗时分配：先放耗时最长的文件，每次选择预计耗时最短的一片。同一文件不会拆开，`--test-list` 只筛选文件，不改变文件内部测试顺序。分配脚本还会调用 Playwright 重新收集所选文件，核对文件及用例数，防止路径错误导致空分片被误判为成功。普通 `pnpm test:e2e` 仍运行完整套件。
