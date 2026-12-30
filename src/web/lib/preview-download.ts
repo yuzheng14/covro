@@ -1,5 +1,5 @@
 import type { TextFile } from '../../shared/types';
-import { imageDataBytes } from '../../shared/images';
+import { imageDataBytes, localImageType } from '../../shared/images';
 import { filePreviewFormat } from '../../shared/file-preview';
 import { api, HttpError } from './api';
 import { canPreviewFile, localPreviewUrl } from './local-files';
@@ -21,7 +21,7 @@ export function pathDownload(
   threadId: string | undefined,
   path: string,
 ): DownloadSource | undefined {
-  if (!threadId || !(canPreviewFile(path) || /\.(png|jpe?g|webp|gif)$/i.test(path))) return;
+  if (!threadId || !(canPreviewFile(path) || localImageType(path))) return;
   return { kind: 'path', threadId, path };
 }
 
@@ -103,7 +103,7 @@ export async function downloadOriginal(
     const format = filePreviewFormat(path);
     if (!format) {
       const image = await fetchLocalImage(threadId, path, signal);
-      return saveBlob(image, path, signal);
+      return saveBlob(image.slice(0, image.size, 'application/octet-stream'), path, signal);
     }
     if (format === 'audio' || format === 'video') {
       // Establish the same fingerprint a media player normally creates on open.

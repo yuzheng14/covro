@@ -1,4 +1,5 @@
 import { instructionRoutes } from './instruction-routes.js';
+import { SVG_TYPE } from '../shared/images.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LoginGateway } from './login/gateway.js';
@@ -714,6 +715,8 @@ export function createApp({
     c.header('Cross-Origin-Resource-Policy', 'same-origin');
     c.header('Content-Security-Policy', "default-src 'none'; sandbox");
     const image = await service.getThreadImage(id(c.req.param('threadId')), c.req.query('path'));
+    // A direct visit must never open a local SVG as a document on the app origin.
+    if (image.contentType === SVG_TYPE) c.header('Content-Disposition', 'attachment');
     // Hash the validated bytes so same-size overwrites with preserved mtimes also invalidate.
     const etag = `"${createHash('sha256').update(image.bytes).digest('hex')}"`;
     c.header('Cache-Control', 'private, no-cache');

@@ -104,7 +104,7 @@
   "IMAGE_OUTSIDE_PROJECT": "图片路径超出允许的预览目录",
   "IMAGE_NOT_FOUND": "图片文件不存在或已被删除",
   "IMAGE_UNREADABLE": "图片文件不可读取",
-  "UNSUPPORTED_IMAGE_TYPE": "仅支持 PNG、JPEG、WebP 和 GIF 图片",
+  "UNSUPPORTED_IMAGE_TYPE": "暂不支持这种图片格式，请转为 PNG 或 JPEG 后预览",
   "UNAVAILABLE": "服务暂时不可用，请稍后重试。",
   "READ_FAILED": "会话历史暂时无法读取，请重试。",
   "EXPORT_FAILED": "无法读取完整历史，未下载文件。请稍后重试。",

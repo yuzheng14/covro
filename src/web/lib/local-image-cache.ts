@@ -1,3 +1,5 @@
+import { localImageType, SVG_TYPE } from '../../shared/images';
+import { readImage } from './image-paste';
 import { message } from '../i18n/messages';
 import { fetchLocalImage } from './local-images';
 import { readableError } from './utils';
@@ -103,13 +105,16 @@ export class LocalImageCache {
       35_000,
     );
     pending.promise = fetchLocalImage(this.threadId, path, controller.signal)
-      .then((blob) => {
+      .then(async (blob) => {
+        // SVG must stay in an <img> with an opaque-origin URL. A blob: URL can
+        // otherwise be opened as an active document with the application's origin.
+        const svg = localImageType(path) === SVG_TYPE ? await readImage(blob) : undefined;
         if (!current() || controller.signal.aborted) return;
         const previous = entry.state.src;
-        entry.bytes = blob.size;
+        entry.bytes = svg?.length ?? blob.size;
         entry.checkedAt = Date.now();
-        this.publish(entry, { src: URL.createObjectURL(blob), etag: blob.etag });
-        if (previous) URL.revokeObjectURL(previous);
+        this.publish(entry, { src: svg ?? URL.createObjectURL(blob), etag: blob.etag });
+        release(previous);
       })
       .catch((error: unknown) => {
         if (current()) this.reject(entry, readableError(error));
@@ -157,7 +162,7 @@ export class LocalImageCache {
     entry.bytes = 0;
     entry.checkedAt = 0;
     this.publish(entry, { error });
-    if (previous) URL.revokeObjectURL(previous);
+    release(previous);
   }
 
   private trim() {

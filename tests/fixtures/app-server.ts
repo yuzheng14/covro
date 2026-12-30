@@ -745,12 +745,16 @@ function execute(thread: Thread, turn: Turn, cmd = command(randomUUID(), thread.
 function imageReply(
   thread: Thread,
   turn: Turn,
-  variant: 'normal' | 'errors' | 'temporary' | 'remote' | 'remote-errors',
+  variant: 'normal' | 'errors' | 'temporary' | 'remote' | 'remote-errors' | 'svg' | 'formats',
 ): void {
   const absolute = join(thread.cwd, 'assets/发布 图表.png');
   const temporaryDirectory = `codex-local-image-${thread.id}`;
   const systemImage = join(tmpdir(), temporaryDirectory, '临时 图.png');
   const text = {
+    formats: ['avif', 'bmp', 'ico', 'apng', 'jfif']
+      .map((ext) => `[${ext}](assets/preview.${ext})`)
+      .join(' · '),
+    svg: '这是调整后的挂件尺寸图。\n\n![挂件尺寸图](<assets/挂件 30mm.svg>)\n\n[查看矢量原图](<assets/挂件 30mm.svg>)',
     remote:
       '远程图片可以直接查看，点击缩略图可放大。\n\n' +
       '![桌面复制效果](https://github.com/user-attachments/assets/04aaa811-cdeb-45e0-a303-0619761552f1)\n\n' +
@@ -771,7 +775,7 @@ function imageReply(
     errors:
       '以下图片暂时无法预览，原始路径仍可查看：\n\n' +
       '![缺失截图](<assets/不存在 截图.png>)\n\n' +
-      '![不支持的矢量图](assets/diagram.svg)\n\n' +
+      '![不支持的图片](assets/diagram.tiff)\n\n' +
       '![损坏图片](assets/broken.png)\n\n' +
       '![无法解码的图片](assets/undecodable.png)\n\n' +
       '[查看缺失截图](<assets/不存在 截图.png>)',
@@ -3241,6 +3245,8 @@ function receive(request: ClientRequest): void {
         approval(thread, turn, 'command', itemId);
         approval(thread, turn, 'network', itemId);
       } else if (kind) approval(thread, turn, kind);
+      else if (prompt.includes('[image-formats]')) imageReply(thread, turn, 'formats');
+      else if (prompt.includes('[local-svg]')) imageReply(thread, turn, 'svg');
       else if (prompt.includes('[remote-images]') || prompt.includes('[remote-image-errors]'))
         imageReply(thread, turn, prompt.includes('[remote-images]') ? 'remote' : 'remote-errors');
       else if (

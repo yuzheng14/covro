@@ -27,6 +27,48 @@ async function setup(page: Page, request: APIRequestContext) {
   return { leaderThreadId, post };
 }
 
+test('a briefing opens a local SVG from the result source session', async ({ page, request }) => {
+  const { leaderThreadId, post } = await setup(page, request);
+  const { teamId } = await post({
+    type: 'createTeam',
+    leaderThreadId,
+    memberThreadIds: [],
+    name: '设计组',
+  });
+  const { taskId } = await post({
+    type: 'createTask',
+    teamId,
+    assigneeThreadId: leaderThreadId,
+    title: '图纸复核',
+  });
+  const { cwd } = await (await request.get('/api/threads/' + leaderThreadId)).json();
+  const filePath = '轮廓图.svg';
+  await writeFile(
+    join(cwd, filePath),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="90" fill="#297360"/></svg>',
+  );
+  await post({
+    type: 'publishResult',
+    teamId,
+    taskId,
+    expectedTaskVersion: 1,
+    title: '尺寸验收',
+    summary: '请核对附件。',
+    audience: 'user',
+    filePath,
+    source: { threadId: leaderThreadId, projectId: 'fixture' },
+  });
+  await page.reload();
+  await page.locator('.leader-entry').click();
+  await page.locator('.leader-inbox').getByText('尺寸验收', { exact: true }).click();
+  const attachment = page.getByRole('button', { name: filePath });
+  await attachment.click();
+  const viewer = page.getByRole('dialog', { name: '图片预览', exact: true });
+  await expect(viewer.locator('img')).toHaveJSProperty('naturalWidth', 200);
+  await page.keyboard.press('Escape');
+  await expect(attachment).toBeVisible();
+});
+
 test('a late blocker is reachable without loading its siblings and a failed continuation keeps the branch', async ({
   page,
   request,
