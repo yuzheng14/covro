@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { basename, join } from 'node:path';
-import { mkdtemp, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { confirmCompatibility, controlRuntime, createEmptyThread } from './helpers';
 
 const zip = '/Users/demo/Downloads/构建产物 1.zip';
@@ -12,15 +12,23 @@ const archive = (page: Page) => page.getByRole('button', { name: '构建产物 1
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 
 async function expectLeadingCopy(page: Page) {
-  await expect(panel(page).getByRole('button', { name: '下载原文件' })).toHaveCount(0);
   const button = copy(page);
   await expect(button.locator('.file-path-action-label')).toBeHidden();
   await expect(button.locator('.lucide-copy')).toBeVisible();
   const icon = (await button.boundingBox())!;
   const value = (await panel(page).locator('.file-path-value').boundingBox())!;
   expect(icon.x + icon.width).toBeLessThanOrEqual(value.x);
-  expect(icon.y).toBeLessThanOrEqual(value.y);
-  expect(icon.y + icon.height).toBeGreaterThan(value.y);
+  const download = panel(page).getByRole('button', { name: '下载原文件' });
+  if (await download.count()) {
+    const second = (await download.boundingBox())!;
+    expect(second.y).toBeCloseTo(icon.y);
+    expect(icon.y + icon.height / 2).toBeCloseTo(value.y + value.height / 2);
+    expect(icon.x + icon.width).toBeLessThanOrEqual(second.x);
+    expect(second.x + second.width).toBeLessThanOrEqual(value.x);
+  } else {
+    expect(icon.y).toBeLessThanOrEqual(value.y);
+    expect(icon.y + icon.height).toBeGreaterThan(value.y);
+  }
 }
 
 async function send(page: Page, prompt = '请列出本次构建产物和相关文档。') {
@@ -41,7 +49,7 @@ function trackReads(page: Page) {
     const url = new URL(request.url());
     if (
       request.isNavigationRequest() ||
-      /\/(markdown|json|text|images|video|audio)$/.test(url.pathname)
+      /\/(markdown|json|text|images|video|audio|download)$/.test(url.pathname)
     )
       requests.push(url.searchParams.get('path') ?? url.pathname);
   });
@@ -69,6 +77,7 @@ test('a directory link copies its trailing slash without loading or navigating',
   const folder = page.getByText('打开双平台发布材料', { exact: true });
   await folder.hover();
   await expect(panel(page).locator('.file-path-value')).toHaveText(directory);
+  await expect(panel(page).getByRole('button', { name: '下载原文件' })).toHaveCount(0);
   await expectLeadingCopy(page);
   await screenshot(page, '07-directory-hover');
   await copy(page).click();
@@ -100,6 +109,7 @@ test('hover, keyboard, distinct ZIPs, external links and permission errors', asy
   await send(page);
   await archive(page).first().hover();
   await expect(panel(page)).toContainText(zip);
+  await expect(panel(page).getByRole('button', { name: '下载原文件' })).toBeVisible();
   await copy(page).hover();
   await expectLeadingCopy(page);
   const bounds = (await panel(page).boundingBox())!;
@@ -290,12 +300,13 @@ test.describe('touch', () => {
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
     await page.getByRole('button', { name: '归档索引' }).tap();
     await expect(panel(page)).toBeInViewport({ ratio: 1 });
-    await expect(panel(page).getByRole('button')).toHaveCount(1);
+    const download = panel(page).getByRole('button', { name: '下载原文件' });
+    await expect(download).toBeVisible();
     await expect(copy(page).getByText('复制路径')).toBeVisible();
     const pathBox = (await panel(page).locator('.file-path-value').boundingBox())!;
     const copyBox = (await copy(page).boundingBox())!;
     expect(copyBox.y).toBeGreaterThanOrEqual(pathBox.y + pathBox.height);
-    expect(copyBox.width).toBeCloseTo(pathBox.width);
+    expect(copyBox.width + (await download.boundingBox())!.width).toBeCloseTo(pathBox.width);
     expect(copyBox.height).toBeGreaterThanOrEqual(44);
     await screenshot(page, '06-mobile-long-dark');
     await copy(page).tap();
@@ -384,3 +395,62 @@ test('Escape dismisses the selector, model menu and file reader in order without
   await expect(draft).toBeFocused();
   await expect(draft).toHaveValue('继续核对说明');
 });
+
+test('a missing file keeps the path and copy action available without saving an error page', async ({
+  page,
+}) => {
+  await send(page);
+  const saved: string[] = [];
+  page.on('download', (item) => saved.push(item.suggestedFilename()));
+  await archive(page).first().hover();
+  await panel(page).getByRole('button', { name: '下载原文件' }).click();
+  await expect(panel(page).getByRole('alert')).toContainText('不存在');
+  await screenshot(page, 'download-denied');
+  await copy(page).click();
+  await expect(panel(page).getByRole('status')).toHaveText('已复制');
+  expect(saved).toEqual([]);
+});
+
+for (const width of [1440, 390]) {
+  test.describe('file downloads at ' + width, () => {
+    test.use({ hasTouch: width === 390 });
+    test('downloads binary and extensionless paths only on demand', async ({ page, request }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.emulateMedia({ colorScheme: width === 390 ? 'light' : 'dark' });
+      const id = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
+      const { cwd } = await (await request.get('/api/threads/' + id)).json();
+      const model = '桌面支架 #1.v2.3mf';
+      const bytes = Buffer.from([80, 75, 3, 4, 0, 255, 10, 13, 128]);
+      await writeFile(join(cwd, 'docs', model), bytes);
+      await writeFile(join(cwd, 'docs', 'LICENSE'), '');
+      await send(page);
+      const downloads: string[] = [];
+      page.on('request', (r) => {
+        if (new URL(r.url()).pathname.endsWith('/download')) downloads.push(r.method());
+      });
+      for (const [label, name] of [
+        [model, model],
+        ['说明附件', 'LICENSE'],
+      ] as const) {
+        const trigger = page.getByRole('button', { name: label, exact: true });
+        if (width === 390) await trigger.tap();
+        else await trigger.hover();
+        await expect(panel(page)).toContainText(name);
+        expect(downloads).toEqual([]);
+        if (name === model) await screenshot(page, 'download-' + width);
+        const button = panel(page).getByRole('button', { name: '下载原文件' });
+        const pending = page.waitForEvent('download', { timeout: 6000 });
+        if (width === 390) await button.tap();
+        else await button.press('Enter');
+        const saved = await pending;
+        expect(saved.suggestedFilename()).toBe(name);
+        expect(await readFile(await saved.path())).toEqual(
+          name === model ? bytes : Buffer.alloc(0),
+        );
+        expect(downloads.splice(0)).toEqual(['HEAD', 'GET']);
+        await expect(panel(page).getByRole('alert')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+      }
+    });
+  });
+}

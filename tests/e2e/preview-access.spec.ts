@@ -25,6 +25,7 @@ for (const width of [1360, 390]) {
       await info.attach(state, { path, contentType: 'image/png' });
     };
     await expect(radio('标准')).toBeChecked();
+    await expect(settings.getByText(/均可下载，不限格式/)).toBeVisible();
     await expect(settings.getByText('可信 Skill 的 Markdown 文档')).toBeVisible();
     await shot('standard');
     await radio('标准').press('ArrowRight');
@@ -72,6 +73,7 @@ for (const width of [1360, 390]) {
       await expect(settings.getByText('远程浏览器也能读取本机文件')).toBeVisible();
       await save.click();
       await expect(modal).toContainText('远程浏览器');
+      await expect(modal).toContainText('下载');
       if (action === 'confirm') {
         await modal.getByRole('button', { name: '确认开启完全访问' }).click();
         await expect(settings.getByText('已保存并生效')).toBeVisible();

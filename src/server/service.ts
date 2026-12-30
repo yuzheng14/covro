@@ -137,7 +137,7 @@ import { readLocalImage } from './images.js';
 import { temporaryFileRoots, type FileScope } from './local-files.js';
 import { readLocalMarkdown } from './markdown.js';
 import { readLocalText } from './text-files.js';
-import { openLocalMedia } from './media-files.js';
+import { openLocalDownload, openLocalMedia } from './media-files.js';
 import { readLocalJson } from './json-files.js';
 import { readLocalVisualization } from './visualization.js';
 import { modelOverrides, selectSessionModel, checkCreatedModel } from './session-models.js';
@@ -2461,6 +2461,10 @@ export class GatewayService {
 
   getThreadVisualization(threadId: string, path: string | undefined) {
     return this.readThreadFile(threadId, path, readLocalVisualization);
+  }
+
+  openThreadDownload(threadId: string, path: string | undefined) {
+    return this.readThreadFile(threadId, path, openLocalDownload, ({ file }) => file.close());
   }
 
   openThreadVideo(threadId: string, path: string | undefined) {

@@ -47,7 +47,7 @@ import { createGithubQuerySettings } from '../updates/github-query-settings.js';
 import { startShellSchema } from '../shared/shell.js';
 import type { PreviewProxy } from './preview/proxy.js';
 import { visualizationCsp, visualizationDocument } from './visualization.js';
-import { MediaPreviews, streamMedia } from './media-files.js';
+import { FileViews, streamFile } from './media-files.js';
 import { mediaErrorHeader, mediaProbeReason } from '../shared/file-preview.js';
 
 const mediaKinds = ['video', 'audio'] as const;
@@ -702,7 +702,7 @@ export function createApp({
       id(c.req.param('threadId')),
       attachmentId.parse(c.req.param('id')),
     );
-    const { body, status, headers } = await streamMedia(
+    const { body, status, headers } = await streamFile(
       media,
       c.req.raw,
       c.req.query('download') === '1' ? { logger } : undefined,
@@ -732,7 +732,23 @@ export function createApp({
       'Content-Length': String(image.bytes.length),
     });
   });
-  const mediaPreviews = new MediaPreviews();
+  // A click probes the path once. The browser then requests the same file as an attachment.
+  const downloads = new FileViews();
+  app.get('/api/threads/:threadId/download', async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Cross-Origin-Resource-Policy', 'same-origin');
+    const threadId = id(c.req.param('threadId'));
+    const view = z
+      .string()
+      .regex(/^[a-f0-9]{32}$/)
+      .parse(c.req.query('view'));
+    const file = await service.openThreadDownload(threadId, c.req.query('path'));
+    await downloads.check(file, threadId, view, c.req.method !== 'HEAD');
+    const { body, status, headers } = await streamFile(file, c.req.raw, { logger });
+    return c.newResponse(body, status, headers);
+  });
+  const mediaPreviews = new FileViews();
   for (const kind of mediaKinds) {
     app.get(mediaRoute(kind), async (c) => {
       c.header('Cache-Control', 'private, no-store');
@@ -746,7 +762,7 @@ export function createApp({
           : await service.openThreadVideo(threadId, path);
       const download = c.req.query('download') === '1';
       await mediaPreviews.check(media, threadId, c.req.query('view'), download);
-      const { body, status, headers } = await streamMedia(
+      const { body, status, headers } = await streamFile(
         media,
         c.req.raw,
         download ? { logger } : undefined,
