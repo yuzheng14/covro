@@ -31,31 +31,32 @@ async function progress(page: Page) {
   return page.getByRole('dialog', { name: '组队进度' });
 }
 
-test('grant and revoke one named team without starting a turn or replacing the conversation', async ({
+test('progress opens without a grant form and refreshes in place without touching the draft', async ({
   page,
   request,
 }) => {
   const threadId = await page.evaluate(() => localStorage.getItem('codex-web.selected:fixture'));
-  const read = async () => (await request.get('/api/teams/setup?threadId=' + threadId)).json();
   const draft = page.getByRole('textbox', { name: '任务内容', exact: true });
   await draft.fill('保留这条草稿');
   const setup = await progress(page);
-  const grant = setup.getByRole('button', { name: '授权一次' });
-  await expect(grant).toBeDisabled();
-  await setup.getByLabel('团队名称').fill('  验收  ');
-  await grant.click();
-  await expect(setup).toContainText('已授权 · 验收');
-  expect(await read()).toMatchObject({
-    authorization: { name: '验收', projectId: 'fixture' },
-    teams: [],
+  await expect(setup.getByText('本会话还没有负责的团队。')).toBeVisible();
+  await expect(setup.getByRole('textbox')).toHaveCount(0);
+  await expect(setup.getByRole('button', { name: /授权/ })).toHaveCount(0);
+  const created = await request.post('/api/teams', {
+    headers: { Origin: testOrigin },
+    data: {
+      type: 'createTeam',
+      name: '发布验收',
+      leaderThreadId: threadId,
+      memberThreadIds: [],
+      requestKey: randomUUID(),
+    },
   });
+  expect(created.ok()).toBeTruthy();
+  await setup.getByRole('button', { name: '刷新' }).click();
+  await expect(setup.getByRole('region', { name: '发布验收' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(draft).toHaveValue('保留这条草稿');
-  await progress(page);
-  await setup.getByRole('button', { name: '撤销授权' }).click();
-  await expect(grant).toBeVisible();
-  expect(await read()).toMatchObject({ authorization: null, teams: [] });
-  await page.keyboard.press('Escape');
   await expect(page.locator('.turn')).toHaveCount(1);
 });
 
@@ -144,7 +145,7 @@ for (const width of [1360, 390]) {
     delete team.members[2]!.readiness!.status;
     const commands: TeamCommand[] = [];
     await page.route('**/api/teams/setup?*', (route) =>
-      route.fulfill({ json: { enabled: true, authorization: null, teams: [team] } }),
+      route.fulfill({ json: { enabled: true, teams: [team] } }),
     );
     await page.route('**/api/teams', (route) => {
       commands.push(route.request().postDataJSON());
@@ -155,32 +156,8 @@ for (const width of [1360, 390]) {
     });
     const setup = await progress(page);
     await expect(setup).toContainText('4 / 5 人就绪');
-    const authorize = setup.getByRole('button', { name: '授权组队' });
-    const name = setup.getByLabel('团队名称');
-    await expect(authorize).toHaveAttribute('aria-expanded', 'false');
-    await expect(name).toBeHidden();
-    await authorize.press('Enter');
-    await expect(setup.getByText('10 分钟内有效')).toBeVisible();
-    await name.fill('版本验收');
-    const geometry = await name.evaluate((el) => {
-      const field = el.getBoundingClientRect();
-      const panel = el.closest('.setup-authorization')!;
-      const box = panel.getBoundingClientRect();
-      return [
-        field.left - box.left,
-        box.right - field.right,
-        parseFloat(getComputedStyle(panel).borderRadius) -
-          parseFloat(getComputedStyle(el).borderRadius),
-      ];
-    });
-    expect(geometry[0]).toBe(geometry[1]);
-    expect(geometry[2]).toBe(geometry[0]);
-    await authorize.click();
-    await expect(name).toBeHidden();
-    await authorize.click();
-    await expect(name).toHaveValue('版本验收');
-    await authorize.click();
-
+    await expect(setup.getByRole('button', { name: /授权/ })).toHaveCount(0);
+    await expect(setup.getByRole('textbox')).toHaveCount(0);
     await expect(setup).toContainText('缺少岗位或职责');
     await expect(setup).toContainText('2 项执行中');
     await expect(setup).toContainText('等待接口字段确认');

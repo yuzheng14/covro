@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { TeamSetup, TeamAuthorization } from '../../shared/team-setup';
+import type { TeamSetup } from '../../shared/team-setup';
 import type { TeamCommand, TeamReceipt } from '../../shared/teams';
 import { request, workspaceReadTimeout } from '../lib/api';
 
 // Read a leader's roster only while its progress dialog is visible. Team
-// membership, grants and instruction verification can change independently.
-export function useTeamSetup(threadId: string, projectId: string | null) {
+// membership and instruction verification can change independently.
+export function useTeamSetup(threadId: string) {
   const [snapshot, setSnapshot] = useState<TeamSetup>();
-  const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
   const [readFailed, setReadFailed] = useState(false);
   const session = useRef<AbortController | null>(null);
   const read = useRef<AbortController | null>(null);
@@ -32,11 +30,7 @@ export function useTeamSetup(threadId: string, projectId: string | null) {
           ]),
         );
         if (controller.signal.aborted || owner.signal.aborted) return;
-        if (
-          !data.enabled ||
-          data.teams.some((team) => team.leaderThreadId !== threadId) ||
-          (data.authorization && data.authorization.projectId !== projectId)
-        )
+        if (!data.enabled || data.teams.some((team) => team.leaderThreadId !== threadId))
           throw new Error('Invalid team scope');
         setSnapshot(data);
         setReadFailed(false);
@@ -50,7 +44,7 @@ export function useTeamSetup(threadId: string, projectId: string | null) {
           timer.current = window.setTimeout(refresh, 5000);
       }
     },
-    [threadId, projectId],
+    [threadId],
   );
   useEffect(() => {
     const owner = new AbortController();
@@ -64,32 +58,6 @@ export function useTeamSetup(threadId: string, projectId: string | null) {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [refresh]);
-
-  async function authorize(name: string | null) {
-    const owner = session.current;
-    if (!owner || !snapshot || !projectId || saving) return;
-    setSaving(true);
-    setSaveFailed(false);
-    try {
-      const { authorization } = await request<{ authorization: TeamAuthorization | null }>(
-        '/api/teams/authorization',
-        { threadId, projectId, name },
-        AbortSignal.any([owner.signal, AbortSignal.timeout(workspaceReadTimeout)]),
-      );
-      if (owner.signal.aborted) return;
-      if (authorization && (authorization.name !== name || authorization.projectId !== projectId))
-        throw new Error('Unexpected grant');
-      setSnapshot((current) => current && { ...current, authorization });
-    } catch {
-      if (!owner.signal.aborted) setSaveFailed(true);
-    } finally {
-      // A lost response may still have changed the grant. Re-read, never replay.
-      if (!owner.signal.aborted) {
-        await refresh();
-        setSaving(false);
-      }
-    }
-  }
 
   async function dispatch(command: TeamCommand) {
     const owner = session.current;
@@ -112,5 +80,5 @@ export function useTeamSetup(threadId: string, projectId: string | null) {
     }
   }
 
-  return { snapshot, readFailed, refresh, authorize, saving, saveFailed, dispatch };
+  return { snapshot, readFailed, refresh, dispatch };
 }

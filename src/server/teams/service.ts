@@ -1,6 +1,6 @@
 import { readiness } from './readiness.js';
 import type { InstructionService } from '../instructions.js';
-import type { TeamAuthorization, TeamSetup } from '../../shared/team-setup.js';
+import type { TeamSetup } from '../../shared/team-setup.js';
 import type { ManagedQuery } from './store-managed.js';
 import type { BrowserQuery } from './store-pages.js';
 import type { ApprovalReference } from '../../shared/types.js';
@@ -45,7 +45,6 @@ async function each<T>(items: Iterable<T>, work: (item: T) => Promise<void>) {
 }
 
 export class TeamService {
-  private readonly authorizations = new Map<string, TeamAuthorization | symbol>();
   private stopped = false;
   private generation = 0;
   private readonly sending = new Set<string>();
@@ -122,45 +121,6 @@ export class TeamService {
     return directory;
   }
 
-  private authorization(threadId: string) {
-    const current = this.authorizations.get(threadId);
-    if (typeof current === 'symbol') return null;
-    if (current && current.expiresAt > Date.now()) return current;
-    this.authorizations.delete(threadId);
-    return null;
-  }
-
-  async authorizeCreation(
-    caller: Extract<Caller, { kind: 'user' }>,
-    input: { threadId: string; projectId: string; name: string | null },
-  ) {
-    const { actor, check } = this.request(caller, true);
-    if (actor.kind !== 'user') forbidden();
-    if (!this.status().enabled) throw new AppError('TEAMS_DISABLED', 'Teams is disabled.', 403);
-    const { threadId, projectId, name } = input;
-    if (name !== null) {
-      // Revocation or a newer grant must win even if session ownership
-      // takes longer to verify for this request.
-      const pending = Symbol();
-      this.authorizations.set(threadId, pending);
-      try {
-        const session = await this.sessions.resolve(threadId);
-        check();
-        if (this.authorizations.get(threadId) !== pending) changed();
-        if (!session?.current() || session.member.projectId !== projectId) forbidden();
-        for (const id of this.authorizations.keys()) this.authorization(id);
-        this.authorizations.set(threadId, { name, projectId, expiresAt: Date.now() + 600000 });
-      } finally {
-        if (this.authorizations.get(threadId) === pending) this.authorizations.delete(threadId);
-      }
-    } else this.authorizations.delete(threadId);
-    this.transport.logger.info('teams.authorization_changed', {
-      threadId,
-      state: name === null ? 'revoked' : 'granted',
-    });
-    return { authorization: this.authorization(threadId) };
-  }
-
   async setup(caller: Extract<Caller, { kind: 'user' }>, threadId: string): Promise<TeamSetup> {
     const { actor, check } = this.request(caller);
     if (actor.kind !== 'user') forbidden();
@@ -169,7 +129,7 @@ export class TeamService {
     check();
     if (this.store.version() !== snapshot.version) changed();
     this.attachReadiness(teams);
-    return { enabled, teams, authorization: enabled ? this.authorization(threadId) : null };
+    return { enabled, teams };
   }
 
   requireLeader(caller: Extract<Caller, { kind: 'agent' }>, teamId: string, projectId?: string) {
@@ -590,10 +550,7 @@ export class TeamService {
     if (command.type === 'setEnabled') {
       if (actor.kind !== 'user') forbidden();
       const receipt = this.store.execute(actor, command);
-      if (!receipt.replayed && before.enabled !== command.enabled) {
-        this.generation++;
-        this.authorizations.clear();
-      }
+      if (!receipt.replayed && before.enabled !== command.enabled) this.generation++;
       return receipt;
     }
     if (!before.enabled) throw new AppError('TEAMS_DISABLED', 'Teams is disabled.', 403);
@@ -617,12 +574,7 @@ export class TeamService {
       const session = await this.sessions.resolve(actor.threadId);
       check();
       if (!session?.current() || session.member.projectId !== command.projectId) forbidden();
-      const receipt = this.store.execute(actor, command, [session.member], {
-        turnId: caller.turnId,
-        authorization: this.authorization(actor.threadId),
-      });
-      if (!receipt.replayed) this.authorizations.delete(actor.threadId);
-      return receipt;
+      return this.store.execute(actor, command, [session.member], { turnId: caller.turnId });
     }
 
     if (command.type === 'dispatchTask') return this.dispatch(caller, actor, command, check);

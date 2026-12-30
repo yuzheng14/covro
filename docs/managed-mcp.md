@@ -298,13 +298,21 @@ and [manual reload](#reload-mcp-and-plugin-configuration).
 
 ### Prepare a team in the current project
 
-1. In the project session, authorize one team name in the browser. The grant
-   lasts ten minutes and ends on use, revocation, disabling Teams or gateway
-   restart. In a user turn call `create_team` with `project_id`, `name`, the
-   leader's `role` and `responsibility`, and a new `request_key`. The current
-   session keeps its discussion and becomes leader. Peer input cannot grant
-   leadership. A name already used in that project is rejected. Check
-   `list_teams` for your teams, leaders, roles and roster versions.
+1. Ask the current project session to form and lead a team, for example,
+   “Lead a team to prepare the next release.” The agent uses the name you give
+   or chooses one from the task. No separate form or browser confirmation is
+   needed. Open **Team progress** in the session menu to check the roster and
+   assignments.
+
+   In the managed connection, check the current `project_id` with
+   `list_sessions` without arguments if needed. Call `create_team` with
+   `project_id`, `name`, your `role`, `responsibility` and a fresh `request_key`.
+   The session keeps its history and becomes the leader. The gateway checks
+   turn provenance. Only act on an explicit user request. A scheduled run,
+   a delegated first prompt or a turn started or steered by another agent
+   cannot create a team. On a name conflict, check `list_teams` before
+   proceeding. For an uncertain outcome, repeat the same key and arguments.
+
 2. To add an existing session, call `add_team_member` with `team_id`,
    `thread_id`, `role`, `responsibility` and a fresh `request_key`. To prepare
    a new member silently, call managed `create_session` with the following
@@ -642,7 +650,10 @@ conversation history.
 
 ### 从项目会话组队
 
-1. 在当前项目会话中为指定队名授权一次。授权十分钟内有效，用后、主动撤销、关闭 Teams 或重启服务后失效。由用户发起的轮次调用 `create_team`，传 `project_id`、`name`、负责人的 `role`、`responsibility` 和新 `request_key`。原会话保留讨论并担任负责人。同项目重名会被拒绝。其他 Agent 的消息不能授权建队。用 `list_teams` 查看所在团队、负责人、本人分工和名册版本。
+1. 在项目会话中直接提出组队要求，例如「你来当负责人，组队准备下个版本的发布」。你可以指定队名，没指定时由 Agent 根据任务取名。无需另填表单或到浏览器里确认。原会话保留讨论并担任负责人，可在会话菜单的「组队进度」查看成员与分工。
+
+   受管会话可用不带参数的 `list_sessions` 确认当前 `project_id`。调用 `create_team` 时传入 `project_id`、`name`、负责人的 `role`、`responsibility` 和新 `request_key`。网关核验轮次来源，Agent 只应在用户明确要求时建队。定时循环、委派建会话的首条提示以及由其他 Agent 发起或追加消息的轮次都不能建队。同项目重名时先用 `list_teams` 核对，回执不明时用原键和原参数重试。
+
 2. 已有会话用 `add_team_member` 入队，传 `team_id`、`thread_id`、`role`、`responsibility` 和新 `request_key`。新成员用受管 `create_session`，传项目、团队、岗位、职责、`defer_start: true` 和独立 UUID，省略 `prompt`，见[示例](#prepare-a-team-in-the-current-project)。普通创建仍立即提交首条消息。
 3. `stage: created` 表示会话已建。并行入队后重新用 `list_team_members` 读取名册，逐人核对 `readiness.state` 为 `ready`。首次交办延迟启动的成员时，`create_team_task` 和 `dispatch_team_task` 都要传 `instruction_revision`，值取最新的 `readiness.revision`。指令状态 `pending` 表示首轮可以加载，尚未核对。版本改变时重新读取，其他已就绪成员可独立开始。已建会话入队失败时用返回的 ID 修复成员关系。回执不明时用原参数和原键核对。
 4. 改派用 `set_team_member_role`，入队字段之外增加名册当前版本 `expected_version`。退队用 `remove_team_member`，省略岗位和职责。离队时释放本队未完成任务，个人约定和其他团队职责保持不变。

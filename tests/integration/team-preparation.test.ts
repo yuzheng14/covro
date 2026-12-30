@@ -8,18 +8,13 @@ import { setupManaged } from './managed-mcp-helpers.js';
 const user = { kind: 'user' } as const;
 async function setup() {
   const ctx = await setupManaged();
-  const { service, session, call } = ctx;
+  const { service, call } = ctx;
   const teams = service.teams;
   await teams.execute(user, {
     type: 'setEnabled',
     enabled: true,
     expectedVersion: 0,
     requestKey: 'enable',
-  });
-  await teams.authorizeCreation(user, {
-    threadId: session.threadId,
-    projectId: 'project',
-    name: 'Pins',
   });
   const created = await call('create_team', {
     project_id: 'project',

@@ -34,12 +34,6 @@
   "skip_unavailable": "Session unavailable",
   "skip_interrupted": "Interrupted",
   "setup": "Team progress",
-  "allow": "Authorize team",
-  "grant": "Allow once",
-  "revoke": "Revoke",
-  "permission": "Allow this session to create the named team in {{project}} and lead it.",
-  "authorized": "Authorized · {{name}}",
-  "until": "{{project}} · Valid until {{time}}",
   "emptySetup": "This session doesn’t lead a team yet.",
   "viewTeam": "Open team",
   "ready": "Ready",
@@ -50,6 +44,5 @@
   "readiness": "{{ready}} / {{total}} ready",
   "executing": "{{n}} running",
   "needsAttention": "Needs attention ({{n}})",
-  "unassignedTasks": "Unassigned tasks",
-  "expires": "Valid for 10 min"
+  "unassignedTasks": "Unassigned tasks"
 }
