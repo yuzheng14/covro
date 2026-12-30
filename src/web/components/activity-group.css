@@ -157,7 +157,17 @@
 .activity-label {
   font-weight: 500;
 }
+.activity-group > summary .activity-description:has(.activity-group-messages) {
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 0 var(--space-8, 8px);
+}
+.activity-group-messages {
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
 .activity-group-reviews,
+.activity-group-messages,
 .activity-status,
 .auto-review-status {
   font-size: 12px;

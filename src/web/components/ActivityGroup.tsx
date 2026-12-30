@@ -61,6 +61,14 @@ export function ActivityGroup({
     agents &&
     items.every((item) => item.type === 'collabAgentToolCall' || item.type === 'subAgentActivity');
   const status = summarizeActivities(items);
+  const { outgoing, incoming } = status.agentMessages;
+  const messageSummary = [
+    (outgoing || incoming) && t('conversation:agent_messages'),
+    outgoing && t('conversation:agent_messages_sent', { v0: outgoing }),
+    incoming && t('conversation:agent_messages_received', { v0: incoming }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const active = status.running
     ? items.findLast((item) => {
         const state = item.autoReview?.status ?? item.status;
@@ -96,7 +104,7 @@ export function ActivityGroup({
       label={t('conversation:activities_2', {
         count: status.total,
         v0: status.total,
-        v1: [currentLabel, preview, stateLabel]
+        v1: [currentLabel, preview, messageSummary, stateLabel]
           .filter(Boolean)
           .map((part) => ` · ${part}`)
           .join(''),
@@ -134,6 +142,7 @@ export function ActivityGroup({
                 })}
               </span>
             )}
+            {messageSummary && <span className="activity-group-messages">{messageSummary}</span>}
           </span>
           <span className="activity-group-status" role="status">
             {states.map(({ label, count, className }) => (

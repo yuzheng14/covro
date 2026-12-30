@@ -1,4 +1,7 @@
 {
+  "agent_messages": "エージェント間のメッセージ",
+  "agent_messages_sent": "送信 {{v0}} 件",
+  "agent_messages_received": "受信 {{v0}} 件",
   "native_agents": "サブエージェント",
   "agent_started": "起動済み",
   "agent_pending": "初期化中",
