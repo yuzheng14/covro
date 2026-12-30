@@ -1,7 +1,8 @@
 import { toUSVString } from 'node:util';
 import { createHash } from 'node:crypto';
 import type { FileHandle } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, resolve } from 'node:path';
 import type { Logger } from '../logging/logger.js';
 import { logContext } from '../logging/context.js';
 import { Readable } from 'node:stream';
@@ -16,12 +17,7 @@ export async function openLocalMedia(
 ) {
   const audio = kind === 'audio';
   const contentType = audio ? audioContentType : videoContentType;
-  const {
-    file,
-    before,
-    candidate,
-    path: canonical,
-  } = await openLocalFile(path, scope, {
+  const opened = await openLocalFile(path, scope, {
     code: audio ? 'AUDIO' : 'VIDEO',
     label: audio ? '音频' : '视频',
     validatePath(candidate) {
@@ -31,24 +27,51 @@ export async function openLocalMedia(
         : new AppError('UNSUPPORTED_VIDEO_TYPE', '仅支持 MP4 和 WebM 视频文件', 415);
     },
   });
+  return describeFile(opened, contentType(opened.candidate)!);
+}
+
+/** A direct download uses only regular file roots, never a format-specific preview grant. */
+export async function openLocalDownload(path: string | undefined, scope: FileScope) {
+  const opened = await openLocalFile(path, scope, {
+    code: 'DOWNLOAD',
+    label: '下载',
+    async resolveLocation(path, scope) {
+      return { path: path.startsWith('~/') ? resolve(homedir(), path.slice(2)) : path, scope };
+    },
+    validatePath(candidate) {
+      // Windows alternate data streams and device names are not ordinary files.
+      if (
+        process.platform === 'win32' &&
+        (candidate.slice(2).includes(':') ||
+          /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(basename(candidate)))
+      )
+        throw new AppError('INVALID_DOWNLOAD_PATH', '下载路径无效', 400);
+    },
+  });
+  return describeFile(opened, 'application/octet-stream');
+}
+
+function describeFile(
+  { file, before, candidate, path: canonical }: Awaited<ReturnType<typeof openLocalFile>>,
+  contentType: string,
+) {
   const { dev, ino, size, mtimeMs, ctimeMs } = before;
   return {
     file,
     size,
-    contentType: contentType(candidate)!,
+    contentType,
     name: basename(candidate),
     identity: JSON.stringify([candidate, canonical, dev, ino, size, mtimeMs, ctimeMs]),
   };
 }
 
-// Native players don't expose response headers to React. Remember only a bounded set of
-// fingerprints from the first range, never bytes or grants. Every request still opens
-// the file under the current session policy before comparing it to the displayed one.
-export class MediaPreviews {
+// Remember a bounded set of fingerprints from a player request or a download HEAD,
+// never bytes or grants. Reopen under the current policy before every comparison.
+export class FileViews {
   private readonly views = new Map<string, string>();
 
   async check(
-    media: Awaited<ReturnType<typeof openLocalMedia>>,
+    media: ReturnType<typeof describeFile>,
     threadId: string,
     view: string | undefined,
     download: boolean,
@@ -67,7 +90,11 @@ export class MediaPreviews {
     } else if (!download) return;
     await media.file.close();
     throw new AppError(
-      media.contentType.startsWith('audio/') ? 'AUDIO_CHANGED' : 'VIDEO_CHANGED',
+      media.contentType === 'application/octet-stream'
+        ? 'DOWNLOAD_CHANGED'
+        : media.contentType.startsWith('audio/')
+          ? 'AUDIO_CHANGED'
+          : 'VIDEO_CHANGED',
       '文件已更改，请重新打开预览。',
       409,
     );
@@ -98,7 +125,7 @@ function byteRange(header: string | null, size: number) {
   return start <= end ? { start, end } : null;
 }
 
-export async function streamMedia(
+export async function streamFile(
   {
     file,
     size,

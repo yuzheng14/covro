@@ -2,7 +2,6 @@ import type { TextFile } from '../../shared/types';
 import { imageDataBytes, localImageType } from '../../shared/images';
 import { filePreviewFormat } from '../../shared/file-preview';
 import { api, HttpError } from './api';
-import { canPreviewFile, localPreviewUrl } from './local-files';
 import { fetchLocalImage, localImageUrl } from './local-images';
 import { checkSessionResponse } from './login-session';
 
@@ -21,7 +20,7 @@ export function pathDownload(
   threadId: string | undefined,
   path: string,
 ): DownloadSource | undefined {
-  if (!threadId || !(canPreviewFile(path) || localImageType(path))) return;
+  if (!threadId || !path || /[\\/]$/.test(path)) return;
   return { kind: 'path', threadId, path };
 }
 
@@ -55,8 +54,9 @@ function saveBlob(blob: Blob, name: string, signal: AbortSignal) {
 
 function failure(status: number) {
   if (status === 401) return 'media_error_auth';
-  if (status === 403 || status === 404) return 'download_unavailable';
-  if ([409, 413, 415].includes(status)) return 'media_error_changed';
+  if (status === 400 || status === 403 || status === 404 || status === 415)
+    return 'download_unavailable';
+  if ([409, 413].includes(status)) return 'media_error_changed';
   return 'download_failed';
 }
 
@@ -92,6 +92,17 @@ function stream(url: string, signal: AbortSignal, failed: () => void) {
   signal.addEventListener('abort', () => frame.remove(), { once: true });
 }
 
+function startTransfer(url: string, response: Response, signal: AbortSignal, failed: () => void) {
+  if (!response.ok) return failure(response.status);
+  if (
+    response.headers.get('content-type') !== 'application/octet-stream' ||
+    !response.headers.get('content-disposition')?.startsWith('attachment;')
+  )
+    return 'download_failed';
+  signal.throwIfAborted();
+  stream(url, signal, failed);
+}
+
 export async function downloadOriginal(
   source: DownloadSource,
   signal: AbortSignal,
@@ -100,18 +111,20 @@ export async function downloadOriginal(
   // A link has no open reader. Resolve the current file only on explicit click.
   if (source.kind === 'path') {
     const { threadId, path } = source;
-    const format = filePreviewFormat(path);
-    if (!format) {
+    const query = new URLSearchParams({ path, view: mediaView() });
+    const url = `/api/threads/${encodeURIComponent(threadId)}/download?${query}`;
+    const response = await probe(url, signal);
+    if (response.status !== 403 && response.status !== 404)
+      return startTransfer(url, response, signal, failed);
+
+    // Generated images and Skill documents may have narrower, preview-only grants
+    // outside ordinary roots. Only the existing format-specific readers can use them.
+    if (localImageType(path) && /(^|[\\/])generated_images[\\/]/i.test(path)) {
       const image = await fetchLocalImage(threadId, path, signal);
       return saveBlob(image.slice(0, image.size, 'application/octet-stream'), path, signal);
     }
-    if (format === 'audio' || format === 'video') {
-      // Establish the same fingerprint a media player normally creates on open.
-      const url = localPreviewUrl(threadId, path) + '&view=' + mediaView();
-      const response = await probe(url, signal);
-      if (!response.ok) return failure(response.status);
-      source = { kind: 'media', url, name: path };
-    }
+    if (filePreviewFormat(path) !== 'markdown' || !/(^|[\\/])skills[\\/]/i.test(path))
+      return failure(response.status);
   }
   switch (source.kind) {
     case 'path':
@@ -171,15 +184,7 @@ export async function downloadOriginal(
       if (url.origin !== location.origin) return 'download_unavailable';
       url.searchParams.set('download', '1');
       const response = await probe(url.href, signal);
-      if (!response.ok) return failure(response.status);
-      if (
-        response.headers.get('content-type') !== 'application/octet-stream' ||
-        !response.headers.get('content-disposition')?.startsWith('attachment;')
-      )
-        return 'download_failed';
-      signal.throwIfAborted();
-      stream(url.href, signal, failed);
-      break;
+      return startTransfer(url.href, response, signal, failed);
     }
   }
 }

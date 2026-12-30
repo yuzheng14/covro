@@ -104,7 +104,7 @@ test('downloads linked originals from the path without opening another reader', 
   await next.click();
   await expect(panel.locator('.markdown h1')).toHaveText('终稿');
   await page.setViewportSize({ width: 320, height: 790 });
-  for (const name of [photo, diagram, audio, video, text, json]) {
+  for (const name of [photo, diagram, generated, audio, video, text, json]) {
     const link = panel.getByRole('link', { name, exact: true });
     await link.hover();
     await expect(button(popup)).toBeVisible();
@@ -164,6 +164,20 @@ for (const width of [1440, 390]) {
     await expect(page.locator('.turn')).toHaveCount(1);
   });
 }
+
+test('a failed text preview can still save the original bytes', async ({ page }) => {
+  const { dir } = await open(page);
+  const bytes = Buffer.from([255, 254, 65, 0, 66, 0]);
+  await writeFile(join(dir, text), bytes);
+  const panel = preview(page);
+  await panel.getByRole('link', { name: '下一页' }).click();
+  await panel.getByRole('link', { name: text }).click();
+  await expect(panel.locator('.file-preview-error')).toContainText('UTF-8');
+  await save(page, panel, text, bytes);
+  await expect(panel.locator('.file-preview-error')).toBeVisible();
+  const shots = process.env.COVRO_PATH_SCREENSHOTS;
+  if (shots) await panel.screenshot({ path: join(shots, 'text-error.png') });
+});
 
 test('does not save stale, denied or interrupted reads and retries without losing the draft', async ({
   page,

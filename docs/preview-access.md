@@ -6,11 +6,11 @@ Open **Settings → Service & data → File preview access** on any device. Save
 
 - **Standard** is the default on installation and upgrade. A session can preview its own workspace, [Skill documents](#skill-documents) and [Codex-generated images](generated-image-preview.md). Project sessions can also preview files in the server's temporary folders. An unassigned session does not inherit those folders.
 - **Custom folders** adds up to 64 absolute directories to Standard. Add one folder per row, remove a row with the trash button and save. An empty list gives standard access. Covro checks that directories exist, rejects filesystem roots (including aliases) and pins each alias to its real target. To change an alias target, remove the entry, save and add it again. Switching modes keeps the saved list inactive until you select Custom folders again.
-- **Full access** allows previews of supported files the service can read across the host. Review the warning and confirm each time you enable it. Cancel to keep the existing settings. Return to Standard and save to revoke extra access.
+- **Full access** allows downloads of any regular file the service can read across the host, including private keys and configuration files. Review the warning and confirm each time you enable it. Cancel to keep the existing settings. Return to Standard and save to revoke extra access.
 
-Anyone who can reach the instance and pass its access checks can use these permissions, including remote users. Pages can load local images automatically. Covro handles previews directly without agent command approval. Preview access does not change the agent's permissions or move any files.
+Anyone who can reach the instance and pass its access checks can use these permissions, including remote users. Pages can load local images automatically. Covro handles previews and downloads directly without agent command approval. Preview access does not change the agent's permissions or move any files.
 
-All modes keep other sessions' dedicated workspaces private. Covro checks the session, resolved path, file type, applicable size limits and file identity. Relative links resolve from the current Markdown document. Each new request, including image revalidation and audio or video byte ranges, uses the current policy. Connected pages refresh local previews on changes. Revocation cannot recall bytes already delivered. If a preview fails, you can still [copy the path](file-references.md).
+All modes keep other sessions' dedicated workspaces private. Covro checks the session, resolved path and file identity. Preview readers also enforce their own type and size limits. Relative links resolve from the current Markdown document. Each new request, including image revalidation and audio or video byte ranges, uses the current policy. Connected pages refresh local previews on changes. Revocation cannot recall bytes already delivered. If a preview fails, you can still [copy the path](file-references.md).
 
 If an audio or video preview says the folder is outside the current session’s scope, check the path. Open files in a private session folder from the session that owns it. If Covro reports a read failure, check whether the account running Covro can access the parent directories and read the file.
 
@@ -22,9 +22,13 @@ At 1180 px and above, the reader docks on the right so you can keep typing. From
 
 ## Saving the original file
 
-Choose **Download original file** in the preview toolbar. You can also hover over a supported local file link or tap its folder icon and choose download next to Copy path. Hovering alone does not fetch the file. The download applies to the file currently in view, including a linked document, a generated image or a playable attachment. Markdown keeps its source formatting. Audio and video stream in full, independent of playback position. Your browser handles saving, sharing and cancellation. If a transfer stops, choose the same button again to restart it.
+Hover over a local file link or focus it with Tab. On a touchscreen, tap the folder icon or the filename if it has no preview. Choose **Download** next to **Copy path**. Opening this menu does not fetch the file. Allowable paths include regular files of any format in the session’s workspace, permitted temporary folders and custom folders. You can save a ZIP archive, a 3MF model or a file without an extension. Use an explicit path such as `./output/report` for extensionless files. Folders cannot be downloaded.
 
-Each request to the host checks access again. Reopen the preview if the file has changed. Draft attachments use the original data on your device. Inline images in message history have no stored filename, so Covro uses the image number and format. For a remote image, follow **Open original image** to its host.
+An existing folder grant also covers these downloads. Review the current folders in Settings, especially if other people can access the instance. Access limited to Skill documents or generated images still applies only to those items. Other sessions’ private workspaces and the attachment store remain excluded from path downloads. A link to an external website opens on that site.
+
+You can also choose **Download original file** in the preview toolbar. The download applies to the file currently in view, including a linked document, a generated image or a playable attachment. Markdown keeps its source formatting. Audio and video stream in full, independent of playback position. Your browser handles saving, sharing and cancellation. If a transfer stops, choose the same button again to restart it.
+
+The host checks access both when you click and when the browser starts the transfer. If the file changes between checks, retry the download. For an open preview, reopen it after a change. Draft attachments use the original data on your device. Inline images in message history have no stored filename, so Covro uses the image number and format. For a remote image, follow **Open original image** to its host.
 
 ## Skill documents
 

@@ -2,6 +2,7 @@ import { message, displayMessage, messageDetails } from '../i18n/messages';
 import { t } from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Copy, FileText, Check } from 'lucide-react';
+import { pathDownload } from '../lib/preview-download';
 import { FilePathFooter } from './FilePath';
 import { FilePreviewPanel } from './FilePreviewPanel';
 import type { TextFile } from '../../shared/types';
@@ -93,7 +94,11 @@ export function FilePreview({
     if (view === 'source') source.current?.focus({ preventScroll: true });
   }, [view]);
 
-  const download = file ? { kind: 'document' as const, path, file, threadId } : null;
+  const download = file
+    ? { kind: 'document' as const, path, file, threadId }
+    : error
+      ? (pathDownload(threadId, path) ?? null)
+      : null;
   return (
     <FilePreviewPanel
       label={t('preview:file_preview', { v0: kind })}
