@@ -9,6 +9,8 @@ function selectedReply() {
   const range = selection.getRangeAt(0);
   const common = range.commonAncestorContainer;
   const element = common instanceof Element ? common : common.parentElement;
+  // The path popover lives inside the Markdown tree but isn't part of the reply.
+  if (element?.closest('.file-path-popover')) return;
   // Reject cross-message selections, tool output, questions and preview panes.
   const reply = element?.closest('[data-reply-id] > .message-content > .markdown');
   const reader = reply?.closest('.conversation-scroll');

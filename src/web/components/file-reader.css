@@ -103,8 +103,8 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
   font-family: 'SFMono-Regular', Consolas, monospace;
-  user-select: all;
-  -webkit-user-select: all;
+  user-select: text;
+  -webkit-user-select: text;
 }
 .file-path-note {
   grid-column: 1/-1;
