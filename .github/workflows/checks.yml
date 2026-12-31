@@ -2,6 +2,11 @@ name: checks
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_head:
+        description: Verified head of a generated Release PR
+        required: false
+        type: string
   push:
     branches: [main]
 permissions:
@@ -11,6 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   quality:
+    if: ${{ !inputs.release_head || inputs.release_head == github.sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -40,6 +46,7 @@ jobs:
       - run: node --import tsx scripts/verify-package.ts
       - run: node --import tsx scripts/verify-upgrade.ts
   e2e-deps:
+    if: ${{ !inputs.release_head || inputs.release_head == github.sha }}
     runs-on: ubuntu-24.04
     # A cold cache still needs one runner to download system packages.
     timeout-minutes: 20

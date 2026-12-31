@@ -28,6 +28,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
       - name: Require the verified main commit
         id: verified
         env:
@@ -48,21 +49,7 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-      - name: Run checks and title validation on generated Release PRs
-        if: steps.release.outputs.prs_created == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_PRS: ${{ steps.release.outputs.prs }}
-        run: |
-          node --input-type=module <<'JS'
-          import { execFileSync } from 'node:child_process';
-          for (const pr of JSON.parse(process.env.RELEASE_PRS || '[]')) {
-            if (!Number.isInteger(pr.number)) throw new Error('Invalid release PR number');
-            const branch = execFileSync('gh', ['api', `repos/${process.env.GITHUB_REPOSITORY}/pulls/${pr.number}`, '--jq', '.head.ref'], {encoding:'utf8'}).trim();
-            execFileSync('gh', ['workflow', 'run', 'checks.yml', '--ref', branch], {stdio:'inherit'});
-            execFileSync('gh', ['workflow', 'run', 'pr-title.yml', '--ref', branch, '-f', `pr_number=${pr.number}`], {stdio:'inherit'});
-          }
-          JS
+          skip-github-pull-request: true
       - uses: pnpm/action-setup@v4
         if: steps.release.outputs.release_created == 'true'
       - uses: actions/setup-node@v4
@@ -85,3 +72,29 @@ jobs:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
           RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
         run: gh workflow run publish.yml --ref main -f channel=stable -f version="$RELEASE_VERSION" -f source_ref="$RELEASE_TAG"
+      - uses: actions/setup-node@v4
+        if: steps.verified.outputs.current == 'true' && steps.release.outputs.release_created != 'true'
+        with:
+          node-version-file: .nvmrc
+      - name: Check for an already normalized Release PR
+        if: steps.verified.outputs.current == 'true'
+        id: release-pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: node scripts/refresh-release-pr.ts plan
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        if: steps.verified.outputs.current == 'true' && steps.release-pr.outputs.up_to_date != 'true'
+        id: release-pr-generation
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true
+      - name: Normalize Release PR references and run required checks
+        if: steps.verified.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          RELEASE_PRS: ${{ steps.release-pr-generation.outputs.prs }}
+        run: node scripts/refresh-release-pr.ts refresh

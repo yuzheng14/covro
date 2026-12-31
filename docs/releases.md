@@ -12,6 +12,10 @@ PR 标题检查、squash 提交信息与 Conventional Commits type 的约定见[
 
 继续使用 release-please 默认的 Conventional Commits 说明生成器，保留 Features、Bug Fixes 等分组、原有条目筛选、作用域、顺序和链接。`CHANGELOG.md` 与 Release PR 正文保持该格式，不切换到 GitHub 的 `What's Changed` 全 PR 列表。
 
+固定的 Action v5.0.0 及其 release-please 17.6.0 manifest 配置未暴露默认模板覆盖。底层 Conventional Commits 模板将 `Refs #N` 和 `Closes #N` 都渲染成带关闭关键字的引用。每次生成或刷新 Covro Release PR 后，受信任的 main 工作流把正文和 `CHANGELOG.md` 新版区块中的生成引用统一为 `refs [#N](…)`。分组、提交与 PR 链接、Issue 链接和旧版历史原样保留，普通功能 PR 与合并提交继续按项目约定关闭已完成的 Issue。
+
+规范化只处理本仓库从已验证 main 生成的 Release PR。脚本验证分支和允许的文件差异，只读取生成分支的数据文件，并用 GitHub 的 head 比对写入 CHANGELOG。相同 main 上已规范化的 Release PR 可直接复用。格式、历史、并发状态或 GitHub 的 `closingIssuesReferences` 校验异常时，工作流失败且不派发后续检查。自动修改成功后在最终 head 显式派发现有的 `verify` 和 `PR title`，避免依赖机器人更新触发 PR 事件。必需的 `PR title` 还会在发布 PR 编辑或推送时复核正文、CHANGELOG 和 GitHub 关闭关联。失败后检查当前 PR 与 main，再重跑 release-please。合并前确认最终 head 的两项必需检查均通过。
+
 正式 GitHub Release 创建后，现有 `scripts/release-compatibility.ts` 从每条说明中的本仓库 commit 链接查询 GitHub 作者，在原条目末尾补充 `by @username`，再追加确切标签的 Codex 兼容信息。只处理该 Release 的正文，不修改 CHANGELOG、Release PR 或旧 Release；重跑不重复添加署名。API 查询失败会使步骤失败，不会写入部分补全的说明；未关联 GitHub 账号的作者保留原条目并记录提示，不猜测用户名。
 
 [GitHub 原生 Contributors 头像区根据 Release 正文中的 `@mention` 显示](https://github.blog/changelog/2021-09-14-releases-now-have-an-avatar-list/)，无需替换原来的分组生成器，也不需要手写头像 HTML。它列出被提及的 GitHub 账号，既包括已有贡献者，也包括首次贡献者；与仅列首次贡献者的 `New Contributors` Markdown 区块不同。头像面板不会写入 CHANGELOG，也不会出现在 Release PR 的预览中。
