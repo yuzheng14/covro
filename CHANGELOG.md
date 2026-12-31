@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.36.0](https://github.com/yuzheng14/covro/compare/v0.35.0...v0.36.0) (2026-12-31)
+
+
+### Features
+
+* **approvals:** include delegated requests in the project inbox ([#790](https://github.com/yuzheng14/covro/issues/790)) ([e44ce29](https://github.com/yuzheng14/covro/commit/e44ce291070f0e614204e8db7dca5c84944dba39)), closes [#771](https://github.com/yuzheng14/covro/issues/771)
+* **approvals:** verify delegated requests and dispatch original decisions ([#786](https://github.com/yuzheng14/covro/issues/786)) ([3737f3a](https://github.com/yuzheng14/covro/commit/3737f3af683cfe889c27ac0adafd7319eab9cc62)), closes [#771](https://github.com/yuzheng14/covro/issues/771)
+* **codex:** verify instruction revisions across managed lifecycle events ([#783](https://github.com/yuzheng14/covro/issues/783)) ([5b335f1](https://github.com/yuzheng14/covro/commit/5b335f1728aa488c6a8f7e3474c4fbb83f0fb317)), closes [#581](https://github.com/yuzheng14/covro/issues/581)
+* **conversation:** count delivered Agent messages in activity summaries ([#795](https://github.com/yuzheng14/covro/issues/795)) ([23d7144](https://github.com/yuzheng14/covro/commit/23d7144fba71791fcdf99466b77006389ac9dd57)), closes [#794](https://github.com/yuzheng14/covro/issues/794)
+* **instructions:** expose scoped editors and managed instruction tools ([#782](https://github.com/yuzheng14/covro/issues/782)) ([243c1f0](https://github.com/yuzheng14/covro/commit/243c1f0a091d2103df9a34c99b89f48954b166a0)), closes [#581](https://github.com/yuzheng14/covro/issues/581)
+* **instructions:** persist versioned rules and resolve live team roles ([#781](https://github.com/yuzheng14/covro/issues/781)) ([416ed20](https://github.com/yuzheng14/covro/commit/416ed2023a978cd2c9529b4b3672000c40f99bd7)), closes [#581](https://github.com/yuzheng14/covro/issues/581)
+* **preview:** download files of any format from allowed folders ([#801](https://github.com/yuzheng14/covro/issues/801)) ([d087ab6](https://github.com/yuzheng14/covro/commit/d087ab6a1d8e55cb6b1f871504a78816229606ae))
+* **preview:** download originals from readers and file path actions ([#780](https://github.com/yuzheng14/covro/issues/780)) ([031c0fd](https://github.com/yuzheng14/covro/commit/031c0fd986ed97a43cdf25c7be7c01ba901fe76a)), closes [#732](https://github.com/yuzheng14/covro/issues/732)
+* **preview:** support local SVG, AVIF, BMP and ICO images ([#798](https://github.com/yuzheng14/covro/issues/798)) ([af2a66e](https://github.com/yuzheng14/covro/commit/af2a66eb4c43e4d4581dbeaf8fb4b10b51523c95))
+* **settings:** edit instance and session instructions with version checks ([#788](https://github.com/yuzheng14/covro/issues/788)) ([ef5d74b](https://github.com/yuzheng14/covro/commit/ef5d74b9316d0cb28136101d280631ccc7947682)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
+* **teams:** authorize team creation and manage session responsibilities ([#784](https://github.com/yuzheng14/covro/issues/784)) ([71a76b9](https://github.com/yuzheng14/covro/commit/71a76b9db4baa6acbb6496feea638fbf69ef4ca8)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** edit collaboration rules and compare member duties ([#789](https://github.com/yuzheng14/covro/issues/789)) ([30e92a6](https://github.com/yuzheng14/covro/commit/30e92a6a647b37ccc297a4c6bf30683423361111)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** link peer replies to task agreements and escalation ([#785](https://github.com/yuzheng14/covro/issues/785)) ([1e4ce93](https://github.com/yuzheng14/covro/commit/1e4ce938e6d84a0a16a8590533568f181373a03c)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** prepare members before delivering the first assignment ([#787](https://github.com/yuzheng14/covro/issues/787)) ([d9d6592](https://github.com/yuzheng14/covro/commit/d9d65926a06ac0645febe38ca4c84746b6eb2e77)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** render Markdown in current and earlier briefing results ([#792](https://github.com/yuzheng14/covro/issues/792)) ([7101bcd](https://github.com/yuzheng14/covro/commit/7101bcd4ab6bc739334da1dae867c8257cc75463)), closes [#767](https://github.com/yuzheng14/covro/issues/767)
+* **teams:** track setup and retry failed handoffs from the current session ([#791](https://github.com/yuzheng14/covro/issues/791)) ([a8fed3b](https://github.com/yuzheng14/covro/commit/a8fed3b52f5db0f0d1ebead7dc1540fc5b20cebd)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **ui:** define shared design tokens and align Teams card insets ([#777](https://github.com/yuzheng14/covro/issues/777)) ([de8e603](https://github.com/yuzheng14/covro/commit/de8e603d7d7029cbea327c89fc2296008fddc2c0)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
+* **ui:** share accessible control states and align wrapped task labels ([#778](https://github.com/yuzheng14/covro/issues/778)) ([03ba7e3](https://github.com/yuzheng14/covro/commit/03ba7e3512e089594c5e1e8e8c4309275ca416d7)), closes [#520](https://github.com/yuzheng14/covro/issues/520)
+
+
+### Bug Fixes
+
+* **conversation:** show external images and restore opened images on return ([#765](https://github.com/yuzheng14/covro/issues/765)) ([3ce4f7f](https://github.com/yuzheng14/covro/commit/3ce4f7f90d32148f1f54ed2c9dcaefcfe3ad03cc)), closes [#730](https://github.com/yuzheng14/covro/issues/730)
+* **preview:** allow partial text selection in file path popovers ([#800](https://github.com/yuzheng14/covro/issues/800)) ([c0090c1](https://github.com/yuzheng14/covro/commit/c0090c1963da3c9659d06a85c9913a7330dfbdd4))
+* **teams:** create teams directly from user requests in project sessions ([#799](https://github.com/yuzheng14/covro/issues/799)) ([ae7e056](https://github.com/yuzheng14/covro/commit/ae7e056a75e72a449b9b8ff3ec82307c7c8caa06)), closes [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** keep unassigned plans out of board exceptions ([#775](https://github.com/yuzheng14/covro/issues/775)) ([fa36652](https://github.com/yuzheng14/covro/commit/fa3665211ce8dd0a66301291351ec6418a825de2))
+
 ## [0.35.0](https://github.com/yuzheng14/covro/compare/v0.34.0...v0.35.0) (2026-12-29)
 
 
