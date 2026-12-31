@@ -941,6 +941,7 @@ function markdownReply(
         '- 构建产物：[构建产物 1.zip](/Users/demo/Downloads/%E6%9E%84%E5%BB%BA%E4%BA%A7%E7%89%A9%201.zip?raw=1#L9)\n' +
         '- 周报助手：[SKILL.md](file:///Users/demo/.agents/skills/周报%20助手/SKILL.md:18:3)\n' +
         '- 项目文档：[使用说明](file-paths.md) · [配置清单](docs/配置.unknown:20)\n' +
+        '- 模型文件：[桌面支架-样件.3mf](/workspace/design/printable/accessories/production/v2/output/桌面支架-样件.3mf)\n' +
         '- 历史版本：[构建产物 1.zip](</Users/demo/Archive/构建产物 1.zip>) · ' +
         '[归档索引](/Users/demo/Archive/' +
         '产品设计与研发/交付记录/季度归档/客户验收/附件与数据/版本快照/'.repeat(4) +

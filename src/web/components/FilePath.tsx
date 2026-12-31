@@ -295,7 +295,24 @@ function PathPopover({
           </PreviewDownload>
         )}
       </span>
-      <span id={id + '-value'} ref={value} className="file-path-value" dir="ltr" tabIndex={-1}>
+      <span
+        id={id + '-value'}
+        ref={value}
+        className="file-path-value"
+        dir="ltr"
+        tabIndex={-1}
+        onPointerDown={(event) => {
+          // Start a fresh mouse selection instead of dragging the highlighted path out.
+          if (event.pointerType !== 'mouse' || event.button !== 0 || event.shiftKey) return;
+          const selection = window.getSelection();
+          if (
+            selection &&
+            !selection.isCollapsed &&
+            event.currentTarget.contains(selection.getRangeAt(0).commonAncestorContainer)
+          )
+            selection.removeAllRanges();
+        }}
+      >
         {text.split(/([\\/])/).map((part, index) => (
           <Fragment key={index}>
             {part}

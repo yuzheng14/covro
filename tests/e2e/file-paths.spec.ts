@@ -68,6 +68,60 @@ test.beforeEach(async ({ page, context, request }) => {
   await writeFile(join(cwd, 'file-paths.md'), '# 使用说明');
 });
 
+test('partial path selection works across wraps and inside an existing selection', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const reads = trackReads(page);
+  await send(page);
+  await page.getByRole('button', { name: '桌面支架-样件.3mf' }).hover();
+  const value = panel(page).locator('.file-path-value');
+  await expect(value).toBeVisible();
+  // Measure glyphs only. The mouse, not a scripted range, must make the selection.
+  const point = (part: string, end = false) =>
+    value.evaluate(
+      (el, { part, end }) => {
+        const node = Array.from(el.childNodes).find((n) => n.textContent?.includes(part))!;
+        const offset = node.textContent!.indexOf(part) + (end ? part.length - 1 : 0);
+        const range = document.createRange();
+        range.setStart(node, offset);
+        range.setEnd(node, offset + 1);
+        const rect = range.getBoundingClientRect();
+        return { x: end ? rect.right - 1 : rect.left + 1, y: rect.top + rect.height / 2 };
+      },
+      { part, end },
+    );
+  const drag = async (
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    hold = false,
+  ) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    // Hold the second press past the native text-drag threshold on macOS.
+    if (hold) await page.waitForTimeout(420);
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    await page.mouse.up();
+  };
+  const start = await point('accessories');
+  const finish = await point('桌面支架', true);
+  expect(finish.y).toBeGreaterThan(start.y);
+  await drag(start, finish);
+  await screenshot(page, '10-path-wrap');
+  const selection = () => page.evaluate(() => getSelection()?.toString());
+  expect(await selection()).toBe('accessories/production/v2/output/桌面支架');
+  await drag(await point('架', true), await point('桌'), true);
+  await screenshot(page, '11-path-part');
+  expect(await selection()).toBe('桌面支架');
+  await expect(page.locator('.quote-selection')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+c');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('桌面支架');
+  await copy(page).click();
+  await expect(copy(page).locator('.lucide-check')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await value.textContent());
+  expect(reads).toEqual([]);
+});
+
 test('a directory link copies its trailing slash without loading or navigating', async ({
   page,
   context,
