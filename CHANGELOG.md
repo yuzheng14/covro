@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.36.0](https://github.com/yuzheng14/covro/compare/v0.35.0...v0.36.0) (2026-12-31)
+
+
+### Features
+
+* **approvals:** show verified delegated requests in the project inbox ([#790](https://github.com/yuzheng14/covro/pull/790)) ([e44ce29](https://github.com/yuzheng14/covro/commit/e44ce291070f0e614204e8db7dca5c84944dba39)), refs [#771](https://github.com/yuzheng14/covro/issues/771)
+* **approvals:** verify delegated requests and send decisions back to the original session ([#786](https://github.com/yuzheng14/covro/pull/786)) ([3737f3a](https://github.com/yuzheng14/covro/commit/3737f3af683cfe889c27ac0adafd7319eab9cc62)), refs [#771](https://github.com/yuzheng14/covro/issues/771)
+* **codex:** check instruction revisions on startup, resume, and compaction when hooks are available ([#783](https://github.com/yuzheng14/covro/pull/783)) ([5b335f1](https://github.com/yuzheng14/covro/commit/5b335f1728aa488c6a8f7e3474c4fbb83f0fb317)), refs [#581](https://github.com/yuzheng14/covro/issues/581)
+* **conversation:** count delivered Agent messages in collapsed activity summaries ([#795](https://github.com/yuzheng14/covro/pull/795)) ([23d7144](https://github.com/yuzheng14/covro/commit/23d7144fba71791fcdf99466b77006389ac9dd57)), refs [#794](https://github.com/yuzheng14/covro/issues/794)
+* **instructions:** expose scoped instruction settings and let managed sessions read their effective instructions ([#782](https://github.com/yuzheng14/covro/pull/782)) ([243c1f0](https://github.com/yuzheng14/covro/commit/243c1f0a091d2103df9a34c99b89f48954b166a0)), refs [#581](https://github.com/yuzheng14/covro/issues/581)
+* **instructions:** store versioned instructions and resolve current team roles. Back up your data before upgrading to DB Schema 22 ([#781](https://github.com/yuzheng14/covro/pull/781)) ([416ed20](https://github.com/yuzheng14/covro/commit/416ed2023a978cd2c9529b4b3672000c40f99bd7)), refs [#581](https://github.com/yuzheng14/covro/issues/581)
+* **preview:** download regular files of any format from authorized folders. Review existing grants, especially Full access, before allowing remote access ([#801](https://github.com/yuzheng14/covro/pull/801)) ([d087ab6](https://github.com/yuzheng14/covro/commit/d087ab6a1d8e55cb6b1f871504a78816229606ae))
+* **preview:** download original files from preview toolbars and file path actions ([#780](https://github.com/yuzheng14/covro/pull/780)) ([031c0fd](https://github.com/yuzheng14/covro/commit/031c0fd986ed97a43cdf25c7be7c01ba901fe76a)), refs [#732](https://github.com/yuzheng14/covro/issues/732)
+* **preview:** preview local SVG, AVIF, BMP, and ICO images and recognize APNG and JFIF files ([#798](https://github.com/yuzheng14/covro/pull/798)) ([af2a66e](https://github.com/yuzheng14/covro/commit/af2a66eb4c43e4d4581dbeaf8fb4b10b51523c95))
+* **settings:** edit instance and session instructions with version checks ([#788](https://github.com/yuzheng14/covro/pull/788)) ([ef5d74b](https://github.com/yuzheng14/covro/commit/ef5d74b9316d0cb28136101d280631ccc7947682)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+* **teams:** manage members, roles, and responsibilities in project teams ([#784](https://github.com/yuzheng14/covro/pull/784)) ([71a76b9](https://github.com/yuzheng14/covro/commit/71a76b9db4baa6acbb6496feea638fbf69ef4ca8)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** edit shared collaboration rules and compare member duties ([#789](https://github.com/yuzheng14/covro/pull/789)) ([30e92a6](https://github.com/yuzheng14/covro/commit/30e92a6a647b37ccc297a4c6bf30683423361111)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** link peer replies to tasks and escalate unresolved disagreements ([#785](https://github.com/yuzheng14/covro/pull/785)) ([1e4ce93](https://github.com/yuzheng14/covro/commit/1e4ce938e6d84a0a16a8590533568f181373a03c)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** prepare members before sending their first assignment ([#787](https://github.com/yuzheng14/covro/pull/787)) ([d9d6592](https://github.com/yuzheng14/covro/commit/d9d65926a06ac0645febe38ca4c84746b6eb2e77)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** render Markdown in current and earlier briefing results ([#792](https://github.com/yuzheng14/covro/pull/792)) ([7101bcd](https://github.com/yuzheng14/covro/commit/7101bcd4ab6bc739334da1dae867c8257cc75463)), refs [#767](https://github.com/yuzheng14/covro/issues/767)
+* **teams:** track team setup and retry failed handoffs from the current session ([#791](https://github.com/yuzheng14/covro/pull/791)) ([a8fed3b](https://github.com/yuzheng14/covro/commit/a8fed3b52f5db0f0d1ebead7dc1540fc5b20cebd)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **ui:** use shared design tokens and align Teams card insets ([#777](https://github.com/yuzheng14/covro/pull/777)) ([de8e603](https://github.com/yuzheng14/covro/commit/de8e603d7d7029cbea327c89fc2296008fddc2c0)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+* **ui:** share accessible control states and align wrapped task labels ([#778](https://github.com/yuzheng14/covro/pull/778)) ([03ba7e3](https://github.com/yuzheng14/covro/commit/03ba7e3512e089594c5e1e8e8c4309275ca416d7)), refs [#520](https://github.com/yuzheng14/covro/issues/520)
+
+
+### Bug Fixes
+
+* **conversation:** show external HTTPS images inline and restore opened thumbnails on return ([#765](https://github.com/yuzheng14/covro/pull/765)) ([3ce4f7f](https://github.com/yuzheng14/covro/commit/3ce4f7f90d32148f1f54ed2c9dcaefcfe3ad03cc)), refs [#730](https://github.com/yuzheng14/covro/issues/730)
+* **preview:** select and copy parts of file paths in popovers ([#800](https://github.com/yuzheng14/covro/pull/800)) ([c0090c1](https://github.com/yuzheng14/covro/commit/c0090c1963da3c9659d06a85c9913a7330dfbdd4))
+* **teams:** create teams directly from user requests in project sessions ([#799](https://github.com/yuzheng14/covro/pull/799)) ([ae7e056](https://github.com/yuzheng14/covro/commit/ae7e056a75e72a449b9b8ff3ec82307c7c8caa06)), refs [#628](https://github.com/yuzheng14/covro/issues/628)
+* **teams:** keep unassigned plans out of board exceptions ([#775](https://github.com/yuzheng14/covro/pull/775)) ([fa36652](https://github.com/yuzheng14/covro/commit/fa3665211ce8dd0a66301291351ec6418a825de2))
+
 ## [0.35.0](https://github.com/yuzheng14/covro/compare/v0.34.0...v0.35.0) (2026-12-29)
 
 
