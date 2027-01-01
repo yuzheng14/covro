@@ -56,6 +56,7 @@ const mediaRoute = (kind: (typeof mediaKinds)[number]) => `/api/threads/:threadI
 export interface HttpDependencies {
   logger?: Logger;
   config: AppConfig;
+  configuration?: ConfigStore;
   service: GatewayService;
   staticDir: string;
   instanceId?: string;
@@ -68,6 +69,7 @@ export interface HttpDependencies {
 }
 export function createApp({
   config,
+  configuration = new ConfigStore(config),
   service,
   staticDir,
   instanceId,
@@ -322,7 +324,6 @@ export function createApp({
   app.post('/api/settings/preview-access', async (c) =>
     c.json(await service.savePreviewAccess(await c.req.json())),
   );
-  const configuration = new ConfigStore(config);
   if (config.auth.mode !== 'cloudflare-access')
     app.route(
       '/api/settings/password-mode',

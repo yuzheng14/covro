@@ -24,6 +24,7 @@ import {
   instanceInfoOutput,
   type InstanceInfoSource,
 } from './instance-info.js';
+import { registerProjectTool } from './project-tool.js';
 import { registerModelTool } from './model-tool.js';
 import { listSessions, listSessionsInput } from './session-tools.js';
 import { registerRenameSession } from './rename-tool.js';
@@ -53,13 +54,14 @@ interface ManagedMcpOptions {
   service: () => GatewayService | undefined;
   instance: InstanceInfoSource;
   publicOrigin: string;
+  workDir?: () => string | undefined;
   restart?: ManagedRestartController;
   logger?: Logger;
 }
 
 function protocolServer(
   service: GatewayService,
-  { publicOrigin, instance, restart }: ManagedMcpOptions,
+  { publicOrigin, instance, restart, workDir }: ManagedMcpOptions,
   managed: boolean,
   logger: Logger,
 ): McpServer {
@@ -94,6 +96,7 @@ function protocolServer(
     }),
   );
   if (managed) {
+    registerProjectTool(server, service, logger, workDir);
     // Instance metadata needs the process credential even when there is no live Codex turn.
     server.registerTool(
       'get_instance_info',

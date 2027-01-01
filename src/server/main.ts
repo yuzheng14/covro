@@ -23,6 +23,7 @@ import { migrateDatabase } from './db/migrate.js';
 import { OperationStore } from './db/operations.js';
 import { ProjectRegistry } from './projects.js';
 import { GatewayService } from './service.js';
+import { ConfigStore } from './config-store.js';
 import { createApp } from './http.js';
 import { startHeartbeat } from './websocket.js';
 import { UpdateManager } from '../updates/manager.js';
@@ -89,10 +90,12 @@ export async function startGateway(
     const instanceId = getInstanceId(db.database, logger);
     let gateway: GatewayService | undefined;
     const restart = overrides.restart;
+    const configuration = new ConfigStore(config);
     mcp = await startManagedMcp({
       service: () => gateway,
       instance: { build: packageInfo, updates, diagnostics: () => codex?.diagnostics() },
       publicOrigin: config.publicOrigin[0]!,
+      workDir: () => configuration.workDir,
       ...(restart?.status().supported && restart.scheduleManaged
         ? { restart: { scheduleManaged: restart.scheduleManaged.bind(restart) } }
         : {}),
@@ -146,6 +149,7 @@ export async function startGateway(
     socketServers.push(wss, ...attachPreviewWebSockets(wss, preview));
     const app = createApp({
       config,
+      configuration,
       instanceId,
       service,
       authenticate,

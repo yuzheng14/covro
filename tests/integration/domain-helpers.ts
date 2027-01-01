@@ -266,17 +266,22 @@ export function harness(
   {
     withUnassigned,
     withAttachments,
+    persistProjects,
     ...options
   }: Pick<GatewayOptions, 'maintenancePending'> & {
     withUnassigned?: boolean;
     withAttachments?: boolean;
+    persistProjects?: boolean;
   } = {},
 ) {
   const { directory, filename, db, store, close } = databaseHarness(logger);
   const project = join(directory, 'project');
   mkdirSync(project);
   const codex = new DomainCodex();
-  const projects = new ProjectRegistry([{ id: 'project', name: '测试项目', path: project }]);
+  const projects = new ProjectRegistry(
+    [{ id: 'project', name: '测试项目', path: project }],
+    persistProjects ? db.database : undefined,
+  );
   const service = new GatewayService({
     store,
     projects,

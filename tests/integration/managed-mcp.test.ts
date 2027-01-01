@@ -453,6 +453,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
   expect((await managed.listTools()).tools.map((tool) => tool.name)).toEqual([
     'list_projects',
     'create_session',
+    'create_project',
     'get_instance_info',
     'list_models',
     'list_sessions',

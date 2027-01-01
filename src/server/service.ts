@@ -875,13 +875,60 @@ export class GatewayService {
     const activity = this.prepareMaintenance(reason, closeAdmission);
     return activity.blockers.size ? { ready: false, reason: activity.reason } : { ready: true };
   }
+  private assertProjectRegistration(path: string): void {
+    this.workspaces.assertProjectDirectory(path);
+    this.projectClones.assertIdlePath(path);
+  }
+
   addProject(input: CreateProjectInput) {
-    this.workspaces.assertProjectDirectory(input.path);
-    this.projectClones.assertIdlePath(input.path);
+    this.assertProjectRegistration(input.path);
     const project = this.projects.add(input);
     this.events.publishProjects(this.projectSnapshot());
     return project;
   }
+
+  createManagedProject(
+    operationId: string,
+    input: CreateProjectInput,
+    caller: ManagedSessionCaller,
+    resolvePath: (path: string) => string,
+  ): Operation {
+    if (!this.accepting) throw new AppError('CODEX_UNAVAILABLE', 'Gateway is shutting down', 503);
+    if (this.maintenance) throw this.maintenanceError();
+    const { threadId, turnId } = caller;
+    caller.assertCurrent(threadId);
+    this.sessionWorkspace(threadId);
+    const kind = 'project.create';
+    const log = this.logger.child({ ...logContext(), operationId, kind, threadId, turnId });
+    try {
+      if (this.store.get(operationId)) {
+        const { operation } = this.store.accept(operationId, kind, threadId, input);
+        log.debug('operation.replayed', { state: operation.state, replayed: true });
+        return this.operation(operation);
+      }
+
+      const path = resolvePath(input.path);
+      this.assertProjectRegistration(path);
+      const { changed } = this.projects.ensure({ ...input, path }, (project) => {
+        caller.assertCurrent(threadId);
+        const { id, name, canonicalRoot } = project;
+        this.store.accept(operationId, kind, threadId, input, {
+          projectId: id,
+          result: { projectId: id, name, path: canonicalRoot },
+        });
+      });
+      if (changed) this.events.publishProjects(this.projectSnapshot());
+      const operation = this.getOperation(operationId);
+      log.info('operation.acknowledged', {
+        state: operation.status,
+        outcome: changed ? 'registered' : 'reused',
+      });
+      return operation;
+    } catch (error) {
+      throw error instanceof StoreConflict ? this.asAppError(error) : error;
+    }
+  }
+
   cloneProject(input: CloneProjectInput, resolvePath = (path: string) => path) {
     if (this.maintenance || !this.accepting)
       throw new AppError('GATEWAY_STOPPING', '服务正在升级或停止，请稍后重试', 503);
