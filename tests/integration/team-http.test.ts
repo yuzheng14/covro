@@ -855,3 +855,71 @@ it('serves progress without browser grants and keeps managed creation exclusive 
   expect(await read()).toEqual({ enabled: false, teams: [] });
   expect(JSON.stringify(records)).not.toContain('PRIVATE_');
 });
+
+it('keeps deferred status scoped to the original team and separates its archive protection in the browser', async () => {
+  const { app, post, service, codex, db } = setup();
+  await post(enable);
+  const ops = [operationId(), operationId(), operationId()];
+  for (const clientOperationId of ops) await service.createThread('project', { clientOperationId });
+  const threadId = 'thread-2';
+  const { teamId } = await (await post({ ...roster, residentThreadIds: [threadId] })).json();
+  await post({ ...roster, name: 'Second', requestKey: operationId() });
+  const list = async () => {
+    const response = await app.request(url + '/standby');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    return (await response.json()).members;
+  };
+  expect(await list()).toEqual([]);
+  db.database.$client
+    .prepare(
+      `INSERT INTO operations(client_operation_id,kind,target,project_id,request_digest,state,result,created_at,updated_at)
+ VALUES (?,'session.create','project','project','seed','acknowledged',?,1,1)`,
+    )
+    .run(
+      operationId(),
+      JSON.stringify({
+        deferredTeamId: teamId,
+        creationOperationId: ops[1],
+        threadId,
+        stage: 'created',
+      }),
+    );
+  await codex.renameThread(threadId, 'Sage');
+  const original = await list();
+  expect(original).toMatchObject([
+    { threadId, projectId: 'project', title: 'Sage', teamName: roster.name, startup: 'standby' },
+  ]);
+  expect(await list()).toEqual(original);
+  expect(service.teams.protectsSession(threadId)).toBe(true);
+  expect(
+    (
+      await post({
+        ...roster,
+        type: 'updateTeam',
+        teamId,
+        residentThreadIds: [],
+        expectedVersion: 1,
+        requestKey: operationId(),
+      })
+    ).status,
+  ).toBe(200);
+  expect(service.teams.protectsSession(threadId)).toBe(false);
+  expect(await list()).toEqual(original);
+  codex.threads.get(threadId)!.archived = true;
+  expect(await list()).toEqual([]);
+  codex.threads.get(threadId)!.archived = false;
+  expect(
+    (
+      await post({
+        ...roster,
+        type: 'updateTeam',
+        teamId,
+        memberThreadIds: [],
+        expectedVersion: 2,
+        requestKey: operationId(),
+      })
+    ).status,
+  ).toBe(200);
+  expect(await list()).toEqual([]);
+  expect(codex).toMatchObject({ starts: 0, steers: 0, replies: 0, resumes: 0 });
+});
