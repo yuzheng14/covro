@@ -187,3 +187,24 @@ test('a local rejection followed by server rejection keeps one message with reva
   await expect(failed(page)).toHaveCount(0);
   await expect(page.locator('.user-message').last()).toContainText('Read a/same.ts');
 });
+
+test('editing a failed message does not submit on Enter or dismiss during composition', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await rejectVideo(page);
+  await composer(page).fill('另一条未发的草稿');
+  const edit = button(page, '编辑消息');
+  expect((await edit.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+  await edit.click();
+  const editor = failed(page).locator('textarea');
+  await editor.fill('输入法');
+  await editor.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+  await expect(editor).toBeFocused();
+  await editor.press('End');
+  await editor.press('Enter');
+  await expect(editor).toHaveValue('输入法\n');
+  await editor.press('Escape');
+  await expect(edit).toBeFocused();
+  await expect(composer(page)).toHaveValue('另一条未发的草稿');
+});

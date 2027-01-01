@@ -183,6 +183,7 @@
   "first_ready": "Session created. First message not sent.",
   "open_first": "Open session",
   "create_missing": "No creation receipt. Retry checks the same session request.",
-  "expired_upload": "Upload expired. Edit to remove it or select it again in the composer.",
+  "expired_file": "Check required",
+  "expired_upload": "An upload may have expired. Retry to check, or edit to remove it.",
   "storage_warning": "This browser couldn’t save the message. Keep this tab open and copy unsent text before reloading."
 }

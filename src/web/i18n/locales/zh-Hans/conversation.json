@@ -183,6 +183,7 @@
   "first_ready": "会话已创建，首条消息尚未发送。",
   "open_first": "打开会话",
   "create_missing": "未收到创建回执，重试会沿用原创建请求。",
-  "expired_upload": "附件已过期，请编辑移除或在输入框重新选择。",
+  "expired_file": "待核对",
+  "expired_upload": "附件可能已过期。重试时会核对，也可编辑移除。",
   "storage_warning": "浏览器无法保存消息。请保持本页打开，刷新前复制未送达的内容。"
 }
