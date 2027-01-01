@@ -100,7 +100,10 @@ function saveTeam(
   const ids = new Set([leaderThreadId, ...memberThreadIds]);
   const roles = new Map(command.memberRoles?.map((role) => [role.threadId, role]));
   for (const id of roles.keys()) if (!ids.has(id)) invalid();
+  const protectedIds = new Set(command.residentThreadIds);
+  for (const id of protectedIds) if (!ids.has(id)) invalid();
   const members = [...ids].map((id) => ({
+    resident: protectedIds.has(id),
     teamId,
     ...verified(directory, id),
     role: roles.get(id)?.role ?? null,
@@ -124,21 +127,26 @@ function saveTeam(
     const autoReview = command.autoReview ?? team.autoReview;
     const previous = tx.select().from(teamMembers).where(eq(teamMembers.teamId, teamId)).all();
     const removed = previous.filter((m) => !ids.has(m.threadId)).map((m) => m.threadId);
-    let rolesChanged = false;
+    let rosterChanged = false;
     for (const old of previous) {
       const retained = members.find((m) => m.threadId === old.threadId);
       if (!retained) continue;
       if (retained.projectId !== old.projectId) forbidden();
+      if (!command.residentThreadIds) retained.resident = old.resident;
       if (!command.memberRoles) {
         retained.role = old.role;
         retained.responsibility = old.responsibility;
       }
-      if (old.role !== retained.role || old.responsibility !== retained.responsibility)
-        rolesChanged = true;
+      if (
+        old.resident !== retained.resident ||
+        old.role !== retained.role ||
+        old.responsibility !== retained.responsibility
+      )
+        rosterChanged = true;
     }
     if (
       !removed.length &&
-      !rolesChanged &&
+      !rosterChanged &&
       (!command.reviewPolicy ||
         isDeepStrictEqual(command.reviewPolicy, reviewPolicy(tx, teamId))) &&
       members.length === previous.length &&
@@ -160,7 +168,11 @@ function saveTeam(
     .values(members)
     .onConflictDoUpdate({
       target: [teamMembers.teamId, teamMembers.threadId],
-      set: { role: sql`excluded.role`, responsibility: sql`excluded.responsibility` },
+      set: {
+        role: sql`excluded.role`,
+        responsibility: sql`excluded.responsibility`,
+        resident: sql`excluded.resident`,
+      },
     })
     .run();
   return { receipt: { teamId, version }, changed: true, leaderChanged };
@@ -569,10 +581,15 @@ function changeMember(
     actor,
     directory,
   );
-  if (!manager || !agent?.projectId || (threadId === leaderThreadId && action !== 'set_role'))
+  if (
+    !manager ||
+    !agent?.projectId ||
+    (threadId === leaderThreadId && (action === 'add' || action === 'remove'))
+  )
     forbidden();
   const previous = roster.get(threadId);
   if (previous && previous.projectId !== agent.projectId) forbidden();
+  if (action === 'set_resident' && !previous) forbidden();
   if (action !== 'remove' && verified(directory, threadId).projectId !== agent.projectId)
     forbidden();
   return () => {
@@ -581,12 +598,26 @@ function changeMember(
       throw new AppError('TEAM_MEMBER_CONFLICT', 'Check the current team roster.', 409);
     if (action === 'add' && roster.size >= 101) invalid();
     if (action === 'remove') releaseMembers(tx, teamId, [threadId]);
-    else {
+    else if (action === 'set_resident') {
+      if (previous?.resident === command.resident)
+        return { receipt: { teamId, version: teamVersion }, changed: false };
+      tx.update(teamMembers)
+        .set({ resident: command.resident })
+        .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.threadId, threadId)))
+        .run();
+    } else {
       if (!role || !responsibility) invalid();
       if (previous?.role === role && previous.responsibility === responsibility)
         return { receipt: { teamId, version: teamVersion }, changed: false };
       tx.insert(teamMembers)
-        .values({ teamId, threadId, projectId: agent.projectId, role, responsibility })
+        .values({
+          teamId,
+          threadId,
+          projectId: agent.projectId,
+          role,
+          responsibility,
+          resident: command.resident ?? false,
+        })
         .onConflictDoUpdate({
           target: [teamMembers.teamId, teamMembers.threadId],
           set: { role, responsibility },

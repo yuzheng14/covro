@@ -286,6 +286,7 @@ export const teamMembers = sqliteTable(
     projectId: text('project_id'),
     role: text('role'),
     responsibility: text('responsibility'),
+    resident: integer('resident', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.teamId, t.threadId] }),

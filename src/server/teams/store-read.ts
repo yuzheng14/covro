@@ -102,6 +102,7 @@ export function rosterRows(tx: AppTransaction, visible?: SQL, agent?: string, br
         threadId: teamMembers.threadId,
         projectId: teamMembers.projectId,
         role: brief ? sql<null>`NULL` : teamMembers.role,
+        resident: brief ? sql<null>`NULL` : teamMembers.resident,
         responsibility: brief ? sql<null>`NULL` : teamMembers.responsibility,
       },
     })
@@ -119,6 +120,7 @@ export function rosterRows(tx: AppTransaction, visible?: SQL, agent?: string, br
       });
     team.members.push({
       threadId: member.threadId,
+      ...(member.resident && { resident: true }),
       projectId: member.projectId,
       title: '',
       available: false,

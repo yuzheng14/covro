@@ -292,3 +292,89 @@ it('does not let an unrelated title notification suppress an archived list resul
   gate.resolve({ data: [{ ...(await codex.readThread(id)), archived: true }], nextCursor: null });
   expect((await listing).data).toMatchObject([{ id, archived: true, title: 'new title' }]);
 });
+
+it('requires the last team to release a resident before archive, even with Teams disabled', async () => {
+  const { service, codex } = setup();
+  const { teams } = service;
+  const user = { kind: 'user' } as const;
+  const id = await create(service);
+  const leaderThreadId = await create(service);
+  const toggle = (enabled: boolean) =>
+    teams.execute(user, {
+      type: 'setEnabled',
+      enabled,
+      expectedVersion: teams.status().version,
+      requestKey: operationId(),
+    });
+  await toggle(true);
+  const roster = { leaderThreadId, memberThreadIds: [id], residentThreadIds: [id] };
+  const protect = async (name: string) =>
+    (await teams.execute(user, { ...roster, type: 'createTeam', name, requestKey: operationId() }))
+      .teamId!;
+  const first = await protect('First');
+  const second = await protect('Second');
+  const release = (teamId: string, name: string) =>
+    teams.execute(user, {
+      ...roster,
+      type: 'updateTeam',
+      teamId,
+      name,
+      residentThreadIds: [],
+      requestKey: operationId(),
+      expectedVersion: 1,
+    });
+  await release(first, 'First');
+  const read = async () =>
+    (await teams.read(user)).teams.map((t) => [
+      t.id,
+      t.members.find((m) => m.threadId === id)?.resident ?? false,
+    ]);
+  expect(await read()).toEqual(
+    expect.arrayContaining([
+      [first, false],
+      [second, true],
+    ]),
+  );
+  await toggle(false);
+  await expect(service.setThreadArchived(id, archiveInput())).rejects.toMatchObject({
+    code: 'THREAD_RESIDENT',
+  });
+  expect(codex.archives).toBe(0);
+  await toggle(true);
+  await release(second, 'Second');
+  expect(codex.archives).toBe(0);
+  expect(codex.starts).toBe(0);
+  await service.setThreadArchived(id, archiveInput());
+  expect(codex.archives).toBe(1);
+});
+
+it('cannot grant resident protection while native archive owns the session', async () => {
+  const { service, codex, project } = setup();
+  const { teams } = service;
+  const user = { kind: 'user' } as const;
+  const id = await create(service);
+  await teams.execute(user, {
+    type: 'setEnabled',
+    enabled: true,
+    expectedVersion: teams.status().version,
+    requestKey: operationId(),
+  });
+  const gate = deferred<ThreadView>();
+  const read = vi.spyOn(codex, 'readThreadMetadata').mockReturnValueOnce(gate.promise);
+  const archive = service.setThreadArchived(id, archiveInput());
+  await vi.waitFor(() => expect(read).toHaveBeenCalled());
+  await expect(
+    teams.execute(user, {
+      type: 'createTeam',
+      name: 'New',
+      leaderThreadId: id,
+      memberThreadIds: [],
+      residentThreadIds: [id],
+      requestKey: operationId(),
+    }),
+  ).rejects.toMatchObject({ code: 'TEAM_FORBIDDEN' });
+  gate.resolve(threadView(id, project));
+  await archive;
+  expect(teams.protectsSession(id)).toBe(false);
+  expect(codex.archives).toBe(1);
+});

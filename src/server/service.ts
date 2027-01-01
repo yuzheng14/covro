@@ -1673,6 +1673,14 @@ export class GatewayService {
         if (actual.id !== threadId)
           throw new AppError('THREAD_NOT_FOUND', 'Session not found', 404);
         this.workspaces.assertOwnership(thread.projectId, actual.cwd, threadId);
+        // archiveChanges already excludes new roster grants until the RPC settles.
+        // The protection committed first wins, regardless of which team set it.
+        if (input.archived && this.teams.protectsSession(threadId))
+          throw new AppError(
+            'THREAD_RESIDENT',
+            'Remove resident protection in every team before archiving this session.',
+            409,
+          );
         if (input.archived && this.loops.hasActive(threadId))
           throw new AppError('THREAD_ACTIVE_LOOPS', '请先停止定时任务', 409);
         const current = this.projection.get(threadId)!;
