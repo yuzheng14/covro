@@ -91,6 +91,8 @@
   "continue_in_project": "Continue in another project",
   "continue_history": "Create a new session with the same title and saved history. The original session and files stay where they are.",
   "continue_pending": "Confirming new session…",
+  "continue_search": "Search by name or path",
+  "continue_no_match": "No matching projects",
   "continue_target": "Destination project",
   "continue_empty": "Add an available project to continue.",
   "continue_context": "Check the history for instructions, attachment content and links from the original project. Approvals and scheduled loops stay with the original session.",

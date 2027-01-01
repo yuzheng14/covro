@@ -2,6 +2,8 @@ import { FolderInput, FolderPlus } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Operation, Project, ThreadSummary } from '../../shared/types';
 import { t } from '../i18n';
+import { useProjectDialog } from '../hooks/useProjectDialog';
+import { destinationProjects } from '../lib/destination-projects';
 import { HttpError } from '../lib/api';
 import { errorMessage } from '../lib/error-message';
 import { readableError } from '../lib/utils';
@@ -26,36 +28,32 @@ export function ContinueInProjectDialog({
   onContinue: (projectId: string) => Promise<Operation | undefined>;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useProjectDialog('input[type="radio"]:enabled');
+  const [query, setQuery] = useState('');
   const submitting = useRef(false);
   const [selection, setSelection] = useState<string>();
   const [pending, setPending] = useState(false);
   const [unknown, setUnknown] = useState(false);
   const [error, setError] = useState<string>();
-  const origin = projects.find((project) => project.id === source.projectId);
-  const choices = projects.filter(
-    (project) => project.id !== source.projectId && project.canonicalRoot !== origin?.canonicalRoot,
-  );
+  const choices = destinationProjects(projects, source.projectId, query);
   const target = choices.find((project) => project.id === selection);
   const locked = pending || unknown;
   const blocked = locked || !target?.available || Boolean(disabledReason);
 
   useLayoutEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    element.querySelector<HTMLInputElement>('input:enabled')?.focus();
-    return () => element.close();
-  }, []);
-
-  useLayoutEffect(() => {
-    dialog.current
-      ?.querySelector('input:checked')
-      ?.closest('label')
-      ?.scrollIntoView({ block: 'nearest' });
-  }, [target?.id]);
+    const checked = dialog.current?.querySelector<HTMLInputElement>('input:checked');
+    checked?.focus({ preventScroll: true });
+    checked?.closest('label')?.scrollIntoView({ block: 'nearest' });
+  }, [dialog, target?.id]);
 
   function select(id: string) {
     setSelection(id);
+    setError(undefined);
+  }
+
+  function search(value: string) {
+    setQuery(value);
+    setSelection(undefined);
     setError(undefined);
   }
 
@@ -114,15 +112,44 @@ export function ContinueInProjectDialog({
             <div className="continue-projects-heading">
               <strong id="continue-projects-label">{t('sidebar:continue_target')}</strong>
               <Button
+                className="ui-button"
                 variant="ghost"
                 size="sm"
                 disabled={locked || Boolean(disabledReason)}
-                onClick={() => onAdd(select)}
+                onClick={() =>
+                  onAdd((id) => {
+                    setQuery('');
+                    select(id);
+                  })
+                }
               >
                 <FolderPlus size={16} aria-hidden />
                 {t('common:add_project')}
               </Button>
             </div>
+            <input
+              type="search"
+              className="ui-input continue-search"
+              aria-label={t('sidebar:continue_search')}
+              placeholder={t('sidebar:continue_search')}
+              autoComplete="off"
+              value={query}
+              disabled={locked}
+              onChange={(event) => search(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                if (event.key === 'Escape' && query) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  search('');
+                } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  dialog.current
+                    ?.querySelector<HTMLInputElement>('input[type="radio"]:enabled')
+                    ?.focus();
+                }
+              }}
+            />
             <div
               className="continue-projects"
               role="radiogroup"
@@ -139,21 +166,25 @@ export function ContinueInProjectDialog({
                     onChange={() => select(project.id)}
                   />
                   <span>
-                    {project.name}
-                    <small>
-                      {project.available
-                        ? project.canonicalRoot
-                        : t('common:project_directory_unavailable')}
-                    </small>
+                    <bdi>{project.name}</bdi>
+                    {project.available ? (
+                      <small dir="ltr">{project.canonicalRoot}</small>
+                    ) : (
+                      <small>{t('common:project_directory_unavailable')}</small>
+                    )}
                   </span>
                 </label>
               ))}
-              {!choices.some((project) => project.available) && (
-                <p>{t('sidebar:continue_empty')}</p>
+              {!choices.length && (
+                <p role="status">
+                  {t(query.trim() ? 'sidebar:continue_no_match' : 'sidebar:continue_empty')}
+                </p>
               )}
             </div>
           </div>
-          <p className="continue-warning">{t('sidebar:continue_context')}</p>
+          <p id="continue-warning" className="continue-warning">
+            {t('sidebar:continue_context')}
+          </p>
           {unknown ? (
             <ProjectFormError
               message={t('sidebar:continue_unknown', {
@@ -170,11 +201,17 @@ export function ContinueInProjectDialog({
           )}
         </div>
         <div className="project-dialog-actions">
-          <Button variant="secondary" onClick={onClose}>
+          <Button className="ui-button" variant="secondary" onClick={onClose}>
             {locked ? t('common:close') : t('common:cancel')}
           </Button>
           {!unknown && (
-            <Button type="submit" disabled={blocked} aria-busy={pending}>
+            <Button
+              className="ui-button"
+              type="submit"
+              aria-describedby="continue-note continue-warning"
+              disabled={blocked}
+              aria-busy={pending}
+            >
               {pending ? t('sidebar:creating') : t('sidebar:continue_create')}
             </Button>
           )}
