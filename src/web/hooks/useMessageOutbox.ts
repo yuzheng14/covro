@@ -1,11 +1,12 @@
-import { scopeApi, UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
+import { scopeApi } from '../../shared/workspace-scope';
 import type { Operation, ThreadView, PendingUserMessage } from '../../shared/types';
 import type { ConversationDrafts, DraftSubmission } from '../lib/conversation-drafts';
-import { renewMedia } from '../lib/media-attachments';
+import { renewRetryMedia } from '../lib/retry-media';
 import { type RefObject, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import {
   MessageOutbox,
   intent,
+  matchesReceipt,
   nextAttempt,
   outgoing,
   type MessageBody,
@@ -163,7 +164,8 @@ export function messageSender({
       return false;
     const key = conversationDrafts.current.key(project, threadId);
     const redirected =
-      previous?.phase === 'rejected' && previous.body.expectedTurnId !== body.expectedTurnId;
+      (previous?.phase === 'rejected' || previous?.phase === 'ready') &&
+      previous.body.expectedTurnId !== body.expectedTurnId;
     const entry = previous
       ? nextAttempt(
           previous,
@@ -186,36 +188,34 @@ export function messageSender({
           threadId,
           threadId ? undefined : conversationDrafts.current.creationId(key),
         );
-    if (!previous || edited || previous.phase === 'rejected')
+    if (!previous || edited || redirected || previous.phase === 'rejected')
       entry.afterTurnId = selectedThreadRef.current?.turns.at(-1)?.id ?? null;
-    if (redirected && !edited && previous) entry.id = previous.retryId;
-    if (entry.threadId) return postToThread(entry, previous, handoff);
-    if (firstMessagesRef.current.has(project)) return false;
-    firstMessagesRef.current.add(project);
-    setFirstMessages([...firstMessagesRef.current]);
+    if (redirected && !edited)
+      entry.id = previous.phase === 'ready' ? previous.id : previous.retryId;
+    const creating = !entry.threadId;
+    if (creating) {
+      if (firstMessagesRef.current.has(project)) return false;
+      firstMessagesRef.current.add(project);
+      setFirstMessages([...firstMessagesRef.current]);
+    }
     try {
-      if (
-        previous?.creationId &&
-        previous.creationId !== entry.creationId &&
-        entry.attachments?.length
-      ) {
-        const projectId = project === UNASSIGNED_SCOPE ? null : project;
+      // A missing receipt may already own the files. Only a fresh attempt
+      // can renew them; exact replay must reach the original operation first.
+      if (previous && entry.attachments?.length && (edited || previous.phase !== 'missing')) {
+        const current = () =>
+          box.current === outbox &&
+          projectRef.current === project &&
+          selectedRef.current === threadId &&
+          outbox.current(previous);
         try {
-          entry.attachments = await Promise.all(
-            entry.attachments.map((a) =>
-              renewMedia(
-                { id: a.id, owner: { creationId: previous.creationId!, projectId } },
-                { creationId: entry.creationId!, projectId },
-                AbortSignal.timeout(10000),
-              ),
-            ),
-          );
+          entry.attachments = await renewRetryMedia(previous, entry);
         } catch (error) {
-          report(error);
+          if (current()) report(error);
           return false;
         }
-        if (box.current !== outbox || !outbox.current(previous)) return false;
+        if (!current()) return false;
       }
+      if (!creating) return await postToThread(entry, previous, handoff);
       const settings = entry.body.settings ?? {};
       const created = await run(
         'create',
@@ -229,12 +229,23 @@ export function messageSender({
       );
       if (outbox !== box.current) return false;
       const ready = outbox.get(entry.id);
-      if (!ready?.threadId || ready.phase !== 'ready' || created?.status !== 'acknowledged')
+      if (
+        !ready?.threadId ||
+        ready.phase !== 'ready' ||
+        created?.status !== 'acknowledged' ||
+        !matchesReceipt(entry, created) ||
+        ready.creationId !== entry.creationId ||
+        ready.project !== project ||
+        ready.threadId !== (created.result as { threadId: string }).threadId ||
+        !outbox.current(ready)
+      )
         return false;
       return await postToThread(nextAttempt(ready), ready);
     } finally {
-      firstMessagesRef.current.delete(project);
-      setFirstMessages([...firstMessagesRef.current]);
+      if (creating) {
+        firstMessagesRef.current.delete(project);
+        setFirstMessages([...firstMessagesRef.current]);
+      }
     }
   };
 }
