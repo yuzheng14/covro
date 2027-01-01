@@ -244,6 +244,12 @@ test('a definite version conflict allows reload without reporting an uncertain w
   await expect(dialog.getByRole('combobox', { name: '默认模型', exact: true })).toContainText(
     'simulated-alternative',
   );
+  await dialog.getByRole('button', { name: '恢复我的修改' }).click();
+  await expect(dialog.getByRole('combobox', { name: '默认模型', exact: true })).toContainText(
+    '使用 Codex 默认模型',
+  );
+  const current = await (await request.get('/api/settings/defaults')).json();
+  expect(current.settings.model).toBe('simulated-alternative');
 });
 
 test('global permission options keep inheritance available while keyboard skips restricted presets', async ({

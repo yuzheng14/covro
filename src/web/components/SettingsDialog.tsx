@@ -123,6 +123,7 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
   const showUpdates = open && !showIndex && category === 'updates' && !detail;
   const showReload = open && detail === 'mcp';
   const content = useRef<HTMLDivElement>(null);
+  const previousDetail = useRef<Detail>(undefined);
   const theme = useTheme();
   const title = detail ? t(detailTitles[detail]) : categoryTitle(category);
   const backLabel = detail
@@ -145,7 +146,19 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
     return () => element?.close();
   }, [open]);
   useEffect(() => {
+    const previous = previousDetail.current;
+    previousDetail.current = open ? detail : undefined;
     if (!open) return;
+    if (category === 'ai' && previous && !detail && !showIndex) {
+      const entry = content.current?.querySelector<HTMLButtonElement>(
+        `[data-settings-detail="${previous}"]`,
+      );
+      if (entry) {
+        entry.focus({ preventScroll: true });
+        entry.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+    }
     content.current?.scrollTo(0, 0);
     if (!showIndex) content.current?.focus({ preventScroll: true });
     else dialog.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
@@ -202,6 +215,7 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
       <Button
         variant="ghost"
         className="settings-entry"
+        data-settings-detail={target}
         aria-label={label}
         onClick={() => navigate({ category, detail: target })}
       >
@@ -357,12 +371,13 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                   disabled={Boolean(props.offline || !props.system?.ready)}
                   codexEpoch={props.system?.codexEpoch}
                   onClose={finishNavigation}
+                />
+                <section
+                  className="settings-section ai-instructions"
+                  aria-labelledby="settings-instructions-title"
                 >
-                  <section
-                    className="settings-section"
-                    aria-labelledby="settings-instructions-title"
-                  >
-                    <h4 id="settings-instructions-title">{t('instructions:title')}</h4>
+                  <h4 id="settings-instructions-title">{t('instructions:title')}</h4>
+                  <div className="ui-card">
                     {entry(
                       t('instructions:instance'),
                       t('instructions:instanceHint'),
@@ -375,8 +390,8 @@ export function SettingsDialog({ page, onPageChange, ...props }: Props) {
                       'instructions',
                       FileText,
                     )}
-                  </section>
-                </GlobalDefaultsDialog>
+                  </div>
+                </section>
               </>
             ) : category === 'security' ? (
               <SignInSettings
