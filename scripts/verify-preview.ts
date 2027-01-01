@@ -65,17 +65,21 @@ try {
     projects.set(tag, cwd);
     const font = process.env.PREVIEW_TEST_FONT ?? '/System/Library/Fonts/Supplemental/Arial.ttf';
     if (existsSync(font)) await copyFile(font, join(cwd, 'public', 'probe.ttf'));
-    await writeFile(
-      join(cwd, 'public', 'logo.svg'),
-      `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${tag === 'alpha' ? '#06b6d4' : '#a855f7'}"/></svg>`,
-    );
+    // naturalWidth and naturalHeight are density-corrected for the selected candidate.
+    for (const density of [1, 2]) {
+      const size = 64 * density;
+      await writeFile(
+        join(cwd, 'public', density === 1 ? 'logo.svg' : 'logo-2x.svg'),
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" fill="${tag === 'alpha' ? '#06b6d4' : '#a855f7'}"/></svg>`,
+      );
+    }
     await writeFile(
       join(cwd, 'public', 'public.css'),
       `${existsSync(font) ? '@font-face{font-family:Probe;src:url(/probe.ttf)}' : ''}body{font-family:Probe,system-ui;background:#111827;color:white;padding:32px}h1{color:${tag === 'alpha' ? '#06b6d4' : '#a855f7'}}.logo{background:url('/logo.svg');width:64px;height:64px}`,
     );
     await writeFile(
       join(cwd, 'index.html'),
-      `<html><head><title>${tag}</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/public.css"></head><body><h1>${tag}</h1><img id="logo" src="/logo.svg" srcset="/logo.svg 1x, /logo.svg 2x"><div class="logo"></div><a id="route" href="/deep/route">Deep route</a><p id="state"></p><p id="dynamic"></p><script type="module" src="/main.js"></script></body></html>`,
+      `<html><head><title>${tag}</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/public.css"></head><body><h1>${tag}</h1><img id="logo" src="/logo.svg" srcset="/logo.svg 1x, /logo-2x.svg 2x"><div class="logo"></div><a id="route" href="/deep/route">Deep route</a><p id="state"></p><p id="dynamic"></p><script type="module" src="/main.js"></script></body></html>`,
     );
     await writeFile(join(cwd, 'dynamic.js'), `export default '${tag}-dynamic'`);
     await writeFile(
@@ -183,18 +187,28 @@ try {
       pageErrors.push(`${phase}: ${error.message}`);
       console.error('Preview page error:', error.message);
     });
-    await page.goto(config.publicOrigin[0] + url);
+    const base: string = config.publicOrigin[0] + url;
+    await page.goto(base);
     await expect(page.locator('#state')).toContainText(`${info.thread}-initial`);
     await expect(page.locator('#dynamic')).toHaveText(`${info.thread}-dynamic`);
-    assert.equal(
-      await page.locator('#logo').evaluate((img) => (img as HTMLImageElement).naturalWidth),
-      64,
+    assert.ok(
+      (await page.locator('#logo').getAttribute('srcset')) ===
+        `${url}logo.svg 1x, ${url}logo-2x.svg 2x`,
+      'Both logo candidates must use the project preview path',
     );
-    await expect
-      .poll(() =>
-        page.locator('#runtime-logo').evaluate((img) => (img as HTMLImageElement).naturalWidth),
-      )
-      .toBe(64);
+    for (const selector of ['#logo', '#runtime-logo']) {
+      const image = await page.locator(selector).evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        return { src: img.currentSrc, width: img.naturalWidth, height: img.naturalHeight };
+      });
+      const is2x = image.src === base + 'logo-2x.svg';
+      assert.ok(
+        image.src === base + 'logo.svg' || (selector === '#logo' && is2x),
+        `Unexpected preview resource for ${selector}`,
+      );
+      assert.equal(image.width, 64, `${selector} ${is2x ? '2x' : '1x'} width`);
+      assert.equal(image.height, 64, `${selector} ${is2x ? '2x' : '1x'} height`);
+    }
     assert.equal(
       await page.evaluate(async () => {
         await document.fonts.ready;
