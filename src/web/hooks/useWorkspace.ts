@@ -1329,10 +1329,7 @@ export function useWorkspace() {
     agentRead.current = controller;
     setNotificationTarget({ ...destination, state: 'checking' });
     try {
-      const snapshot = await api.threadSnapshot(
-        id,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]),
-      );
+      const snapshot = await api.threadSnapshot(id, controller.signal);
       if (controller.signal.aborted) return;
       if (revision !== navigationRevision.current) return clearNotificationTarget();
       if (

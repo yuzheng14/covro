@@ -48,7 +48,12 @@ export class HttpError extends Error {
 export const workspaceReadTimeout = 10_000;
 const requestTimeout = 35_000;
 
-export async function request<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
+export async function request<T>(
+  path: string,
+  body?: object,
+  signal?: AbortSignal,
+  onProgress?: () => void,
+): Promise<T> {
   const response = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin',
@@ -86,7 +91,23 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
       message: message('errors:your_login_expired_or_the_gateway_returned_a'),
     });
   }
-  const data: unknown = await response.json();
+  // Preserve fetch's JSON decoder and backpressure. Only snapshot reads opt
+  // into observing body progress, with no additional copy of the full payload.
+  const json =
+    onProgress && response.ok && response.body
+      ? new Response(
+          response.body.pipeThrough(
+            new TransformStream<Uint8Array, Uint8Array>({
+              transform(chunk, stream) {
+                if (chunk.byteLength) onProgress();
+                stream.enqueue(chunk);
+              },
+            }),
+            { signal },
+          ),
+        )
+      : response;
+  const data: unknown = await json.json();
   if (!response.ok) {
     const problem =
       data && typeof data === 'object' && 'error' in data
@@ -102,6 +123,33 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
     );
   }
   return data as T;
+}
+
+/** An oversized latest turn is returned intact. Keep the normal deadline
+ * for a silent server or stalled link, and bound even a trickling response. */
+async function threadSnapshot(threadId: string, signal?: AbortSignal) {
+  const deadline = new AbortController();
+  const timeout = () => deadline.abort(new DOMException('Snapshot timed out', 'TimeoutError'));
+  const stop = setTimeout(timeout, requestTimeout);
+  let idle = setTimeout(timeout, workspaceReadTimeout);
+  const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+  try {
+    return await request<{ data: ThreadView; cursor: import('../../shared/types').Cursor }>(
+      `/api/threads/${encodeURIComponent(threadId)}/snapshot`,
+      undefined,
+      combined,
+      () => {
+        clearTimeout(idle);
+        idle = setTimeout(timeout, workspaceReadTimeout);
+      },
+    );
+  } catch (error) {
+    combined.throwIfAborted();
+    throw error;
+  } finally {
+    clearTimeout(idle);
+    clearTimeout(stop);
+  }
 }
 
 export const api = {
@@ -187,12 +235,7 @@ export const api = {
     }),
   thread: (threadId: string, signal?: AbortSignal) =>
     request<ThreadView>(`/api/threads/${encodeURIComponent(threadId)}`, undefined, signal),
-  threadSnapshot: (threadId: string, signal?: AbortSignal) =>
-    request<{ data: ThreadView; cursor: import('../../shared/types').Cursor }>(
-      `/api/threads/${encodeURIComponent(threadId)}/snapshot`,
-      undefined,
-      signal,
-    ),
+  threadSnapshot,
   approvals: (
     scope: string,
     view: ApprovalView,

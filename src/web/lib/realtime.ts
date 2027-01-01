@@ -555,7 +555,7 @@ export class ThreadStream {
       try {
         const snapshot = await (this.handlers.snapshot ?? api.threadSnapshot)(
           threadId,
-          AbortSignal.any([controller.signal, AbortSignal.timeout(workspaceReadTimeout)]),
+          controller.signal,
         );
         if (!current()) return;
         const message = { type: 'snapshot' as const, threadId, ...snapshot };
