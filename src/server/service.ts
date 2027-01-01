@@ -4,6 +4,7 @@ import { TeamReviews, reviewTurn, type ReviewBatch } from './teams/auto-review.j
 import { reviewOperation } from './teams/review-store.js';
 import { TeamService } from './teams/service.js';
 import { transportReceipt, type TeamDelivery } from './teams/dispatch.js';
+import { memberRequests, type LiveRequest } from './teams/requests.js';
 import { TeamSessions } from './teams/sessions.js';
 import { TeamsStore } from './teams/store.js';
 import { withAgentNotifications } from './agent-notifications.js';
@@ -1928,6 +1929,30 @@ export class GatewayService {
         turnId,
         kind,
       });
+    }
+    return refs;
+  }
+
+  teamRequestReferences(
+    members: ReadonlyMap<string, string | null>,
+    approvals: ApprovalReference[],
+  ) {
+    const refs: LiveRequest[] = [];
+    const byId = new Map(approvals.map((a) => [a.actionId, a]));
+    for (const [id, project] of members) {
+      const thread = this.projection.get(id);
+      if (!thread || thread.projectId !== project || thread.archived) continue;
+      try {
+        this.workspaces.assertOwnership(project, thread.cwd, id);
+      } catch {
+        continue;
+      }
+      refs.push(
+        ...memberRequests(thread, this.codex.epoch, byId, () => ({
+          tracking: this.questionTracking.states(id),
+          history: this.questionHistory(id),
+        })),
+      );
     }
     return refs;
   }

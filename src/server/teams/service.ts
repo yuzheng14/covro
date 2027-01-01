@@ -3,6 +3,7 @@ import type { InstructionService } from '../instructions.js';
 import type { TeamSetup } from '../../shared/team-setup.js';
 import type { ManagedQuery } from './store-managed.js';
 import type { BrowserQuery } from './store-pages.js';
+import type { ReadRequests } from './requests.js';
 import type { ApprovalReference } from '../../shared/types.js';
 import { changed } from './page-window.js';
 import { logContext, withLogContext } from '../../logging/context.js';
@@ -202,6 +203,7 @@ export class TeamService {
     caller: Extract<Caller, { kind: 'user' }>,
     q: BrowserQuery,
     approvals: (members: ReadonlyMap<string, string | null>) => ApprovalReference[],
+    requests?: ReadRequests,
   ) {
     const { actor, check } = this.request(caller);
     const scope = this.store.pages.roster(q);
@@ -217,7 +219,10 @@ export class TeamService {
       for (const team of teams)
         for (const m of team.members)
           if (m.available && m.threadId !== leader) members.set(m.threadId, m.projectId);
-    const data = this.store.pages.read(q, teams, version, members.size ? approvals(members) : []);
+    const refs = members.size ? approvals(members) : [];
+    const live =
+      q.kind === 'brief' && !q.cursor && members.size ? requests?.(members, refs) : undefined;
+    const data = this.store.pages.read(q, teams, version, refs, live);
     // Reuse file and delivery checks for the selected bodies only. No
     // background dispatch inspection, filesystem probes or reads on a list.
     if ('task' in data) teams[0]!.tasks.push(data.task);

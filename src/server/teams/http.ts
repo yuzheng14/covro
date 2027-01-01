@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { withLogContext } from '../../logging/context.js';
 import { AppError } from '../../shared/errors.js';
 import { teamCommandSchema, teamSourceSchema } from '../../shared/teams.js';
+import type { ReadRequests } from './requests.js';
 import type { ApprovalReference } from '../../shared/types.js';
 import type { Identity } from '../auth.js';
 import { requestDigest } from '../db/operations.js';
@@ -11,6 +12,7 @@ import type { TeamService } from './service.js';
 export function teamRoutes(
   teams: TeamService,
   approvals: (members: ReadonlyMap<string, string | null>) => ApprovalReference[],
+  requests?: ReadRequests,
 ) {
   const routes = new Hono<{
     Variables: {
@@ -67,7 +69,12 @@ export function teamRoutes(
   });
   routes.post('/page', async (c) => {
     const user = c.get('teamUser');
-    const page = await teams.browserPage(user, pageInput.parse(await c.req.json()), approvals);
+    const page = await teams.browserPage(
+      user,
+      pageInput.parse(await c.req.json()),
+      approvals,
+      requests,
+    );
     user.assertCurrent();
     return c.json(page);
   });
