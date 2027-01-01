@@ -22,6 +22,8 @@ function readMutation(kind: string, value?: ThreadMutation): ThreadMutation | un
 export interface SavedOperation {
   browserMessage?: boolean;
   executionKnown?: boolean;
+  /** A confirmed gateway receipt must not become a browser-only failure on reload. */
+  gatewayOwned?: boolean;
   questionReply?: boolean;
   clientOperationId: string;
   kind: string;
@@ -269,6 +271,7 @@ export function blocksMessage(
     entry.status === 'unknown' &&
     !entry.operation &&
     !entry.executionKnown &&
+    !entry.gatewayOwned &&
     !entry.questionReply &&
     (entry.kind === 'send' ||
       entry.kind === 'steer' ||

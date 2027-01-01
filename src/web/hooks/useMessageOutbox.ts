@@ -40,37 +40,59 @@ export function useMessageOutbox(
     return () => window.removeEventListener('storage', current.listen);
   }, [scope, forbidden, track, posting]);
   useLayoutEffect(() => {
-    const entries = box.current.all();
-    const pending = entries
-      .filter((e) => e.phase === 'missing' || e.phase === 'gateway')
-      .map((e) => ({ ...intent(e), createdAt: e.createdAt }));
-    track((previous) => {
-      const kept = previous.filter(
-        (entry) =>
-          !entry.browserMessage ||
-          entry.operation ||
-          entry.executionKnown ||
-          entry.status === 'accepted' ||
-          pending.some((p) => p.id === entry.clientOperationId),
-      );
-      for (const p of pending) {
-        if (!kept.some((entry) => entry.clientOperationId === p.id))
-          kept.push({
-            clientOperationId: p.id,
-            kind: p.kind,
-            target: p.target,
-            status: 'unknown',
-            createdAt: p.createdAt,
-            browserMessage: true,
-          });
-      }
-      return kept.length === previous.length &&
-        kept.every((entry, index) => previous[index] === entry)
-        ? previous
-        : kept;
-    });
+    track((previous) => syncMessageOperations(previous, box.current.all()));
   }, [revision, track]);
   return { box, revision, posting, storageWarning };
+}
+
+/** Hydrate identities only. Losing another tab's operation index cannot turn
+ * a gateway-owned request back into an unconfirmed local send. */
+export function syncMessageOperations(previous: SavedOperation[], entries: Outgoing[]) {
+  const pending = new Map(
+    entries
+      .filter((e) => e.phase === 'missing' || e.phase === 'gateway')
+      .map((e) => [intent(e).id, e]),
+  );
+  const kept = previous.filter(
+    (entry) =>
+      !entry.browserMessage ||
+      entry.operation ||
+      entry.executionKnown ||
+      entry.status === 'accepted' ||
+      pending.has(entry.clientOperationId),
+  );
+  for (const [id, entry] of pending) {
+    const { kind, target } = intent(entry);
+    const index = kept.findIndex((op) => op.clientOperationId === id);
+    const existing = kept[index];
+    const gatewayOwned = entry.phase === 'gateway';
+    if (!existing) {
+      kept.push({
+        clientOperationId: id,
+        kind,
+        target,
+        status: 'unknown',
+        createdAt: entry.createdAt,
+        browserMessage: true,
+        gatewayOwned,
+      });
+    } else if (
+      existing.kind === kind &&
+      existing.target === target &&
+      !existing.operation &&
+      !existing.questionReply &&
+      (!existing.browserMessage || (gatewayOwned && !existing.gatewayOwned))
+    ) {
+      kept[index] = {
+        ...existing,
+        browserMessage: true,
+        gatewayOwned: gatewayOwned || existing.gatewayOwned,
+      };
+    }
+  }
+  return kept.length === previous.length && kept.every((entry, index) => previous[index] === entry)
+    ? previous
+    : kept;
 }
 
 interface SenderContext {

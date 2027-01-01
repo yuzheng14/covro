@@ -158,6 +158,7 @@ export class MessageOutbox {
     return pending;
   }
   private volatile = new Set<string>();
+  private awaitingScope = new Set<string>();
   private storage?: Storage;
   private get namespace() {
     return prefix + this.scope + ':';
@@ -171,6 +172,9 @@ export class MessageOutbox {
     if (scope) this.bind(scope, storage);
   }
   bind(scope: string, storage?: Storage) {
+    // Only the first authenticated identity may adopt unscoped in-memory sends.
+    // The hook replaces the whole box on sign-out or an identity change.
+    if (this.scope && this.scope !== scope) return;
     this.scope = scope;
     if (scope) {
       try {
@@ -215,7 +219,18 @@ export class MessageOutbox {
       }
       for (const id of this.volatile) {
         const entry = this.entries.get(id);
-        if (entry) restored.set(id, entry);
+        if (!entry) continue;
+        // Adopt unscoped sends once only. A subsequent storage event must
+        // never recreate a record another tab has removed.
+        if (this.awaitingScope.delete(id) && !restored.has(id) && restored.size < limit) {
+          try {
+            storage.setItem(this.key(entry), JSON.stringify(entry));
+            this.volatile.delete(id);
+          } catch {
+            this.warn();
+          }
+        }
+        restored.set(id, entry);
       }
       this.entries = restored;
       this.changed();
@@ -230,6 +245,7 @@ export class MessageOutbox {
     const current = this.entries.get(entry.id);
     if (
       !current ||
+      current.project !== entry.project ||
       current.phase !== entry.phase ||
       current.threadId !== entry.threadId ||
       current.creationId !== entry.creationId ||
@@ -256,6 +272,7 @@ export class MessageOutbox {
       this.volatile.delete(entry.id);
     } catch {
       this.volatile.add(entry.id);
+      if (!this.scope) this.awaitingScope.add(entry.id);
       this.warn();
     }
     if (previous && this.key(previous) !== key) {
@@ -282,6 +299,7 @@ export class MessageOutbox {
     }
     this.entries.delete(id);
     this.volatile.delete(id);
+    this.awaitingScope.delete(id);
     this.changed();
   }
   observe(thread: ThreadView) {
