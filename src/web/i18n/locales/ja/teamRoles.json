@@ -1,4 +1,7 @@
 {
+  "resident": "常駐",
+  "residentMember": "常駐メンバー · {{name}}",
+  "residentHint": "次回の依頼に備えてセッションを保持し、アーカイブを防ぎます。",
   "set": "役割を設定",
   "role": "役割",
   "responsibility": "担当業務（任意）",

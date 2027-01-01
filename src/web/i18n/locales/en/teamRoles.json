@@ -1,4 +1,7 @@
 {
+  "resident": "Resident",
+  "residentMember": "Resident member · {{name}}",
+  "residentHint": "Keep this session for future assignments and protect it from archive.",
   "set": "Set role",
   "role": "Role",
   "responsibility": "Responsibilities (optional)",

@@ -88,6 +88,7 @@ test('roles follow sessions, independently of leadership, and can be removed', a
     type: 'createTeam',
     autoReview: true,
     leaderThreadId: 'two',
+    residentThreadIds: [],
     memberRoles: [
       { threadId: 'one', role: '美术', responsibility: '交付封面' },
       { threadId: 'two', role: '排版' },
@@ -109,5 +110,6 @@ test('roles follow sessions, independently of leadership, and can be removed', a
     expectedVersion: 2,
     autoReview: false,
     memberRoles: [],
+    residentThreadIds: [],
   });
 });

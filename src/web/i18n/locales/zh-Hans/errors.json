@@ -1,4 +1,5 @@
 {
+  "THREAD_RESIDENT": "请先在所有团队取消该成员的常驻状态，再归档会话。",
   "operation": "操作",
   "target": "目标",
   "operation_id": "操作 ID",

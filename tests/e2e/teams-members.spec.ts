@@ -135,6 +135,7 @@ test('pick existing sessions across projects, reconcile a lost receipt and rejec
     name: '发版团队',
     leaderThreadId: 'session-1',
     memberThreadIds: ['session-2', 'session-3'],
+    residentThreadIds: [],
   });
   expect(commands[1]).toEqual(commands[0]);
   await page.locator('.teams-manage').click();
@@ -164,6 +165,7 @@ test('pick existing sessions across projects, reconcile a lost receipt and rejec
     teamId: 'release',
     leaderThreadId: 'session-3',
     memberThreadIds: ['session-2'],
+    residentThreadIds: [],
   });
   expect(posts.map((url) => new URL(url).pathname)).toEqual([
     '/api/teams',
@@ -263,6 +265,7 @@ test('long session and member lists scroll without moving or covering the editor
       type: 'updateTeam',
       leaderThreadId: 'session-12',
       memberThreadIds: team.members.map((m) => m.threadId),
+      residentThreadIds: [],
     },
   ]);
 });
