@@ -371,6 +371,8 @@ and [manual reload](#reload-mcp-and-plugin-configuration).
    and responsibility. Removal releases the member's open assignments in this
    team and leaves personal instructions and other team roles intact.
 
+For leaders, `list_team_members` includes `startup` on deferred members before their first turn. `standby` means no open assignment, `assigned` awaits dispatch, and `queued`, `pending` or `failed` describe delivery only. Use the project sidebar to see these members without starting them. `list_sessions` still returns history. Instruction verification alone cannot establish a first turn.
+
 ### Coordinate with a peer
 
 For example, search `list_team_members` with `query: "Backend"` and the team
@@ -684,6 +686,8 @@ conversation history.
 2. 已有会话用 `add_team_member` 入队，传 `team_id`、`thread_id`、`role`、`responsibility` 和新 `request_key`。新成员用受管 `create_session`，传项目、团队、岗位、职责、`defer_start: true` 和独立 UUID，省略 `prompt`，见[示例](#prepare-a-team-in-the-current-project)。普通创建仍立即提交首条消息。
 3. `stage: created` 表示会话已建。并行入队后重新用 `list_team_members` 读取名册，逐人核对 `readiness.state` 为 `ready`。首次交办延迟启动的成员时，`create_team_task` 和 `dispatch_team_task` 都要传 `instruction_revision`，值取最新的 `readiness.revision`。指令状态 `pending` 表示首轮可以加载，尚未核对。版本改变时重新读取，其他已就绪成员可独立开始。已建会话入队失败时用返回的 ID 修复成员关系。回执不明时用原参数和原键核对。
 4. 改派用 `set_team_member_role`，入队字段之外增加名册当前版本 `expected_version`。退队用 `remove_team_member`，省略岗位和职责。离队时释放本队未完成任务，个人约定和其他团队职责保持不变。
+
+负责人通过 `list_team_members` 的 `startup` 核对延迟创建且尚未启动的成员。`standby` 为待命，`assigned` 为已分配待交办，`queued`、`pending`、`failed` 只描述交办状态。项目侧栏可直接查看，查看不会启动会话。`list_sessions` 仍只列会话历史。指令核对状态不能证明首轮已启动。
 
 ### 同事直接协作
 

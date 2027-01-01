@@ -362,3 +362,62 @@ it('reconciles the first native turn by ID after response loss without resending
   expect(codex.threads.get(id)?.turns).toHaveLength(1);
   expect(codex.steers).toBe(0);
 });
+
+it('finds seven deferred members without activating them and moves only the started member to history', async () => {
+  const { call, codex, service, prepare, roster, member, task, dispatch, team_id } = await setup();
+  const ids = await Promise.all(
+    Array.from({ length: 7 }, (_, i) => prepare(member('Design ' + i))),
+  );
+  const start = codex.starts;
+  const ready = await roster();
+  const jobs = await Promise.all(
+    ids.slice(0, 3).map(
+      async (id) =>
+        (await call('create_team_task', task(id, ready.get(id)!.revision))).structuredContent as {
+          task_id: string;
+        },
+    ),
+  );
+  await service.createThread('project', { clientOperationId: operationId() });
+  const read = () => service.teams.standby(user);
+  const pending = await read();
+  expect(pending).toHaveLength(7);
+  expect(pending.filter((r) => r.startup === 'assigned')).toHaveLength(3);
+  expect(pending.filter((r) => r.startup === 'standby')).toHaveLength(4);
+  await codex.renameThread(ids[0]!, 'Twin');
+  await codex.renameThread(ids[1]!, 'Twin');
+  expect((await read()).filter((m) => m.title === 'Twin')).toHaveLength(2);
+  const list = async () =>
+    (await call('list_team_members', { team_id })).structuredContent as {
+      version: number;
+      members: { thread_id: string; startup?: string }[];
+    };
+  expect((await list()).members.filter((m) => m.startup === 'assigned')).toHaveLength(3);
+  expect(codex.starts).toBe(start);
+  expect(codex.steers).toBe(0);
+  await call('dispatch_team_task', dispatch(jobs[0]!.task_id, ready.get(ids[0]!)!.revision));
+  expect(codex.starts).toBe(start + 1);
+  expect(await read()).toHaveLength(6);
+  expect((await list()).members.find((m) => m.thread_id === ids[0])?.startup).toBeUndefined();
+  const history = JSON.stringify(
+    (await call('list_sessions', { project_id: 'project' })).structuredContent,
+  );
+  expect(history).toContain(ids[0]);
+  expect(history).not.toContain(ids[1]);
+  const current = await list();
+  await call('remove_team_member', {
+    team_id,
+    thread_id: ids[1]!,
+    expected_version: current.version,
+    request_key: operationId(),
+  });
+  expect(await read()).toHaveLength(5);
+  const status = service.teams.status();
+  await service.teams.execute(user, {
+    type: 'setEnabled',
+    enabled: false,
+    expectedVersion: status.version,
+    requestKey: operationId(),
+  });
+  await expect(read()).rejects.toMatchObject({ code: 'TEAMS_DISABLED' });
+});

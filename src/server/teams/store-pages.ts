@@ -1,4 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import type { StandbyMember } from '../../shared/team-setup.js';
+import { pendingMembers } from '../session-creation.js';
+import { and, eq, sql } from 'drizzle-orm';
 import type {
   TeamPageRequest,
   TeamOverview,
@@ -28,6 +30,29 @@ function header({ tasks: _tasks, results: _results, ...team }: Team): TeamHeader
 export class TeamPages {
   private readonly index = new BoardIndex();
   constructor(private readonly db: AppDatabase) {}
+  // The original creation receipt is necessary: blank drafts, later joins
+  // in unrelated teams and instruction verification are not start evidence.
+  standby(teamId?: string) {
+    return this.db.transaction((tx) => {
+      if (!state(tx).enabled) disabled();
+      return tx.all<Omit<StandbyMember, 'title'> & { teamId: string }>(sql`
+      SELECT m.thread_id threadId, m.project_id projectId, m.role, g.name teamName, m.team_id teamId,
+      CASE MAX(CASE
+        WHEN json_extract(t.dispatch,'$.status')='queued' THEN 4
+        WHEN json_extract(t.dispatch,'$.status') IN ('pending','unknown','delivered') THEN 3
+        WHEN json_extract(t.dispatch,'$.status')='failed' THEN 2
+        WHEN t.id IS NOT NULL THEN 1 ELSE 0 END)
+      WHEN 4 THEN 'queued' WHEN 3 THEN 'pending' WHEN 2 THEN 'failed'
+      WHEN 1 THEN 'assigned' ELSE 'standby' END startup
+      FROM (${pendingMembers}) p
+      JOIN team_members m ON m.thread_id=p.threadId AND m.team_id=p.teamId
+      JOIN teams g ON g.id=m.team_id
+      LEFT JOIN team_tasks t ON t.team_id=m.team_id AND t.assignee_thread_id=m.thread_id AND t.status NOT IN ('done','cancelled')
+      WHERE m.project_id IS NOT NULL ${teamId ? sql`AND m.team_id=${teamId}` : sql``}
+      GROUP BY m.thread_id,m.team_id ORDER BY m.rowid`);
+    });
+  }
+
   roster(q: BrowserQuery) {
     return this.db.transaction((tx) => {
       const current = state(tx);

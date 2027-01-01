@@ -151,6 +151,7 @@ export interface TeamMember {
   projectId: string | null;
   title: string;
   available: boolean;
+  startup?: import('./team-setup.js').MemberStartup;
   readiness?: import('./team-setup.js').TeamReadiness;
 }
 export const inboxStateSchema = z.enum([
