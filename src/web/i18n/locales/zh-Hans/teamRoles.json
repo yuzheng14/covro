@@ -44,5 +44,12 @@
   "readiness": "{{ready}} / {{total}} 人就绪",
   "executing": "{{n}} 项执行中",
   "needsAttention": "{{n}} 项待处理",
-  "unassignedTasks": "未分配任务"
+  "unassignedTasks": "未分配任务",
+  "standbyTitle": "团队成员 · {{n}} 人待启动",
+  "startup_standby": "待命",
+  "startup_assigned": "已分配，待交办",
+  "startup_queued": "已排队",
+  "startup_failed": "交办失败",
+  "startup_pending": "待核对送达",
+  "firstTurn": "首次执行后，会话会出现在侧栏。"
 }

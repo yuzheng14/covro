@@ -44,5 +44,12 @@
   "readiness": "{{total}}명 중 {{ready}}명 준비 완료",
   "executing": "{{n}}개 실행 중",
   "needsAttention": "{{n}}개 확인 필요",
-  "unassignedTasks": "미배정 작업"
+  "unassignedTasks": "미배정 작업",
+  "standbyTitle": "팀원 · {{n}}명 시작 대기",
+  "startup_standby": "대기 중",
+  "startup_assigned": "배정됨 · 전달 대기",
+  "startup_queued": "대기열에 추가됨",
+  "startup_failed": "전달 실패",
+  "startup_pending": "전달 확인 중",
+  "firstTurn": "첫 실행이 시작되면 사이드바에 세션이 표시됩니다."
 }

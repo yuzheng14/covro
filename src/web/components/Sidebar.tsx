@@ -1,3 +1,5 @@
+import type { TeamsStatus } from '../../shared/teams';
+import { StandbyMembers, useStandby } from '../teams/StandbyMembers';
 import { UNASSIGNED_SCOPE } from '../../shared/workspace-scope';
 import { displayMessage } from '../i18n/messages';
 import { t, currentLocale } from '../i18n';
@@ -21,6 +23,7 @@ import { shortcutLabel } from '../lib/shortcuts';
 import { useProjectDisclosure } from '../hooks/useProjectDisclosure';
 
 interface Props {
+  teamsStatus?: TeamsStatus;
   archiveView: boolean;
   onArchiveView: (archived: boolean) => void;
   onArchive: (id: string, archived: boolean) => void;
@@ -63,6 +66,7 @@ interface Props {
 
 export function Sidebar(props: Props) {
   const { bindings } = useShortcuts();
+  const standby = useStandby(props.offline || props.archiveView ? undefined : props.teamsStatus);
   const [search, setSearch] = useState('');
   const [collapsedSearchGroups, setCollapsedSearchGroups] = useState(new Set<string>());
   const { collapsedProjects, setCollapsed } = useProjectDisclosure(props.preferenceScope);
@@ -266,6 +270,14 @@ export function Sidebar(props: Props) {
           )}
           {(ordering ? [] : groups).map(({ project, state, threads }) => {
             const collapsed = (query ? collapsedSearchGroups : collapsedProjects).has(project.id);
+            const pendingMembers =
+              !collapsed && !query && project.project?.available
+                ? standby.filter(
+                    (m) =>
+                      m.projectId === project.id &&
+                      !threads.some((thread) => thread.id === m.threadId),
+                  )
+                : [];
             const listId = `project-thread-list-${project.id}`;
             const disclosureLabel = t(
               collapsed ? 'sidebar:expand_project_sessions' : 'sidebar:collapse_project_sessions',
@@ -402,6 +414,7 @@ export function Sidebar(props: Props) {
                   </p>
                 )}
                 <div className="thread-list" id={listId} hidden={collapsed}>
+                  {pendingMembers.length > 0 && <StandbyMembers members={pendingMembers} />}
                   {!collapsed &&
                     threads.map((entry) => (
                       <ThreadLink

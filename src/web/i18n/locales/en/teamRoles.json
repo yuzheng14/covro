@@ -44,5 +44,12 @@
   "readiness": "{{ready}} / {{total}} ready",
   "executing": "{{n}} running",
   "needsAttention": "Needs attention ({{n}})",
-  "unassignedTasks": "Unassigned tasks"
+  "unassignedTasks": "Unassigned tasks",
+  "standbyTitle": "Team members · {{n}} not started",
+  "startup_standby": "On standby",
+  "startup_assigned": "Awaiting dispatch",
+  "startup_queued": "Queued",
+  "startup_failed": "Dispatch failed",
+  "startup_pending": "Confirming delivery",
+  "firstTurn": "Sessions appear in the sidebar after their first turn starts."
 }
