@@ -9,7 +9,8 @@ import { displayMessage } from '../i18n/messages';
 import { t } from '../i18n';
 import { Button } from './ui/button';
 import { DiscardChanges, FormField, SettingsForm } from './SettingsForm';
-import type { ReactNode } from 'react';
+import { recoverDefaults } from '../lib/recover-defaults';
+import './ai-settings.css';
 import { ReasoningGauge, ReasoningOption } from './ReasoningGauge';
 import { effortLabel } from '../lib/settings';
 import { PermissionModeSelect } from './PermissionModeSelect';
@@ -19,12 +20,10 @@ export function GlobalDefaultsDialog({
   disabled,
   codexEpoch,
   onClose,
-  children,
 }: {
   disabled: boolean;
   codexEpoch?: string;
   onClose: () => void;
-  children?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const busy = useRef(false);
@@ -37,6 +36,7 @@ export function GlobalDefaultsDialog({
   const [uncertain, setUncertain] = useState(false);
   const [reloadRequired, setReloadRequired] = useState(false);
   const [effortReset, setEffortReset] = useState(false);
+  const [recovery, setRecovery] = useState<Partial<GlobalDefaultSettings>>();
   const [discard, setDiscard] = useState(false);
   const dirty = Boolean(
     snapshot && draft && JSON.stringify(snapshot.settings) !== JSON.stringify(draft),
@@ -115,7 +115,10 @@ export function GlobalDefaultsDialog({
     setError(undefined);
     setStatus(undefined);
     try {
-      accept(await api.globalDefaults());
+      const latest = await api.globalDefaults();
+      if (snapshot && draft && dirty)
+        setRecovery(recoverDefaults(snapshot.settings, draft, latest.settings));
+      accept(latest);
       setUncertain(false);
       setReloadRequired(false);
       notifyDefaultsChanged();
@@ -174,6 +177,7 @@ export function GlobalDefaultsDialog({
   }
   function change(value: Partial<GlobalDefaultSettings>) {
     if ('reasoningEffort' in value && !('model' in value)) setEffortReset(false);
+    setRecovery(undefined);
     if (draft) setDraft({ ...draft, ...value });
     setStatus(undefined);
     setDiscard(false);
@@ -189,16 +193,17 @@ export function GlobalDefaultsDialog({
         close();
       }}
     >
-      <h2 className="sr-only" id="global-defaults-title">
-        {t('settings:global_defaults_title')}
-      </h2>
+      <h4 id="global-defaults-title">{t('settings:global_defaults_title')}</h4>
       <SettingsForm busy={loading || saving} onSubmit={() => void save()}>
         <p className="subtle">{t('settings:global_defaults_description')}</p>
         {loading && <p role="status">{t('common:loading_2')}</p>}
         {snapshot && draft && (
           <>
-            <fieldset className="global-defaults-fields" disabled={disabled || loading || saving}>
-              <legend>{t('settings:modelReasoning')}</legend>
+            <fieldset
+              aria-labelledby="global-defaults-title"
+              className="global-defaults-fields"
+              disabled={disabled || loading || saving}
+            >
               <FormField id="default-model" label={t('settings:global_default_model')}>
                 <Select
                   value={draft.model ?? automatic}
@@ -220,10 +225,14 @@ export function GlobalDefaultsDialog({
                     });
                   }}
                 >
-                  <SelectTrigger id="default-model" aria-label={t('settings:global_default_model')}>
+                  <SelectTrigger
+                    className="ui-input"
+                    id="default-model"
+                    aria-label={t('settings:global_default_model')}
+                  >
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="ui-popover">
                     <SelectItem value={automatic}>
                       {t('settings:global_defaults_automatic')}
                     </SelectItem>
@@ -253,6 +262,7 @@ export function GlobalDefaultsDialog({
                   }
                 >
                   <SelectTrigger
+                    className="ui-input"
                     id="default-effort"
                     data-value={draft.reasoningEffort ?? automatic}
                     aria-invalid={invalidEffort || undefined}
@@ -278,7 +288,7 @@ export function GlobalDefaultsDialog({
                       )}
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="ui-popover">
                     <SelectItem value={automatic}>
                       {t('settings:global_defaults_model_effort')}
                     </SelectItem>
@@ -288,9 +298,7 @@ export function GlobalDefaultsDialog({
                   </SelectContent>
                 </Select>
               </FormField>
-            </fieldset>
-            <fieldset className="global-defaults-fields" disabled={disabled || loading || saving}>
-              <legend>{t('settings:permissions')}</legend>
+
               <FormField
                 id="default-permission"
                 label={t('settings:global_default_permission')}
@@ -302,6 +310,7 @@ export function GlobalDefaultsDialog({
                 }
               >
                 <PermissionModeSelect
+                  triggerClassName="ui-input"
                   id="default-permission"
                   error={!!unavailable}
                   describedBy={
@@ -332,14 +341,26 @@ export function GlobalDefaultsDialog({
             </fieldset>
           </>
         )}
-        {children}
         {error && (
-          <p className="inline-error" role="alert">
+          <p className="ui-error" role="alert">
             {displayMessage(error)}
           </p>
         )}
         {status && <p role="status">{status}</p>}
         {uncertain && <p className="subtle">{t('settings:global_defaults_uncertain')}</p>}
+        {recovery && (
+          <div className="ui-row defaults-recovery">
+            <span role="status">{t('settings:defaultsReloaded')}</span>
+            <Button
+              className="ui-button"
+              variant="secondary"
+              disabled={disabled || loading || saving}
+              onClick={() => change(recovery)}
+            >
+              {t('settings:restoreEdits')}
+            </Button>
+          </div>
+        )}
         {discard && (
           <DiscardChanges
             message={t('settings:global_defaults_discard')}
@@ -347,12 +368,13 @@ export function GlobalDefaultsDialog({
             onDiscard={onClose}
           />
         )}
-        <div className="project-dialog-actions settings-save">
-          {snapshot && !error && !status && (
+        <div className="project-dialog-actions ui-actions defaults-actions">
+          {snapshot && !error && !status && !recovery && (
             <span>{t(dirty ? 'sidebar:instructions_unsaved' : 'settings:savedStatus')}</span>
           )}
           {dirty && !reloadRequired ? (
             <Button
+              className="ui-button"
               variant="secondary"
               disabled={saving || loading}
               onClick={() => {
@@ -363,14 +385,17 @@ export function GlobalDefaultsDialog({
             </Button>
           ) : (
             <Button
+              className="ui-button"
               variant="secondary"
-              disabled={saving || loading || (dirty && !reloadRequired)}
+              disabled={disabled || saving || loading}
               onClick={() => void reload()}
             >
               {t('settings:global_defaults_reload')}
             </Button>
           )}
           <Button
+            className="ui-button"
+            aria-busy={saving}
             disabled={
               disabled ||
               loading ||

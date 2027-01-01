@@ -277,6 +277,8 @@
   "restart_retry_request": "같은 요청 확인",
   "restart_status_unavailable": "재시작 상태를 확인할 수 없습니다. 다시 연결하고 있습니다.",
   "restart_recovery_help": "호스트에서 동일한 --config로 covro status와 covro logs를 실행하고 로그에서 아래의 재시작 ID를 확인하세요.",
+  "defaultsReloaded": "최신 기본 설정을 불러왔습니다. 수정한 내용을 복원할 수 있습니다.",
+  "restoreEdits": "내 수정 내용 복원",
   "global_defaults_title": "대화 기본 설정",
   "global_defaults_description": "새 대화의 기본값입니다. 기존 대화와 개별 선택은 유지되며 프로젝트 설정이 우선할 수 있습니다.",
   "global_defaults_keep_permission": "현재 설정 / Codex 기본값 유지",

@@ -18,7 +18,7 @@ export function SettingsForm({
       noValidate
       aria-busy={busy}
       onFocusCapture={(event) => {
-        if (!event.target.matches('input,textarea,[role="combobox"]')) return;
+        if (!event.target.matches('input,textarea,[role="combobox"],[role="switch"]')) return;
         event.currentTarget.querySelector('[data-edit-focus]')?.removeAttribute('data-edit-focus');
         event.target.setAttribute('data-edit-focus', '');
       }}

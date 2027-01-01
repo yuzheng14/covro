@@ -101,3 +101,27 @@ test('continuing an unsaved edit preserves the draft until explicit close', asyn
   await settings.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect(settings).not.toBeVisible();
 });
+
+test('returning from instance instructions restores the entry and keeps a dismissed draft', async ({
+  page,
+  request,
+}) => {
+  await controlRuntime(request, { reset: true });
+  await page.setViewportSize({ width: 320, height: 660 });
+  await page.goto('/');
+  await confirmCompatibility(page);
+  const settings = await openSidebarSettings(page, 'ai');
+  const entry = settings.getByRole('button', { name: '实例通用指令' });
+  await entry.press('Enter');
+  const field = settings.getByRole('textbox', { name: '实例通用指令' });
+  await field.fill('Keep the draft');
+  const back = settings.locator('.settings-back');
+  await back.click();
+  await page.getByRole('button', { name: '继续编辑' }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Keep the draft');
+  await back.click();
+  await page.getByRole('button', { name: '放弃修改' }).click();
+  await expect(entry).toBeFocused();
+  await expect(entry).toBeInViewport();
+});

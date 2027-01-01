@@ -277,6 +277,8 @@
   "restart_retry_request": "检查同一请求",
   "restart_status_unavailable": "无法读取重启状态，正在尝试重新连接。",
   "restart_recovery_help": "在宿主机上用相同的 --config 运行 covro status 和 covro logs，并在日志中查找下方重启 ID。",
+  "defaultsReloaded": "已读取最新设置，草稿仍可恢复。",
+  "restoreEdits": "恢复我的修改",
   "global_defaults_title": "会话默认设置",
   "global_defaults_description": "设置新会话的默认值。已有会话和单独选择的选项保持原样，项目配置仍可覆盖全局默认值。",
   "global_defaults_keep_permission": "保留当前 / Codex 默认",

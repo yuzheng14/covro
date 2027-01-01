@@ -277,6 +277,8 @@
   "restart_retry_request": "同じリクエストを確認",
   "restart_status_unavailable": "再起動の状態を取得できません。再接続を試みています。",
   "restart_recovery_help": "ホストで同じ --config を指定して covro status と covro logs を実行し、ログ内で下の再起動 ID を検索してください。",
+  "defaultsReloaded": "最新の設定を読み込みました。編集内容を復元できます。",
+  "restoreEdits": "編集内容を復元",
   "global_defaults_title": "会話の既定値",
   "global_defaults_description": "新しい会話の既定値を設定します。既存の会話と個別の選択は変更されず、プロジェクト設定が優先される場合があります。",
   "global_defaults_keep_permission": "現在の設定 / Codex 既定",

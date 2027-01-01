@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   MAX_INSTRUCTION_LENGTH,
@@ -7,7 +7,7 @@ import {
 } from '../../shared/instructions';
 import { Button } from '../components/ui/button';
 import { Switch } from '../components/ui/switch';
-import { DiscardChanges } from '../components/SettingsForm';
+import { DiscardChanges, SettingsForm } from '../components/SettingsForm';
 import { SettingsSurface, useSettingsLeaveGuard } from '../components/SettingsSurface';
 import { t } from '../i18n';
 import { HttpError, request, workspaceReadTimeout } from '../lib/api';
@@ -19,6 +19,25 @@ type Scope =
   | { scope: 'team'; teamId: string; name: string }
   | { scope: 'session'; threadId: string; name: string };
 type Draft = Pick<InstructionRecord, 'content' | 'enabled'> & { restore?: boolean };
+
+function InstructionFields({
+  children,
+  busy,
+  onSubmit,
+}: {
+  children: ReactNode;
+  busy: boolean;
+  onSubmit?: () => void;
+}) {
+  const fields = <div className="instruction-fields">{children}</div>;
+  return onSubmit ? (
+    <SettingsForm busy={busy} onSubmit={onSubmit}>
+      {fields}
+    </SettingsForm>
+  ) : (
+    fields
+  );
+}
 
 export function InstructionEditor(props: Scope & { offline: boolean; onClose: () => void }) {
   const { scope, offline, onClose } = props;
@@ -143,8 +162,11 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
           <X size={18} />
         </Button>
       </div>
-      <div className="instruction-fields">
-        <span>
+      <InstructionFields
+        busy={busy}
+        onSubmit={scope === 'instance' ? () => void save() : undefined}
+      >
+        <span id={field + '-scope'}>
           {props.scope === 'session'
             ? t('instructions:sessionHint', { name: props.name })
             : t(props.scope === 'team' ? 'instructions:rulesHint' : 'instructions:instanceHint')}
@@ -165,6 +187,7 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
               className="ui-input"
               rows={scope === 'session' ? 5 : scope === 'team' ? 8 : 13}
               aria-label={title}
+              aria-describedby={field + '-scope' + (error ? ' ' + field + '-error' : '')}
               maxLength={MAX_INSTRUCTION_LENGTH}
               spellCheck={false}
               value={draft.restore ? defaults : draft.content}
@@ -216,7 +239,7 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
           </>
         )}
         {error && (
-          <div role="alert" className="ui-error">
+          <div id={field + '-error'} role="alert" className="ui-error">
             {t(error)}
           </div>
         )}
@@ -233,7 +256,8 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
             className="ui-button"
             disabled={disabled || !dirty || error === 'instructions:conflict'}
             aria-busy={saving}
-            onClick={() => void save()}
+            type={scope === 'instance' ? 'submit' : 'button'}
+            onClick={scope === 'instance' ? undefined : () => void save()}
           >
             {t('teams:save')}
           </Button>
@@ -247,7 +271,7 @@ export function InstructionEditor(props: Scope & { offline: boolean; onClose: ()
             offline={offline}
           />
         )}
-      </div>
+      </InstructionFields>
       {discard && (
         <DiscardChanges
           message={t('sidebar:instructions_discard')}

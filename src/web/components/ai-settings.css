@@ -1,0 +1,94 @@
+/* Keep the save action next to the fields it commits, above the separate editors. */
+.global-defaults-dialog .settings-form {
+  min-height: 0;
+  gap: var(--space-12);
+}
+.global-defaults-dialog #global-defaults-title,
+.settings-content .ai-instructions h4 {
+  margin: 0 0 var(--space-6);
+  font-size: var(--font-title);
+  font-weight: var(--weight-title);
+  line-height: var(--line-body);
+}
+.global-defaults-dialog .settings-form > p {
+  margin: 0;
+  font-size: var(--font-label);
+  line-height: var(--line-body);
+}
+.global-defaults-dialog .settings-form .global-defaults-fields {
+  margin: 0;
+}
+.global-defaults-dialog .settings-form .project-field {
+  gap: var(--space-6) var(--space-12);
+  padding-block: var(--space-10);
+}
+.global-defaults-dialog .settings-form .project-field:first-of-type {
+  padding-top: 0;
+}
+.global-defaults-dialog .settings-form .project-field:last-child {
+  padding-bottom: 0;
+  border: 0;
+}
+.global-defaults-dialog .defaults-actions {
+  margin: 0;
+  padding: 0;
+}
+.defaults-actions > span {
+  margin-inline-end: auto;
+  font-size: var(--font-label);
+  color: var(--text-secondary);
+}
+.defaults-recovery {
+  padding: var(--space-10);
+  background: var(--surface-muted);
+  font-size: var(--font-label);
+}
+.settings-content .ai-instructions {
+  margin-top: var(--space-24);
+  padding-bottom: max(var(--space-20), env(safe-area-inset-bottom));
+}
+.ai-instructions .settings-entry.button {
+  border-radius: var(--card-inner-radius);
+  padding: var(--space-10) var(--space-12);
+  gap: var(--space-10);
+  min-height: var(--size-touch);
+  overflow-wrap: anywhere;
+}
+.ai-instructions .settings-entry strong {
+  font-weight: var(--weight-label);
+}
+.ai-instructions .settings-entry:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--space-2);
+}
+.instruction-editor.settings-embedded .settings-form {
+  min-height: 0;
+  padding-bottom: max(var(--space-16), env(safe-area-inset-bottom));
+}
+.instruction-editor.settings-embedded .instruction-fields {
+  gap: var(--space-12);
+}
+.instruction-editor.settings-embedded .ui-actions {
+  border-top: var(--border-width) solid var(--border);
+  padding-top: var(--space-12);
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .global-defaults-dialog .settings-form .button,
+  .global-defaults-dialog .settings-form .ui-input,
+  .instruction-editor.settings-embedded .button,
+  .sidebar-settings-dialog:has(.ai-instructions, .instruction-editor) .settings-discard .button {
+    min-height: var(--size-touch);
+  }
+}
+@media (max-width: 480px) {
+  .defaults-actions > span {
+    flex-basis: 100%;
+  }
+  .global-defaults-dialog .settings-form .project-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .global-defaults-dialog .defaults-actions .button {
+    flex: 1 1 auto;
+    padding-inline: var(--space-8);
+  }
+}

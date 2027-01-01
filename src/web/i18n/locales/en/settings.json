@@ -277,6 +277,8 @@
   "restart_retry_request": "Check the same request",
   "restart_status_unavailable": "Restart status is unavailable. Covro is trying to reconnect.",
   "restart_recovery_help": "Run covro status and covro logs on the host with the same --config. Match the restart ID in the logs.",
+  "defaultsReloaded": "Latest defaults loaded. Your edits are still available.",
+  "restoreEdits": "Restore my edits",
   "global_defaults_title": "Session defaults",
   "global_defaults_description": "Set defaults for new conversations. Existing conversations and explicit selections remain unchanged; project configuration can override these defaults.",
   "global_defaults_keep_permission": "Keep current / Codex default",
