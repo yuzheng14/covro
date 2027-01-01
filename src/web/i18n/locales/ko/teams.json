@@ -32,6 +32,10 @@
   "inbox": "팀 브리핑",
   "decisionBrief": "결정 브리핑",
   "briefDetails": "세부 정보",
+  "memberRequests": "멤버 요청",
+  "memberQuestion": "답변 대기",
+  "requestChanged": "요청이 변경되었거나 처리되었습니다. 최신 상태를 확인하세요.",
+  "backToBrief": "팀 브리핑으로 돌아가기",
   "viewApproval": "승인 요청 보기",
   "viewResults": "결과 보기",
   "inboxEmpty": "아직 결정할 사항이나 결과가 없습니다"

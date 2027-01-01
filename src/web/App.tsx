@@ -1,4 +1,4 @@
-import { focusConversationItem } from './lib/conversation-focus';
+import { findQuestionCard, focusConversationItem } from './lib/conversation-focus';
 import { scopeKey, UNASSIGNED_SCOPE } from '../shared/workspace-scope';
 import { displayMessage, messageDetails } from './i18n/messages';
 import { t, useInterfaceLocale } from './i18n';
@@ -21,7 +21,7 @@ import { ThreadGoalDialog, GoalBanner } from './components/ThreadGoalDialog';
 import { CommandDialog } from './components/CommandDialog';
 import { GuardianDenialsDialog } from './components/GuardianDenialsDialog';
 import { WorkspaceDiffDialog } from './components/WorkspaceDiffDialog';
-import type { TeamSource } from '../shared/teams';
+import { useBriefQuestion } from './teams/useBriefQuestion';
 import { TeamSourceJump } from './teams/TeamSourceJump';
 import { useLeaderApprovals } from './teams/LeaderApprovals';
 import { LeaderInbox, LeaderEntry } from './teams/LeaderInbox';
@@ -296,14 +296,7 @@ export function App() {
   }, [questionDialog, locatedQuestion, workspace.selectedId, workspace.authRequired]);
   const location = locatedQuestion?.threadId === thread?.id ? locatedQuestion?.location : undefined;
   const focusQuestion = (question: PendingQuestion) => {
-    const card = [...document.querySelectorAll<HTMLElement>('[data-attention-id]')].find(
-      (entry) =>
-        entry.dataset.attentionKind === question.target.kind &&
-        entry.dataset.attentionId === question.target.id &&
-        (question.target.kind === 'question'
-          ? entry.closest<HTMLElement>('[data-turn-id]')?.dataset.turnId
-          : entry.dataset.actionTurnId) === question.turnId,
-    );
+    const card = findQuestionCard(question.target, question.turnId);
     const field = [...(card?.querySelectorAll<HTMLElement>('[data-question-id]') ?? [])].find(
       (entry) => entry.dataset.questionId === question.id,
     );
@@ -337,7 +330,10 @@ export function App() {
       workspace.threadReadFailure.id === workspace.selectedId &&
       [401, 403, 404].includes(workspace.threadReadFailure.status),
     );
-  const [teamSource, setTeamSource] = useState<TeamSource>();
+  const { teamSource, setTeamSource, openQuestion, backToBrief } = useBriefQuestion(
+    teams,
+    workspace,
+  );
   const teamsWasOpen = useRef(false);
   useLayoutEffect(() => {
     const returning = teamsWasOpen.current && !teams.open;
@@ -445,6 +441,7 @@ export function App() {
     !workspace.authRequired,
   );
   const leaderApprovals = useLeaderApprovals(teams, approvals, {
+    onQuestion: openQuestion,
     scope: workspace.projectId,
     selected: canControl && !historyForbidden ? workspace.selectedId : null,
     epoch: system?.codexEpoch,
@@ -1270,6 +1267,17 @@ export function App() {
             </HeaderActions>
           </div>
         </header>
+        {backToBrief && (
+          <Button
+            className="teams-strip leader-return"
+            variant="ghost"
+            size="sm"
+            onClick={backToBrief}
+          >
+            <ArrowLeft size={16} aria-hidden />
+            {t('teams:backToBrief')}
+          </Button>
+        )}
         {teams.status?.inbox && teams.status.inbox.threadId === workspace.selectedId ? (
           <LeaderEntry teams={teams} />
         ) : (

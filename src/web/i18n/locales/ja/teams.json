@@ -32,6 +32,10 @@
   "inbox": "チーム報告",
   "decisionBrief": "判断のための報告",
   "briefDetails": "詳細",
+  "memberRequests": "メンバーからの依頼",
+  "memberQuestion": "回答待ち",
+  "requestChanged": "依頼は変更または処理されました。最新の状態をご確認ください。",
+  "backToBrief": "チーム概要に戻る",
   "viewApproval": "承認依頼を確認",
   "viewResults": "成果を表示",
   "inboxEmpty": "判断が必要な事項や成果はまだありません"

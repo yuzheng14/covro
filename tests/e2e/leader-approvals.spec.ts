@@ -261,10 +261,7 @@ test('withdrawal while disconnected and changing project cannot revive a pinned 
   expect(posts).toEqual([]);
 });
 
-test('a delivered dispatch supplies same-turn context and only the native center can decline', async ({
-  page,
-  request,
-}) => {
+async function previewTask(page: Page, request: APIRequestContext, nextStep: string) {
   const { teamId, leaderThreadId, threadId } = await setup(page, request);
   const { threadId: assigneeThreadId } = await submit(request, 'projects/fixture/threads');
   await submit(request, 'threads/' + assigneeThreadId + '/rename', { name: 'Preview' });
@@ -280,9 +277,40 @@ test('a delivered dispatch supplies same-turn context and only the native center
     type: 'createTask',
     teamId,
     title: 'Preview checks',
-    nextStep: '[network]',
+    nextStep,
     assigneeThreadId,
   });
+  return { teamId, taskId };
+}
+
+test('a member question returns to the same briefing row without sending or losing the leader draft', async ({
+  page,
+  request,
+}) => {
+  const { teamId, taskId } = await previewTask(page, request, '[questions]');
+  const receipt = await team(request, { type: 'dispatchTask', teamId, taskId, expectedVersion: 1 });
+  expect(receipt.dispatch?.status).toBe('delivered');
+  const input = page.locator('.composer-box textarea');
+  await input.fill('Draft for Release');
+  const posts = trackOperationPosts(page);
+  await page.locator('.leader-entry').press('Enter');
+  const row = page.locator('.leader-question');
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveAccessibleName(/Preview checks.*查看原问题/);
+  await row.press('Enter');
+  await expect(page.locator('.pending-actions [data-attention-kind="action"]')).toBeFocused();
+  await page.locator('.leader-return').press('Enter');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(input).toHaveValue('Draft for Release');
+  expect(posts).toEqual([]);
+});
+
+test('a delivered dispatch supplies same-turn context and only the native center can decline', async ({
+  page,
+  request,
+}) => {
+  const { teamId, taskId } = await previewTask(page, request, '[network]');
   await team(request, {
     type: 'publishResult',
     teamId,
