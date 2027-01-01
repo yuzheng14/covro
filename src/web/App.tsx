@@ -517,20 +517,25 @@ export function App() {
       busyFor('resume') ||
       (thread.execution && !thread.execution.ended)),
   );
-  const { run, refreshThread } = workspace;
-  const resumeThread = useCallback(() => {
-    if (!thread || resumeBlocked) return;
-    resumeAttempt.current = `${system?.codexEpoch}:${thread.id}`;
-    // Preserve the saved session settings; composer overrides apply when sending a task.
-    void run('resume', thread.id, `/api/threads/${encode(thread.id)}/resume`).then(() =>
-      refreshThread(),
-    );
-  }, [thread, resumeBlocked, system?.codexEpoch, run, refreshThread]);
+  const { run, refreshThread, refreshAfterResume } = workspace;
+  const resumeThread = useCallback(
+    (source: 'automatic' | 'manual') => {
+      if (!thread || resumeBlocked) return;
+      resumeAttempt.current = `${system?.codexEpoch}:${thread.id}`;
+      // Preserve the saved session settings; composer overrides apply when sending a task.
+      void run('resume', thread.id, `/api/threads/${encode(thread.id)}/resume`).then((operation) =>
+        source === 'automatic'
+          ? refreshAfterResume(thread.id, operation)
+          : refreshThread(thread.id),
+      );
+    },
+    [thread, resumeBlocked, system?.codexEpoch, run, refreshThread, refreshAfterResume],
+  );
   useEffect(() => {
     if (!system?.ready || thread?.archived) resumeAttempt.current = undefined;
     if (!thread || thread.managed || resumeBlocked) return;
     const key = `${system?.codexEpoch}:${thread.id}`;
-    if (resumeAttempt.current !== key) resumeThread();
+    if (resumeAttempt.current !== key) resumeThread('automatic');
   }, [thread, system?.ready, system?.codexEpoch, resumeBlocked, resumeThread]);
   const pendingForkFor = (id: string) =>
     workspace.operations.find((entry) => entry.kind === 'fork' && blocksTarget(entry, id));
@@ -1904,7 +1909,7 @@ export function App() {
             canFork={canFork}
             forking={forking}
             onFork={forkThread}
-            onResume={resumeThread}
+            onResume={() => resumeThread('manual')}
             onInterrupt={() => {
               if (thread?.capacityRetry?.status === 'waiting') {
                 void workspace.run(

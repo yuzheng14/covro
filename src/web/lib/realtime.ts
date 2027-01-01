@@ -402,6 +402,30 @@ export class ThreadStream {
   isWatching(threadId: string) {
     return this.watches.has(threadId);
   }
+  /** Automatic resume publishes the managed thread before acknowledging the
+   * write. Avoid downloading the same recent history again when it arrived
+   * through the active subscription. A receipt alone never proves readiness. */
+  async refreshAfterResume(threadId: string, receipt?: Operation) {
+    const watch = this.watches.get(threadId);
+    if (!watch || this.selected !== threadId) return;
+    if (
+      receipt?.status === 'acknowledged' &&
+      receipt.kind === 'thread.resume' &&
+      receipt.target === threadId
+    ) {
+      if (this.view(threadId)?.managed) return;
+      // HTTP can beat the corresponding socket frame. Allow a short grace
+      // period, then fall back to the usual deduplicated read on a missed update.
+      await new Promise<void>((resolve) => setTimeout(resolve, 500));
+      if (
+        this.selected !== threadId ||
+        this.watches.get(threadId) !== watch ||
+        this.view(threadId)?.managed
+      )
+        return;
+    }
+    return this.refresh(threadId);
+  }
   refresh(threadId: string) {
     const watch = this.watches.get(threadId);
     if (watch && this.socket?.readyState === WebSocket.OPEN) {
