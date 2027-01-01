@@ -49,6 +49,12 @@ export function teamRoutes(
       throw new AppError('TEAM_INVALID', 'Invalid leader.', 400);
     return id;
   };
+  routes.get('/standby', async (c) => {
+    const user = c.get('teamUser');
+    const members = await teams.standby(user);
+    user.assertCurrent();
+    return c.json({ members });
+  });
   routes.get('/setup', async (c) => {
     const user = c.get('teamUser');
     const threadId = teamSourceSchema.shape.threadId.parse(c.req.query('threadId'));

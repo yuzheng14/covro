@@ -20,6 +20,7 @@ interface SessionOptions {
 
 export interface TeamSession {
   status: RunStatus;
+  empty?: boolean;
   member: TeamMember;
   current(): boolean;
   file(path: string): Promise<() => boolean>;
@@ -75,6 +76,13 @@ export class TeamSessions {
       };
       return {
         status: thread.status,
+        empty:
+          !thread.hasMessages &&
+          !thread.turns.length &&
+          !thread.goal &&
+          !['running', 'waitingApproval', 'waitingInput'].includes(thread.status) &&
+          !thread.actions.some((a) => a.status === 'pending' || a.status === 'responding') &&
+          !store.activeForThread(threadId),
         member: { threadId, projectId, title: thread.title, available: true },
         current,
         async findDelivery(operationId, turnId) {

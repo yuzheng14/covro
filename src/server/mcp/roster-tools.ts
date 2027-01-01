@@ -77,7 +77,7 @@ export async function rosterTool(
       team_id,
       version: team.version,
       leader_thread_id: team.leaderThreadId,
-      members: team.members.flatMap(({ threadId, available, readiness }) => {
+      members: team.members.flatMap(({ threadId, available, readiness, startup }) => {
         const entry = team.memberRoles?.find((r) => r.threadId === threadId);
         if (
           match &&
@@ -90,7 +90,7 @@ export async function rosterTool(
             available,
             role: entry?.role,
             responsibility: entry?.responsibility,
-            ...(team.leaderThreadId === caller.threadId && { readiness }),
+            ...(team.leaderThreadId === caller.threadId && { readiness, startup }),
           },
         ];
       }),
@@ -172,7 +172,7 @@ export function registerRosterTools(
     'list_team_members',
     {
       description:
-        'Find teammates by role or responsibility. Contact available peers directly with send_session_message. Leaders can inspect instruction readiness before dispatch.',
+        'Find teammates by role or responsibility. Contact available peers directly with send_session_message. Leaders can inspect readiness and startup for deferred members. Assigned is not dispatched. Queued, pending or failed do not prove execution.',
       inputSchema: members,
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },

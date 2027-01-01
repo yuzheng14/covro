@@ -45,12 +45,16 @@ export function sessionCreationResult(
 
 // A deferred thread has no prompt. Preserve the first handoff even after a
 // gateway restart or a failed join, using the two existing creation receipts.
-export function pendingMemberTeam(store: OperationStore, threadId: string) {
-  return store.database.get<{ teamId: string }>(sql`
-    SELECT json_extract(p.result,'$.deferredTeamId') teamId
+export const pendingMembers = sql`
+    SELECT json_extract(p.result,'$.deferredTeamId') teamId, json_extract(c.result,'$.threadId') threadId
     FROM operations p JOIN operations c ON c.client_operation_id=json_extract(p.result,'$.creationOperationId')
     WHERE p.kind='session.create' AND json_extract(p.result,'$.deferredTeamId') IS NOT NULL
-      AND c.kind='thread.create' AND json_extract(c.result,'$.threadId')=${threadId}
+      AND c.kind='thread.create'
       AND NOT EXISTS(SELECT 1 FROM execution_markers e JOIN operations o ON o.client_operation_id=e.operation_id
-        WHERE e.thread_id=${threadId} AND o.state='acknowledged')`)?.teamId;
+        WHERE e.thread_id=json_extract(c.result,'$.threadId') AND o.state='acknowledged')`;
+
+export function pendingMemberTeam(store: OperationStore, threadId: string) {
+  return store.database.get<{ teamId: string }>(
+    sql`SELECT teamId FROM (${pendingMembers}) WHERE threadId=${threadId}`,
+  )?.teamId;
 }

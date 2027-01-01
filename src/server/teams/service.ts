@@ -1,6 +1,6 @@
 import { readiness } from './readiness.js';
 import type { InstructionService } from '../instructions.js';
-import type { TeamSetup } from '../../shared/team-setup.js';
+import type { StandbyMember, TeamSetup } from '../../shared/team-setup.js';
 import type { ManagedQuery } from './store-managed.js';
 import type { BrowserQuery } from './store-pages.js';
 import type { ReadRequests } from './requests.js';
@@ -122,6 +122,29 @@ export class TeamService {
     return directory;
   }
 
+  async standby(caller: Extract<Caller, { kind: 'user' }>): Promise<StandbyMember[]> {
+    const { actor, check } = this.request(caller);
+    if (actor.kind !== 'user') forbidden();
+    const version = this.store.version();
+    const rows = this.store.pages.standby();
+    if (!rows.length) return [];
+    const directory = await this.directory(new Set(rows.map((r) => r.threadId)), check);
+    check();
+    if (this.store.version() !== version) changed();
+    const pending = new Set(this.store.pages.standby().map((m) => m.threadId));
+    return rows.flatMap(({ threadId, projectId, teamName, role, startup }) => {
+      const session = directory.get(threadId);
+      if (
+        !pending.has(threadId) ||
+        !session?.current() ||
+        session.member.projectId !== projectId ||
+        !session.empty
+      )
+        return [];
+      return [{ threadId, projectId, teamName, role, startup, title: session.member.title }];
+    });
+  }
+
   async setup(caller: Extract<Caller, { kind: 'user' }>, threadId: string): Promise<TeamSetup> {
     const { actor, check } = this.request(caller);
     if (actor.kind !== 'user') forbidden();
@@ -175,10 +198,30 @@ export class TeamService {
     const { actor, check } = this.request(caller);
     const snapshot = this.store.memberships(caller.threadId, teamId);
     if (teamId && !snapshot.teams.length) forbidden();
-    const { teams } = await this.resolvePage(snapshot, actor, check);
+    const directory = await this.directory(
+      new Set([
+        caller.threadId,
+        ...snapshot.teams.flatMap((team) => team.members.map((m) => m.threadId)),
+      ]),
+      check,
+    );
+    const { teams } = await this.resolvePage(snapshot, actor, check, undefined, directory);
     check();
     if (this.store.version() !== snapshot.version) changed();
-    if (teamId && teams[0]?.leaderThreadId === caller.threadId) this.attachReadiness(teams);
+    if (teamId && teams[0]?.leaderThreadId === caller.threadId) {
+      this.attachReadiness(teams);
+      const pending = new Map(this.store.pages.standby(teamId).map((row) => [row.threadId, row]));
+      for (const member of teams[0].members) {
+        const entry = pending.get(member.threadId);
+        if (
+          member.available &&
+          entry &&
+          member.projectId === entry.projectId &&
+          directory.get(member.threadId)?.empty
+        )
+          member.startup = entry.startup;
+      }
+    }
     return teams;
   }
 
