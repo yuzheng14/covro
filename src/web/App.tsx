@@ -931,6 +931,7 @@ export function App() {
   const sidebar = (
     <Sidebar
       {...updateShortcut}
+      teamsStatus={teams.readFailed ? undefined : teams.status}
       archiveView={workspace.archiveView}
       onArchiveView={workspace.setArchiveView}
       onArchive={(id, archived) => {

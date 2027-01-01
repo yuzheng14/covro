@@ -44,5 +44,12 @@
   "readiness": "{{total}} 人中 {{ready}} 人が準備完了",
   "executing": "{{n}} 件実行中",
   "needsAttention": "{{n}} 件要対応",
-  "unassignedTasks": "未割り当てのタスク"
+  "unassignedTasks": "未割り当てのタスク",
+  "standbyTitle": "チームメンバー · {{n}} 人が開始待ち",
+  "startup_standby": "待機中",
+  "startup_assigned": "割り当て済み・送信待ち",
+  "startup_queued": "送信予約済み",
+  "startup_failed": "送信失敗",
+  "startup_pending": "送信確認中",
+  "firstTurn": "初回実行後、セッションがサイドバーに表示されます。"
 }
