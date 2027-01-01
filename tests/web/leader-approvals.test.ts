@@ -1,7 +1,8 @@
+import type { TeamRequestReference } from '../../src/shared/team-pages';
 import { expect, it } from 'vitest';
 import type { ApprovalEntry, ApprovalReference } from '../../src/shared/types';
 import type { TeamTask } from '../../src/shared/teams';
-import { approvalRows } from '../../src/web/teams/leader-approvals';
+import { approvalRows, leaderRows } from '../../src/web/teams/leader-approvals';
 import { matchesApproval } from '../../src/web/lib/approval-reference';
 import type { BriefingSnapshot } from '../../src/web/teams/client';
 
@@ -109,4 +110,53 @@ it('binds a pending entry to the exact typed RPC, epoch, action, turn and sessio
   }
   expect(matchesApproval(ref, { ...entry, projectId: 'moved' })).toBe(false);
   expect(matchesApproval(ref, { ...entry, threadId: 'other' })).toBe(false);
+});
+
+const request: TeamRequestReference = {
+  kind: 'question',
+  threadId: 'member',
+  projectId: null,
+  turnId: 'turn',
+  teamId: 'team',
+  taskId: 'task',
+  taskTitle: 'Review',
+  version: 'v1',
+  target: { kind: 'question', id: 'first' },
+};
+const approval: TeamRequestReference = {
+  ...request,
+  kind: 'approval',
+  target: { kind: 'action', id: 'first' },
+  approval: ref,
+};
+const liveRows = (requests: TeamRequestReference[]) =>
+  leaderRows({ ...briefing([]), approvals: [ref, ref], requests }, 'leader', 'epoch');
+
+it('combines a native approval with its matching task once, keeping a separate question with the same id', () => {
+  const current = liveRows([request, approval, request]);
+  expect(current.map((row) => [row.kind, row.task])).toEqual([
+    ['approval', 'Review'],
+    ['question', 'Review'],
+  ]);
+  expect(liveRows([{ ...request, target: approval.target }])).toHaveLength(1);
+  const changed = liveRows([
+    { ...request, version: 'v2' },
+    { ...approval, version: 'v2' },
+  ]);
+  expect(changed.some((row) => current.some((old) => old.key === row.key))).toBe(false);
+});
+it('drops ambiguous questions and detached members while keeping the verified approval entry', () => {
+  expect(liveRows([request, { ...request, version: 'changed' }])).toHaveLength(1);
+  for (const patch of [
+    { projectId: 'moved' },
+    { teamId: 'other' },
+    { threadId: 'leader' },
+    { threadId: 'former' },
+  ]) {
+    expect(liveRows([{ ...request, ...patch }]).map((row) => row.kind)).toEqual(['approval']);
+  }
+  expect(liveRows([{ ...approval, approval: { ...ref, rpcId: '0' } }])[0]?.task).toBeUndefined();
+  expect(
+    liveRows([{ ...approval, approval: { ...ref, codexEpoch: 'old' } }])[0]?.task,
+  ).toBeUndefined();
 });

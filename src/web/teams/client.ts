@@ -3,6 +3,7 @@ import type {
   TeamPageKind,
   TeamPageRequests,
   TeamPageResponse,
+  TeamRequestReference,
 } from '../../shared/team-pages';
 import { localDay } from './followups';
 import { TeamReader } from './page-reader';
@@ -17,7 +18,11 @@ import type { ApprovalReference } from '../../shared/types';
 import { HttpError, request, workspaceReadTimeout } from '../lib/api';
 
 // These fields only exist on authenticated leader briefing responses.
-export type BriefingSnapshot = TeamsSnapshot & { approvals?: ApprovalReference[]; total?: number };
+export type BriefingSnapshot = TeamsSnapshot & {
+  approvals?: ApprovalReference[];
+  requests?: TeamRequestReference[];
+  total?: number;
+};
 
 interface TeamsState {
   status?: TeamsStatus;
@@ -154,9 +159,10 @@ export class TeamsClient {
         loadingMore: false,
         nextCursor: next.nextCursor,
         snapshot: {
-          ...snapshot,
+          // Only the first page owns live requests. A later page can finish
+          // after a newer poll, even when the Teams version did not advance.
+          ...this.state.snapshot!,
           teams: mergeBrief(this.state.snapshot!.teams, next.teams),
-          approvals: next.approvals,
         },
       });
     } catch (error) {
@@ -259,7 +265,8 @@ export class TeamsClient {
         this.day !== today ||
         (!inbox && !!overview?.teamId && !reader);
       const due = overview?.counts.deferred && Date.now() - this.checked >= 60000;
-      if (this.state.open && (force || changed || due || (inbox && snapshot?.approvals?.length))) {
+      // Native requests can appear or clear without a Teams version change.
+      if (this.state.open && (force || changed || due || inbox)) {
         if (changed) this.resetPages();
         if (inbox) {
           const brief = await request<TeamPageResponse<'brief'>>(
@@ -285,6 +292,7 @@ export class TeamsClient {
               ...snapshot,
               teams: mergeBrief(this.state.snapshot!.teams, brief.teams),
               approvals: brief.approvals,
+              requests: brief.requests,
             };
           }
           status.version = brief.version;

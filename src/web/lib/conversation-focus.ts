@@ -1,3 +1,16 @@
+import type { AttentionTarget } from '../../shared/types';
+
+export function findQuestionCard(target: AttentionTarget, turnId?: string) {
+  return [...document.querySelectorAll<HTMLElement>('[data-attention-id]')].find(
+    (entry) =>
+      entry.dataset.attentionKind === target.kind &&
+      entry.dataset.attentionId === target.id &&
+      (target.kind === 'question'
+        ? entry.closest<HTMLElement>('[data-turn-id]')?.dataset.turnId
+        : entry.dataset.actionTurnId) === turnId,
+  );
+}
+
 /** A jump can pin a different prompt, even when there is no overlay yet. */
 export function focusConversationItem(target: HTMLElement, block: 'start' | 'center' = 'center') {
   const box = target.closest<HTMLElement>('.conversation-scroll, .pending-actions');

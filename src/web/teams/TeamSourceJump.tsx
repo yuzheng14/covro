@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import type { AttentionTarget } from '../../shared/types';
 import type { TeamSource } from '../../shared/teams';
 import type { useConversationHistory } from '../hooks/useConversationHistory';
 import { Button } from '../components/ui/button';
-import { focusConversationItem } from '../lib/conversation-focus';
+import { findQuestionCard, focusConversationItem } from '../lib/conversation-focus';
 import { t } from '../i18n';
 
 export function TeamSourceJump({
@@ -11,7 +12,7 @@ export function TeamSourceJump({
   history,
   onDone,
 }: {
-  source: TeamSource;
+  source: TeamSource & { target?: AttentionTarget };
   history: ReturnType<typeof useConversationHistory>;
   onDone: () => void;
 }) {
@@ -34,6 +35,14 @@ export function TeamSourceJump({
     const turn = thread.turns.find((entry) =>
       turnId ? entry.id === turnId : entry.items.some((item) => item.id === itemId),
     );
+    if (source.target) {
+      const card = findQuestionCard(source.target, turnId);
+      if (card && focusConversationItem(card, 'start')) onDone();
+      else if (!turn && source.target.kind === 'question' && thread.history?.olderCursor)
+        void loadOlder();
+      else setMissing(true);
+      return;
+    }
     if (!turn && thread.history?.olderCursor) {
       void loadOlder();
       return;
@@ -67,7 +76,7 @@ export function TeamSourceJump({
     );
   return (
     <div role="status" className="connection-banner">
-      <span>{t('teams:missing')}</span>
+      <span>{t(source.target ? 'teams:requestChanged' : 'teams:missing')}</span>
       <Button variant="ghost" size="icon" aria-label={t('common:close')} onClick={onDone}>
         <X size={16} />
       </Button>

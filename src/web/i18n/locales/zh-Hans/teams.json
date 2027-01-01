@@ -32,6 +32,10 @@
   "inbox": "团队简报",
   "decisionBrief": "决策简报",
   "briefDetails": "详情",
+  "memberRequests": "成员待办",
+  "memberQuestion": "待回答",
+  "requestChanged": "请求已更改或已处理，请核对最新状态。",
+  "backToBrief": "返回团队简报",
   "viewApproval": "查看审批",
   "viewResults": "查看成果",
   "inboxEmpty": "暂时没有需要你决定的事或可用成果"

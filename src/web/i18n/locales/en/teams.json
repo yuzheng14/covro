@@ -32,6 +32,10 @@
   "inbox": "Team briefing",
   "decisionBrief": "Decision briefing",
   "briefDetails": "Details",
+  "memberRequests": "Member requests",
+  "memberQuestion": "Question",
+  "requestChanged": "This request changed or was handled. Check the latest status.",
+  "backToBrief": "Back to team briefing",
   "viewApproval": "View request",
   "viewResults": "View results",
   "inboxEmpty": "No decisions or results yet"

@@ -272,3 +272,45 @@ it('keeps a paged question and its unique dispatch label across overlapping brie
   expect(client.getState().nextCursor).toBeUndefined();
   expect(client.getState().loadingMore).toBe(false);
 });
+
+it('discovers and clears live requests on unchanged versions, even if an older second page arrives later', async () => {
+  const status = { ...on, inbox: { threadId: 'leader', waitingCount: 0, unreadCount: 0 } };
+  const first = {
+    version: 1,
+    nextCursor: 'c',
+    teams: [{ id: 'team', leaderThreadId: 'leader', tasks: [], results: [] }],
+  };
+  const live = {
+    ...first,
+    requests: [{ version: 'current' }],
+    approvals: [{ actionId: 'pending' }],
+  };
+  let finish!: (value: Response) => void;
+  send
+    .mockResolvedValueOnce(reply(status))
+    .mockResolvedValueOnce(reply(status))
+    .mockResolvedValueOnce(reply(first))
+    .mockResolvedValueOnce(reply(status))
+    .mockResolvedValueOnce(reply(live))
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    )
+    .mockResolvedValueOnce(reply(status))
+    .mockResolvedValueOnce(reply(first));
+  client.select('leader');
+  client.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  client.visit(true, 'leader');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.getState().snapshot?.requests).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(client.getState().snapshot?.requests).toEqual(live.requests);
+  const append = client.moreBrief();
+  await vi.advanceTimersByTimeAsync(4000);
+  finish(reply(live));
+  await append;
+  expect(client.getState().snapshot?.requests).toBeUndefined();
+  expect(client.getState().snapshot?.approvals).toBeUndefined();
+});

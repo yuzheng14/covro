@@ -190,7 +190,7 @@ test('the leader can page decisions and revisions without requesting private not
       ...(resultId ? { resultId, expectedVersion: version - 1 } : {}),
     }));
   }
-  const reads: { kind: string; leaderThreadId: string }[] = [];
+  const reads: { kind: string; leaderThreadId: string; cursor?: string }[] = [];
   const writes: string[] = [];
   const briefs: Promise<string>[] = [];
   page.on('response', (res) => {
@@ -225,7 +225,10 @@ test('the leader can page decisions and revisions without requesting private not
     await expect(row.locator('.tf-line')).toContainText('发布经理');
   }
   expect(writes).toEqual([]);
-  expect(reads.map((r) => r.kind)).toEqual(['brief', 'brief']);
+  // The first page also polls for member questions without a Teams version change.
+  expect(reads[0]?.cursor).toBeUndefined();
+  expect(reads.every((r) => r.kind === 'brief')).toBe(true);
+  expect(reads.filter((r) => r.cursor)).toHaveLength(1);
   for (const body of await Promise.all(briefs)) {
     expect(body).not.toContain('仅限内部的职责说明');
     expect(body).not.toContain('发布文档');

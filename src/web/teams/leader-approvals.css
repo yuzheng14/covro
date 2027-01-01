@@ -1,52 +1,79 @@
 .leader-approvals {
-  margin-bottom: 14px;
+  margin-bottom: var(--space-16);
 }
 .leader-approvals h3,
-.leader-approval {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.leader-approvals h3 svg {
-  color: var(--warning);
-}
-.leader-approval {
-  width: 100%;
-  border: 0;
-  border-radius: 10px;
-  padding: 10px 12px;
-  text-align: start;
-  background: var(--warning-soft);
-  color: var(--text);
-}
-.leader-approval + .leader-approval {
-  margin-top: 6px;
-}
-.leader-approval:hover {
-  background: var(--accent-soft);
-}
-.leader-approval > span:first-child {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  gap: 2px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-.leader-approval strong {
-  color: var(--text);
-  font-size: 14px;
-}
-.leader-approval code {
-  font-size: 12px;
-}
+.leader-approvals button,
+.leader-request-kind,
 .leader-approval-open {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-6);
+}
+.leader-approvals button {
+  width: 100%;
+  min-height: var(--size-touch);
+  border: 0;
+  border-radius: var(--radius-lg);
+  padding: var(--space-12);
+  text-align: start;
+  background: var(--surface-muted);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  line-height: var(--line-body);
+}
+.leader-approvals button + button {
+  margin-top: var(--space-6);
+}
+.leader-approvals button:hover {
+  background: var(--surface-hover);
+}
+.leader-approvals button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--space-2);
+}
+.leader-approvals button > span:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-4);
+  font-size: var(--font-label);
+  color: var(--text-secondary);
+}
+.leader-approvals strong {
+  color: var(--text);
+  font-size: var(--font-body);
+}
+.leader-request-kind {
+  flex-wrap: wrap;
+}
+.leader-request-kind svg,
+.leader-approval-open svg {
+  flex: none;
+}
+.leader-approval .leader-request-kind svg {
   color: var(--warning);
-  font-size: 13px;
-  font-weight: 550;
+}
+.leader-question .leader-request-kind svg {
+  color: var(--accent);
+}
+.leader-approvals code {
+  font-size: var(--font-caption);
+}
+.leader-approval-open {
+  max-width: 40%;
+  gap: var(--space-2);
+  color: var(--accent);
+  font-size: var(--font-label);
+  font-weight: var(--weight-label);
+}
+@media (max-width: 400px) {
+  .leader-approvals button {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .leader-approval-open {
+    max-width: 100%;
+    justify-content: flex-end;
+  }
 }
