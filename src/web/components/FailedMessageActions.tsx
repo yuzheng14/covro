@@ -1,9 +1,18 @@
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { FileAudio, FileVideo, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import type { ItemView, PendingUserMessage } from '../../shared/types';
 import type { AnswerProblem } from '../hooks/useAnswerRecovery';
 import { hasSkillToken } from '../../shared/skills';
 import { t } from '../i18n';
+import { uploadDeadline } from '../lib/failed-uploads';
 import { editBindings } from '../lib/input-references';
 import { Button } from './ui/button';
 import { AttachmentImage } from './ImagePreview';
@@ -23,6 +32,19 @@ export interface FailureControls {
   onDelete: (failure: PendingUserMessage) => Promise<void>;
 }
 export const FailedMessages = createContext<FailureControls | undefined>(undefined);
+
+function useUploadClock(deadline: number) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!Number.isFinite(deadline) || deadline <= now) return;
+    const timer = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.min(2_147_483_647, Math.max(0, deadline - Date.now())),
+    );
+    return () => window.clearTimeout(timer);
+  }, [deadline, now]);
+  return now;
+}
 
 export function FailedMessageActions({
   item,
@@ -55,19 +77,34 @@ export function FailedMessageActions({
   const trash = useRef<HTMLButtonElement>(null);
   const local = failure?.recovery === 'local' ? controls?.local?.(failure.id) : undefined;
   const uncertain = local?.phase === 'missing';
+  const notice = useId();
+  const original = item.submittedFileInput ? { ...item, text: item.submittedFileInput.text } : item;
+  const payload = edit ?? original;
+  const deadline = uploadDeadline(local?.attachments, payload.attachments);
+  const now = useUploadClock(deadline);
+  const expired = deadline <= now;
   const status = (
     <span
-      className={unknown ? 'submission-status' : 'submission-status inline-error'}
+      className={
+        unknown || uncertain || local?.phase === 'ready'
+          ? 'submission-status'
+          : 'submission-status inline-error'
+      }
       role="status"
+      data-unconfirmed={uncertain || undefined}
     >
       {t(
-        local?.phase === 'ready'
-          ? 'conversation:first_ready'
-          : failure?.interrupted
-            ? 'conversation:submission_interrupted'
-            : unknown
-              ? 'conversation:submission_unknown'
-              : 'conversation:submission_failed',
+        uncertain
+          ? local.threadId
+            ? 'conversation:receipt_missing'
+            : 'conversation:create_missing'
+          : local?.phase === 'ready'
+            ? 'conversation:first_ready'
+            : failure?.interrupted
+              ? 'conversation:submission_interrupted'
+              : unknown
+                ? 'conversation:submission_unknown'
+                : 'conversation:submission_failed',
       )}
     </span>
   );
@@ -78,6 +115,8 @@ export function FailedMessageActions({
         {status}
       </>
     );
+  // A local deadline cannot prove that an upload has expired at the gateway.
+  // Missing receipts replay the same request. Fresh sends revalidate the files.
   const disabled = controls.disabled || busy;
   if (local?.threadId && local.creationId && !controls.activeThreadId)
     return (
@@ -85,7 +124,7 @@ export function FailedMessageActions({
         {children}
         <div className="failed-actions">
           {status}
-          <Button size="sm" onClick={() => controls.open?.(local.threadId!)}>
+          <Button className="ui-button" size="sm" onClick={() => controls.open?.(local.threadId!)}>
             {t('conversation:open_first')}
           </Button>
         </div>
@@ -94,11 +133,6 @@ export function FailedMessageActions({
   const switched = controls.activeTurnId !== failure.turnId;
   const append = controls.activeTurnId && switched;
   const fresh = !!edit || !uncertain;
-  const expired = (local?.attachments ?? []).filter(
-    (a) => a.expiresAt !== undefined && a.expiresAt <= Date.now(),
-  );
-  const original = item.submittedFileInput ? { ...item, text: item.submittedFileInput.text } : item;
-  const payload = edit ?? original;
   const canSend = Boolean(
     payload.text?.trim() || payload.images?.length || payload.attachments?.length,
   );
@@ -114,7 +148,7 @@ export function FailedMessageActions({
     requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
   };
   const perform = async () => {
-    if (sending.current) return;
+    if (sending.current || (confirm !== 'remove' && disabled)) return;
     if ((failure.interrupted || (append && fresh)) && !confirm) {
       setConfirm({ turnId: controls.activeTurnId });
       return;
@@ -142,6 +176,7 @@ export function FailedMessageActions({
   };
   const remove = (name: string, onRemove: () => void) => (
     <Button
+      className="ui-button"
       size="icon"
       variant="ghost"
       aria-label={t('conversation:remove_failed_attachment', { name })}
@@ -156,11 +191,14 @@ export function FailedMessageActions({
       className="failed-message"
       onKeyDown={(event) => {
         if (
-          event.key === 'Escape' &&
-          (edit || confirm) &&
-          !busy &&
-          !event.nativeEvent.isComposing
+          event.nativeEvent.isComposing ||
+          event.nativeEvent.keyCode === 229 ||
+          (event.target instanceof HTMLTextAreaElement && event.key === 'Enter')
         ) {
+          event.stopPropagation();
+          return;
+        }
+        if (event.key === 'Escape' && (edit || confirm) && !busy) {
           event.stopPropagation();
           cancel();
         }
@@ -170,6 +208,8 @@ export function FailedMessageActions({
         <div className="failed-editor">
           <textarea
             autoFocus
+            className="ui-input"
+            aria-describedby={local && !confirm && (uncertain || switched) ? notice : undefined}
             rows={Math.min(8, Math.max(3, (edit.text ?? '').split('\n').length))}
             maxLength={100000}
             aria-label={t('conversation:edit_message')}
@@ -194,6 +234,9 @@ export function FailedMessageActions({
             <div className="failed-attachment" key={a.id}>
               {a.kind === 'audio' ? <FileAudio size={16} /> : <FileVideo size={16} />}
               <bdi title={a.name}>{a.name}</bdi>
+              {uploadDeadline(local?.attachments, [a]) <= now && (
+                <span className="ui-error">{t('conversation:expired_file')}</span>
+              )}
               {remove(a.name, () =>
                 setEdit({
                   ...edit,
@@ -222,25 +265,21 @@ export function FailedMessageActions({
         children
       )}
       {local && !confirm && (
-        <div className="local-message-notice">
-          {uncertain && (
+        <div className="local-message-notice" id={notice}>
+          {uncertain && edit && (
             <div>
-              {t(
-                !local.threadId
-                  ? 'conversation:create_missing'
-                  : edit
-                    ? 'conversation:edit_warning'
-                    : 'conversation:receipt_missing',
-              )}
+              {t(local.threadId ? 'conversation:edit_warning' : 'conversation:create_missing')}
             </div>
           )}
           {local.threadId && switched && (!fresh || !append) && (
             <div>{t(fresh ? 'conversation:new_turn' : 'conversation:original_target')}</div>
           )}
-          {expired.some((a) => payload.attachments?.some((item) => item.id === a.id)) && (
-            <div>{t('conversation:expired_upload')}</div>
-          )}
         </div>
+      )}
+      {expired && !confirm && (
+        <p className="local-message-notice" role="status">
+          {t('conversation:expired_upload')}
+        </p>
       )}
       <div className="failed-actions" aria-busy={busy}>
         {edit || confirm ? (
@@ -261,6 +300,7 @@ export function FailedMessageActions({
               </span>
             )}
             <Button
+              className="ui-button"
               variant="ghost"
               size="sm"
               key={confirm ?? 'edit'}
@@ -271,6 +311,7 @@ export function FailedMessageActions({
               {t('common:cancel')}
             </Button>
             <Button
+              className="ui-button"
               ref={action}
               variant={confirm === 'remove' ? 'destructive' : 'default'}
               size="sm"
@@ -301,7 +342,7 @@ export function FailedMessageActions({
               variant="ghost"
               size="sm"
               ref={resend}
-              className="failed-retry"
+              className="ui-button failed-retry"
               disabled={disabled}
               onClick={perform}
             >
@@ -316,6 +357,7 @@ export function FailedMessageActions({
             </Button>
             <ControlHint content={t('conversation:edit_message')}>
               <Button
+                className="ui-button"
                 ref={editButton}
                 variant="ghost"
                 size="icon"
@@ -336,6 +378,7 @@ export function FailedMessageActions({
               )}
             >
               <Button
+                className="ui-button"
                 ref={trash}
                 variant="ghost"
                 size="icon"

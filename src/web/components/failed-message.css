@@ -1,5 +1,6 @@
 .failed-message {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .failed-actions,
 .failed-attachment,
@@ -7,36 +8,47 @@
 .failed-images > div {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
 }
 .failed-actions {
-  margin: 6px -6px -6px 0;
+  margin-top: var(--space-8);
   justify-content: flex-end;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--font-label);
+  line-height: var(--line-body);
 }
 .failed-actions .submission-status,
 .failed-actions [role='alert'] {
-  color: var(--destructive);
   margin: 0 auto 0 0;
-  font-size: 13px;
+  font-size: inherit;
+  overflow-wrap: anywhere;
 }
-.failed-actions .button-ghost,
-.failed-message .button-icon {
-  color: var(--text-secondary);
-  height: 34px;
+.failed-actions .inline-error,
+.failed-actions [role='alert'] {
+  color: var(--destructive);
 }
-.failed-message .button-icon {
-  width: 34px;
-  flex-shrink: 0;
+.failed-actions .submission-status[data-unconfirmed],
+.user-message[data-submission-state='unknown']
+  .failed-actions
+  :is(.submission-status, [role='alert']) {
+  flex-basis: 100%;
+  color: var(--warning);
 }
 .failed-actions .button.failed-retry {
-  color: var(--primary);
-  padding-inline: 7px;
+  color: var(--accent);
+  font-size: var(--font-label);
 }
-.failed-message .button-ghost:hover {
-  background: var(--surface);
-  color: var(--text);
+.failed-actions .button.ui-button,
+.failed-message .button-icon.ui-button {
+  min-height: var(--control-height-sm);
+  min-width: var(--control-height-sm);
+  height: auto;
+}
+.failed-actions .button.ui-button {
+  max-width: 100%;
+}
+.failed-message .button-icon.ui-button {
+  height: var(--control-height-sm);
 }
 .failed-editor {
   width: min(34rem, 100%);
@@ -44,30 +56,16 @@
 .user-message .message-content:has(.failed-editor) {
   width: min(36rem, 100%);
 }
-.failed-editor textarea {
-  display: block;
-  background: var(--surface);
-  color: inherit;
-  width: 100%;
-  resize: vertical;
-  border: 1px solid var(--control-border);
-  font: inherit;
-  font-size: max(16px, 1em);
-  line-height: 1.5;
-  border-radius: 10px;
-  padding: 9px 11px;
+.failed-editor textarea.ui-input {
+  font-size: var(--font-title);
   max-height: 36dvh;
-}
-.failed-editor textarea:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 .failed-attachment,
 .failed-images {
-  margin-top: 8px;
-  font-size: 13px;
+  margin-top: var(--space-8);
+  font-size: var(--font-label);
   color: var(--text-secondary);
-  gap: 8px;
+  gap: var(--space-8);
 }
 .failed-attachment bdi {
   overflow: hidden;
@@ -81,24 +79,18 @@
 .failed-images img {
   width: 48px;
   height: 48px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   object-fit: cover;
 }
-@media (max-width: 760px) {
-  .failed-message .button {
-    min-height: 40px;
+@media (max-width: 760px), (pointer: coarse) {
+  .failed-actions,
+  .failed-message {
+    --control-height-sm: var(--size-touch);
   }
-  .failed-message .button-icon {
-    width: 40px;
+  .user-message .message-content:has(.failed-message) {
+    max-width: 100%;
+    padding: var(--space-12);
   }
-}
-
-.user-message[data-submission-state='unknown']
-  .failed-actions
-  :is(.submission-status, [role='alert']) {
-  flex-basis: 100%;
-  color: var(--warning);
-  line-height: 1.55;
 }
 
 .answer-actions .reply-copy-controls {
@@ -107,8 +99,8 @@
 .answer-actions .submission-status:not(.inline-error),
 .answer-recovery-note {
   color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-label);
+  line-height: var(--line-body);
   overflow-wrap: anywhere;
 }
 .answer-recovery-note {
@@ -116,10 +108,11 @@
 }
 
 .local-message-notice:not(:empty) {
+  margin-bottom: 0;
   color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
-  margin-top: 6px;
+  font-size: var(--font-label);
+  line-height: var(--line-body);
+  margin-top: var(--space-6);
   overflow-wrap: anywhere;
 }
 

@@ -498,7 +498,10 @@ test('expired local upload survives reload and can be removed while editing with
   await page.route(path, (route) => route.abort(), { times: 1 });
   await send(page).click();
   const failure = page.locator('.failed-message');
-  await expect(failure).toContainText('附件已过期');
+  const expiryNotice = failure.getByText('附件可能已过期。重试时会核对，也可编辑移除。', {
+    exact: true,
+  });
+  await expect(expiryNotice).toBeVisible();
   // Make metadata win the startup race against storage scope confirmation.
   await page.route('**/api/history-cache-context', async (route) => {
     const response = await route.fetch();
@@ -506,11 +509,16 @@ test('expired local upload survives reload and can be removed while editing with
     await route.fulfill({ response });
   });
   await page.reload();
-  await expect(failure).toContainText('附件已过期');
+  await expect(expiryNotice).toBeVisible();
   await input(page).fill('草稿 B');
   await failure.getByRole('button', { name: '编辑消息' }).click();
+  const attachment = failure.locator('.failed-attachment').filter({ hasText: '录音.wav' });
+  await expect(attachment.getByText('待核对', { exact: true })).toBeVisible();
+  await expect(expiryNotice).toBeVisible();
   await failure.getByRole('button', { name: '移除 录音.wav' }).click();
-  await expect(failure).not.toContainText('附件已过期');
+  await expect(attachment).toHaveCount(0);
+  await expect(expiryNotice).toHaveCount(0);
+  await expect(failure.getByRole('textbox', { name: '编辑消息' })).toHaveValue('保留文字');
   const post = page.waitForRequest(path);
   await failure.getByRole('button', { name: '发送', exact: true }).click();
   expect((await post).postDataJSON()).toMatchObject({ text: '保留文字', attachmentIds: [] });
