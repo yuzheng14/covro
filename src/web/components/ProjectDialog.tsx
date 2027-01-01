@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { FolderOpen, FolderPlus, GitBranch, Trash2 } from 'lucide-react';
 import { GithubRepositoryLink } from './GithubRepositoryLink';
 import { ProjectFolder } from './ProjectFolder';
@@ -8,6 +8,7 @@ import { readableError } from '../lib/utils';
 import { Button } from './ui/button';
 import { Icon } from './Icon';
 import { CloneProjectForm } from './CloneProjectForm';
+import { useProjectDialog } from '../hooks/useProjectDialog';
 import { useProjectPath } from '../hooks/useProjectPath';
 import { ProjectFormError } from './ProjectFormError';
 import { ProjectPathPreview } from './ProjectPathPreview';
@@ -26,7 +27,7 @@ interface Props {
 }
 
 export function ProjectDialog(props: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useProjectDialog();
   const submitting = useRef(false);
   const [name, setName] = useState(props.project?.name ?? '');
   const [removing, setRemoving] = useState(false);
@@ -40,37 +41,6 @@ export function ProjectDialog(props: Props) {
     : props.project
       ? t('common:manage_project')
       : t('sidebar:add_server_project');
-
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    element.querySelector('input')?.focus();
-    // Native dialogs center in the layout viewport, even above a soft keyboard.
-    const viewport = window.visualViewport;
-    function measure() {
-      if (!element || !viewport) return;
-      const height = viewport.scale === 1 ? viewport.height + 'px' : '100dvh';
-      const resized = height !== element.style.getPropertyValue('--project-height');
-      element.style.setProperty('--project-height', height);
-      element.style.setProperty(
-        '--project-top',
-        viewport.scale === 1 ? viewport.offsetTop + 'px' : '0px',
-      );
-      const field = document.activeElement;
-      if (resized && field instanceof HTMLInputElement && element.contains(field))
-        field.scrollIntoView({ block: 'nearest' });
-    }
-    measure();
-    viewport?.addEventListener('resize', measure);
-    viewport?.addEventListener('scroll', measure);
-    return () => {
-      viewport?.removeEventListener('resize', measure);
-      viewport?.removeEventListener('scroll', measure);
-      // Close before unmount so the browser can restore the invoking control.
-      element.close();
-    };
-  }, []);
 
   async function submit() {
     if (disabled || submitting.current || (!props.project && !path.ready)) return;

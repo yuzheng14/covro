@@ -275,3 +275,25 @@ test('a delayed result cannot replace a newer selection or be submitted twice', 
   await expect(input(page)).toHaveValue('新位置的输入');
   expect(posts).toBe(1);
 });
+
+test('search never submits a hidden destination and Escape returns to the source', async ({
+  page,
+}) => {
+  await start(page);
+  const trigger = await open(page);
+  const search = form(page).getByRole('searchbox');
+  await page.keyboard.press('Space');
+  await expect(submit(page)).toBeEnabled();
+  await search.fill('no-such-available-project');
+  await expect(form(page).getByRole('status')).toHaveText('没有匹配的项目');
+  await expect(submit(page)).toBeDisabled();
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await search.fill('另一个项目');
+  await search.press('Enter');
+  await expect(form(page).getByRole('radio', { name: /另一个项目/ })).toBeFocused();
+  await expect(submit(page)).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(input(page)).toHaveValue('保留这段草稿');
+});
