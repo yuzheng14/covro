@@ -1,7 +1,8 @@
 import { captureLogger } from '../fixtures/logging.js';
 import { AppError } from '../../src/shared/errors.js';
-import { createServer } from 'node:net';
+import { createServer, type AddressInfo } from 'node:net';
 import { request as httpRequest } from 'node:http';
+import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, rm, writeFile, cp, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -24,31 +25,42 @@ const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
-async function setup(
-  options: {
-    confirmCompatibility?: boolean;
-    unsupportedMethod?: string;
-    origins?: (origin: string) => string[];
-    multipleProjects?: boolean;
-    fragmentBytes?: number;
-  } = {},
-) {
+type FixtureOptions = {
+  confirmCompatibility?: boolean;
+  unsupportedMethod?: string;
+  origins?: (origin: string) => string[];
+  multipleProjects?: boolean;
+  fragmentBytes?: number;
+  keepPortBusy?: (root: string, address: AddressInfo) => boolean;
+};
+
+async function probeLoopbackPort(keepBusy: (address: AddressInfo) => boolean) {
   const probe = createServer();
   probe.listen(0, '127.0.0.1');
   await once(probe, 'listening');
-  const address = probe.address();
-  if (!address || typeof address === 'string') throw new Error('Expected port');
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-  const root = await mkdtemp(join(tmpdir(), 'codex-http-'));
-  cleanup.push(() => rm(root, { recursive: true, force: true }));
+  const close = () => new Promise<void>((resolve) => probe.close(() => resolve()));
+  let held = false;
+  try {
+    const address = probe.address();
+    if (!address || typeof address === 'string') throw new Error('Expected port');
+    held = keepBusy(address);
+    return address;
+  } finally {
+    if (held) cleanup.push(close);
+    else await close();
+  }
+}
+
+async function prepareFixture(root: string, address: AddressInfo, options: FixtureOptions) {
   await mkdir(join(root, 'project'));
   if (options.multipleProjects) await mkdir(join(root, 'second'));
   await mkdir(join(root, 'web'));
   await writeFile(join(root, 'web/index.html'), '<!doctype html><title>Codex test</title>');
-  const origin = `http://127.0.0.1:${address.port}`;
+  const origin = `http://${address.address}:${address.port}`;
   const origins = options.origins?.(origin) ?? [origin];
   const config = parseConfig(
     {
+      host: address.address,
       port: address.port,
       publicOrigin: origins,
       dataDir: join(root, 'data'),
@@ -78,12 +90,53 @@ async function setup(
       }),
     ],
   });
-  const runtime = await startGateway(config, {
-    codex,
-    logger: logs.logger,
-    staticDir: join(root, 'web'),
-  });
-  cleanup.push(runtime.close);
+  return { config, codex, origin, origins, logs };
+}
+
+function isFixtureListenConflict(error: unknown, address: AddressInfo) {
+  if (!(error instanceof Error)) return false;
+  const listenError = error as NodeJS.ErrnoException & { address?: string; port?: number };
+  return (
+    listenError.code === 'EADDRINUSE' &&
+    listenError.syscall === 'listen' &&
+    listenError.address === address.address &&
+    listenError.port === address.port
+  );
+}
+
+async function startHttpFixture(options: FixtureOptions) {
+  for (let attempt = 0; ; attempt++) {
+    const root = await mkdtemp(join(tmpdir(), 'codex-http-'));
+    const removeRoot = () => rm(root, { recursive: true, force: true });
+    let started = false;
+    try {
+      const address = await probeLoopbackPort(
+        (bound) => options.keepPortBusy?.(root, bound) ?? false,
+      );
+      const { config, codex, origin, origins, logs } = await prepareFixture(root, address, options);
+      let runtime;
+      try {
+        runtime = await startGateway(config, {
+          codex,
+          logger: logs.logger,
+          staticDir: join(root, 'web'),
+        });
+      } catch (error) {
+        // The probe releases its port before the gateway can bind the same address.
+        if (attempt === 0 && isFixtureListenConflict(error, address)) continue;
+        throw error;
+      }
+      cleanup.push(removeRoot, runtime.close);
+      started = true;
+      return { origin, origins, runtime, logs };
+    } finally {
+      if (!started) await removeRoot();
+    }
+  }
+}
+
+async function setup(options: FixtureOptions = {}) {
+  const { origin, origins, runtime, logs } = await startHttpFixture(options);
   const post = async (path: string, body: unknown) =>
     fetch(`${origin}${path}`, {
       method: 'POST',
@@ -120,6 +173,79 @@ async function setup(
   }
   return { origin, origins, runtime, post, connect, logs };
 }
+
+it('rebuilds the HTTP fixture once after a loopback listen conflict', async () => {
+  const attempts: { root: string; port: number }[] = [];
+  const { origin } = await setup({
+    keepPortBusy: (root, { port }) => {
+      const first = attempts[0];
+      if (first) expect(existsSync(first.root)).toBe(false);
+      attempts.push({ root, port });
+      return !first;
+    },
+  });
+  expect(attempts).toHaveLength(2);
+  const [first, second] = attempts;
+  expect(second?.root).not.toBe(first?.root);
+  expect(second?.port).not.toBe(first?.port);
+  expect(Number(new URL(origin).port)).toBe(second?.port);
+  expect((await fetch(`${origin}/api/system`)).status).toBe(200);
+});
+
+it('cleans up both failed fixtures and propagates the second loopback listen conflict', async () => {
+  const attempts: { root: string; port: number }[] = [];
+  const error: unknown = await setup({
+    keepPortBusy: (root, { port }) => {
+      attempts.push({ root, port });
+      return true;
+    },
+  }).catch((error: unknown) => error);
+  expect(attempts).toHaveLength(2);
+  expect(error).toMatchObject({
+    code: 'EADDRINUSE',
+    syscall: 'listen',
+    address: '127.0.0.1',
+    port: attempts[1]?.port,
+  });
+  expect(attempts.every(({ root }) => !existsSync(root))).toBe(true);
+});
+
+it('propagates a setup error before gateway startup without trying a second fixture', async () => {
+  const error = new Error('Invalid fixture origins');
+  const roots: string[] = [];
+  await expect(
+    setup({
+      keepPortBusy: (root) => {
+        roots.push(root);
+        return false;
+      },
+      origins: () => {
+        throw error;
+      },
+    }),
+  ).rejects.toBe(error);
+  expect(roots.map(existsSync)).toEqual([false]);
+});
+
+it.each([{ code: 'EACCES' }, { syscall: 'connect' }, { address: '0.0.0.0' }, { port: 41001 }])(
+  'does not retry a listen error with mismatched fields %j',
+  (mismatch) => {
+    const error = Object.assign(
+      new Error(),
+      {
+        code: 'EADDRINUSE',
+        syscall: 'listen',
+        address: '127.0.0.1',
+        port: 41000,
+      },
+      mismatch,
+    );
+    expect(
+      isFixtureListenConflict(error, { address: '127.0.0.1', family: 'IPv4', port: 41000 }),
+    ).toBe(false);
+  },
+);
+
 it('saves only a complete model pair through a durable operation and new threads inherit it', async () => {
   const { post, origin } = await setup();
   const previous = (await (
