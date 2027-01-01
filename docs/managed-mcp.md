@@ -36,6 +36,33 @@ configuration, compatibility confirmation, execution markers, approvals, history
 visibility, and browser updates use the same services as the UI. The tool returns
 after submission is acknowledged; it does not wait for the new task to finish.
 
+## Register an existing project directory
+
+Ask an active managed Covro session to register a directory that already exists
+on the Covro host. Call `create_project` with `path`, an optional `name`, and an
+optional UUID `request_key`. An absolute path works independently of the session
+directory. Relative paths use the same configured `workDir` as **Add project**.
+Codex applies its usual approval policy for a write tool. The managed transport
+and the original live call are required, including when checking a receipt.
+
+```json
+{ "path": "/srv/projects/website", "name": "Website" }
+```
+
+An acknowledged receipt includes `project_id`, the project's saved `name`, its
+canonical `path`, `request_key`, and `operation_id`. The project appears in
+`list_projects` and in open sidebars. Registration leaves the filesystem and
+sessions unchanged. When the user separately requests a session, pass that
+`project_id` to `create_session` with its own prompt and retry key.
+
+A directory already registered under another spelling or symlink keeps its
+project ID and name. Reuse the returned `request_key` with identical arguments
+from the same session if the receipt is lost. A confirmed receipt remains valid
+as a record of the original registration, even if the project was later removed.
+Check `list_projects` for current availability before creating a session. A
+missing or inaccessible directory, a managed session directory, or a destination
+occupied by a project clone cannot be registered through this tool.
+
 ## Choosing a delegation channel
 
 Teams can stay off. Use the channel the user asks for.
@@ -808,7 +835,7 @@ entry. Neither global nor project Codex/MCP configuration is written. Independen
 app-server processes do not automatically obtain this entry, including when they
 resume a conversation created in Covro.
 
-The Teams, reload, loop, model discovery, session discovery, rename, archive, messaging and notification tools are advertised only when the
+The project registration, Teams, reload, loop, model discovery, session discovery, rename, archive, messaging and notification tools are advertised only when the
 request carries the bearer credential injected into the managed app-server process
 environment. Before each operation,
 Covro matches the request's thread ID and call ID, tool name, and arguments to a
@@ -817,8 +844,7 @@ checks the active execution marker, Codex epoch, and workspace ownership before
 accessing session data or applying changes. Copying a conversation ID into a request does not grant
 access. A call without matching live context returns `MCP_SESSION_REQUIRED`.
 
-The existing project and session-creation tools retain their loopback access
-rules. Host and Origin validation and body limits apply to all tools. Local users
+`list_projects` and ordinary `create_session` retain their loopback access rules. Host and Origin validation and body limits apply to all tools. Local users
 with full access to Covro's processes or files remain inside the host trust
 boundary. Browser/API authentication and Cloudflare Access are unchanged.
 

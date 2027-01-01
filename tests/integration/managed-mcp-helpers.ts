@@ -20,13 +20,18 @@ export async function setup(
   logger?: ReturnType<typeof captureLogger>['logger'],
   withUnassigned = false,
   restart?: ManagedRestartController,
+  {
+    persistProjects,
+    workDir,
+  }: { persistProjects?: boolean; workDir?: () => string | undefined } = {},
 ) {
-  const ctx = harness(logger, { withUnassigned });
+  const ctx = harness(logger, { withUnassigned, persistProjects });
   cleanup.push(ctx.close);
   const mcp = await startManagedMcp({
     service: () => ctx.service,
     instance: { build: packageInfo, updates: {}, diagnostics: () => ctx.codex.diagnostics() },
     publicOrigin: 'http://127.0.0.1:8787',
+    workDir,
     logger,
     restart,
   });
@@ -42,9 +47,16 @@ export type ToolArguments = Record<string, JsonValue>;
 export async function setupManaged({
   withUnassigned = false,
   restart,
-}: { withUnassigned?: boolean; restart?: ManagedRestartController } = {}) {
+  persistProjects,
+  workDir,
+}: {
+  withUnassigned?: boolean;
+  restart?: ManagedRestartController;
+  persistProjects?: boolean;
+  workDir?: () => string | undefined;
+} = {}) {
   const logging = captureLogger();
-  const ctx = await setup(logging.logger, withUnassigned, restart);
+  const ctx = await setup(logging.logger, withUnassigned, restart, { persistProjects, workDir });
   const client = new Client({ name: 'managed-codex-test', version: '1' });
   cleanup.push(() => client.close());
   await client.connect(

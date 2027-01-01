@@ -149,12 +149,17 @@ export class ProjectRegistry {
     }
   }
 
-  private save(row: Registration): void {
-    this.database
-      ?.insert(projectRegistrations)
-      .values(row)
-      .onConflictDoUpdate({ target: projectRegistrations.id, set: row })
-      .run();
+  private save(row: Registration, saveReceipt?: () => void): void {
+    const persist = () => {
+      this.database
+        ?.insert(projectRegistrations)
+        .values(row)
+        .onConflictDoUpdate({ target: projectRegistrations.id, set: row })
+        .run();
+      saveReceipt?.();
+    };
+    if (saveReceipt && this.database) this.database.transaction(persist);
+    else persist();
     this.registered.set(row.id, row);
   }
 
@@ -262,6 +267,18 @@ export class ProjectRegistry {
   }
 
   add(input: CreateProjectInput): Project {
+    return this.register(input).project;
+  }
+
+  /** Managed registration reuses identity and saves its receipt with any change. */
+  ensure(input: CreateProjectInput, saveReceipt: (project: Project) => void) {
+    return this.register(input, saveReceipt);
+  }
+
+  private register(
+    input: CreateProjectInput,
+    saveReceipt?: (project: Project) => void,
+  ): { project: Project; changed: boolean } {
     const parsed = createProjectSchema.parse(input);
     const canonicalRoot = this.directory(parsed.path);
     // Inspect lazily imported paths before checking, including legacy unavailable seeds.
@@ -277,41 +294,43 @@ export class ProjectRegistry {
     const matching = [...this.registered.values()].filter(
       (row) => row.canonicalRoot === canonicalRoot,
     );
-    const removed = matching.find((row) => row.removedAt !== null);
-    const now = Date.now();
-    if (removed) {
-      // Restoring a grandfathered alias reuses an existing identity; it does not
-      // create a duplicate registration even when another legacy alias is active.
-      // A spelling/alias supplied during restoration does not change saved identity.
-      const restored = {
-        ...removed,
-        removedAt: null,
-        sortOrder: this.nextSortOrder(),
-        updatedAt: now,
-      };
-      const project = this.inspect(restored);
-      if (!project.available)
-        throw new AppError('PROJECT_UNAVAILABLE', project.error ?? '原项目目录不可用', 409);
-      this.save({ ...restored, name: parsed.name ?? removed.name });
-      return this.get(removed.id);
+    const active = matching.find((row) => row.removedAt === null);
+    if (saveReceipt && active) {
+      const project = this.get(active.id);
+      saveReceipt(project);
+      return { project, changed: false };
     }
-    const existing = matching[0];
-    if (existing)
+    const removed = matching.find((row) => row.removedAt !== null);
+    if (!removed && active)
       throw new AppError('PROJECT_EXISTS', '该目录已添加，请选择已有项目', 409, {
-        projectId: existing.id,
+        projectId: active.id,
       });
-    const row: Registration = {
-      id: randomUUID(),
-      name: parsed.name ?? (basename(canonicalRoot) || canonicalRoot),
-      path: canonicalRoot,
-      canonicalRoot,
-      removedAt: null,
-      sortOrder: this.nextSortOrder(),
-      createdAt: this.nextCreatedAt(),
-      updatedAt: now,
-    };
-    this.save(row);
-    return this.get(row.id);
+    const now = Date.now();
+    const sortOrder = this.nextSortOrder();
+    const row: Registration = removed
+      ? {
+          // Preserve a tombstone's ID and stored path, including legacy aliases.
+          ...removed,
+          name: saveReceipt ? removed.name : (parsed.name ?? removed.name),
+          removedAt: null,
+          sortOrder,
+          updatedAt: now,
+        }
+      : {
+          id: randomUUID(),
+          name: parsed.name ?? (basename(canonicalRoot) || canonicalRoot),
+          path: canonicalRoot,
+          canonicalRoot,
+          removedAt: null,
+          sortOrder,
+          createdAt: this.nextCreatedAt(),
+          updatedAt: now,
+        };
+    const project = this.inspect(row);
+    if (!project.available)
+      throw new AppError('PROJECT_UNAVAILABLE', project.error ?? '原项目目录不可用', 409);
+    this.save(row, saveReceipt && (() => saveReceipt(project)));
+    return { project, changed: true };
   }
 
   rename(id: string, input: RenameProjectInput): Project {
