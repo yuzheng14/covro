@@ -57,6 +57,9 @@ export const managedCreateSessionInput = createSessionInput
     team_id: deferredMemberSchema.shape.teamId.optional(),
     role: deferredMemberSchema.shape.role.optional(),
     responsibility: deferredMemberSchema.shape.responsibility.optional(),
+    resident: deferredMemberSchema.shape.resident.describe(
+      'Only with defer_start. Protect this membership from routine archive.',
+    ),
     model: fields.model.describe('Selectable model ID from list_models for the target.'),
     reasoning_effort: fields.reasoningEffort.describe('An effort supported by the selected model.'),
     service_tier: fields.serviceTier.describe(
@@ -76,6 +79,7 @@ export const managedCreateSessionInput = createSessionInput
           input.prompt === undefined
         : !!input.prompt &&
           input.team_id === undefined &&
+          input.resident === undefined &&
           input.role === undefined &&
           input.responsibility === undefined,
     'Supply a prompt or defer a fully specified team member.',
@@ -215,6 +219,7 @@ export class CovroTools {
                   teamId: parsed.team_id!,
                   role: parsed.role!,
                   responsibility: parsed.responsibility!,
+                  ...(parsed.resident !== undefined && { resident: parsed.resident }),
                 },
               }
             : { prompt: parsed.prompt! }),

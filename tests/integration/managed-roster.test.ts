@@ -239,6 +239,7 @@ it('keeps responsibilities with their own membership through changes and departu
       {
         thread_id: other.threadId,
         available: true,
+        resident: false,
         role: add.role,
         responsibility: add.responsibility,
       },
@@ -580,4 +581,173 @@ it('rechecks the Teams switch while resolving the project session', async () => 
   });
   await toggle(true);
   expect((await teams.read(user)).teams).toHaveLength(0);
+});
+
+it('round trips resident changes across user and leader views without new permissions or implicit re-registration', async () => {
+  const { call, session, other, team_id, add, teams, codex } = await rosterFixture();
+  const target = { team_id, thread_id: other.threadId };
+  const change = { ...target, resident: true, expected_version: 2, request_key: operationId() };
+  const set = 'set_team_member_resident';
+  const starts = codex.starts;
+  const read = async () =>
+    (await teams.read(user)).teams[0]!.members.find((m) => m.threadId === other.threadId);
+  await call('add_team_member', add);
+  expect(await call(set, change, other)).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'TEAM_FORBIDDEN' } },
+  });
+  expect(await call(set, change)).toMatchObject({
+    structuredContent: { version: 3, replayed: false },
+  });
+  expect(await call(set, change)).toMatchObject({
+    structuredContent: { version: 3, replayed: true },
+  });
+  expect(await call(set, { ...change, resident: false })).toMatchObject({ isError: true });
+  expect(await call(set, { ...change, request_key: operationId() })).toMatchObject({
+    structuredContent: { error: { code: 'TEAM_VERSION_CONFLICT' } },
+  });
+  expect(await read()).toMatchObject({ resident: true });
+  const save = {
+    type: 'updateTeam',
+    teamId: team_id,
+    leaderThreadId: session.threadId,
+    memberThreadIds: [other.threadId] as string[],
+    name: 'Renamed team',
+  } as const;
+  await teams.execute(user, { ...save, expectedVersion: 3, requestKey: operationId() });
+  expect(await read()).toMatchObject({ resident: true });
+  await teams.execute(user, {
+    ...save,
+    expectedVersion: 4,
+    requestKey: operationId(),
+    residentThreadIds: [],
+  });
+  const members = async () =>
+    (await call('list_team_members', { team_id, query: 'Backend' })).structuredContent;
+  expect(await members()).toMatchObject({ version: 5, members: [{ resident: false }] });
+  await teams.execute(user, {
+    ...save,
+    expectedVersion: 5,
+    requestKey: operationId(),
+    residentThreadIds: [other.threadId],
+  });
+  expect(await members()).toMatchObject({ version: 6, members: [{ resident: true }] });
+  expect(
+    await call(set, {
+      ...target,
+      resident: false,
+      expected_version: 6,
+      request_key: operationId(),
+    }),
+  ).toMatchObject({ structuredContent: { version: 7 } });
+  expect((await read())?.resident).toBeFalsy();
+  await call('remove_team_member', { ...target, expected_version: 7, request_key: operationId() });
+  await call('add_team_member', { ...add, request_key: operationId() });
+  expect(await call(set, change)).toMatchObject({
+    structuredContent: { replayed: true, version: 3 },
+  });
+  expect(await members()).toMatchObject({ version: 9, members: [{ resident: false }] });
+  expect(codex.starts).toBe(starts);
+});
+
+it('reuses the same duty twice and archives only the two overlapping temporary sessions', async () => {
+  const { call, other, team_id, add, teams, codex, service, startSession } = await rosterFixture();
+  const alternative = await startSession();
+  await call('add_team_member', {
+    ...add,
+    thread_id: alternative.threadId,
+    request_key: operationId(),
+  });
+  await call('add_team_member', { ...add, resident: true });
+  await codex.renameThread(other.threadId, 'Twin');
+  await codex.renameThread(alternative.threadId, 'Twin');
+  for (const title of ['Review protocol', 'Review implementation']) {
+    const found = await call('list_team_members', { team_id, query: 'pinnedat' });
+    expect(found.structuredContent).toMatchObject({
+      members: [
+        { thread_id: other.threadId, resident: true, available: true },
+        { thread_id: alternative.threadId, resident: false, available: true },
+      ],
+    });
+    const selected = (found.structuredContent as { members: { thread_id: string }[] }).members[0]!
+      .thread_id;
+    const assigned = await call('create_team_task', {
+      team_id,
+      assignee_thread_id: selected,
+      title,
+      request_key: operationId(),
+    });
+    const { task_id } = assigned.structuredContent as { task_id: string };
+    const report = await call(
+      'publish_team_result',
+      {
+        team_id,
+        task_id,
+        expected_task_version: 1,
+        title,
+        summary: 'Reviewed',
+        request_key: operationId(),
+      },
+      other,
+    );
+    expect(report.structuredContent).toMatchObject({ result_id: expect.any(String) });
+    expect(
+      await call(
+        'update_team_task',
+        { team_id, task_id, status: 'done', expected_version: 1, request_key: operationId() },
+        other,
+      ),
+    ).toMatchObject({ structuredContent: { version: 2 } });
+  }
+  const temporary = await Promise.all(
+    ['Check UI', 'Check service'].map(
+      async (prompt) =>
+        (
+          await call(
+            'create_session',
+            { project_id: 'project', prompt, request_key: operationId() },
+            other,
+          )
+        ).structuredContent as { thread_id: string; turn_id: string },
+    ),
+  );
+  expect(new Set(temporary.map((t) => t.thread_id)).size).toBe(2);
+  for (const { thread_id } of temporary) {
+    expect(codex.threads.get(thread_id)?.status).toBe('running');
+    expect(teams.protectsSession(thread_id)).toBe(false);
+  }
+  for (const { thread_id, turn_id } of temporary) {
+    codex.complete(thread_id, turn_id);
+    expect(
+      await call(
+        'archive_session',
+        { target_thread_id: thread_id, request_key: operationId() },
+        other,
+      ),
+    ).toMatchObject({ structuredContent: { archived: true } });
+  }
+  codex.complete(other.threadId, other.turnId);
+  expect(
+    await call('archive_session', { target_thread_id: other.threadId, request_key: operationId() }),
+  ).toMatchObject({ structuredContent: { error: { code: 'THREAD_RESIDENT' } } });
+  expect(codex.archives).toBe(2);
+  const [team] = (await teams.read(user)).teams;
+  expect(team!.members).toHaveLength(3);
+  expect(team!.tasks).toHaveLength(2);
+  expect(
+    team!.tasks.every((t) => t.status === 'done' && t.assigneeThreadId === other.threadId),
+  ).toBe(true);
+  expect(team!.results).toHaveLength(2);
+  expect(team!.memberRoles).toContainEqual({
+    threadId: other.threadId,
+    role: add.role,
+    responsibility: add.responsibility,
+  });
+  expect(codex.threads.get(other.threadId)?.turns).toHaveLength(2);
+  const fork = await service.forkThread(other.threadId, { clientOperationId: operationId() });
+  const forkId = (fork.result as { threadId: string }).threadId;
+  expect(forkId).toBeTruthy();
+  expect(teams.protectsSession(forkId)).toBe(false);
+  expect(teams.protectsSession(other.threadId)).toBe(true);
+  expect((await teams.read(user)).teams[0]!.members.some((m) => m.threadId === forkId)).toBe(false);
 });

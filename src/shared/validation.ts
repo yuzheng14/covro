@@ -118,6 +118,7 @@ export const deferredMemberSchema = z.strictObject({
   teamId: teamSourceSchema.shape.threadId,
   role: managedTeamCreation.shape.role,
   responsibility: managedTeamCreation.shape.responsibility,
+  resident: z.boolean().optional(),
 });
 const sessionOptions = operationSchema.extend({
   modelSelection: sessionModelSelectionSchema.optional(),

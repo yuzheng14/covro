@@ -31,9 +31,16 @@ const members = z.strictObject(
   invalid,
 );
 const add = z.strictObject(
-  { ...target, role, responsibility, expected_version: expected_version.optional() },
+  {
+    ...target,
+    role,
+    responsibility,
+    resident: z.boolean().optional(),
+    expected_version: expected_version.optional(),
+  },
   invalid,
 );
+const setResident = z.strictObject({ ...target, expected_version, resident: z.boolean() }, invalid);
 const remove = z.strictObject({ ...target, expected_version }, invalid);
 const setRole = z.strictObject({ ...target, role, responsibility, expected_version }, invalid);
 
@@ -43,9 +50,20 @@ export type RosterCall = { roster: true } & (
   | { tool: 'list_team_members'; input: z.infer<typeof members> }
   | { tool: 'add_team_member'; input: z.infer<typeof add> }
   | { tool: 'remove_team_member'; input: z.infer<typeof remove> }
+  | { tool: 'set_team_member_resident'; input: z.infer<typeof setResident> }
   | { tool: 'set_team_member_role'; input: z.infer<typeof setRole> }
 );
 
+// Advisory only. Keep all alternatives and the original order for ties.
+function priority(member: {
+  available: boolean;
+  resident: boolean;
+  readiness?: { state: string };
+}) {
+  if (!member.available) return 0;
+  if (member.readiness && member.readiness.state !== 'ready') return 1;
+  return member.resident ? 3 : 2;
+}
 function summary(team: Team, threadId: string) {
   const own = team.memberRoles?.find((r) => r.threadId === threadId);
   return {
@@ -77,23 +95,26 @@ export async function rosterTool(
       team_id,
       version: team.version,
       leader_thread_id: team.leaderThreadId,
-      members: team.members.flatMap(({ threadId, available, readiness, startup }) => {
-        const entry = team.memberRoles?.find((r) => r.threadId === threadId);
-        if (
-          match &&
-          ![entry?.role, entry?.responsibility].some((v) => v?.toLowerCase().includes(match))
-        )
-          return [];
-        return [
-          {
-            thread_id: threadId,
-            available,
-            role: entry?.role,
-            responsibility: entry?.responsibility,
-            ...(team.leaderThreadId === caller.threadId && { readiness, startup }),
-          },
-        ];
-      }),
+      members: team.members
+        .flatMap(({ threadId, available, readiness, startup, resident = false }) => {
+          const entry = team.memberRoles?.find((r) => r.threadId === threadId);
+          if (
+            match &&
+            ![entry?.role, entry?.responsibility].some((v) => v?.toLowerCase().includes(match))
+          )
+            return [];
+          return [
+            {
+              thread_id: threadId,
+              available,
+              resident,
+              role: entry?.role,
+              responsibility: entry?.responsibility,
+              ...(team.leaderThreadId === caller.threadId && { readiness, startup }),
+            },
+          ];
+        })
+        .sort((a, b) => (match ? priority(b) - priority(a) : 0)),
     });
   }
   if (call.tool !== 'create_team') {
@@ -106,11 +127,15 @@ export async function rosterTool(
       expectedVersion: expected_version,
       ...(call.tool === 'remove_team_member'
         ? { action: 'remove' }
-        : {
-            action: call.tool === 'add_team_member' ? 'add' : 'set_role',
-            role: call.input.role,
-            responsibility: call.input.responsibility,
-          }),
+        : call.tool === 'set_team_member_resident'
+          ? { action: 'set_resident', resident: call.input.resident }
+          : {
+              action: call.tool === 'add_team_member' ? 'add' : 'set_role',
+              role: call.input.role,
+              responsibility: call.input.responsibility,
+              ...(call.tool === 'add_team_member' &&
+                call.input.resident !== undefined && { resident: call.input.resident }),
+            }),
     });
     return toolResult({
       request_key,
@@ -172,7 +197,7 @@ export function registerRosterTools(
     'list_team_members',
     {
       description:
-        'Find teammates by role or responsibility. Contact available peers directly with send_session_message. Leaders can inspect readiness and startup for deferred members. Assigned is not dispatched. Queued, pending or failed do not prove execution.',
+        'Query a role or responsibility before assigning. Prefer available resident matches unless explicitly assigned or parallel work needs another member. Contact available peers directly with send_session_message. Leaders can inspect readiness and startup for deferred members. Assigned is not dispatched. Queued, pending or failed do not prove execution.',
       inputSchema: members,
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
@@ -183,7 +208,7 @@ export function registerRosterTools(
     'add_team_member',
     {
       description:
-        'Leader only. Add a session in your project without starting a turn. Supply role and responsibility. Do not use to change existing roles.',
+        'Leader only. Add a session in your project without starting a turn. Supply role and responsibility. Set resident=true to protect this membership from archive. Do not use to change existing roles.',
       inputSchema: add,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
@@ -211,5 +236,16 @@ export function registerRosterTools(
     },
     (input, extra) =>
       invoke({ roster: true, tool: 'set_team_member_role', input }, extra._meta, extra.signal),
+  );
+  server.registerTool(
+    'set_team_member_resident',
+    {
+      description:
+        'Leader only. Set archive protection for this membership. Only clear it when authorized. Does not start, reassign, remove or archive the session. Read back with list_team_members.',
+      inputSchema: setResident,
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    (input, extra) =>
+      invoke({ roster: true, tool: 'set_team_member_resident', input }, extra._meta, extra.signal),
   );
 }

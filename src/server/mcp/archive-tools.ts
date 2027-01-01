@@ -10,7 +10,7 @@ import { hashedOperationKey, toolResult } from './tools.js';
 
 export const sessionArchiveTools = {
   archive_session:
-    'Archive another accessible Covro session. The target must be idle and have no active loops.',
+    'Archive another accessible Covro session. Skip resident members during cleanup. The target must be idle and have no active loops or resident protection in any team.',
   unarchive_session:
     'Unarchive another accessible Covro session. Use list_sessions with archived: true to find it. Call send_session_message separately to continue the conversation.',
 };
