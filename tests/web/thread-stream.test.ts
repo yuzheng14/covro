@@ -641,3 +641,72 @@ it('accepts overview summaries and completion signals with no project associatio
   });
   expect(handlers.completion).toHaveBeenCalledWith(completion);
 });
+
+describe('cold opening a session that needs automatic resume', () => {
+  const receipt = {
+    kind: 'thread.resume',
+    target: 'a',
+    status: 'acknowledged' as const,
+    createdAt: 1,
+    updatedAt: 2,
+    clientOperationId: 'resume',
+  };
+
+  async function coldOpen() {
+    vi.useFakeTimers();
+    const read = vi.fn(async () => ({
+      data: { ...thread('a'), managed: false },
+      cursor: { serverEpoch: 'epoch', seq: 1 },
+    }));
+    const { stream, socket } = start(read);
+    stream.select('a');
+    socket.detail({ type: 'resync', threadId: 'a', cursor: { serverEpoch: 'epoch', seq: 1 } });
+    await vi.advanceTimersByTimeAsync(0);
+    socket.ready('a', 1);
+    expect(stream.view('a')?.managed).toBe(false);
+    const resumed = () =>
+      socket.detail({
+        type: 'event',
+        kind: 'thread',
+        threadId: 'a',
+        cursor: { serverEpoch: 'epoch', seq: 2 },
+        previousThreadSeq: 1,
+        payload: { ...thread('a'), managed: true },
+      });
+    return { stream, read, resumed };
+  }
+  it.each(['before', 'after'])(
+    'downloads one snapshot when the managed event arrives %s HTTP',
+    async (order) => {
+      const { stream, read, resumed } = await coldOpen();
+      if (order === 'before') resumed();
+      const done = stream.refreshAfterResume('a', receipt);
+      if (order === 'after') resumed();
+      await vi.advanceTimersByTimeAsync(1000);
+      await done;
+      expect(stream.view('a')?.managed).toBe(true);
+      expect(read).toHaveBeenCalledOnce();
+    },
+  );
+  it('falls back when the live update is missing or resume fails, and still allows manual reads', async () => {
+    const { stream, read, resumed } = await coldOpen();
+    const done = stream.refreshAfterResume('a', receipt);
+    await vi.advanceTimersByTimeAsync(1000);
+    await done;
+    expect(read).toHaveBeenCalledTimes(2);
+    await stream.refreshAfterResume('a', undefined);
+    expect(read).toHaveBeenCalledTimes(3);
+    resumed();
+    await stream.refresh('a');
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+  it('does not refresh a different selection or a replacement visit on a late receipt', async () => {
+    const { stream, read } = await coldOpen();
+    const done = stream.refreshAfterResume('a', receipt);
+    stream.select('b');
+    await stream.refreshAfterResume('a', undefined);
+    await vi.advanceTimersByTimeAsync(1000);
+    await done;
+    expect(read).toHaveBeenCalledOnce();
+  });
+});

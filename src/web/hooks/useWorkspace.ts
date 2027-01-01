@@ -972,6 +972,10 @@ export function useWorkspace() {
     },
     [restoreThread],
   );
+  const refreshAfterResume = useCallback(
+    (id: string, receipt?: Operation) => streamRef.current?.refreshAfterResume(id, receipt),
+    [],
+  );
   const [messagePosts] = useState(() => new MessagePosts());
   const applyOperation = useCallback(
     (operation: Operation) => {
@@ -2290,6 +2294,7 @@ export function useWorkspace() {
     loadProjectThreads,
     refreshProjects,
     refreshThread,
+    refreshAfterResume,
     refreshSystem,
     refreshOperations,
     checkSteer,
