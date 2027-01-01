@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronRight, Crown, X } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Crown, ShieldCheck, X } from 'lucide-react';
 import type { Team, TeamMember, TeamSource } from '../../shared/teams';
 import type { Project } from '../../shared/types';
 import { Button } from '../components/ui/button';
@@ -37,6 +37,18 @@ export function TeamEditor({
   const [name, setName] = useState(initial?.name ?? '');
   const [leader, setLeader] = useState(initial?.leaderThreadId);
   const [selected, setSelected] = useState(initial?.members ?? []);
+  const [residents, setResidents] = useState(
+    () => new Set(initial?.members.filter((m) => m.resident).map((m) => m.threadId)),
+  );
+  function markResident(id: string, value: boolean) {
+    setResidents((previous) => {
+      const next = new Set(previous);
+      if (value) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+    setError(undefined);
+  }
   const [autoReview, setAutoReview] = useState(initial?.autoReview ?? false);
   const initialPolicy = initial?.reviewPolicy ?? defaultReviewPolicy;
   const [policy, setPolicy] = useState(initialPolicy);
@@ -75,6 +87,7 @@ export function TeamEditor({
     setError(undefined);
   }
   function remove(id: string) {
+    markResident(id, false);
     setSelected(roster.filter((m) => m.threadId !== id));
     setRoles(roles.filter((entry) => entry.threadId !== id));
     if (id === leader) setLeader(undefined);
@@ -96,6 +109,7 @@ export function TeamEditor({
         : { type: 'createTeam' as const }),
       ...(autoReview !== (initial?.autoReview ?? false) && { autoReview }),
       ...(policyChanged && autoReview && { reviewPolicy: policy }),
+      residentThreadIds: roster.filter((m) => residents.has(m.threadId)).map((m) => m.threadId),
       name: name.trim(),
       leaderThreadId: leader,
       memberThreadIds: roster.filter((m) => m.threadId !== leader).map((m) => m.threadId),
@@ -244,16 +258,33 @@ export function TeamEditor({
                         <X size={16} />
                       </Button>
                     </div>
-                    {member.available && (
-                      <MemberRole
-                        previous={initial?.memberRoles?.find((r) => r.threadId === threadId)}
-                        value={roles.find((r) => r.threadId === threadId) ?? { threadId, role: '' }}
-                        onChange={(next) => {
-                          setRoles([...roles.filter((r) => r.threadId !== threadId), next]);
-                          setError(undefined);
-                        }}
-                      />
-                    )}
+                    <div className="teams-duty-row">
+                      {member.available && (
+                        <MemberRole
+                          previous={initial?.memberRoles?.find((r) => r.threadId === threadId)}
+                          value={
+                            roles.find((r) => r.threadId === threadId) ?? { threadId, role: '' }
+                          }
+                          onChange={(next) => {
+                            setRoles([...roles.filter((r) => r.threadId !== threadId), next]);
+                            setError(undefined);
+                          }}
+                        />
+                      )}
+                      <Button
+                        className="teams-resident"
+                        size="sm"
+                        variant="ghost"
+                        aria-pressed={residents.has(threadId)}
+                        aria-label={t('teamRoles:residentMember', { name: label })}
+                        title={t('teamRoles:residentHint')}
+                        disabled={!member.available}
+                        onClick={() => markResident(threadId, !residents.has(threadId))}
+                      >
+                        <ShieldCheck size={15} aria-hidden />
+                        {t('teamRoles:resident')}
+                      </Button>
+                    </div>
                   </Fragment>
                 );
               })}

@@ -36,6 +36,24 @@ export function memberName(team: Team, id: string | null) {
     : member.title;
 }
 
+/** Suggestions only. Keep an explicit assignment and the order of equal matches. */
+export function assigneeOptions(team: Team) {
+  const roles = new Map(team.memberRoles?.map((r) => [r.threadId, r.role]));
+  return team.members
+    .filter((m) => m.available)
+    .sort((a, b) => Number(!!b.resident) - Number(!!a.resident))
+    .map(({ threadId, resident }) => {
+      const name = memberName(team, threadId);
+      const role = roles.get(threadId);
+      return {
+        threadId,
+        label: [name, role !== name && role, resident && t('teamRoles:resident')]
+          .filter(Boolean)
+          .join(' · '),
+      };
+    });
+}
+
 export function canOpen(team: Team, source: TeamSource) {
   return team.members.some(
     (m) => m.available && m.threadId === source.threadId && m.projectId === source.projectId,

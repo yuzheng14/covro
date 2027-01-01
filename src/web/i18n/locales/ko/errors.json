@@ -1,4 +1,5 @@
 {
+  "THREAD_RESIDENT": "이 세션을 보관하려면 먼저 모든 팀에서 상주 설정을 해제하세요.",
   "operation": "작업",
   "target": "대상",
   "operation_id": "작업 ID",

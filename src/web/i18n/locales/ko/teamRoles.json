@@ -1,4 +1,7 @@
 {
+  "resident": "상주",
+  "residentMember": "상주 멤버 · {{name}}",
+  "residentHint": "다음 작업을 위해 세션을 유지하고 보관을 방지합니다.",
   "set": "역할 설정",
   "role": "역할",
   "responsibility": "담당 업무(선택 사항)",

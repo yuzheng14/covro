@@ -15,7 +15,14 @@ import { TaskPlanFields, WaitingOptions } from './TaskPlanFields';
 import { taskPlanError } from './task-plan';
 import { VerificationFields } from './Acceptance';
 import { BoardDialog } from './BoardDialog';
-import { label, memberName, taskChange, taskDraft, type TeamBoardProps } from './board';
+import {
+  assigneeOptions,
+  label,
+  memberName,
+  taskChange,
+  taskDraft,
+  type TeamBoardProps,
+} from './board';
 
 // Radix reserves the empty value. Keep the unassigned option distinct from every session ID.
 const sessionPrefix = 'session:';
@@ -181,13 +188,11 @@ export function TaskEditor({
                 {label('unavailable')}
               </SelectItem>
             )}
-            {team.members
-              .filter((m) => m.available)
-              .map((m) => (
-                <SelectItem key={m.threadId} value={sessionPrefix + m.threadId}>
-                  {memberName(team, m.threadId)}
-                </SelectItem>
-              ))}
+            {assigneeOptions(team).map((m) => (
+              <SelectItem key={m.threadId} value={sessionPrefix + m.threadId}>
+                {m.label}
+              </SelectItem>
+            ))}
           </TaskSelect>
           {task && !reassigned && (
             <TaskSelect

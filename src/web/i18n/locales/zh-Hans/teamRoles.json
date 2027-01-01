@@ -1,4 +1,7 @@
 {
+  "resident": "常驻",
+  "residentMember": "常驻成员 · {{name}}",
+  "residentHint": "保留会话供后续交办，常驻期间禁止归档。",
   "set": "设置岗位",
   "role": "岗位",
   "responsibility": "职责（选填）",

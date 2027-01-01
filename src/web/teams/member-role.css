@@ -1,17 +1,34 @@
-.teams-member:has(+ .teams-duty) {
+.teams-member:has(+ .teams-duty-row) {
   border-bottom: 0;
   padding-bottom: 0;
 }
-.teams-duty {
-  padding: 0 4px 6px 36px;
-  border-bottom: 1px solid var(--border);
+.teams-duty-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-6);
+  padding: 0 var(--space-4) var(--space-6) calc(var(--space-32) + var(--space-4));
+  border-bottom: var(--border-width) solid var(--border);
+}
+.teams-duty-row .teams-resident {
+  grid-column: 2;
+  grid-row: 1;
+  gap: var(--space-4);
+  padding-inline: var(--space-8);
+  color: var(--text-secondary);
+  font-size: var(--font-label);
+  min-height: var(--control-height-sm);
+}
+.teams-duty-row .teams-resident[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .teams-duty summary {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 32px;
-  font-size: 13px;
+  min-height: var(--control-height-sm);
+  font-size: var(--font-label);
   color: var(--accent);
   cursor: pointer;
 }

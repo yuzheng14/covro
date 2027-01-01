@@ -1,4 +1,5 @@
 {
+  "THREAD_RESIDENT": "Remove resident status in every team before archiving this session.",
   "operation": "Operation",
   "target": "Target",
   "operation_id": "Operation ID",
