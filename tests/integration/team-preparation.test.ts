@@ -366,7 +366,9 @@ it('reconciles the first native turn by ID after response loss without resending
 it('finds seven deferred members without activating them and moves only the started member to history', async () => {
   const { call, codex, service, prepare, roster, member, task, dispatch, team_id } = await setup();
   const ids = await Promise.all(
-    Array.from({ length: 7 }, (_, i) => prepare(member('Design ' + i))),
+    Array.from({ length: 7 }, (_, i) =>
+      prepare({ ...member('Design ' + i), ...(i === 0 && { resident: true }) }),
+    ),
   );
   const start = codex.starts;
   const ready = await roster();
@@ -393,6 +395,10 @@ it('finds seven deferred members without activating them and moves only the star
       members: { thread_id: string; startup?: string }[];
     };
   expect((await list()).members.filter((m) => m.startup === 'assigned')).toHaveLength(3);
+  expect((await list()).members.find((m) => m.thread_id === ids[0])).toMatchObject({
+    resident: true,
+    startup: 'assigned',
+  });
   expect(codex.starts).toBe(start);
   expect(codex.steers).toBe(0);
   await call('dispatch_team_task', dispatch(jobs[0]!.task_id, ready.get(ids[0]!)!.revision));

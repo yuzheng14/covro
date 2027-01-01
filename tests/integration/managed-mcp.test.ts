@@ -477,6 +477,7 @@ it('exposes loop tools only to the owned transport and verifies a live turn, ser
     'add_team_member',
     'remove_team_member',
     'set_team_member_role',
+    'set_team_member_resident',
     'list_team_tasks',
     'create_team_task',
     'update_team_task',

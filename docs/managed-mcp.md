@@ -371,6 +371,10 @@ and [manual reload](#reload-mcp-and-plugin-configuration).
    and responsibility. Removal releases the member's open assignments in this
    team and leaves personal instructions and other team roles intact.
 
+Use `query` to find a matching role or responsibility before creating a session. Ready resident matches come first. Honor an explicit assignment and check capacity before reusing a session. Parallel work may use ordinary `create_session` calls within the existing authorization. These sessions and forks do not inherit team membership or protection.
+
+`list_team_members` returns `resident` for each membership. Leaders may pass `resident: true` to `add_team_member` or deferred `create_session`. To change it later, call `set_team_member_resident` with `team_id`, `thread_id`, `resident`, `expected_version` and `request_key`. Retry with the same arguments and key, then read the roster again. Skip residents during cleanup. Archive requires all teams to release protection first. Clearing the flag does not remove the member, change assignments or archive the session.
+
 For leaders, `list_team_members` includes `startup` on deferred members before their first turn. `standby` means no open assignment, `assigned` awaits dispatch, and `queued`, `pending` or `failed` describe delivery only. Use the project sidebar to see these members without starting them. `list_sessions` still returns history. Instruction verification alone cannot establish a first turn.
 
 ### Coordinate with a peer
@@ -686,6 +690,10 @@ conversation history.
 2. 已有会话用 `add_team_member` 入队，传 `team_id`、`thread_id`、`role`、`responsibility` 和新 `request_key`。新成员用受管 `create_session`，传项目、团队、岗位、职责、`defer_start: true` 和独立 UUID，省略 `prompt`，见[示例](#prepare-a-team-in-the-current-project)。普通创建仍立即提交首条消息。
 3. `stage: created` 表示会话已建。并行入队后重新用 `list_team_members` 读取名册，逐人核对 `readiness.state` 为 `ready`。首次交办延迟启动的成员时，`create_team_task` 和 `dispatch_team_task` 都要传 `instruction_revision`，值取最新的 `readiness.revision`。指令状态 `pending` 表示首轮可以加载，尚未核对。版本改变时重新读取，其他已就绪成员可独立开始。已建会话入队失败时用返回的 ID 修复成员关系。回执不明时用原参数和原键核对。
 4. 改派用 `set_team_member_role`，入队字段之外增加名册当前版本 `expected_version`。退队用 `remove_team_member`，省略岗位和职责。离队时释放本队未完成任务，个人约定和其他团队职责保持不变。
+
+交办前用 `query` 查岗位或职责，可用且就绪的常驻成员排在前面。优先遵循明确指派，核实负载后再复用。需要并行时可在授权范围内用普通 `create_session` 拆出临时会话。临时会话和分叉会话都不会继承团队身份或常驻保护。
+
+`list_team_members` 按成员返回 `resident`。负责人可在 `add_team_member` 或延迟启动的 `create_session` 中指定 `resident: true`。变更时用 `set_team_member_resident`，传入 `team_id`、`thread_id`、`resident`、`expected_version` 和 `request_key`。重试使用原参数和原键，再回读名册。常规清理跳过常驻成员。归档前需逐队解除保护，取消常驻本身不会退队、改派或归档。
 
 负责人通过 `list_team_members` 的 `startup` 核对延迟创建且尚未启动的成员。`standby` 为待命，`assigned` 为已分配待交办，`queued`、`pending`、`failed` 只描述交办状态。项目侧栏可直接查看，查看不会启动会话。`list_sessions` 仍只列会话历史。指令核对状态不能证明首轮已启动。
 
