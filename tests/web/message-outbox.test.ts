@@ -191,7 +191,7 @@ describe('recoverable browser messages', () => {
 });
 
 it('keeps an in-memory submission across late instance confirmation and binds only once known', () => {
-  const { storage, warn } = fixture();
+  const { storage, warn, open } = fixture();
   const box = new MessageOutbox(undefined, () => {}, warn);
   const first = message();
   box.put(first);
@@ -199,6 +199,10 @@ it('keeps an in-memory submission across late instance confirmation and binds on
   box.bind('instance', storage);
   box.load();
   expect(box.get(first.id)).toEqual(first);
+  expect(open().get(first.id)).toEqual(first);
+  box.bind('other', storage);
+  box.load();
+  expect(open('other').all()).toEqual([]);
   box.receive(receipt(first.id, 'acknowledged'));
   expect(box.all()).toEqual([]);
 });

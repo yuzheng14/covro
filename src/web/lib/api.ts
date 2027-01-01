@@ -46,6 +46,7 @@ export class HttpError extends Error {
 
 // Bound interactive reads independently of long-running operations.
 export const workspaceReadTimeout = 10_000;
+const requestTimeout = 35_000;
 
 export async function request<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
@@ -67,7 +68,7 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
         ? { Accept: 'application/json' }
         : { Accept: 'application/json', 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: signal ?? AbortSignal.timeout(35_000),
+    signal: signal ?? AbortSignal.timeout(requestTimeout),
   });
   // The HTML gate is selected at startup. A confirmed mode change needs a
   // fresh document, including in other tabs. Never replay the original body.
@@ -263,5 +264,10 @@ export const api = {
     request<TextFile>(localPreviewUrl(threadId, path), undefined, signal),
   operation: (id: string, signal?: AbortSignal) =>
     request<Operation>(`/api/operations/${encodeURIComponent(id)}`, undefined, signal),
-  submit: (path: string, body: object) => request<Operation>(path, body),
+  submit: (path: string, body: object, signal?: AbortSignal) =>
+    request<Operation>(
+      path,
+      body,
+      signal && AbortSignal.any([signal, AbortSignal.timeout(requestTimeout)]),
+    ),
 };

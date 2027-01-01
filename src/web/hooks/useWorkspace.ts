@@ -21,6 +21,7 @@ import type {
 } from '../../shared/types';
 import { completedTurnId, toThreadSummary } from '../../shared/thread-summary';
 import { messageSender, useMessageOutbox } from './useMessageOutbox';
+import { MessagePosts } from '../lib/message-posts';
 import { bubble, intent, matchesReceipt, type Outgoing } from '../lib/message-outbox';
 import { parseQuestionReplies } from '../../shared/async-questions';
 import { submittedUserMessage } from '../../shared/user-message';
@@ -971,8 +972,11 @@ export function useWorkspace() {
     },
     [restoreThread],
   );
+  const [messagePosts] = useState(() => new MessagePosts());
   const applyOperation = useCallback(
     (operation: Operation) => {
+      // Native history can retire the outbox copy before its live receipt arrives.
+      messagePosts.receive(operation);
       const known = operationsRef.current.find(
         (entry) => entry.clientOperationId === operation.clientOperationId,
       );
@@ -1145,6 +1149,7 @@ export function useWorkspace() {
       }
     },
     [
+      messagePosts,
       refreshSystem,
       selectThread,
       track,
@@ -1731,7 +1736,11 @@ export function useWorkspace() {
         },
       ]);
       try {
-        const operation = await api.submit(path, { ...body, clientOperationId });
+        const input = { ...body, clientOperationId };
+        const { operation, live } = pending
+          ? await messagePosts.submit(pending, (signal) => api.submit(path, input, signal))
+          : { operation: await api.submit(path, input), live: false };
+        if (live) return operation;
         if (
           options?.answerForm &&
           (operation.clientOperationId !== clientOperationId ||
@@ -1768,11 +1777,12 @@ export function useWorkspace() {
           problem.status >= 400 &&
           problem.status < 500 &&
           problem.status !== 408 &&
-          (!options?.answerForm ||
+          (!(pending || options?.answerForm) ||
             (!problem.authenticationRequired &&
               (!problem.problem.clientOperationId ||
-                problem.problem.clientOperationId === clientOperationId) &&
-              known?.operation?.status !== 'dispatching' &&
+                problem.problem.clientOperationId === clientOperationId))) &&
+          (!options?.answerForm ||
+            (known?.operation?.status !== 'dispatching' &&
               known?.operation?.status !== 'unknown')) &&
           (!(pending || options?.answerForm) ||
             !['AUTH_REQUIRED', 'OPERATION_CONFLICT', 'HTTP_ERROR'].includes(
@@ -1899,6 +1909,7 @@ export function useWorkspace() {
       }
     },
     [
+      messagePosts,
       applyOperation,
       report,
       track,
