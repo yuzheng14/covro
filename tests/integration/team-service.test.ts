@@ -330,6 +330,29 @@ it('keeps five members across projects and private workspaces independent of mod
     status: 'in_progress',
     version: 21,
   });
+  // A manual handoff after restart must not repeat the original delivery.
+  await restarted.teams.execute(user, {
+    ...update,
+    requestKey: operationId(),
+    expectedVersion: 21,
+    assigneeThreadId: extra[0]!.threadId,
+  });
+  await restarted.teams.execute(user, {
+    ...roster,
+    type: 'updateTeam',
+    teamId: assign.teamId,
+    expectedVersion: team!.version,
+    requestKey: operationId(),
+    memberThreadIds: [...roster.memberThreadIds.slice(1), ...extra.map((m) => m.threadId)],
+  });
+  const [handedOff] = (await restarted.teams.read(user)).teams;
+  expect(handedOff!.tasks.find((t) => t.id === deliver.taskId)).toMatchObject({
+    assigneeThreadId: extra[0]!.threadId,
+    version: 22,
+  });
+  expect(handedOff!.results).toHaveLength(1);
+  expect(restarted.teams.protectsSession(first.threadId)).toBe(false);
+  expect(restarted.teams.protectsSession(extra[0]!.threadId)).toBe(true);
   expect(codex).toMatchObject(before);
   expect(records).toContainEqual(
     expect.objectContaining({

@@ -604,6 +604,8 @@ it('locates current member questions and approvals by original target and verifi
       options: [],
     })),
   };
+  const peer = { ...native, threadId: 'thread-3', actionId: operationId(), rpcId: 3 };
+  await Promise.all(['thread-2', 'thread-3'].map((id) => codex.renameThread(id, 'Same title')));
   const source = service.projection.get('thread-2')!;
   source.turns.push({
     id: 'turn',
@@ -613,13 +615,7 @@ it('locates current member questions and approvals by original target and verifi
       { id: 'item', type: 'agentMessage', questions: [{ title: 'PRIVATE_FORM', options: null }] },
     ],
   });
-  for (const action of [
-    native,
-    question,
-    question,
-    { ...native, threadId: 'thread-3', actionId: operationId() },
-  ])
-    codex.emit({ type: 'action', action });
+  for (const action of [native, question, question, peer]) codex.emit({ type: 'action', action });
   const first = await read();
   expect(first.requests).toMatchObject([
     {
@@ -638,8 +634,22 @@ it('locates current member questions and approvals by original target and verifi
   ]);
   expect(JSON.stringify(first)).not.toContain('PRIVATE_');
   expect((await read()).requests).toEqual(first.requests);
+  db.exec(`UPDATE team_tasks SET assignee_thread_id='thread-3',dispatch='{"status":"delivered","assigneeThreadId":"thread-3","turnId":"turn","accepted":true}' WHERE id='second';
+    UPDATE teams_state SET version=8`);
+  const mixed = await read();
+  expect(mixed.requests).toHaveLength(4);
+  expect(mixed.requests).toContainEqual(
+    expect.objectContaining({
+      taskId: 'second',
+      threadId: 'thread-3',
+      target: { kind: 'action', id: peer.actionId },
+    }),
+  );
+  codex.threads.get('thread-3')!.archived = true;
+  expect((await read()).requests).toEqual(first.requests);
+  codex.threads.get('thread-3')!.archived = false;
   db.exec(`UPDATE team_tasks SET dispatch=(SELECT dispatch FROM team_tasks WHERE id='last'), assignee_thread_id='thread-2',status='in_progress' WHERE id='second';
-  UPDATE team_tasks SET dispatch=NULL WHERE id='last'; UPDATE teams_state SET version=8`);
+  UPDATE team_tasks SET dispatch=NULL WHERE id='last'; UPDATE teams_state SET version=9`);
   const active = await read();
   expect(active.requests[0]).toMatchObject({ taskId: 'second', taskTitle: 'Other' });
   expect(active.teams[0].tasks.map((task: { id: string }) => task.id)).not.toContain('second');
@@ -649,7 +659,7 @@ it('locates current member questions and approvals by original target and verifi
   expect(second.requests).toHaveLength(2);
   expect(second.requests[1].version).not.toBe(first.requests[2].version);
   db.exec(
-    `UPDATE team_tasks SET assignee_thread_id='thread-3' WHERE id='second';UPDATE teams_state SET version=9`,
+    `UPDATE team_tasks SET assignee_thread_id='thread-3' WHERE id='second';UPDATE teams_state SET version=10`,
   );
   expect((await read()).requests ?? []).toHaveLength(0);
   expect(JSON.stringify(records)).not.toContain('PRIVATE_');
