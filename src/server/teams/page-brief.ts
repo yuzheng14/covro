@@ -7,9 +7,11 @@ import type {
   TeamsSnapshot,
 } from '../../shared/teams.js';
 import type { TeamPageRequest, TeamPageData } from '../../shared/team-pages.js';
+import type { LiveRequest } from './requests.js';
 import type { ApprovalReference } from '../../shared/types.js';
 import type { AppTransaction } from '../db/index.js';
 import { teamTasks as t, teamResults as r, teamResultRevisions as v } from '../db/schema.js';
+import { requestDigest } from '../db/operations.js';
 import { pageWindow, missing } from './page-window.js';
 import { currentResults, currentUnread } from './current-results.js';
 import { attachFinalResults } from './final-results.js';
@@ -22,21 +24,33 @@ function publicCard(ids: string[]) {
   return sql`SELECT * FROM (${currentResults(sql`t.team_id IN ${keys(ids)}`)}) WHERE active OR designated IS NOT NULL`;
 }
 
-// Only a unique delivery on a task already visible to this brief can
-// supply a label. Never pull an internal wait, task plan or prior answer.
-function matching(tx: AppTransaction, teamIds: string[], refs: ApprovalReference[]) {
+// A live user request can arrive before the first shared result. In that case
+// provide its task label only on the locator. Keep internal assignments and
+// their plans, waits and prior answers out of the briefing task list.
+function matching(
+  tx: AppTransaction,
+  teamIds: string[],
+  refs: { threadId: string; turnId?: string }[],
+) {
   if (!refs.length) return [];
-  return tx
-    .all<{ id: string }>(
-      sql`SELECT t.id FROM team_tasks t
- WHERE t.team_id IN ${keys(teamIds)} AND json_extract(t.dispatch,'$.status')='delivered'
+  const visible = sql`((${publicWait}) OR (${pending}) OR t.id IN (SELECT taskId FROM (${publicCard(teamIds)})))`;
+  return tx.all<{
+    visible: number;
+    id: string;
+    teamId: string;
+    title: string;
+    threadId: string;
+    turnId: string;
+    version: number;
+  }>(
+    sql`SELECT ${visible} visible,t.id, t.team_id teamId,t.title,t.assignee_thread_id threadId,
+      json_extract(t.dispatch,'$.turnId') turnId,t.version FROM team_tasks t
+ WHERE t.team_id IN ${keys(teamIds)} AND t.status NOT IN ('done','cancelled') AND json_extract(t.dispatch,'$.status')='delivered'
  AND json_extract(t.dispatch,'$.assigneeThreadId')=t.assignee_thread_id
  AND (t.assignee_thread_id,json_extract(t.dispatch,'$.turnId')) IN
- (SELECT json_extract(value,'$.threadId'), json_extract(value,'$.turnId') FROM json_each(${JSON.stringify(refs)}))
- AND ((${publicWait}) OR (${pending}) OR t.id IN (SELECT taskId FROM (${publicCard(teamIds)})))
+ (SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]') FROM json_each(${JSON.stringify(refs.map(({ threadId, turnId }) => [threadId, turnId]))}))
  GROUP BY t.assignee_thread_id,json_extract(t.dispatch,'$.turnId') HAVING count(*)=1`,
-    )
-    .map((row) => row.id);
+  );
 }
 
 // The embedded decision list displays an owner's role. It never displays
@@ -143,6 +157,7 @@ export function briefPage(
   input: TeamPageRequest<'brief'>,
   version: number,
   approvals: ApprovalReference[],
+  live: LiveRequest[] = [],
 ): TeamPageData['brief'] {
   const byId = new Map(teams.map((team) => [team.id, team]));
   const ids = [...byId.keys()];
@@ -160,7 +175,42 @@ export function briefPage(
   );
   const questions = new Set(page.filter((e) => e.priority === 0).map((e) => e.id));
   const answers = new Set(page.filter((e) => e.priority === 1).map((e) => e.id));
-  const labels = new Set(offset === 0 ? matching(tx, ids, approvals) : []);
+  const matches = offset === 0 ? matching(tx, ids, [...approvals, ...live]) : [];
+  const pair = (ref: { threadId: string; turnId?: string }) =>
+    JSON.stringify([ref.threadId, ref.turnId]);
+  const approved = new Set(approvals.map(pair));
+  const labels = new Set(
+    matches.filter((m) => m.visible && approved.has(pair(m))).map((m) => m.id),
+  );
+  const byTurn = new Map(matches.map((m) => [pair(m), m]));
+  const seen = new Set<string>();
+  const requests = live.flatMap((ref) => {
+    const m = byTurn.get(pair(ref));
+    if (
+      !m ||
+      !byId
+        .get(m.teamId)
+        ?.members.some(
+          (member) =>
+            member.available &&
+            member.threadId === ref.threadId &&
+            member.projectId === ref.projectId,
+        )
+    )
+      return [];
+    const key = JSON.stringify([ref.threadId, ref.target.kind, ref.target.id, ref.version]);
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [
+      {
+        ...ref,
+        teamId: m.teamId,
+        taskId: m.id,
+        taskTitle: m.title,
+        version: requestDigest([m.teamId, m.id, m.version, ref.version]),
+      },
+    ];
+  });
   briefTasks(tx, byId, questions, answers, labels);
   const cards = previews(
     tx,
@@ -169,7 +219,13 @@ export function briefPage(
   for (const e of page)
     if (e.priority >= 2)
       byId.get(e.teamId)!.results.push({ ...cards.get(e.id)!, summary: '', history: [] });
-  return { teams, approvals, total, nextCursor: next(offset + limit < total) };
+  return {
+    teams,
+    approvals,
+    ...(requests.length && { requests }),
+    total,
+    nextCursor: next(offset + limit < total),
+  };
 }
 
 export function resultPage(

@@ -312,7 +312,11 @@ export function createApp({
   app.route('/api', instructionRoutes(service.instructions));
   app.route(
     '/api/teams',
-    teamRoutes(service.teams, (members) => service.approvalReferences(members)),
+    teamRoutes(
+      service.teams,
+      (members) => service.approvalReferences(members),
+      (members, approvals) => service.teamRequestReferences(members, approvals),
+    ),
   );
   app.get('/api/settings/preview-access', (c) => c.json(service.previewAccess.snapshot()));
   app.post('/api/settings/preview-access', async (c) =>

@@ -7,6 +7,7 @@ import type {
   TeamPageKind,
 } from '../../shared/team-pages.js';
 import type { Team } from '../../shared/teams.js';
+import type { LiveRequest } from './requests.js';
 import type { ApprovalReference } from '../../shared/types.js';
 import type { AppDatabase } from '../db/index.js';
 import { teams } from '../db/schema.js';
@@ -48,6 +49,7 @@ export class TeamPages {
     list: Team[],
     version: number,
     approvals: ApprovalReference[],
+    live: LiveRequest[] = [],
   ): TeamOverview | TeamPageData[TeamPageKind] {
     return this.db.transaction((tx) => {
       const current = state(tx);
@@ -73,7 +75,7 @@ export class TeamPages {
         if (!('pages' in data) || !data.pages) changed();
         return { ...base, teamId: team.id, counts, roots: data.pages[0]! };
       }
-      if (q.kind === 'brief') return briefPage(tx, list, q, version, approvals);
+      if (q.kind === 'brief') return briefPage(tx, list, q, version, approvals, live);
       if (q.kind === 'detail') return taskDetail(tx, q.teamId, q.taskId);
       if (q.kind === 'result' || q.kind === 'revision' || q.kind === 'history')
         return resultPage(tx, q);

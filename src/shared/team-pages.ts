@@ -1,5 +1,19 @@
 import type { Team, TeamsStatus, TeamTask, TeamResult, TeamResultRevision } from './teams.js';
-import type { ApprovalReference } from './types.js';
+import type { ApprovalReference, AttentionTarget } from './types.js';
+
+/** Browser-only, read-only locator. No command, answers or submission capability. */
+export interface TeamRequestReference {
+  teamId: string;
+  taskId: string;
+  taskTitle: string;
+  kind: 'approval' | 'question';
+  threadId: string;
+  projectId: string | null;
+  turnId: string;
+  target: AttentionTarget;
+  version: string;
+  approval?: ApprovalReference;
+}
 
 export type TeamHeader = Omit<Team, 'tasks' | 'results'> & {
   activeAssignees?: string[];
@@ -137,7 +151,13 @@ export interface TeamPageData {
   result: { result: TeamResult; historyCount: number; taskVersion?: number };
   history: TeamPage<TeamResultRevision>;
   /** Tasks on this page are user questions and pending changes. Cards have no body. */
-  brief: { teams: Team[]; approvals: ApprovalReference[]; nextCursor?: string; total: number };
+  brief: {
+    teams: Team[];
+    approvals: ApprovalReference[];
+    requests?: TeamRequestReference[];
+    nextCursor?: string;
+    total: number;
+  };
 }
 export type TeamPageKind = keyof TeamPageRequests;
 // POST /api/teams/page. Read-only. Brief is scoped by leader instead of team.
