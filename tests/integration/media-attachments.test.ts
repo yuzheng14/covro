@@ -519,3 +519,35 @@ it('keeps the audio grant on the original session after continuing in a project'
   const original = await service.attachments.open(source, id);
   await original.file.close();
 });
+
+it('deduplicates both creation and the first upload claim when two tabs retry together', async () => {
+  const { put, owner, send, codex, logs } = setup();
+  const id = operationId();
+  expect((await put(id)).status).toBe(201);
+  const create = () =>
+    send('/api/projects/project/threads', 'POST', {
+      clientOperationId: owner.creationId,
+      settings: {},
+    });
+  const creations = await Promise.all([create(), create()]);
+  expect(creations.every((response) => response.ok)).toBe(true);
+  const replay = await (await create()).json();
+  expect(replay).toMatchObject({ status: 'acknowledged', clientOperationId: owner.creationId });
+  const { threadId } = replay.result;
+  const message = {
+    clientOperationId: operationId(),
+    attachmentIds: [id],
+    text: 'private first prompt',
+  };
+  const submit = () => send('/api/threads/' + threadId + '/turns', 'POST', message);
+  const posts = await Promise.all([submit(), submit()]);
+  expect(posts.every((response) => response.ok)).toBe(true);
+  expect(await (await submit()).json()).toMatchObject({
+    status: 'acknowledged',
+    clientOperationId: message.clientOperationId,
+  });
+  expect(codex.creates).toBe(1);
+  expect(codex.starts).toBe(1);
+  expect(logs.records.filter((row) => row.event === 'attachment.claimed')).toHaveLength(1);
+  expect(JSON.stringify(logs.records)).not.toContain(message.text);
+});

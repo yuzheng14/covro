@@ -103,11 +103,21 @@ export function intent(entry: Outgoing) {
 
 export function matchesReceipt(entry: Outgoing, operation: Operation) {
   const expected = intent(entry);
+  if (
+    operation?.clientOperationId !== expected.id ||
+    operation.kind !== expected.operation ||
+    operation.target !== expected.target ||
+    !['accepted', 'dispatching', 'acknowledged', 'failed', 'unknown'].includes(operation.status)
+  )
+    return false;
+  if (operation.status !== 'acknowledged') return true;
+  const result = operation.result as { threadId?: unknown; turnId?: unknown } | undefined;
+  if (!entry.threadId) return idSchema.safeParse(result?.threadId).success;
   return (
-    operation?.clientOperationId === expected.id &&
-    operation.kind === expected.operation &&
-    operation.target === expected.target &&
-    ['accepted', 'dispatching', 'acknowledged', 'failed', 'unknown'].includes(operation.status)
+    (result?.threadId === undefined || result.threadId === entry.threadId) &&
+    (!entry.body.expectedTurnId ||
+      result?.turnId === undefined ||
+      result.turnId === entry.body.expectedTurnId)
   );
 }
 
