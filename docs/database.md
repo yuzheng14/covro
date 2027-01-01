@@ -1,6 +1,8 @@
 # Database compatibility
 
-Application SemVer, DB Schema and backup format are independent. `package.json.covroDatabase` is the release contract. The current release directly reads/writes **Schema 22**, can migrate known schemas **1–22** forward to 22, and defines backup format **1**. Schema 1 maps to migration 0000 and Schema 22 maps to 0021. The Drizzle journal's format version is unrelated.
+Application SemVer, DB Schema and backup format are independent. `package.json.covroDatabase` is the release contract. The current release directly reads/writes **Schema 23**, can migrate known schemas **1–23** forward to 23, and defines backup format **1**. Schema 1 maps to migration 0000 and Schema 23 maps to 0022. The Drizzle journal's format version is unrelated.
+
+Schema 23 stores resident status on each team membership. Existing members start with protection off. Marking a member as resident protects its original session from archiving until every team releases the protection. Backups preserve each team's selection.
 
 Schema 22 adds versioned instance, team and session instructions in `app.sqlite`. Cleared entries retain their version to reject stale edits. The migration starts with an empty table, leaves global and project files untouched, and keeps each team’s existing assignments in `team_members`. Backups include instruction text, including disabled entries.
 

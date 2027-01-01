@@ -302,3 +302,17 @@ it('indexes current internal work from schema 18 once without waking a leader or
     db.close();
   }
 });
+
+it('upgrades schema 22 without inferring residency from a role or changing the roster', () => {
+  const db = open();
+  migrateSqlite(db, migrations.slice(0, 22));
+  db.exec(`INSERT INTO teams(id,name,leader_thread_id,version) VALUES ('t','team','w',3);
+    INSERT INTO team_members(team_id,thread_id,project_id,role,responsibility)
+      VALUES ('t','w','p','Resident','Keep the original text');`);
+  migrateSqlite(db, migrations);
+  expect(db.prepare('SELECT role,responsibility,resident FROM team_members').get()).toEqual({
+    role: 'Resident',
+    responsibility: 'Keep the original text',
+    resident: 0,
+  });
+});

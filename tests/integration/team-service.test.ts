@@ -279,6 +279,7 @@ it('keeps five members across projects and private workspaces independent of mod
     expectedVersion: 1,
     teamId: assign.teamId,
     memberThreadIds: [...roster.memberThreadIds, ...extra.map((m) => m.threadId)],
+    residentThreadIds: [first.threadId, extra[0]!.threadId],
   });
   await Promise.all(
     [...roster.memberThreadIds.slice(1), ...extra.map((m) => m.threadId)].map((assigneeThreadId) =>
@@ -317,6 +318,12 @@ it('keeps five members across projects and private workspaces independent of mod
   });
   const [team] = (await restarted.teams.read(user)).teams;
   expect(team!.members).toHaveLength(6);
+  expect(
+    team!.members
+      .filter((m) => m.resident)
+      .map((m) => m.threadId)
+      .sort(),
+  ).toEqual([first.threadId, extra[0]!.threadId].sort());
   expect(team!.tasks).toHaveLength(5);
   expect(team!.results).toHaveLength(1);
   expect(team!.tasks.find((task) => task.id === deliver.taskId)).toMatchObject({

@@ -1,13 +1,13 @@
 import { managedPage, type ManagedPage, type ManagedQuery } from './store-managed.js';
 import { TeamPages } from './store-pages.js';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { errorFields } from '../../logging/fields.js';
 import { nullLogger, type Logger } from '../../logging/logger.js';
 import { AppError } from '../../shared/errors.js';
 import { teamCommandSchema } from '../../shared/teams.js';
 import type { AppDatabase } from '../db/index.js';
 import { requestDigest } from '../db/operations.js';
-import { teamReceipts, teamsState } from '../db/schema.js';
+import { teamMembers, teamReceipts, teamsState } from '../db/schema.js';
 import { readyReviews } from './review-ready.js';
 import { reviewReport } from './review-policy.js';
 import type { ReviewReport } from '../../shared/team-reviews.js';
@@ -63,6 +63,7 @@ export interface TeamRepository extends TeamDispatchRepository {
   setup(threadId: string): TeamsSnapshot;
   managedPage(agent: string, q: ManagedQuery): ManagedPage;
   readonly pages: TeamPages;
+  protectsSession(threadId: string): boolean;
   version(): number;
   status(threadId?: string): TeamsStatus;
   reviews(teamId: string, history: boolean): ReviewReport;
@@ -108,6 +109,13 @@ export class TeamsStore implements TeamRepository {
   }
   managedPage(agent: string, q: ManagedQuery) {
     return this.db.transaction((tx) => managedPage(tx, agent, q));
+  }
+  protectsSession(threadId: string) {
+    return !!this.db
+      .select({ id: teamMembers.threadId })
+      .from(teamMembers)
+      .where(and(eq(teamMembers.threadId, threadId), eq(teamMembers.resident, true)))
+      .get();
   }
   version() {
     return this.db.transaction((tx) => state(tx).version);

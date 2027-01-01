@@ -151,6 +151,7 @@ export interface TeamMember {
   projectId: string | null;
   title: string;
   available: boolean;
+  resident?: boolean;
   startup?: import('./team-setup.js').MemberStartup;
   readiness?: import('./team-setup.js').TeamReadiness;
 }
@@ -288,6 +289,12 @@ const roster = {
     .max(101)
     .refine((roles) => new Set(roles.map((r) => r.threadId)).size === roles.length)
     .optional(),
+  /** Omitted by older clients. Preserve retained memberships in that case. */
+  residentThreadIds: z
+    .array(id)
+    .max(101)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
   /** Leader included automatically. */
   memberThreadIds: z
     .array(id)
@@ -384,7 +391,8 @@ const memberChange = z
     teamId: id,
     threadId: id,
     requestKey,
-    action: z.enum(['add', 'remove', 'set_role']),
+    action: z.enum(['add', 'remove', 'set_role', 'set_resident']),
+    resident: z.boolean().optional(),
     role: teamMemberRoleSchema.shape.role.optional(),
     responsibility: text(2000).optional(),
     expectedVersion: version.optional(),
@@ -392,7 +400,10 @@ const memberChange = z
   .refine(
     (c) =>
       (c.action === 'add' || !!c.expectedVersion) &&
-      (c.action === 'remove'
+      (c.action === 'set_resident'
+        ? c.resident !== undefined
+        : c.action === 'add' || c.resident === undefined) &&
+      (c.action === 'remove' || c.action === 'set_resident'
         ? c.role === undefined && c.responsibility === undefined
         : !!c.role && !!c.responsibility),
   );

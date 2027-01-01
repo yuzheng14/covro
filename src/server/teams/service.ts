@@ -67,6 +67,10 @@ export class TeamService {
     if (this.stopped) throw new AppError('GATEWAY_STOPPING', 'Gateway is stopping', 503);
   }
 
+  // A disabled experiment cannot silently revoke stored archive protection.
+  protectsSession(threadId: string) {
+    return this.store.protectsSession(threadId);
+  }
   status(threadId?: string): TeamsStatus {
     this.assertOpen();
     return this.store.status(threadId);
@@ -344,11 +348,11 @@ export class TeamService {
     for (const [id, session] of directory) if (!session.current()) directory.delete(id);
     if (actor.kind === 'agent' && !directory.has(actor.threadId)) forbidden();
     for (const team of snapshot.teams) {
-      team.members = team.members.map(({ threadId, projectId }) => {
+      team.members = team.members.map(({ threadId, projectId, resident }) => {
         const live = directory.get(threadId)?.member;
-        if (live?.projectId === projectId) return live;
+        if (live?.projectId === projectId) return resident ? { ...live, resident } : live;
         if (actor.kind === 'agent' && threadId === actor.threadId) forbidden();
-        return { threadId, projectId, title: '', available: false };
+        return { threadId, projectId, title: '', available: false, ...(resident && { resident }) };
       });
     }
     if (snapshot.reviewReadyTaskIds) {
